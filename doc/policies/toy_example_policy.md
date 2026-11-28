@@ -163,8 +163,14 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
    the name of SIMPLE's parameter is the maintainer's). It defaults to true. No environment variable is read.
    - The polar calculator has a host route: `score_block_posterior` is a miniature of SIMPLE's block kernel in
      single precision, and `fill_tab_range` selects once between the host branch (the blocks under
-     `!$omp parallel do`, as SIMPLE's) and the MLX branch (serial submission and collection). The host route is
-     a model of control flow: it is never timed and no speed is claimed for it.
+     `!$omp parallel do`, as SIMPLE's) and the MLX branch (serial submission and collection). The member `l_fft`
+     of `parameters` (default false) chooses the host route's inverse transform of a pair's bins: the toy's
+     direct sum, whose bits every existing table and digest holds, or FFTW's in single precision
+     (`mlxf_test_fftw`, test code only), planned as SIMPLE's block kernel plans it (a particle's tile of
+     `PFTC_BLOCK_NR` rows per execution, one plan shared by the team, each thread on its own buffers). With
+     `l_fft` the host route is held to the oracle at the direct sum's bounds and is timed, as the toy's CPU route
+     of the workflow `match` (`scripts/run_workflow.sh`); no speed of SIMPLE's is claimed from it. Without FFTW a
+     calculator asked for `l_fft` is refused with the message that names the install.
    - The projector and the reconstructor have no host route: with `l_mlx` false their `new` is refused with
      "the toy has no host route". The reconstructor's five operator procedures (`mask_mul`, `apply_normal`,
      `apply_normal_kernel`, `apply_precond`, `dot_real_volume`) keep SIMPLE's host arrays: each sends its
@@ -176,10 +182,11 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
-     team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. It is never
-     timed; it is the float32 comparator of SIMPLE's order, which the device's pull reproduces bit for bit, and the
-     off-state program writes its table (`mlxf_reconstructor_host_fixture`), which `scripts/check_toy_offstate.sh
-     --exec` compares with `mlxf_test_exec suite=reconstructor_host`.
+     team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. It is the
+     float32 comparator of SIMPLE's order, which the device's pull reproduces bit for bit, and it is timed as the
+     toy's CPU route of the workflow `insert` (`scripts/run_workflow.sh`; no speed of SIMPLE's is claimed from it);
+     the off-state program writes its table (`mlxf_reconstructor_host_fixture`), which
+     `scripts/check_toy_offstate.sh --exec` compares with `mlxf_test_exec suite=reconstructor_host`.
 5. **A device engine beside a host module.** Where SIMPLE's module would gain a device engine beside its host
    one, the toy has two modules: `mlxf_toy_pcg_solver` keeps the host record (`pcg_solver_outcome`), and the
    device module `mlxf_toy_pcg_solver_mlx` has the operator and `pcg_solve` on device vectors. Both stand

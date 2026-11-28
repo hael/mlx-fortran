@@ -9,14 +9,16 @@
 ! gridding reconstructor refuses the MLX backend and writes the table of its host route (calc_3Drec on the host
 ! fixture), which a team of four fills with the same bytes. The classic strategies run on the host route for both
 ! objectives and every reduction, write their lines, find a team's bytes, and the MLX backend's batch reports its
-! calculator's refusal. Exit status 1 when a check fails.
+! calculator's refusal. The host transform's stub refuses a plan, and the polar calculator FFTW's transform (l_fft).
+! Exit status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
 use mlxf_test_defs,                  only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
                                            OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
                                            polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
                                            RH_BOX, RH_NPTCLS, builder, rec_partial, strategy3D_fixture, &
-                                           strategy3D_table
+                                           strategy3D_table, FFTW_MISSING, fftw_rows_spec
+use mlxf_test_fftw,                  only: fftw_plan, fftw_available
 use mlxf_toy_polarft_calc,           only: polarft_calc
 use mlxf_toy_projector,              only: projector
 use mlxf_toy_reconstructor_pcg,      only: reconstructor_pcg
@@ -199,6 +201,7 @@ if( len(gone%msg) == 0 .and. len(gteam%msg) == 0 ) call check(all(transfer(gone%
     &transfer(gteam%cmat, 1, 2 * size(gteam%cmat))) .and. all(transfer(gone%rho, 1, size(gone%rho)) == &
     &transfer(gteam%rho, 1, size(gteam%rho))), 'a team of four fills the gridding reconstructor''s stored halves '// &
     &'with the bytes of one thread')
+call check_fftw_stub()
 if( nfailed > 0 )then
     write(*,'(a,i0,a)') 'mlxf_offstate_exec: FAILED (', nfailed, ' checks)'
     error stop 1
@@ -206,6 +209,20 @@ endif
 write(*,'(a)') 'mlxf_offstate_exec: passed'
 
 contains
+
+    ! the host transform's stub branch: built without FFTW, a plan is refused with the message that names the install
+    subroutine check_fftw_stub
+        type(fftw_plan)               :: plan
+        type(polarft_calc)            :: fcalc
+        character(len=:), allocatable :: msg
+        call plan%new_rows(fftw_rows_spec(n=2 * PH_PFTSZ), msg)
+        call check(.not. fftw_available() .and. msg == FFTW_MISSING .and. .not. plan%exists(), 'the host '// &
+            &'transform refuses a plan without FFTW: '//msg)
+        call fcalc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.false., l_fft=.true.), 2, [1, 2], [1, 2])
+        call check(index(fcalc%message(), 'FFTW') > 0, 'polarft_calc refuses FFTW''s inverse transform (l_fft) '// &
+            &'without FFTW: '//fcalc%message())
+        call fcalc%kill()
+    end subroutine check_fftw_stub
 
     subroutine check( ok, what )
         logical,          intent(in) :: ok

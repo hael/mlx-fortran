@@ -5,7 +5,8 @@
 ! score; NaN rotations and pairs without a finite rotation agree with the oracle's in kind; the rotation is the
 ! oracle's unless the oracle's scores at the two differ by at most twice the tolerance. The host route is judged on
 ! its rows, and the MLX backend's graph pair stage on every device on the table a classic block keeps under the
-! rows option, each at its own tolerances, measured on seed 1 and frozen before seeds 2 and 3 ran.
+! rows option, each at its own tolerances, measured on seed 1 and frozen before seeds 2 and 3 ran. The host route
+! with FFTW's transform (l_fft) is held to the host route's bounds: gate S, and the block kernel's rows.
 module mlxf_toy_polarft_objfun_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
@@ -13,11 +14,16 @@ use mlxf,                      only: mlx_set_default_device, mlx_default_device
 use mlxf_test_defs,            only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, OBJFUN_CC, OBJFUN_EUCLID, &
                                      POLAR_CC_TOL, POLAR_SCORE_TOL, POLAR_CC_TOL_DEV, POLAR_SCORE_TOL_DEV, &
                                      POLAR_ROW_FACTOR, POLAR_DIST_VALID, STRATEGY3D_DUP_REFS, STRATEGY3D_ZERO_PTCL, &
-                                     STRATEGY3D_REDUCE, parameters, strategy3D_fixture, polar_block_peaks
+                                     STRATEGY3D_REDUCE, POLAR_FIXTURE_ERR_CPU, POLAR_FIXTURE_ROT_CPU, &
+                                     POLAR_FIXTURE_ROT_Q, FFTW_MISSING, parameters, strategy3D_fixture, &
+                                     polar_block_peaks, polarft_host_table, polar_table_entries, polar_row_check
 use mlxf_toy_polarft_calc,     only: polarft_calc
-use mlxf_polarft_host_fixture, only: make_strategy3D_fixture, polarft_host_half, polarft_host_calc
+use mlxf_polarft_host_fixture, only: make_strategy3D_fixture, polarft_host_half, polarft_host_calc, &
+                                     fill_polarft_host_table
+use mlxf_oracle_polar,         only: polar_compare_rows, polar_draws_off, polar_keyed_u
 use mlxf_strategy3D_tables,    only: route_rows, oracle_rows, table_of_rows
 use mlxf_test_reduce,          only: nan_max
+use mlxf_test_fftw,            only: fftw_available
 use mlxf_test_utils,           only: assert_true, assert_int, bits_equal, test_devices, device_name
 implicit none
 private
@@ -40,8 +46,13 @@ contains
             &'the frozen device score tolerances are within their ceiling 1e-5')
         do is = 1, size(SEEDS)
             fx = make_strategy3D_fixture(SEEDS(is))
-            call test_gate_s(fx, OBJFUN_CC)
-            call test_gate_s(fx, OBJFUN_EUCLID)
+            call test_gate_s(fx, OBJFUN_CC, .false.)
+            call test_gate_s(fx, OBJFUN_EUCLID, .false.)
+            if( fftw_available() )then
+                call test_gate_s(fx, OBJFUN_CC, .true.)
+                call test_gate_s(fx, OBJFUN_EUCLID, .true.)
+            endif
+            call test_block_fft(fx)
         end do
         fx = make_strategy3D_fixture(SEEDS(1))
         call test_block_rows(fx)
@@ -49,10 +60,12 @@ contains
     end subroutine run_all_polarft_objfun_tests
 
     ! gate S on one seed and objective, with the kinds of NaN rotations and invalid pairs, the duplicate's bits and
-    ! the zero particle's NaN rows
-    subroutine test_gate_s( fx, objfun )
+    ! the zero particle's NaN rows; with l_fft the host route's inverse transform is FFTW's, judged at the same
+    ! tolerances, and the MLX backend is not run again
+    subroutine test_gate_s( fx, objfun, l_fft )
         type(strategy3D_fixture), intent(in) :: fx
         integer,                  intent(in) :: objfun
+        logical,                  intent(in) :: l_fft
         real(real32),     allocatable :: rr(:,:,:)
         real(real64),     allocatable :: orow(:,:,:), rs(:,:), os(:,:)
         integer,          allocatable :: ri(:,:), oi(:,:)
@@ -64,11 +77,12 @@ contains
         real(real32)                  :: ds(PH_NREFS, PH_NPTCLS)
         integer                       :: di(PH_NREFS, PH_NPTCLS)
         character(len=48)             :: dlabel
-        write(label,'(a,a,i0)') trim(merge('cc     ', 'euclid ', objfun == OBJFUN_CC)), ' seed=', fx%seed
+        write(label,'(a,a,i0,a)') trim(merge('cc     ', 'euclid ', objfun == OBJFUN_CC)), ' seed=', fx%seed, &
+            &trim(merge(' fft', '    ', l_fft))
         write(*,'(a)') 'test_gate_s '//trim(label)
         tol = merge(POLAR_CC_TOL, POLAR_SCORE_TOL, objfun == OBJFUN_CC)
         allocate(rr(PH_NROTS, PH_NREFS, PH_NPTCLS), orow(PH_NROTS, PH_NREFS, PH_NPTCLS))
-        call route_rows(fx, objfun, rr, msg)
+        call route_rows(fx, objfun, rr, msg, l_fft=l_fft)
         call assert_int(0, len(msg), 'polarft_objfun '//trim(label)//': the host route scores every pair: '//msg)
         if( len(msg) > 0 ) return
         call oracle_rows(fx, objfun, orow)
@@ -117,6 +131,7 @@ contains
         end do
         call assert_int(0, ndup, 'polarft_objfun '//trim(label)//': two identical references give every particle the '// &
             &'same bits on the host route')
+        if( l_fft ) return
         call test_devices(devs)
         original = mlx_default_device()
         do id = 1, size(devs)
@@ -130,6 +145,70 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine test_gate_s
+
+    ! the host block kernel with FFTW's inverse transform of a particle's tile (l_fft): its rows against the oracle's
+    ! distances within the host route's frozen bounds (POLAR_ROW_FACTOR e_cpu, and the minimising rotation off in at
+    ! most max(2 n_cpu, 1) pairs), every entry valid or invalid as the oracle's, its draws on its own rows, and a
+    ! team of four's bytes those of one thread; without FFTW the refusal that names the install
+    subroutine test_block_fft( fx )
+        type(strategy3D_fixture), intent(in) :: fx
+        type(polarft_host_table)  :: one, team
+        type(polar_table_entries) :: ent
+        type(polar_row_check)     :: chk
+        real(real64), allocatable :: orow(:,:,:), dor(:,:,:)
+        real(real32), allocatable :: u(:,:)
+        character(len=24)         :: label
+        integer                   :: j, r
+        logical                   :: same
+        write(label,'(a,i0)') 'block fft seed=', fx%seed
+        write(*,'(a)') 'test_block_fft '//trim(label)
+        one%l_mlx  = .false.
+        one%nthr   = 1
+        one%l_rows = .true.
+        one%l_fft  = .true.
+        call fill_polarft_host_table(fx%polarft_host_fixture, one)
+        if( .not. fftw_available() )then
+            call assert_true(index(one%msg, FFTW_MISSING) > 0, 'polarft_objfun '//trim(label)//': without FFTW the '// &
+                &'calculator refuses l_fft with the install''s message: '//one%msg)
+            return
+        endif
+        call assert_int(0, len(one%msg), 'polarft_objfun '//trim(label)//': the block kernel fills the table with '// &
+            &'FFTW''s transform: '//one%msg)
+        if( len(one%msg) > 0 ) return
+        allocate(orow(PH_NROTS, PH_NREFS, PH_NPTCLS), dor(PH_NROTS, PH_NREFS, size(one%order)), &
+            &u(PH_NREFS, size(one%order)))
+        call oracle_rows(fx, OBJFUN_EUCLID, orow, dists=.true.)
+        do j = 1, size(one%order)
+            dor(:, :, j) = orow(:, :, one%order(j))
+            do r = 1, PH_NREFS
+                u(r, j) = real(polar_keyed_u(fx%seed, one%order(j), fx%ref_full(r)), real32)
+            end do
+        end do
+        ent%dists = one%dists
+        ent%irots = one%irots
+        ent%rows  = one%rows
+        chk           = polar_compare_rows(dor, ent)
+        chk%draws_bad = polar_draws_off(ent, fx%temps(one%order), u)
+        write(*,'(a,es10.3,a,i0,a,i0,a)') '    '//trim(label)//': row error ', chk%err, ', minimising rotation '// &
+            &'differs in ', chk%argmin_off, ' of ', chk%npairs, ' pairs'
+        call assert_int(0, chk%valid_off, 'polarft_objfun '//trim(label)//': every entry is valid or invalid as the '// &
+            &'oracle''s')
+        call assert_true(chk%err <= POLAR_ROW_FACTOR * POLAR_FIXTURE_ERR_CPU, 'polarft_objfun '//trim(label)// &
+            &': the rows are within twice the CPU calibration''s e_cpu of the oracle''s distances')
+        call assert_true(chk%argmin_off <= max(nint(POLAR_ROW_FACTOR) * POLAR_FIXTURE_ROT_CPU, POLAR_FIXTURE_ROT_Q), &
+            &'polarft_objfun '//trim(label)//': the minimising rotation differs from the oracle''s in at most '// &
+            &'max(2 n_cpu, 1) pairs')
+        call assert_int(0, chk%draws_bad, 'polarft_objfun '//trim(label)//': every draw holds on the kernel''s own rows')
+        team      = one
+        team%nthr = 4
+        call fill_polarft_host_table(fx%polarft_host_fixture, team)
+        same = len(team%msg) == 0
+        if( same ) same = all(team%order == one%order)
+        if( same ) same = all(bits_equal(team%dists, one%dists)) .and. all(team%irots == one%irots) .and. &
+            &all(bits_equal(team%rows, one%rows))
+        call assert_true(same, 'polarft_objfun '//trim(label)//': a team of four fills the table of one thread, '// &
+            &'byte for byte: '//team%msg)
+    end subroutine test_block_fft
 
     ! the MLX backend's table of the fixture on the current device: each half one classic block of the best pair,
     ! its table kept (references, particles)

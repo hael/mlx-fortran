@@ -240,6 +240,23 @@ of five and prints decision 3's verdict of the kernel-forms plan; `suite=tail mo
 `scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_kernel_forms RUN_PARTS_SUITE=tail`) and `suite=sizes mode=compile`
 the first evaluations of new sizes in a fresh process. A key a suite does not read stops it.
 
+`bench_workflow` runs a toy's workflow in a part's share as SIMPLE runs it, on the toy's CPU route (`mode=cpu`:
+plain Fortran under OpenMP, FFTW in single precision where the route transforms, no MLX array, so its record's MLX
+peak is 0 or the record is refused) or with the GPU (`mode=gpu`, the forms the kernel runs kept, set explicitly):
+`suite=<workflow>` (`null`, `insert`, `match`), `size=bench|small` (the sizes are named constants of
+`mlxf_test_defs.f90`), `nparts=`, `part=`, `nthr=`, `go=`, `passes=` (default 9). A part makes its data, runs a warm
+pass, waits for the go file, runs the timed passes, then one profile pass in which each stage ends evaluated, and
+appends its record to `BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt` (`mlxf_test_bench_io`, SIMPLE's report
+layout) and its row to `bench_workflow.tsv` (the columns `scripts/run_parts.sh` reads). `mode=agree` asserts the two
+routes' outputs against each other at one part (bit for bit where the kernel run proved identity, else within the
+sum of the two routes' frozen bounds). `scripts/run_workflow.sh <workflow|all>` runs the protocol: the same
+`nparts` x `nthr` for both modes (default 3 x 10), two invocations per mode interleaved CPU, GPU, CPU, GPU, a third
+where a mode's two differ beyond the spread frozen on the base (2.3 %), and `scripts/workflow_summary.py`'s table
+of the stages' CPU and GPU seconds, their ratio and the flags of a weak baseline (weak scaling, a slow cost per
+thread, a toy's own stage). Times never pass or fail; the CPU pass is the toy's route and is never called SIMPLE's.
+Built without FFTW, the CPU pass of a workflow that transforms is refused with the install's name. A key a mode
+does not read stops it.
+
 `bench_reconstructor` is the gridding insertion at box 160 (1,000 planes in batches of 500): `suite=probe` the design
 probes (`item=scatter|coords|inputs|walk|argsort`), `suite=accuracy` rows T3 and T4 against the reference on the
 form's own coordinates (`seed=`), `suite=repeat` three insertions with their digests, the batch splits and the tile

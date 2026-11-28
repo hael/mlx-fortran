@@ -77,7 +77,7 @@ contains
                     end do
                     bw%ct(j) = conjg(acc)
                 end do
-                call ring_inverse(self%idft_e, bw%ct, bw%out)
+                call pair_inverse(bw%out)
                 ! the cross term: FT(X.CTF) against the memo's rows nk+1..2nk
                 do j = 1, self%pftsz + 1
                     acc = cmplx(0._real32, 0._real32, real32)
@@ -87,7 +87,7 @@ contains
                     end do
                     bw%ct(j) = conjg(acc)
                 end do
-                call ring_inverse(self%idft_e, bw%ct, vals)
+                call pair_inverse(vals)
                 sq   = real(sum(self%kshell_sqsums_ptcls(:, i)), real32)
                 twon = real(2 * self%nrots, real32)
                 do irot = 1, self%nrots
@@ -107,7 +107,7 @@ contains
                     end do
                     bw%ct(j) = conjg(acc)
                 end do
-                call ring_inverse(self%idft_e, bw%ct, bw%out)
+                call pair_inverse(bw%out)
                 call euclid_dists_from_crvec(bw%out, self%wsqsums_ptcls(i) * real(2 * self%nrots, real64), bw%rot_dists)
                 do irot = 1, self%nrots
                     vals(irot) = 0._real32
@@ -115,6 +115,20 @@ contains
                 end do
             endif
         end associate
+
+      contains
+
+        ! the pair's inverse transform of the thread's bins ct into r: FFTW's plan of one pair under l_fft, else the
+        ! direct sum
+        subroutine pair_inverse( r )
+            real(real32), intent(out) :: r(:)
+            if( self%l_fft )then
+                call ring_inverse_fft(self%plans(PLAN_PAIR), self%bwork(ithr)%fct, self%bwork(ithr)%fout, self%bwork(ithr)%ct, r)
+            else
+                call ring_inverse(self%idft_e, self%bwork(ithr)%ct, r)
+            endif
+        end subroutine pair_inverse
+
     end subroutine gen_objfun_vals
 
 end submodule mlxf_toy_polarft_corr

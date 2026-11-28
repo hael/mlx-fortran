@@ -201,6 +201,30 @@ Mac with a GPU: a snapshot of the commit (`git archive`), Debug and Release from
 `MLXF_REQUIRE_GPU=ON`, the fast gate and the installed-consumer check on each, the embedding check, and a
 failure on any skip or editor side effect; its log names the commit, the toolchain, mlx-c and the device.
 
+## Compare the CPU and the GPU on your machine
+
+`scripts/run_workflow.sh` runs a workflow of the toys (`insert`: the insertion of particle planes into the Fourier
+volume; `match`: the dense table of particles against references; `all`: both) twice in the same setting of
+`nparts` processes of `nthr` threads: first on the toy's own CPU route (plain Fortran under OpenMP, FFTW where it
+transforms, no GPU), then with the GPU shared by the processes, and prints the two side by side, stage by stage. The
+CPU route mirrors the loops of SIMPLE's CPU code but is not SIMPLE: its seconds give a ballpark of what the GPU adds
+to a job that would run with that many processes and threads on the CPU alone, not a comparison with SIMPLE.
+
+```bash
+brew install fftw                          # FFTW in single precision, for the CPU route (test executable only)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DFORTLS=OFF
+cmake --build build -j && cmake --install build
+scripts/run_workflow.sh all nparts=3 nthr=10 size=bench   # the M5 Ultra's sizes (box 160)
+scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB Mac
+```
+
+The table is `workflow_runs/BENCH/WORKFLOW_SUMMARY.md` (and `.tsv`), with every part's record beside it in SIMPLE's
+report layout. Each mode runs twice, interleaved, a third time when the two differ by more than 2.3 %; the machine
+should be idle (the scripts wait for a one-minute load of 2.0 and record it). Flags mark a weak baseline: a CPU stage
+that ten threads do not make six times faster, one slower per thread than a recorded reference, a toy's own stage.
+What the M5 Ultra measured, and what it means, is
+[doc/algorithms/13_cpu_and_gpu.md](doc/algorithms/13_cpu_and_gpu.md).
+
 ## Layout
 
 | path | what |

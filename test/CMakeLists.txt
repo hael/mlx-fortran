@@ -90,6 +90,54 @@ if(APPLE)
         target_compile_definitions(mlxf_test_exec PRIVATE MLXF_HAVE_BLAS)
     endif()
 endif()
+# FFTW in single precision, the host transform of the toys' CPU routes and of the workflow benchmark
+# (test=bench_workflow), linked to this executable only, never to the library, its package files or its install. It
+# is searched under FFTW_ROOT (a CMake or an environment variable), then through pkg-config (fftw3f), then under
+# Homebrew's prefixes. When found, MLXF_HAVE_FFTW is defined, MLXF_FFTW_VERSION holds pkg-config's version (or
+# unknown) and the threaded library beside it is linked in SIMPLE's order: fftw3f_threads (MLXF_FFTW_THREADS=2), else
+# fftw3f_omp (MLXF_FFTW_THREADS=1), else none, and the 3D transforms run serially. The pthreads library first keeps one
+# OpenMP runtime in the process: a packaged fftw3f_omp may load another compiler's (Homebrew's loads LLVM's libomp). Without it, src/test/framework/mlxf_test_fftw.f90
+# compiles its stub branch, which refuses with "built without FFTW".
+set(_fftw_hints "")
+foreach(_root IN ITEMS "${FFTW_ROOT}" "$ENV{FFTW_ROOT}")
+    if(_root)
+        list(APPEND _fftw_hints "${_root}")
+    endif()
+endforeach()
+set(_fftw_version unknown)
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(_mlxf_fftw3f QUIET fftw3f)
+    if(_mlxf_fftw3f_FOUND)
+        list(APPEND _fftw_hints ${_mlxf_fftw3f_LIBRARY_DIRS} ${_mlxf_fftw3f_PREFIX})
+        set(_fftw_version "${_mlxf_fftw3f_VERSION}")
+    endif()
+endif()
+list(APPEND _fftw_hints /opt/homebrew/opt/fftw /usr/local/opt/fftw /opt/homebrew /usr/local)
+find_library(MLXF_FFTW3F_LIBRARY NAMES fftw3f HINTS ${_fftw_hints} PATH_SUFFIXES lib)
+if(MLXF_FFTW3F_LIBRARY)
+    get_filename_component(_fftw_dir "${MLXF_FFTW3F_LIBRARY}" DIRECTORY)
+    find_library(MLXF_FFTW3F_OMP_LIBRARY NAMES fftw3f_omp HINTS "${_fftw_dir}" NO_DEFAULT_PATH)
+    find_library(MLXF_FFTW3F_THREADS_LIBRARY NAMES fftw3f_threads HINTS "${_fftw_dir}" NO_DEFAULT_PATH)
+    target_compile_definitions(mlxf_test_exec PRIVATE MLXF_HAVE_FFTW "MLXF_FFTW_VERSION=\"${_fftw_version}\"")
+    if(MLXF_FFTW3F_THREADS_LIBRARY)
+        target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_THREADS_LIBRARY}")
+        target_compile_definitions(mlxf_test_exec PRIVATE MLXF_FFTW_THREADS=2)
+        set(_fftw_threads "${MLXF_FFTW3F_THREADS_LIBRARY}")
+    elseif(MLXF_FFTW3F_OMP_LIBRARY)
+        target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_OMP_LIBRARY}")
+        target_compile_definitions(mlxf_test_exec PRIVATE MLXF_FFTW_THREADS=1)
+        set(_fftw_threads "${MLXF_FFTW3F_OMP_LIBRARY}")
+    else()
+        set(_fftw_threads "none: the 3D transforms run serially")
+    endif()
+    target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_LIBRARY}")
+    message(STATUS "FFTW (single precision, mlxf_test_exec only): ${MLXF_FFTW3F_LIBRARY}, version ${_fftw_version}, "
+        "threads ${_fftw_threads}")
+else()
+    message(STATUS "FFTW (single precision) not found: mlxf_test_exec is built without it (the CPU passes of the "
+        "workflows that transform are refused; brew install fftw, or set FFTW_ROOT)")
+endif()
 install(TARGETS mlxf_test_exec RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 set(MLXF_TEST_RUNS_DIR "${PROJECT_BINARY_DIR}/test_runs")

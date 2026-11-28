@@ -74,6 +74,9 @@ use mlxf_bench_cartft,                  only: run_bench_cartft
 use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n16_tests, &
                                               run_all_reconstructor_host_tests, run_all_oracle_gridding_tests
 use mlxf_bench_reconstructor,           only: run_bench_reconstructor
+use mlxf_bench_workflow,                only: run_bench_workflow
+use mlxf_test_fftw_tester,              only: run_all_test_fftw_tests
+use mlxf_test_bench_io_tester,          only: run_all_test_bench_io_tests
 use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
 implicit none
 private
@@ -85,11 +88,13 @@ abstract interface
     end subroutine tester_entry
 end interface
 
-character(len=*), parameter :: AREAS(12)     = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
+character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
+
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(9)    = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
-    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor']
+character(len=*), parameter :: BENCHES(10) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
+    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow']
+
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
 character(len=*), parameter :: NAMED_ONLY(6) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64']
@@ -177,6 +182,7 @@ contains
             case('fft')
                 call run_suite('fft', run_all_fft_tests, suite, ran)
                 call run_suite('fft_nd', run_all_fft_nd_tests, suite, ran)
+                call run_suite('test_fftw', run_all_test_fftw_tests, suite, ran)
             case('compile')
                 call run_suite('compile', run_all_compile_tests, suite, ran)
             case('transforms')
@@ -191,6 +197,7 @@ contains
                 call run_suite('random', run_all_random_tests, suite, ran)
             case('io')
                 call run_suite('io', run_all_io_tests, suite, ran)
+                call run_suite('test_bench_io', run_all_test_bench_io_tests, suite, ran)
             case('distributed')
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
                 call run_suite('distributed_ring', run_all_distributed_ring_tests, suite, ran)
@@ -284,6 +291,8 @@ contains
                 call run_bench_cartft(mode, found)
             case('reconstructor')
                 call run_bench_reconstructor(mode, found)
+            case('workflow')
+                call run_bench_workflow(mode, found)
         end select
     end subroutine run_bench
 

@@ -13,6 +13,7 @@ use mlxf_test_defs,       only: POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N,
                                 POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, parameters, &
                                 polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
                                 polar_block_peaks
+use mlxf_test_fftw,       only: fftw_plan
 use mlxf_toy_device_work, only: device_work
 use mlxf_toy_projector,   only: projector
 implicit none
@@ -25,21 +26,28 @@ integer, parameter :: REF_EVEN       = 1
 integer, parameter :: REF_ODD        = 2
 integer, parameter :: N_REF_PARITIES = 2
 integer, parameter :: NSLOTS         = 2
+! the host route's FFTW plans under l_fft: a particle's tile, one pair
+integer, parameter :: PLAN_BLOCK     = 1
+integer, parameter :: PLAN_PAIR      = 2
 
 ! the host block kernel's work of one thread (SIMPLE's): the particle terms of every bin (2nk, PFTC_BLOCK_NB,
 ! pftsz+1), a tile's sums (PFTC_BLOCK_NB, PFTC_BLOCK_NR, pftsz+1), one pair's bins and their inverse transform,
 ! the particles' norms, a row's distances and weights; the toy's own: the full rows of the thread's last block
-! (rotations, references, particles) when they are kept, and that block's references and particles
+! (rotations, references, particles) when they are kept, and that block's references and particles. Under l_fft,
+! fct and fout are the thread's bins and samples of every pair of a block (pftsz+1 and nrots by PFTC_BLOCK_NB
+! PFTC_BLOCK_NR, SIMPLE's ct and out), which FFTW allocated
 type :: polarft_block_work
-    complex(real32), allocatable :: pterms(:,:,:)
-    complex(real32), allocatable :: prods(:,:,:)
-    complex(real32), allocatable :: ct(:)
-    real(real32),    allocatable :: out(:)
-    real(real64),    allocatable :: norms(:)
-    real(real32),    allocatable :: rot_dists(:)
-    real(real32),    allocatable :: rot_cdf(:)
-    real(real32),    allocatable :: rows(:,:,:)
-    integer                      :: last(2) = 0
+    complex(real32), allocatable         :: pterms(:,:,:)
+    complex(real32), allocatable         :: prods(:,:,:)
+    complex(real32), allocatable         :: ct(:)
+    real(real32),    allocatable         :: out(:)
+    real(real64),    allocatable         :: norms(:)
+    real(real32),    allocatable         :: rot_dists(:)
+    real(real32),    allocatable         :: rot_cdf(:)
+    real(real32),    allocatable         :: rows(:,:,:)
+    integer                              :: last(2) = 0
+    complex(real32), pointer, contiguous :: fct(:,:)  => null()
+    real(real32),    pointer, contiguous :: fout(:,:) => null()
 end type polarft_block_work
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. pfts_refs, pfts_ptcls and ctfmats are
@@ -57,7 +65,9 @@ end type polarft_block_work
 ! gen_shiftmap was given (sm_*), the options and the requested outputs of the last modes. l_mlx is the backend
 ! taken at new; ws the device state, allocated on the MLX backend only, whose reference tiles memoize_refs makes
 ! (ref_gen_tiles: the generation they are of). The host backend's: bwork, the block kernel's work of a team of
-! nthr; idft_e, the inverse transform's factors; the keys of the draws (rnd_seed and each reference's full index).
+! nthr; idft_e, the inverse transform's factors, or under l_fft FFTW's plans (PLAN_BLOCK: a particle's tile of
+! PFTC_BLOCK_NR rows, SIMPLE's; PLAN_PAIR: one pair), made on the first thread's buffers; the keys of the draws
+! (rnd_seed and each reference's full index).
 ! cc_objfun is the objective of the scores, SIMPLE's parameter, taken at new for the calculator's life; under the
 ! correlation ft_ptcl_terms holds SIMPLE's particle terms of it (rows 1..nk FT(CTF2), rows nk+1..2nk FT(X.CTF),
 ! unweighted). The classic reduction of the blocks queued (block_reduce, 0 for the posterior draw, and
@@ -100,6 +110,8 @@ type :: polarft_calc
     integer        :: nthr          = 1
     type(polarft_block_work), allocatable :: bwork(:)
     complex(real32),          allocatable :: idft_e(:,:)
+    type(fftw_plan),          allocatable :: plans(:)
+    logical        :: l_fft         = .false.
     integer        :: rnd_seed      = 0
     integer,                  allocatable :: ref_full(:)
     logical        :: l_keys        = .false.
@@ -434,8 +446,8 @@ interface
         logical,         optional, intent(in)    :: l_bank(nb)
     end subroutine score_block_posterior
 
-    ! the block kernel's work of a team of nthr_team threads and the inverse transform's factors (the host
-    ! backend makes them in new), and their release
+    ! the block kernel's work of a team of nthr_team threads and the inverse transform's factors, or under l_fft
+    ! FFTW's buffers and plans (the host backend makes them in new; a refusal in self%msg), and their release
     module subroutine new_block_work( self, nthr_team )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: nthr_team
@@ -592,6 +604,16 @@ interface
         complex(real32), intent(in)  :: e(:,:), c(:)
         real(real32),    intent(out) :: r(:)
     end subroutine ring_inverse
+
+    ! the nrots samples of the inverse real transform of one pair's bins c, unscaled, by FFTW's plan of one pair on
+    ! the thread's buffers fct and fout (column 1); NaN where the plan refuses the buffers
+    module subroutine ring_inverse_fft( plan, fct, fout, c, r )
+        type(fftw_plan),                      intent(in)  :: plan
+        complex(real32), pointer, contiguous, intent(in)  :: fct(:,:)
+        real(real32),    pointer, contiguous, intent(in)  :: fout(:,:)
+        complex(real32),                      intent(in)  :: c(:)
+        real(real32),                         intent(out) :: r(:)
+    end subroutine ring_inverse_fft
 
     ! SIMPLE's euclid_dists_from_crvec: the rotations' distances 1 + r / norm of a pair's inverse transform r, the
     ! invalid marker above the invalid distance

@@ -9,7 +9,8 @@ module mlxf_strategy3D_tables
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
 use mlxf_test_defs,            only: PH_PFTSZ, PH_NROTS, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, OBJFUN_CC, &
-                                     POLAR_SCORE_INVALID, parameters, strategy3D_fixture
+                                     POLAR_SCORE_INVALID, POLAR_DIST_MAX, POLAR_DIST_INVALID, parameters, &
+                                     strategy3D_fixture
 use mlxf_toy_polarft_calc,     only: polarft_calc
 use mlxf_polarft_host_fixture, only: polarft_host_half, polarft_host_calc
 use mlxf_oracle_polar_objfun,  only: oracle_polar_pair, oracle_polar_score, oracle_polar_greedy, oracle_polar_best_k, &
@@ -24,16 +25,20 @@ contains
 
     ! the route's scores of every rotation of every pair (rotations, references of the particle's half, particles)
     ! under the objective, from a host calculator of the fixture; the first refusal in msg
-    subroutine route_rows( fx, objfun, rows, msg )
+    subroutine route_rows( fx, objfun, rows, msg, l_fft )
         type(strategy3D_fixture),      intent(in)  :: fx
         integer,                       intent(in)  :: objfun
         real(real32),                  intent(out) :: rows(PH_NROTS, PH_NREFS, PH_NPTCLS)
         character(len=:), allocatable, intent(out) :: msg
+        logical, optional,             intent(in)  :: l_fft
         type(polarft_calc) :: pftc
         integer            :: i, r
+        logical            :: l_f
         rows = 0._real32
+        l_f  = .false.
+        if( present(l_fft) ) l_f = l_fft
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
-            &l_mlx=.false., cc_objfun=objfun), pftc, msg)
+            &l_mlx=.false., cc_objfun=objfun, l_fft=l_f), pftc, msg)
         if( len(msg) > 0 ) return
         do i = 1, PH_NPTCLS
             do r = 1, PH_NREFS
@@ -48,14 +53,19 @@ contains
     end subroutine route_rows
 
     ! the oracle's scores of every rotation of every pair: oracle_polar_pair's correlation, or the score of its
-    ! distance, NaN where the oracle's power is not positive
-    subroutine oracle_rows( fx, objfun, rows )
+    ! distance, NaN where the oracle's power is not positive; with dists the distances themselves, the invalid
+    ! marker where one is above POLAR_DIST_MAX or NaN (the host block kernel's rows)
+    subroutine oracle_rows( fx, objfun, rows, dists )
         type(strategy3D_fixture), intent(in)  :: fx
         integer,                  intent(in)  :: objfun
         real(real64),             intent(out) :: rows(PH_NROTS, PH_NREFS, PH_NPTCLS)
+        logical, optional,        intent(in)  :: dists
         type(oracle_polar_pair) :: pair
-        real(real64)            :: sigma2(PH_NK)
+        real(real64)            :: sigma2(PH_NK), d
         integer                 :: i, h, r, k, irot
+        logical                 :: l_dists
+        l_dists = .false.
+        if( present(dists) ) l_dists = dists
         do i = 1, PH_NPTCLS
             h = polarft_host_half(i)
             do k = 1, PH_NK
@@ -65,7 +75,11 @@ contains
                 call pair%new(2 * PH_PFTSZ, PH_KFROM, fx%rref(:, :, r, h), cmplx(fx%x(:, :, i), kind=real64))
                 call pair%set_weights(real(fx%ctf(:, :, i), real64), sigma2)
                 do irot = 1, PH_NROTS
-                    if( objfun == OBJFUN_CC )then
+                    if( l_dists )then
+                        d = pair%dist(irot, [0._real64, 0._real64])
+                        if( ieee_is_nan(d) .or. d > POLAR_DIST_MAX ) d = real(POLAR_DIST_INVALID, real64)
+                        rows(irot, r, i) = d
+                    else if( objfun == OBJFUN_CC )then
                         rows(irot, r, i) = pair%cc(irot, [0._real64, 0._real64])
                     else
                         rows(irot, r, i) = oracle_polar_score(pair%dist(irot, [0._real64, 0._real64]))

@@ -328,7 +328,7 @@ contains
         type(eul_prob_tab)         :: drv
         type(parameters)           :: params
         integer                    :: i
-        params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx)
+        params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx, l_fft=tab%l_fft)
         call polarft_host_calc(fx, params, pftc, tab%msg)
         if( len(tab%msg) == 0 )then
             call drv%new_pipeline(params, pftc, [(i, i = 1, PH_NPTCLS)])

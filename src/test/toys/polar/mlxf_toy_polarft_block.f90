@@ -2,12 +2,16 @@
 ! A block is the particles of one half against references of that parity. On the host backend
 ! score_block_posterior is a miniature of SIMPLE's kernel, in single precision: per tile of PFTC_BLOCK_NR
 ! references both sums of every angular bin over the 2nk shell terms, each pair's inverse transform (a direct
-! sum; SIMPLE plans an FFT), the distances and the draw from the posterior with the pair's keyed variate. It is
-! thread-safe: a thread writes its own work and its block's entries, nothing else. On the MLX backend the glue
-! queues the block in the parity's workspace and the entries come back at collection.
+! sum, or under l_fft FFTW's plan of a particle's tile on the thread's buffers, as SIMPLE's), the distances and the
+! draw from the posterior with the pair's keyed variate. It is thread-safe: a thread writes its own work and its
+! block's entries, nothing else. On the MLX backend the glue queues the block in the parity's workspace and the
+! entries come back at collection.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
 !$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
-use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID, &
+                          fftw_rows_spec
+use mlxf_test_fftw, only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
 ! why the host kernel cannot score a block (block_refusal's codes)
@@ -41,7 +45,7 @@ contains
         logical,         optional, intent(in)    :: l_bank(nb)
         complex(real32) :: acc
         real(real64)    :: u
-        integer         :: ithr, why, i, i1, ieo, b, j, kk, n1, r0, nt, ir, iref, irot
+        integer         :: ithr, why, i, i1, ieo, b, j, kk, n1, r0, nt, ir, iref, irot, icol, st
         logical         :: l_serial, l_banks, l_b
         ! SIMPLE's block kernel scores the Euclidean objective only
         if( self%cc_objfun /= OBJFUN_EUCLID )then
@@ -110,12 +114,34 @@ contains
                         end do
                     end do
                 end do
+                ! under l_fft, SIMPLE's order: each pair's bins contiguous (the conjugate back, zero past the tile's
+                ! references), one particle's tile per inverse transform; a refused execution leaves its entries invalid
+                if( self%l_fft )then
+                    do b = 1, nb
+                        do ir = 1, PFTC_BLOCK_NR
+                            icol = (b - 1) * PFTC_BLOCK_NR + ir
+                            if( ir <= nt )then
+                                bw%fct(:, icol) = conjg(bw%prods(b, ir, :))
+                            else
+                                bw%fct(:, icol) = cmplx(0._real32, 0._real32, real32)
+                            endif
+                        end do
+                        icol = (b - 1) * PFTC_BLOCK_NR + 1
+                        call self%plans(PLAN_BLOCK)%rows(bw%fct(:, icol:icol + PFTC_BLOCK_NR - 1), &
+                            &bw%fout(:, icol:icol + PFTC_BLOCK_NR - 1), st)
+                        if( st /= 0 ) bw%fout(:, icol:icol + PFTC_BLOCK_NR - 1) = ieee_value(1._real32, ieee_quiet_nan)
+                    end do
+                endif
                 ! each pair's bins (the conjugate back), its inverse transform, its distances and its keyed draw
                 do b = 1, nb
                     do ir = 1, nt
                         iref  = irefs(r0 + ir - 1)
-                        bw%ct = conjg(bw%prods(b, ir, :))
-                        call ring_inverse(self%idft_e, bw%ct, bw%out)
+                        if( self%l_fft )then
+                            bw%out = bw%fout(:, (b - 1) * PFTC_BLOCK_NR + ir)
+                        else
+                            bw%ct = conjg(bw%prods(b, ir, :))
+                            call ring_inverse(self%idft_e, bw%ct, bw%out)
+                        endif
                         u = keyed_variate(self%rnd_seed, iptcls(b), self%ref_full(iref))
                         call euclid_dists_from_crvec(bw%out, bw%norms(b), bw%rot_dists)
                         ! a row without a valid rotation keeps rotation 1 at the invalid marker
@@ -207,6 +233,23 @@ contains
         endif
     end function block_list_refusal
 
+    ! FFTW's plan of one pair on the thread's buffers: the pair's bins into column 1, their samples out of it
+    module subroutine ring_inverse_fft( plan, fct, fout, c, r )
+        type(fftw_plan),                      intent(in)  :: plan
+        complex(real32), pointer, contiguous, intent(in)  :: fct(:,:)
+        real(real32),    pointer, contiguous, intent(in)  :: fout(:,:)
+        complex(real32),                      intent(in)  :: c(:)
+        real(real32),                         intent(out) :: r(:)
+        integer :: st
+        fct(:, 1) = c
+        call plan%rows(fct(:, 1:1), fout(:, 1:1), st)
+        if( st == 0 )then
+            r = fout(:, 1)
+        else
+            r = ieee_value(1._real32, ieee_quiet_nan)
+        endif
+    end subroutine ring_inverse_fft
+
     ! the direct sum: the first and the last bin once (their imaginary parts are ignored, as an inverse real
     ! transform ignores them), the others twice
     pure module subroutine ring_inverse( e, c, r )
@@ -286,8 +329,9 @@ contains
     module subroutine new_block_work( self, nthr_team )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: nthr_team
-        real(real64) :: angle
-        integer      :: ithr, n1, p, n
+        character(len=:), allocatable :: msg
+        real(real64)                  :: angle
+        integer                       :: ithr, n1, p, n, st(2)
         call kill_block_work(self)
         n1 = self%pftsz + 1
         allocate(self%bwork(nthr_team))
@@ -297,6 +341,25 @@ contains
                 &self%bwork(ithr)%out(self%nrots), self%bwork(ithr)%norms(PFTC_BLOCK_NB), &
                 &self%bwork(ithr)%rot_dists(self%nrots), self%bwork(ithr)%rot_cdf(self%nrots))
         end do
+        ! under l_fft SIMPLE's work: each thread's buffers of a block's pairs from FFTW, and the plans of a
+        ! particle's tile and of one pair made on the first thread's, serially (the team shares them)
+        if( self%l_fft )then
+            do ithr = 1, nthr_team
+                call fftw_alloc_cbuf(self%bwork(ithr)%fct, n1, PFTC_BLOCK_NB * PFTC_BLOCK_NR, st(1))
+                call fftw_alloc_rbuf(self%bwork(ithr)%fout, self%nrots, PFTC_BLOCK_NB * PFTC_BLOCK_NR, st(2))
+                if( any(st /= 0) )then
+                    self%msg = 'polarft_calc%new: refused: l_fft: FFTW allocated no buffer (or the build has no FFTW)'
+                    return
+                endif
+            end do
+            allocate(self%plans(2))
+            call self%plans(PLAN_BLOCK)%new_rows(fftw_rows_spec(n=self%nrots, howmany=PFTC_BLOCK_NR), msg, &
+                &cin=self%bwork(1)%fct, rout=self%bwork(1)%fout)
+            if( len(msg) == 0 ) call self%plans(PLAN_PAIR)%new_rows(fftw_rows_spec(n=self%nrots, howmany=1), msg, &
+                &cin=self%bwork(1)%fct, rout=self%bwork(1)%fout)
+            if( len(msg) > 0 ) self%msg = 'polarft_calc%new: refused: l_fft: '//msg
+            return
+        endif
         ! the inverse transform's factors (positive exponent), computed in double precision and rounded once
         allocate(self%idft_e(n1, self%nrots))
         do n = 1, self%nrots
@@ -310,7 +373,20 @@ contains
 
     module subroutine kill_block_work( self )
         class(polarft_calc), intent(inout) :: self
-        if( allocated(self%bwork) ) deallocate(self%bwork)
+        integer :: ithr
+        if( allocated(self%plans) )then
+            do ithr = 1, size(self%plans)
+                call self%plans(ithr)%kill()
+            end do
+            deallocate(self%plans)
+        endif
+        if( allocated(self%bwork) )then
+            do ithr = 1, size(self%bwork)
+                call fftw_free_cbuf(self%bwork(ithr)%fct)
+                call fftw_free_rbuf(self%bwork(ithr)%fout)
+            end do
+            deallocate(self%bwork)
+        endif
         if( allocated(self%idft_e) ) deallocate(self%idft_e)
     end subroutine kill_block_work
 

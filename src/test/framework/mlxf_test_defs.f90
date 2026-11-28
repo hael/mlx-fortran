@@ -8,7 +8,7 @@ implicit none
 private :: int64, real32, real64
 
 ! the small user-cost fixtures' float32 rounding allowance, relative to max(1, abs(host reference))
-real(real64), parameter :: USER_COST_TOL          = real(1.e-5_real32, real64)
+real(real64), parameter :: USER_COST_TOL = real(1.e-5_real32, real64)
 
 ! a rotation's distance above this is invalid: -log of single-precision 1e-10, evaluated in double precision
 real(real64), parameter :: POLAR_DIST_MAX         = -log(real(1.e-10_real32, real64))
@@ -106,18 +106,18 @@ end type polar_map_results
 
 ! the references, and the particles, the toy calculator's setters stage before it memoizes them: a staging
 ! array of every section, once released, would stay in the process's footprint
-integer,      parameter :: POLARFT_STAGE_N     = 64
+integer, parameter :: POLARFT_STAGE_N = 64
 
 ! SIMPLE's block of the dense scorer: at most PFTC_BLOCK_NB particles of one half, against tiles of PFTC_BLOCK_NR
 ! references
-integer,      parameter :: PFTC_BLOCK_NB       = 16
-integer,      parameter :: PFTC_BLOCK_NR       = 32
+integer,      parameter :: PFTC_BLOCK_NB = 16
+integer,      parameter :: PFTC_BLOCK_NR = 32
 
 ! the shift maps a polar calculator holds, SIMPLE's: the full band's, the screen's over the disk, the window's
-integer,      parameter :: SHIFTMAP_FULL       = 1
-integer,      parameter :: SHIFTMAP_SCREEN     = 2
-integer,      parameter :: SHIFTMAP_WINDOW     = 3
-integer,      parameter :: NSHIFTMAPS          = 3
+integer,      parameter :: SHIFTMAP_FULL   = 1
+integer,      parameter :: SHIFTMAP_SCREEN = 2
+integer,      parameter :: SHIFTMAP_WINDOW = 3
+integer,      parameter :: NSHIFTMAPS      = 3
 
 ! SIMPLE's objectives (simple_type_defs' OBJFUN_CC and OBJFUN_EUCLID) under SIMPLE's names; the values are the
 ! test tree's own, 0 meaning a slot without an objective
@@ -135,7 +135,8 @@ real(real32), parameter :: SHERRSQ             = 1.e-5_real32
 ! the sampling distance; for the reprojection, the directions and states of the reference bank and the cropped
 ! box the projected volumes have; the objective of the scores and the peaks of the classic strategies. l_mlx is the
 ! toy's own: the backend a toy class takes at new, MLX (the default here) or the host's; a build without MLX refuses
-! the first
+! the first. l_fft is the host route's inverse transform of a pair's bins: FFTW's (mlxf_test_fftw) when true, the
+! toy's direct sum when false (the default, whose bits every existing table and digest holds)
 type :: parameters
     integer      :: pftsz       = 0
     integer      :: box         = 0
@@ -151,15 +152,16 @@ type :: parameters
     integer      :: npeaks      = NPEAKS_DEFAULT
     integer      :: npeaks_inpl = NPEAKS_INPL_DEFAULT
     logical      :: l_mlx       = .true.
+    logical      :: l_fft       = .false.
 end type parameters
 
 ! SIMPLE's Kaiser-Bessel window of the oversampled gather and scatter (simple_defs: the half-width KBWINSZ, the
 ! oversampling KBALPHA, which is the padding factor OSMPL_PAD_FAC) and its batch of inserted planes
 ! (MAXIMGBATCHSZ), restated
-real(real32), parameter :: KBWINSZ        = 1.5_real32
-integer,      parameter :: OSMPL_PAD_FAC  = 2
-real(real32), parameter :: KBALPHA        = real(OSMPL_PAD_FAC, real32)
-integer,      parameter :: MAXIMGBATCHSZ  = 500
+real(real32), parameter :: KBWINSZ       = 1.5_real32
+integer,      parameter :: OSMPL_PAD_FAC = 2
+real(real32), parameter :: KBALPHA       = real(OSMPL_PAD_FAC, real32)
+integer,      parameter :: MAXIMGBATCHSZ = 500
 
 ! SIMPLE's polar block product (simple_polarft_block: cgemm('C', 'N', PFTC_BLOCK_NB, PFTC_BLOCK_NR, 2 nk)) at the
 ! M5 cases' geometry (pftsz 182, k 2 to 62): the block of 16 particles' bins, the tile of 32 references, the 2 nk
@@ -290,24 +292,24 @@ real(real64),             parameter :: FORMS_INSERT_TOL     = 3.6158061349382692
 ! the fixture of the polar host route (sub-suite polarft_host and the off-state program): shells kfrom .. kfrom +
 ! nk - 1 on a half ring of pftsz samples, nrefs references per half (more than one tile of PFTC_BLOCK_NR, the
 ! last one partial), nptcls particles (more than one block of PFTC_BLOCK_NB per half, the last one partial)
-integer,                  parameter :: PH_PFTSZ             = 16
-integer,                  parameter :: PH_KFROM             = 2
-integer,                  parameter :: PH_NK                = 6
-integer,                  parameter :: PH_NREFS             = 40
-integer,                  parameter :: PH_NPTCLS            = 44
+integer,                  parameter :: PH_PFTSZ     = 16
+integer,                  parameter :: PH_KFROM     = 2
+integer,                  parameter :: PH_NK        = 6
+integer,                  parameter :: PH_NREFS     = 40
+integer,                  parameter :: PH_NPTCLS    = 44
 ! the fixture's rotations, twice its half ring
-integer,                  parameter :: PH_NROTS             = 2 * PH_PFTSZ
+integer,                  parameter :: PH_NROTS     = 2 * PH_PFTSZ
 ! the fixture's references read as states of directions (reference (state - 1) nspace + i has direction i), and
 ! the largest angle of a particle's previous orientation from its direction (degrees), so that no cone is empty
-integer,                  parameter :: PH_NSPACE            = 20
-integer,                  parameter :: PH_NSTATES           = 2
-real(real64),             parameter :: PH_PREV_SPAN         = 10._real64
+integer,                  parameter :: PH_NSPACE    = 20
+integer,                  parameter :: PH_NSTATES   = 2
+real(real64),             parameter :: PH_PREV_SPAN = 10._real64
 
 ! the neighbourhood fill on the fixture: its cones (degrees), its cells (centres on a spiral of their own), the
 ! peaks per state of the state fill
-real(real64),             parameter :: PH_CONES(2)          = [30._real64, 60._real64]
-integer,                  parameter :: PH_NCELLS            = 4
-integer,                  parameter :: PH_NPEAKS            = 2
+real(real64),             parameter :: PH_CONES(2) = [30._real64, 60._real64]
+integer,                  parameter :: PH_NCELLS   = 4
+integer,                  parameter :: PH_NPEAKS   = 2
 
 ! the block orders of the neighbourhood fill: the batch's, or SIMPLE's (by half, then by the cell of the
 ! particle's previous direction)
@@ -374,6 +376,7 @@ end type polarft_host_fixture
 ! a refusal
 type :: polarft_host_table
     logical                       :: l_mlx  = .false.
+    logical                       :: l_fft  = .false.
     integer                       :: nthr   = 1
     logical                       :: l_rows = .false.
     real(real32),     allocatable :: dists(:,:)
@@ -418,17 +421,17 @@ end type oris
 ! rotation: POLAR_ROW_FACTOR times the largest error on seed 1 of the strategy fixture (Debug and Release alike),
 ! frozen before seeds 2 and 3 ran, for the correlation and the Euclidean score exp(-max(0, d)); and gate D's
 ! admitted near-ties a seed may hold, the counts of seed 1, for the best pair and peaks and for the hill climb
-real(real64), parameter :: POLAR_CC_TOL              = 2._real64 * 2.48906612e-07_real64
-real(real64), parameter :: POLAR_SCORE_TOL           = 2._real64 * 2.38418579e-07_real64
-integer,      parameter :: POLAR_PEAK_NEAR           = 0
-integer,      parameter :: POLAR_SHC_NEAR            = 0
+real(real64), parameter :: POLAR_CC_TOL        = 2._real64 * 2.48906612e-07_real64
+real(real64), parameter :: POLAR_SCORE_TOL     = 2._real64 * 2.38418579e-07_real64
+integer,      parameter :: POLAR_PEAK_NEAR     = 0
+integer,      parameter :: POLAR_SHC_NEAR      = 0
 ! the same on the MLX backend's graph forms, on both devices: the largest error on seed 1 over both devices and both
 ! builds (the GPU's in both) times POLAR_ROW_FACTOR, and the admitted near-ties of seed 1, frozen before seeds 2 and
 ! 3 ran
-real(real64), parameter :: POLAR_CC_TOL_DEV          = 2._real64 * 2.27274758e-07_real64
-real(real64), parameter :: POLAR_SCORE_TOL_DEV       = 2._real64 * 3.45393007e-07_real64
-integer,      parameter :: POLAR_PEAK_NEAR_DEV       = 0
-integer,      parameter :: POLAR_SHC_NEAR_DEV        = 0
+real(real64), parameter :: POLAR_CC_TOL_DEV    = 2._real64 * 2.27274758e-07_real64
+real(real64), parameter :: POLAR_SCORE_TOL_DEV = 2._real64 * 3.45393007e-07_real64
+integer,      parameter :: POLAR_PEAK_NEAR_DEV = 0
+integer,      parameter :: POLAR_SHC_NEAR_DEV  = 0
 
 ! the fixture of the classic strategies on the polar host fixture's sizes: the second of two references a copy of the
 ! first in both halves, one particle of zero power, and every STRATEGY3D_FALLBACK_EVERY-th particle a copy of its
@@ -528,18 +531,18 @@ end type polar_row_check
 
 ! the shift maps' Fourier-Bessel truncation, SIMPLE's: at each radius the orders from the first one past the
 ! largest argument z whose |J_n(z)| is below this on are dropped
-real(real64), parameter :: POLAR_BESSEL_JTOL         = 1.e-8_real64
+real(real64), parameter :: POLAR_BESSEL_JTOL = 1.e-8_real64
 ! a shift map's cells whose log mass lies this far below the largest carry no mass
-real(real64), parameter :: POLAR_MAP_LOG_CUT         = -40._real64
+real(real64), parameter :: POLAR_MAP_LOG_CUT = -40._real64
 
 ! the shift maps' caps, confirmed on the CPU device and frozen: a complete map's error in L2 relative to the
 ! direct residual's; the log evidence's absolute error; the physical width's variance error, relative to
 ! max(1, the largest radius squared)
-real(real64), parameter :: POLAR_MAP_CAP_L2          = 1.e-4_real64
-real(real64), parameter :: POLAR_MAP_CAP_LOG         = 1.e-4_real64
-real(real64), parameter :: POLAR_MAP_CAP_VAR         = 1.e-4_real64
+real(real64), parameter :: POLAR_MAP_CAP_L2    = 1.e-4_real64
+real(real64), parameter :: POLAR_MAP_CAP_LOG   = 1.e-4_real64
+real(real64), parameter :: POLAR_MAP_CAP_VAR   = 1.e-4_real64
 ! the largest difference of a mode's shift (pixels) from its cell's: both are the same host arithmetic
-real(real64), parameter :: POLAR_MAP_SHIFT_TOL       = 1.e-12_real64
+real(real64), parameter :: POLAR_MAP_SHIFT_TOL = 1.e-12_real64
 
 ! the polar fixture's calibration on the CPU device, fixture seed 1 (its seed banks the particles translated
 ! back), frozen: e_cpu, the largest error of a pair's distances relative to the largest |d| of its oracle row,
@@ -576,18 +579,18 @@ integer,      parameter :: POLAR_BLOCK_ROT_Q         = 5
 
 ! the samplers' tester: the size of a sample, and the standard errors within which a sample's mean and variance must
 ! lie of the distribution's (the normal approximation of an estimator's error: a false failure about 6e-7 a check)
-integer,      parameter :: RANDOM_NSAMPLES           = 2**20
-real(real64), parameter :: RANDOM_SIGMAS             = 5._real64
+integer,      parameter :: RANDOM_NSAMPLES = 2**20
+real(real64), parameter :: RANDOM_SIGMAS   = 5._real64
 
 ! the elementwise testers: points per function, the calibration seed and the seeds it judges
-integer,      parameter :: ELEM_NPOINTS              = 1024
-integer,      parameter :: ELEM_SEED_CALIBRATION     = 1
-integer,      parameter :: ELEM_SEEDS_JUDGED(2)      = [2, 3]
+integer,      parameter :: ELEM_NPOINTS          = 1024
+integer,      parameter :: ELEM_SEED_CALIBRATION = 1
+integer,      parameter :: ELEM_SEEDS_JUDGED(2)  = [2, 3]
 ! the ceiling of a float32 tolerance (64 epsilons) and the floors of every tolerance (4 epsilons of the result's
 ! kind), errors relative to max(1, |reference|)
-real(real64), parameter :: ELEM_CEILING              = 64._real64*real(epsilon(1._real32), real64)
-real(real64), parameter :: ELEM_FLOOR32              = 4._real64*real(epsilon(1._real32), real64)
-real(real64), parameter :: ELEM_FLOOR64              = 4._real64*epsilon(1._real64)
+real(real64), parameter :: ELEM_CEILING          = 64._real64*real(epsilon(1._real32), real64)
+real(real64), parameter :: ELEM_FLOOR32          = 4._real64*real(epsilon(1._real32), real64)
+real(real64), parameter :: ELEM_FLOOR64          = 4._real64*epsilon(1._real64)
 ! a function's largest error relative to max(1, |reference|): f32 for float32 results on either device, f64 for
 ! float64 results on the CPU device
 type :: elem_tolerance
@@ -599,7 +602,7 @@ end type elem_tolerance
 ! calibrated on seed 1 and frozen: max(2 x the largest error on either device, the floor of the result's
 ! kind); a float64 result MLX computes in float32 on the CPU (sin, cos, erf, sigmoid, erfinv, logaddexp) is held
 ! to the float32 bound
-type(elem_tolerance), parameter :: ELEM_TOLERANCES(41)       = [&
+type(elem_tolerance), parameter :: ELEM_TOLERANCES(41) = [&
     &elem_tolerance('abs', 4.768371582e-07_real64, 8.881784197e-16_real64), &
     &elem_tolerance('sin', 4.768371582e-07_real64, 4.768371582e-07_real64), &
     &elem_tolerance('cos', 4.768371582e-07_real64, 4.768371582e-07_real64), &
@@ -644,16 +647,17 @@ type(elem_tolerance), parameter :: ELEM_TOLERANCES(41)       = [&
 
 ! MLX's GPU expm1 loses accuracy as its argument grows (an upstream defect): its float32 GPU results are held
 ! to this separate bound, twice the largest error of seed 1 on the GPU; the CPU keeps its tolerance above
-real(real64),         parameter :: ELEM_GPU_EXPM1            = 4.010555858e-05_real64
+real(real64), parameter :: ELEM_GPU_EXPM1 = 4.010555858e-05_real64
 
 ! the reduction testers' fixtures per seed: a form with dimensions runs on this many at once, so that a seed's
 ! largest error is taken over about a thousand reduced values
-integer,              parameter :: REDUCE_NBATCH             = 16
+integer, parameter :: REDUCE_NBATCH = 16
+
 ! the reductions, scans, softmax, linspace and windows, an error relative to max(1, |reference|) over every form
 ! of the function: calibrated on seed 1 and frozen as ELEM_TOLERANCES is, max(2 x the largest error on either
 ! device, the floor of the result's kind); a float64 result MLX computes in float32 on the CPU (logsumexp,
 ! logcumsumexp, softmax) is held to the float32 bound. The windows are float32 only
-type(elem_tolerance), parameter :: REDUCE_TOLERANCES(16)     = [&
+type(elem_tolerance), parameter :: REDUCE_TOLERANCES(16) = [&
     &elem_tolerance('sum', 1.795589924e-06_real64, ELEM_FLOOR64), &
     &elem_tolerance('product', ELEM_FLOOR32, 2.251676254e-15_real64), &
     &elem_tolerance('mlx_mean', ELEM_FLOOR32, ELEM_FLOOR64), &
@@ -673,13 +677,14 @@ type(elem_tolerance), parameter :: REDUCE_TOLERANCES(16)     = [&
 
 ! the transform testers' fixtures per seed, along a fourth dimension: a seed's largest error is taken over about
 ! a thousand transformed values
-integer,              parameter :: FFT_NBATCH                = 8
+integer, parameter :: FFT_NBATCH = 8
+
 ! the transforms over several dimensions and the frequencies, over every form of the function: a transform's
 ! largest error relative to max(1, the largest |reference| of its result), a frequency's relative to
 ! max(1, |reference|). Calibrated on seed 1 on both devices and frozen as ELEM_TOLERANCES is, max(2 x the largest
 ! error on either device, the float32 floor); MLX transforms in float32 whatever its input, so a float64 input
 ! on the CPU is held to the float32 bound
-type(elem_tolerance), parameter :: FFT_TOLERANCES(8)         = [&
+type(elem_tolerance), parameter :: FFT_TOLERANCES(8) = [&
     &elem_tolerance('mlx_fftn', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_ifftn', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_rfftn', ELEM_FLOOR32, ELEM_FLOOR32), &
@@ -693,7 +698,7 @@ type(elem_tolerance), parameter :: FFT_TOLERANCES(8)         = [&
 ! max(1, (|a| |b|)(i, j)), the scale of a dot product's rounding, over every form of the function. Calibrated on
 ! seed 1 on both devices and frozen as ELEM_TOLERANCES is. MLX evaluates the first two in float32 only; the
 ! segmented product's float64 column is its float64 result on the CPU
-type(elem_tolerance), parameter :: MM_TOLERANCES(3)          = [&
+type(elem_tolerance), parameter :: MM_TOLERANCES(3) = [&
     &elem_tolerance('mlx_gather_mm', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_block_masked_mm', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_segmented_mm', ELEM_FLOOR32, ELEM_FLOOR64)]
@@ -702,7 +707,7 @@ type(elem_tolerance), parameter :: MM_TOLERANCES(3)          = [&
 ! every form of the function. Calibrated on seed 1 on both devices and frozen as ELEM_TOLERANCES is: no function
 ! reached a float32 epsilon, so each holds the floor of its kind. MLX evaluates the Hadamard transform in float32
 ! only; its float64 column judges nothing
-type(elem_tolerance), parameter :: PRODUCT_TOLERANCES(9)     = [&
+type(elem_tolerance), parameter :: PRODUCT_TOLERANCES(9) = [&
     &elem_tolerance('mlx_inner', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_outer', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_kron', ELEM_FLOOR32, ELEM_FLOOR64), &
@@ -715,11 +720,12 @@ type(elem_tolerance), parameter :: PRODUCT_TOLERANCES(9)     = [&
 
 ! the bound of a backward-stable factorisation or solve: this many times the matrix order times the epsilon of the
 ! result's kind, for a backward error, a residual and the departure of a factor from orthogonal
-real(real64),         parameter :: LINALG_RESIDUAL_FACTOR    = 10._real64
+real(real64), parameter :: LINALG_RESIDUAL_FACTOR = 10._real64
+
 ! determinants and norms: a value's error relative to max(1, |reference|), over every form of the function.
 ! Calibrated on seed 1 on both devices and frozen as ELEM_TOLERANCES is: none reached a float32 epsilon (or two
 ! float64 epsilons), so each holds the floor of its kind
-type(elem_tolerance), parameter :: MATRIX_TOLERANCES(5)      = [&
+type(elem_tolerance), parameter :: MATRIX_TOLERANCES(5) = [&
     &elem_tolerance('mlx_det', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_slogdet', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('norm2', ELEM_FLOOR32, ELEM_FLOOR64), &
@@ -730,7 +736,7 @@ type(elem_tolerance), parameter :: MATRIX_TOLERANCES(5)      = [&
 ! the function. Calibrated on seed 1 on both devices and frozen as ELEM_TOLERANCES is: none passed 1.1 float32
 ! epsilons, so each holds the float32 floor. MLX computes a convolution in float32 whatever its operands (and
 ! refuses most float64 ones), so the float64 column holds the float32 bound and judges nothing
-type(elem_tolerance), parameter :: CONV_TOLERANCES(7)        = [&
+type(elem_tolerance), parameter :: CONV_TOLERANCES(7) = [&
     &elem_tolerance('mlx_conv1d', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_conv2d', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_conv3d', ELEM_FLOOR32, ELEM_FLOOR32), &
@@ -744,7 +750,7 @@ type(elem_tolerance), parameter :: CONV_TOLERANCES(7)        = [&
 ! CPU for float64 operands too (the result is float64, the accuracy float32), so the float64 column holds the
 ! float32 floor; the cross entropy is float32 whatever its logits. mlx_attention_fused is MLX's fused kernel, demanded
 ! on the GPU for 64 features (calibrated there)
-type(elem_tolerance), parameter :: FAST_TOLERANCES(6)        = [&
+type(elem_tolerance), parameter :: FAST_TOLERANCES(6) = [&
     &elem_tolerance('mlx_layer_norm', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_rms_norm', ELEM_FLOOR32, ELEM_FLOOR32), &
     &elem_tolerance('mlx_rope', ELEM_FLOOR32, ELEM_FLOOR32), &
@@ -756,12 +762,12 @@ type(elem_tolerance), parameter :: FAST_TOLERANCES(6)        = [&
 ! depends on the GPU: at the floor on an M5 Ultra, 21 float32 epsilons on an M2 Ultra. Its float32 GPU results are
 ! held to this separate bound, twice the largest error of seed 1 on the GPU of either machine; the CPU keeps its
 ! tolerance above
-real(real64),         parameter :: FAST_GPU_ROPE             = 4.942484934e-06_real64
+real(real64), parameter :: FAST_GPU_ROPE = 4.942484934e-06_real64
 
 ! the transforms' largest error against a closed-form derivative, over a polynomial, exp(a x) and a chain of two
 ! matrix products, relative to max(1, the same sum of magnitudes). Calibrated on seed 1 on both devices and frozen
 ! as ELEM_TOLERANCES is: none reached two epsilons of its kind, so each holds the floor
-type(elem_tolerance), parameter :: GRAD_TOLERANCES(3)        = [&
+type(elem_tolerance), parameter :: GRAD_TOLERANCES(3) = [&
     &elem_tolerance('mlx_value_and_grad', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_vjp', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_jvp', ELEM_FLOOR32, ELEM_FLOOR64)]
@@ -782,14 +788,14 @@ real(real32),         parameter :: RECON_PCG_LAMBDA_REL      = 0.05_real32
 ! interval of the residual's recomputation, the preconditioner's floor and threshold as shares of a shell's mean
 ! density, the least window a start is divided by, the absolute ridge of production, the reason of an indefinite
 ! stop; and the floor under which an envelope or the kernel's deposition envelope counts as zero
-real(real32),         parameter :: PCG_XTOL                  = 1.5e-2_real32
-integer,              parameter :: PCG_RESID_REPLACE         = 25
-real(real32),         parameter :: PCG_RHO_FLOOR_FRAC        = 1.e-2_real32
-real(real32),         parameter :: PCG_RHO_SAMPLED_FRAC      = 0.1_real32
-real(real32),         parameter :: PCG_SUPPORT_DIV_MIN       = 0.1_real32
-real(real32),         parameter :: PCG_LAMBDA                = 1.e-3_real32
-character(len=*),     parameter :: PCG_STOP_INDEFINITE       = 'indefinite'
-real(real64),         parameter :: PCG_ENVELOPE_FLOOR        = 1.e-8_real64
+real(real32),         parameter :: PCG_XTOL             = 1.5e-2_real32
+integer,              parameter :: PCG_RESID_REPLACE    = 25
+real(real32),         parameter :: PCG_RHO_FLOOR_FRAC   = 1.e-2_real32
+real(real32),         parameter :: PCG_RHO_SAMPLED_FRAC = 0.1_real32
+real(real32),         parameter :: PCG_SUPPORT_DIV_MIN  = 0.1_real32
+real(real32),         parameter :: PCG_LAMBDA           = 1.e-3_real32
+character(len=*),     parameter :: PCG_STOP_INDEFINITE  = 'indefinite'
+real(real64),         parameter :: PCG_ENVELOPE_FLOOR   = 1.e-8_real64
 
 ! the options of a PCG solve, SIMPLE's record for the members the toy engine reads: the iteration limit, the
 ! residual's and the step's tolerances (rtol <= 0: exactly maxits iterations, no test), the recomputation's
@@ -828,11 +834,12 @@ type(recon_pcg_tolerance), parameter :: RECON_PCG_TOLERANCES(16) = [&
     &recon_pcg_tolerance('iterate', 1.e-3_real64, 1.672904e-5_real64), &
     &recon_pcg_tolerance('residual history', 2.e-6_real64, 4.76837158e-7_real64), &
     &recon_pcg_tolerance('step', 3.e-4_real64, 7.42524e-7_real64)]
+
 ! rule T's residual tolerance: ten times the lowest true residual the device reaches in 200 iterations on seed 1
 ! of the small fixture, system R, on either device, at most 1e-4; the residual the solve reports is held to the
 ! true one within a tenth of it. Zero: not frozen (the preconditioned solve does not reach the floor in 200
 ! iterations), and rule T is reported, not gated
-real(real64),              parameter :: RECON_PCG_RTOL_T         = 0._real64
+real(real64), parameter :: RECON_PCG_RTOL_T = 0._real64
 
 ! the insertion probe's planes of one case: the box, the disc's pixels (h, k) in the kernel's order, per plane the
 ! rotation, the weight and the data of every disc pixel (c with the conjugate of the mate where k > 0, q), and the
@@ -1213,5 +1220,74 @@ type(rec_ins_tolerance), parameter :: REC_INS_TOLERANCES(35) = [&
     &rec_ins_tolerance('T3 graph gpu dens', 2.e-5_real64, 5.272914729e-06_real64), &
     &rec_ins_tolerance('T4 graph gpu num', 1.e-4_real64, 2.488004106e-07_real64), &
     &rec_ins_tolerance('T4 graph gpu dens', 1.e-4_real64, 1.054356583e-05_real64)]
+
+! ---- the host transform (FFTW in single precision, mlxf_test_fftw) and the workflow benchmark ----
+
+! the refusal of a host transform in a build without FFTW, and the install it names
+character(len=*), parameter :: FFTW_MISSING    = 'built without FFTW (brew install fftw, or set FFTW_ROOT and reconfigure)'
+! the largest error of a host transform against its direct sum in double, relative to the largest value
+real(real64),     parameter :: FFTW_DIRECT_TOL = 1.e-5_real64
+
+! a batch of howmany inverse real transforms of length n: row j's bins k = 0..n/2 at in(1 + (j-1)*idist + k*istride),
+! its samples i = 0..n-1 at out(1 + (j-1)*odist + i*ostride); a distance of 0 means the contiguous one (n/2+1, n)
+type :: fftw_rows_spec
+    integer :: n       = 0
+    integer :: howmany = 1
+    integer :: istride = 1
+    integer :: idist   = 0
+    integer :: ostride = 1
+    integer :: odist   = 0
+end type fftw_rows_spec
+
+! the line that opens a benchmark record (SIMPLE's reports' header)
+character(len=*), parameter :: BENCH_HEADER = '*** BENCHMARK RECORD ***'
+
+! one workflow's built-in size (test=bench_workflow size=small|bench): the box, the work in all (particles, planes,
+! directions, or the null workflow's blocks of host arithmetic) and the batch the work is handed over in; for the
+! polar workflows the references per half, the rings' length (pftsz) and the shells kfrom..kto
+type :: workflow_size
+    character(len=16) :: workflow = ''
+    character(len=8)  :: size     = ''
+    integer           :: box      = 0
+    integer           :: nwork    = 0
+    integer           :: batch    = 0
+    integer           :: nrefs    = 0
+    integer           :: pftsz    = 0
+    integer           :: kfrom    = 0
+    integer           :: kto      = 0
+end type workflow_size
+
+! the null workflow's block: this many steps of a chaotic map in double precision, one block per iteration of the
+! team's loop
+integer, parameter :: WORKFLOW_NULL_STEPS  = 400000
+! the GPU's block of particles at size=small (one half's, at most this many; at size=bench a whole half, the polar
+! table benchmark's block): the device's peak memory grows with it, which size=small keeps under 2 GiB a part
+integer, parameter :: WORKFLOW_MATCH_OUTER = 128
+
+type(workflow_size), parameter :: WORKFLOW_SIZES(6) = [&
+    &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
+    &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
+    &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
+    &workflow_size(workflow='insert', size='bench', box=160, nwork=6000, batch=MAXIMGBATCHSZ), &
+    &workflow_size(workflow='match', size='small', box=64, nwork=18000, batch=WORKFLOW_MATCH_OUTER, nrefs=1000, &
+    &pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='match', size='bench', box=160, nwork=6000, nrefs=2500, pftsz=182, kfrom=2, kto=62)]
+
+! the match workflow's data: the seed of its references and weights (particle g's ring is seeded by this plus g),
+! its distinct reference rings per half (references reuse them in turn), the CPU route's and the GPU's tile plan
+integer,      parameter :: WORKFLOW_MATCH_SEED = 2000
+integer,      parameter :: WORKFLOW_MATCH_POOL = 64
+integer,      parameter :: WORKFLOW_MATCH_BT   = 64
+integer,      parameter :: WORKFLOW_MATCH_RT   = 250
+! the reference cost of the dense table on the CPU route, in thread-seconds per pair at the bench case: three times
+! the 5.0 thread-microseconds of SIMPLE's commit message (an M2 Ultra)
+real(real64), parameter :: WORKFLOW_REF_MATCH  = 1.5e-5_real64
+
+! the insert workflow's planes: batch b of the size's batches is the seeded case WORKFLOW_INSERT_SEED + b
+integer,      parameter :: WORKFLOW_INSERT_SEED    = 1000
+! the reference cost of the insertion on the CPU route, in thread-seconds per plane copy at box 160: three times
+! 5.7 Mflop at 1.9 GFLOP/s (both derived from a recorded run); above it a stage is flagged as a slow baseline
+real(real64), parameter :: WORKFLOW_REF_INSERT     = 9.e-3_real64
+integer,      parameter :: WORKFLOW_REF_INSERT_BOX = 160
 
 end module mlxf_test_defs

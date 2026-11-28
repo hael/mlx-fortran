@@ -96,7 +96,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
   - **defs/** — the constants and vocabularies shared by more than one module of mlx-fortran (exported = defs, local = stay)
     - `mlxf_defs.f90` — the constants and vocabularies more than one module uses: the hard-error status, the devices, the dtypes
   - **test/** — test-only code compiled into mlxf_test_exec: framework/ (assertions, the suite registry, the ABI probe), toys/ (the toys that mirror SIMPLE, one folder per toy), oracles/ (their independent references), bench/ (the benchmarks)
-    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms, the user-facing costs, the Cartesian pose refinement and the gridding reconstructor's insertion
+    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms, the user-facing costs, the Cartesian pose refinement, the gridding reconstructor's insertion and the workflows (a toy's CPU route against the GPU, with one submodule per workflow)
       - `mlxf_bench_blas.f90` — the crossover of BLAS and MLX matrix products: sgemm and cgemm on the host against matmul on MLX's devices
       - `mlxf_bench_cartft.f90` — benchmark of the toy Cartesian pose refinement at SIMPLE's sizes: one part's share of a pass of continuous refinement, timed
       - `mlxf_bench_insert_probe.f90` — the protected-update probe: SIMPLE's gridding insertion as one Metal kernel with atomic float32 deposits, against the oracle
@@ -107,9 +107,17 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_recon_pcg.f90` — benchmark of the toy reconstructor_pcg at SIMPLE's boxes: transforms, timing, profile, probe, accuracy
       - `mlxf_bench_reconstructor.f90` — the gridding reconstructor's benchmark: the design's probes, the accuracy, repeatability and driver of its forms at n = 160
       - `mlxf_bench_user_costs.f90` — the costs a porter meets: evaluation per step against batched, element reads, copies against the shared buffer, warm compiled callbacks
-    - **framework/** — the test library: assertions and the summary, the suite registry, the test definitions, the NaN-safe reductions, and the ABI probe of the generated layer (a C header, its echo functions compiled by Apple's clang, and the tester)
+      - `mlxf_bench_workflow.f90` — the workflow benchmark: a toy's workflow run in a part's share as SIMPLE runs it, on the toy's CPU route (mode=cpu) or with the GPU (mode=gpu), timed and written as a benchmark record; mode=agree compares the two
+      - `mlxf_bench_workflow_insert.f90` — the workflow benchmark's insert workflow: a part's planes inserted per half as calc_3Drec inserts them (gathered, inserted per batch, compressed, density corrected), on the host route or the device's pull
+      - `mlxf_bench_workflow_match.f90` — the workflow benchmark's match workflow: a part's particles scored against both halves' references in the dense table, as SIMPLE's strategy fills it, on the host route with FFTW's transform or on the device's fused tail
+      - `mlxf_bench_workflow_null.f90` — the workflow benchmark's null workflow: a fixed amount of host arithmetic, the same in both modes, that tests the framework (the parts, the passes, the records, the agreement)
+    - **framework/** — the test library: assertions and the summary, the suite registry, the test definitions, the NaN-safe reductions, the host transform (FFTW, test code only) and the benchmark records, with their testers, and the ABI probe of the generated layer (a C header, its echo functions compiled by Apple's clang, and the tester)
       - `mlxf_abi_tester.f90` — the ABI probe: every argument and result class of the generated bind(c) layer echoed by C, and the C layouts
+      - `mlxf_test_bench_io.f90` — benchmark records in the layout of SIMPLE's reports: a header, `label : value` lines and stage times with their shares, appended per part to <dir>/<FAMILY>_BENCH_PART<p>.txt, and read back
+      - `mlxf_test_bench_io_tester.f90` — tests of the benchmark records (mlxf_test_bench_io): the header lines as SIMPLE's reports write them, two records appended and read back, the stages' shares
       - `mlxf_test_defs.f90` — what test modules share: the polar pipeline's constants, tunables, tolerances and behaviourless records
+      - `mlxf_test_fftw.f90` — the host transform of test code: FFTW in single precision (batched inverse real transforms of rows, 3D real transforms) behind plans, and its stub without FFTW
+      - `mlxf_test_fftw_tester.f90` — tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec

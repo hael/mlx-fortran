@@ -11,8 +11,9 @@ contains
         type(parameters),    intent(in)    :: params
         integer,             intent(in)    :: nrefs
         integer,             intent(in)    :: pfromto(2), kfromto(2)
-        real(real32) :: dang, ang
-        integer      :: i, irot, k, st
+        character(len=:), allocatable :: refusal
+        real(real32)                  :: dang, ang
+        integer                       :: i, irot, k, st
         call self%kill
         if( params%pftsz < 2 .or. mod(params%pftsz, 2) /= 0 )then
             self%msg = 'polarft_calc%new: refused: pftsz must be even and at least 2'
@@ -58,7 +59,16 @@ contains
         self%nthr       = params%nthr
         self%cc_objfun  = params%cc_objfun
         ! the host backend's block kernel works in its team's own arrays, as SIMPLE's
-        if( .not. self%l_mlx ) call new_block_work(self, self%nthr)
+        if( .not. self%l_mlx )then
+            self%l_fft = params%l_fft
+            call new_block_work(self, self%nthr)
+            if( len(self%msg) > 0 )then
+                refusal = self%msg
+                call self%kill
+                self%msg = refusal
+                return
+            endif
+        endif
         ! SIMPLE's polar coordinates in single precision: h = sin(a) k, k = -cos(a) k
         allocate(self%polar(2, kfromto(1):kfromto(2), self%nrots))
         dang = 2._real32 * acos(-1._real32) / real(self%nrots, real32)
@@ -147,6 +157,7 @@ contains
         self%slot_ieo      = 0
         self%msg           = ''
         self%l_mlx         = .false.
+        self%l_fft         = .false.
         self%nthr          = 1
         self%rnd_seed      = 0
         self%l_keys        = .false.

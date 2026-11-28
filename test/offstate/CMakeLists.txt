@@ -2,7 +2,8 @@
 #
 # The off-state build of the toys, a project of its own: the host files of the toy classes and their glue
 # submodules (scripts/toy_seam.txt names both), compiled without USE_MLX, so that the glue is its stubs, with
-# mlxf_test_defs, the fixture of the polar host route and the program mlxf_offstate_exec. The flags are the library's (cmake/CompilerConfig.cmake); no
+# mlxf_test_defs, the fixtures of the host routes, mlxf_test_fftw without FFTW (its stub) and the program
+# mlxf_offstate_exec. The flags are the library's (cmake/CompilerConfig.cmake); no
 # path leads to the library's modules and nothing links it, so a host file that imports an MLX name does not
 # compile here. scripts/check_toy_offstate.sh configures, builds and runs it in Debug and Release; the library's
 # build does not include it and it registers no CTest entry.
@@ -56,10 +57,12 @@ if(NOT _sources)
     message(FATAL_ERROR "No host or glue file in ${_ledger}.")
 endif()
 
-# with them the test definitions and the fixture of the polar host route, plain Fortran both
+# with them the test definitions, the fixtures of the host routes and the host transform's stub branch (no
+# MLXF_HAVE_FFTW here, so no FFTW), plain Fortran all
 add_executable(mlxf_offstate_exec "${CMAKE_CURRENT_LIST_DIR}/mlxf_offstate_exec.f90" ${_sources}
     "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_defs.f90" "${MLXF_OFFSTATE_ROOT}/src/test/toys/polar/mlxf_polarft_host_fixture.f90"
-    "${MLXF_OFFSTATE_ROOT}/src/test/toys/recon/mlxf_reconstructor_host_fixture.f90")
+    "${MLXF_OFFSTATE_ROOT}/src/test/toys/recon/mlxf_reconstructor_host_fixture.f90"
+    "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_fftw.f90")
 set_target_properties(mlxf_offstate_exec PROPERTIES
     LINKER_LANGUAGE          Fortran
     Fortran_MODULE_DIRECTORY "${PROJECT_BINARY_DIR}/modules")

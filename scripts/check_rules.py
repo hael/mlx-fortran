@@ -142,6 +142,10 @@ Rules:
   cbsig      the procedures C++ calls keep C's passing modes: each dummy of the four callbacks of CALLBACKS is
              declared with or without value as C passes it (a dummy the procedure ignores, which no test can
              observe, included)
+  fftw       FFTW is test code's, behind one module: a name of FFTW's single-precision API (fftwf_...) and a
+             bind(c) to FFTW (name='fftw...') stand only in FFTW_HOME (src/test/framework/mlxf_test_fftw.f90); no file
+             under src/core or src/defs names MLXF_HAVE_FFTW; the library's CMake and package files (CMakeLists.txt,
+             src/CMakeLists.txt, cmake/*; comments aside) never name FFTW: it is linked to mlxf_test_exec only
   humandocs  the pages of HUMANDOC_DIRS (doc/algorithms/) are written for people and carry none of the record's
              labels outside fenced code: no section sign, no path into doc/implementation_notes/ or
              doc/history/, no date, no plan or run name (the basenames of doc/implementation_notes/, a report's
@@ -838,6 +842,36 @@ def cmake_files(root):
         for f in sorted(files):
             if f == 'CMakeLists.txt' or (rel_d == 'cmake' and f.endswith('.cmake')):
                 out.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/'))
+    return out
+
+
+FFTW_HOME = 'src/test/framework/mlxf_test_fftw.f90'
+FFTW_NAME = re.compile(r'\bfftwf_\w+', re.I)
+BIND_FFTW = re.compile(r'\bbind\s*\(\s*c\s*,\s*name\s*=\s*[\'"]fftw', re.I)
+HAVE_FFTW = re.compile(r'\bMLXF_HAVE_FFTW\b')
+# the library's CMake and package files, which never name FFTW (test/CMakeLists.txt links it to mlxf_test_exec)
+LIBRARY_CMAKE = ('CMakeLists.txt', 'src/CMakeLists.txt')
+
+
+def check_fftw(root, files, out):
+    for rel in files:
+        lines = read(root, rel).split('\n')
+        for k, line in enumerate(lines, 1):
+            raw = raw_code(line)
+            if rel != FFTW_HOME and (FFTW_NAME.search(raw) or BIND_FFTW.search(raw)):
+                out.append('%s:%d: fftw: an FFTW name or binding outside %s' % (rel, k, FFTW_HOME))
+            if (rel.startswith(CORE) or rel.startswith(DEFS)) and HAVE_FFTW.search(line):
+                out.append('%s:%d: fftw: the library names MLXF_HAVE_FFTW' % (rel, k))
+    lib = list(LIBRARY_CMAKE)
+    cmake_dir = os.path.join(root, 'cmake')
+    if os.path.isdir(cmake_dir):
+        lib += ['cmake/' + f for f in sorted(os.listdir(cmake_dir)) if os.path.isfile(os.path.join(cmake_dir, f))]
+    for rel in lib:
+        if not os.path.isfile(os.path.join(root, rel)):
+            continue
+        for k, line in enumerate(read(root, rel).split('\n'), 1):
+            if re.search(r'fftw', re.sub(r'#.*', '', line), re.I):
+                out.append('%s:%d: fftw: the library\'s CMake or package file names FFTW' % (rel, k))
     return out
 
 
@@ -1648,6 +1682,7 @@ def main():
     check_devquery(root, files, out)
     check_docex(root, out)
     check_humandocs(root, out)
+    check_fftw(root, files, out)
     check_cbsig(root, out)
     check_parity(root, files, api, out)
     check_seam(root, files, out)

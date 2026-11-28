@@ -123,8 +123,13 @@ Quantities are in the text; numbers are never reused.
    slows the GPU pass).
 6. **The host transform is FFTW,** single precision, optional, for `mlxf_test_exec` only.
    - Found through `FFTW_ROOT`, pkg-config (`fftw3f`) or Homebrew's prefix; when found, the definition
-     `MLXF_HAVE_FFTW` and the libraries `fftw3f` and, when present, `fftw3f_omp` (else `fftw3f_threads`, else
-     serial 3D transforms with one printed line) go on `mlxf_test_exec`. Configuration prints which.
+     `MLXF_HAVE_FFTW` and the libraries `fftw3f` and, when present, `fftw3f_threads` (else `fftw3f_omp`, else
+     serial 3D transforms with one printed line) go on `mlxf_test_exec`, SIMPLE's order, which keeps one OpenMP
+     runtime in the process (ruling R3 a; the plan first named `fftw3f_omp` first). Configuration prints which.
+   - By ruling R3: a cube gets FFTW's own threads only when a dimension reaches 200 or the third 100 (SIMPLE's gate
+     for its images), else a one-thread plan; a team shares one one-thread plan made on its first thread's buffers,
+     which FFTW allocated (`fftwf_alloc_*`, `fftwf_free`, in `mlxf_test_fftw`), each thread executing it on its own;
+     the row plan is aligned (no `FFTW_UNALIGNED`).
    - One module, `src/test/framework/mlxf_test_fftw.f90`, holds every `bind(c)` interface to FFTW and a stub
      branch without the definition (a status and the message "built without FFTW"). Plans are made serially,
      outside any parallel region; inside a region only the new-array execute calls run.
@@ -161,7 +166,7 @@ Quantities are in the text; numbers are never reused.
       SIMPLE's commit message, on an M2 Ultra), `reproject` 36 thread-nanoseconds per sample (three times
       the *derived* 12), `insert` 9 thread-milliseconds per plane copy at box 160 (three times 5.7 Mflop at
       the *derived* 1.9 GFLOP/s). `pose` and `pcg` have no reference and say so.
-12. **The timing protocol.** The machine idle (the one-minute load under 1.0 before each go, recorded); per
+12. **The timing protocol.** The machine idle (the one-minute load at most 2.0 before each go, recorded; ruling R2); per
     mode a warm pass, then `passes=9` timed passes, the median of the 6 that remain after the 3 slowest are
     dropped (the house convention); two invocations per mode, interleaved CPU, GPU, CPU, GPU. A workflow whose
     pass exceeds 60 s runs 3 passes and reports all three. The spread allowed between a mode's two invocations
@@ -395,7 +400,7 @@ and what is left open.
 | `doc/policies/toy_example_policy.md` | section 8, point 4 | 3, 11, 12, 13, 14 |
 | `doc/policies/test_environment_policy.md` | the benchmark paragraph | 4, 14 |
 | `doc/code_base_map.md` | regenerated | 1, 2, 3, 4, 11, 12, 13, 14 |
-| `test/CMakeLists.txt` | FFTW's detection, `MLXF_HAVE_FFTW`, the sources' list if needed | 1 |
+| `test/CMakeLists.txt` | FFTW's detection, `MLXF_HAVE_FFTW`, the sources' list if needed | 1, 3 |
 | `cmake/` (folder) | a find module for FFTW, if needed | 1 |
 | `test/offstate/` (folder) | the stub branch compiled; the classes asked for their host routes | 1, 3, 11, 12, 13 |
 | `src/test/framework/` (folder) | new `mlxf_test_fftw`, `mlxf_test_bench_io` and their testers; `mlxf_test_defs` (sizes, flags' figures, `l_fft`); the registry's rows; `mlxf_test_utils` if needed | 1, 2, 3, 4, 11, 12, 13, 14 |
@@ -426,3 +431,361 @@ and what is left open.
 ## Progress
 
 (one entry per phase, written by the runs)
+
+### Phase 0, the base (2026-11-28, 12:46 to 13:41, local M5 Ultra; run `mlxf_workflows_a`)
+
+- **Base:** `da6a932f1e0bc208ecf3aebcb3e91031b7966314` with the maintainer's uncommitted formatter pass as working-tree
+  edits (ruling R1): 31 files, listed by `git status --short` in
+  `scratch/keep/phase0/base_status.txt` (paths here are under `/Users/hael/agent_runs/mlxf_workflows_a`).
+- **Machine** (*measured*): Apple M5 Ultra, 30 cores, 103,079,215,104 B; macOS 27.2.1; Homebrew GCC 16.2.0
+  (`gfortran-16`), CMake 4.5.1; MLX 0.32.4, mlx-c 0.8.0 (Homebrew), FFTW 3.3.11 (`libfftw3f`, `_omp`, `_threads`
+  in `/opt/homebrew/lib`, not yet linked).
+- **Files changed:** this plan only: this entry, and decision 12's idle sentence rewritten by ruling R2 ("the
+  one-minute load at most 2.0 before each go, recorded"). R2 (Hans, 2026-11-28) answered this phase's first stop:
+  the idle M5 held a load of 1.39 to 1.88 with every process under 4 % CPU, so the 30-minute wait for "under 1.0"
+  ran out (`scratch/keep/phase0/timing_stop1.log`, `idle_evidence.txt`).
+- **Exit items:**
+  - Both builds without warnings: Debug and Release from scratch in `scratch/build_{Debug,Release}` with
+    `-DMLXF_WERROR=ON`, 0 warnings (`scratch/keep/phase0/logs/build_{Debug,Release}.log`).
+  - The gates pass: `check_tree` passed; fast gate 13/13 in Debug (32.62 s) and Release (17.71 s); installs rc 0
+    (`logs/fast_gate.log`, `logs/install_*.log`); `unit_core` sees 1 GPU device, 216/216 (`logs/unit_core_release.log`).
+  - The identity set (Release, `scratch/keep/tools/identity.sh`, copied from K7 with its paths changed): 364 lines,
+    SHA-256 `e2d65e8861d23ef7d731960e17269c6ecaed23fc46d735a1dc37f0bb4d33dba5` (*exact*, the same as the
+    last verified value at `6102d7f`), 14 invocations rc 0; `check_toy_offstate.sh --exec` rc 0
+    (`scratch/keep/phase0/identity/`). **Frozen** as the identity of every later phase.
+  - The four rates twice: `scratch/keep/phase0/timing.sh` through `scripts/run_parts.sh`, Release, `nthr=10`,
+    interleaved (insertion at one part, at three parts, dense at one part; then again), 13:39:52 to 13:40:45, load
+    before and after every step 1.71 to 2.53 (`timing.log`, each step's `<tag>.log` and directory, series in
+    `bench_reconstructor.series.tsv` and `bench_polar_table.series.tsv`). All *measured*:
+
+    | Step | Keys | go to last exit (s) | summed median rate | summed best-pass rate |
+    | --- | --- | --- | --- | --- |
+    | insertion, 1 part | `bench_reconstructor suite=driver form=pull` | 0.755, 0.765 | 13,043, 12,773 plane copies/s | 13,531, 13,887 |
+    | insertion, 3 parts | as above | 1.500, 1.483 | 18,893, 19,099 | 23,956, 26,266 |
+    | dense, 1 part | `bench_polar_table suite=time case=2500_1 tail=metal bt=64 rt=250 passes=9` | 2.037, 2.038 | 2.9780e7, 2.9709e7 pairs/s | 2.9850e7, 2.9801e7 |
+
+  - **The frozen spread of decision 12: 2.3 %** (*derived*). The base's spread on the insertion at three parts is
+    the larger of the two invocations' relative differences in go-to-last-exit seconds (1.15 %) and in summed
+    median rate (1.09 %), so 1.15 %. Twice that is 2.29 %, rounded up to 2.3 %, which is above the 2 % minimum
+    (`scratch/keep/phase0/spread.txt`).
+  - **The base's rates, frozen** (*measured*, summed median rate): a later GPU rate reproduces a base rate when
+    it lies within the two invocations' range widened by 2.3 % at each end. The ranges: insertion at one part
+    12,480 to 13,340 plane copies/s; at three parts 18,460 to 19,540; dense score at one part 2.903e7 to
+    3.046e7 pairs/s.
+  - No edit outside this plan (the Progress entry and R2's sentence); `git status` otherwise equals the base's.
+- **Decisions taken under delegation:**
+  - All four rates come through `run_parts.sh` with `nthr=10`, the one-part steps included, so that every rate
+    has the same row format.
+  - The dense score's form is `tail=metal bt=64 rt=250 passes=9`: K1's kept fused tail (the GPU pass's form
+    under decision 4), with the tile plan of the identity set's timing rows.
+  - The case file `scratch/keep/phase0/polar_case.txt` (`[case 2500_1]`: `nspace` 2,500, one state, `nrefs` 2,500,
+    `pftsz` 182, `kfrom` 2, `kto` 62) uses `nptcls` 2,000, one part's share of the workflow's 6,000 particles at
+    `nparts=3` (the same values as the M5's earlier `2500_1` case).
+  - The spread's measure was fixed in the journal before the timed runs: the larger relative difference of
+    go-to-last-exit seconds and summed median rate, both decision 12's median measures. The best-pass rate's
+    9.6 % at three parts is recorded but not used.
+  - Reproduction is defined as above, as the range of the two invocations, not their mean.
+- **What it means, in short:** the base builds cleanly and its gates and identity set match the last verified
+  state. The machine's idle load is about 1.5, so timed steps start at 2.0 or below (R2). Two invocations of the
+  three-part insertion agree to about 1 %, so modes and repeats are allowed 2.3 % between invocations. The
+  insertion at one part (13,500 to 13,900 plane copies/s at the best pass) matches K6's 13,600 to 13,700, and
+  the dense score (2.98e7 pairs/s) matches K1's 2.96e7 for the fused tail at `2500_1`. At three parts the
+  best-pass sum (24,000 to 26,300) lies above K6's 21,600 to 22,600, and it scatters (9.6 %), so the median is
+  the measure.
+
+### Phase 1, the framework (2026-11-28, 13:42 to 14:15, local M5 Ultra; run `mlxf_workflows_a`)
+
+- **Base:** as Phase 0 (`da6a932` with the formatter pass, ruling R1). Paths below are under
+  `/Users/hael/agent_runs/mlxf_workflows_a/scratch/keep/phase1` unless they are the repository's.
+- **Files changed:** `test/CMakeLists.txt` (FFTW's detection); `test/offstate/CMakeLists.txt` and
+  `test/offstate/mlxf_offstate_exec.f90` (the stub branch compiled and its refusal checked);
+  `src/test/framework/mlxf_test_defs.f90` (`FFTW_MISSING`, `FFTW_DIRECT_TOL`, `fftw_rows_spec`, `BENCH_HEADER`,
+  `workflow_size`, `WORKFLOW_NULL_STEPS`, `WORKFLOW_SIZES`), `mlxf_test_registry.f90` (the bench row `workflow`, the
+  sub-suites `test_fftw` in area fft and `test_bench_io` in area io), `framework.inf`; `src/test/bench/bench.inf`;
+  `scripts/check_rules.py` (rule `fftw`); `doc/code_base_map.md` (regenerated); this plan. New:
+  `src/test/framework/mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90`, `mlxf_test_bench_io.f90`,
+  `mlxf_test_bench_io_tester.f90`; `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_null.f90`;
+  `scripts/run_workflow.sh`, `scripts/workflow_summary.py`. No file outside the table; none under `src/core`,
+  `src/defs` or `build/gen`.
+- **Exit items:**
+  - `scripts/run_workflow.sh null nparts=3 nthr=10 size=small` (Release): six part files, each with two records
+    (one per invocation), and the summary (`null_small/BENCH/`, log `null_small.log`). The two modes agree within
+    the frozen spread: headline 0.2863 s on the CPU route, 0.2874 s with the GPU, ratio 0.996 (*measured*, 0.4 %
+    from 1, under 2.3 %); each mode's own spread 1.07 % and 0.86 % (*measured*); MLX peak 0 in both modes (the
+    null workflow makes no MLX array in either). Load before the invocations 1.85 to 1.91 (R2).
+  - The planted violations of section 6 that concern Phase 1 each fail and are removed (`plants/`): an FFTW call in
+    a toy's host file (`plant1_call.log`) and a `bind(c)` to FFTW there (`plant2_bind.log`), both rule `fftw`;
+    `MLXF_HAVE_FFTW` in `src/core/runtime/mlxf_version.f90` (`plant3_core.log`); in addition FFTW named in
+    `src/CMakeLists.txt` (`plant3b_cmake.log`); a `mode=cpu` pass that makes an MLX array (`plant4.py`,
+    `plant4_run/run.log`: the part exits 1, its record's status is "refused: mode=cpu made MLX arrays", MLX peak
+    16,388 B; `workflow_summary.py` refuses the record and exits 1). Each planted file was restored to its bytes.
+  - The common gate (`logs/`): Debug and Release built from scratch by the run's recipe, 0 warnings
+    (`p1f_build_*.log`); the fast gate 13/13 in both (Debug 32.52 s, Release 17.52 s against Phase 0's 17.71 s:
+    no growth, *measured*; `p1f_gate.log`); `scripts/check_tree.sh` passed (rule `fftw` included); `unit_fft`
+    223/223 and `unit_io` 932/932 in Release (`unit_fft_release.log`, `unit_io_release.log`; the new sub-suites:
+    `test_fftw` 29 assertions, `test_bench_io` 15); `scripts/check_toy_offstate.sh --exec` rc 0; the formatters on
+    every touched Fortran file (0 rewritten after the last edit).
+  - The identity set equals Phase 0's byte for byte: 364 lines, SHA-256
+    `e2d65e8861d23ef7d731960e17269c6ecaed23fc46d735a1dc37f0bb4d33dba5` (*exact*; `identity_final/`).
+  - No FFTW in the library: its link line (`src/CMakeFiles/mlxf.dir/link.txt`) names none, `libmlxf.a` holds no
+    FFTW symbol, the installed `mlxf.pc` and CMake package files name none, and `scripts/check_install.sh` passes
+    without naming it (`logs/p1_check_install.log`). `mlxf_test_exec` links `libfftw3f` and `libfftw3f_omp`.
+  - The FFTW checks (`test_fftw`, Release): the rows (length 364, 6 rows, contiguous and interleaved) 1.36e-7 of
+    the largest value against their direct sums in double; the 64³ forward transform 1.58e-7 and its inverse
+    4.18e-7 against the separable direct sums (*measured*; the bound `FFTW_DIRECT_TOL` 1e-5 is the plan's,
+    *guessed*); a team of 4 gives one thread's bytes for the rows and for the cubes.
+- **Frozen in this phase** (*guessed* sizing rule of decision 3, for the null workflow): `size=small` 15,000 blocks,
+  `size=bench` 60,000 blocks of 400,000 steps; at `nparts=3 nthr=10` a small pass takes 0.29 s (*measured*).
+- **Decisions taken under delegation:**
+  - FFTW is detected inline in `test/CMakeLists.txt` (FFTW_ROOT, pkg-config, Homebrew's prefixes), with no find
+    module under `cmake/`, so that no CMake file of the library names it; its version (`MLXF_FFTW_VERSION`) is
+    pkg-config's, and `MLXF_FFTW_THREADS` is 1 for `fftw3f_omp` and 2 for `fftw3f_threads`.
+  - Homebrew's `libfftw3f_omp` links LLVM's `libomp` while `mlxf_test_exec` uses GCC's `libgomp`: two OpenMP
+    runtimes in one process. Decision 6's order is kept (it links and every check passes); the threaded 3D
+    transforms of Part B run on `libomp`'s threads beside the toys' `libgomp` teams, which Part B should watch.
+  - Homebrew's FFTW 3.3.11 has no SIMD codelets on arm64 (`fftwf_alignment_of` is 0 at every offset, *measured*):
+    the CPU route's transforms are scalar. Recorded for the flags of decision 11 and the page; the alignment check
+    accepts either a refusal or the aligned copy's bytes.
+  - Plans use `FFTW_ESTIMATE` (the same plan in every process); row plans add `FFTW_UNALIGNED` and
+    `FFTW_PRESERVE_INPUT`, so that a team may run them on any buffers; 3D plans keep FFTW's alignment and check it
+    at execution. Executions return an integer status (`fftw_status_text` names it outside the region), since a
+    region builds no string.
+  - The testers enter existing areas as sub-suites: `test_fftw` in `fft`, `test_bench_io` in `io` (no CTest
+    entry; the budget stays 13).
+  - The 3D direct sums are separable (the full sum along one axis at a time, in double); the inverse is judged on
+    the direct spectrum rounded to single.
+  - The record: labels padded to the header's width (16), stage lines `stage <name> : <s> s (<share> %)`, the
+    context block (workflow, mode, size, the split, the share, the box, MLX's and FFTW's versions, the chip, the
+    cores, the memory, the forms), the passes, the clocks of go and of the end of the timed passes, MLX's peak and
+    cache, a status. The peak resident size and footprint, the invocation's number and the load are appended by
+    `run_workflow.sh` from each part's timer, since test code binds no C library entry outside the library.
+  - The headline of an invocation is (the last part's end of its timed passes less the first part's go) over the
+    passes, on the clock every process shares; a mode's is the median of its invocations; a stage's is the slowest
+    part's profile seconds; each part also records the median of its passes after the 3 slowest are dropped.
+  - `run_workflow.sh` runs one untimed seed invocation at one part for a series without a measured row, because
+    `run_parts.sh`'s guard predicts a split only from earlier rows; the seed is kept under `runs/` and is not in
+    the table. The executable is `MLXF_TEST_EXEC`, else the checkout's `build/bin/mlxf_test_exec`.
+  - A workflow is an abstract type of stages (prepare, stage k, settle, units, context, agree, kill); the driver
+    times around the calls, and each workflow is one submodule whose type is declared in the parent (a submodule
+    calls no private procedure of its parent). `mode=agree` reads `nthr` and `size` (default small).
+  - `scripts/workflow_summary.py` holds the frozen spread as `WORKFLOW_SPREAD = 0.023` and decision 11's 6.0 as
+    `WEAK_SCALING`; a reference cost reaches it as a record line `reference <stage>` from `mlxf_test_defs`.
+- **What it means, in short:** the framework runs end to end. One command starts three parts per mode, gates them
+  on one go file, writes a record per part in SIMPLE's layout and a summary table; FFTW is found, linked to the
+  test executable only and agrees with direct sums to about 1e-7; the identity set and the off-state check are
+  unchanged. With identical work in both modes (the null workflow) the two modes agree to 0.4 %, so the frozen
+  2.3 % is enough to tell modes apart when the work differs.
+
+### Phase 2, the workflow `insert` (2026-11-28, 14:15 to 15:05, local M5 Ultra; run `mlxf_workflows_a`)
+
+- **Base:** as Phase 0 (`da6a932` with the formatter pass, R1). Paths below are under
+  `/Users/hael/agent_runs/mlxf_workflows_a/scratch/keep/phase2`. Timed steps at a load of at most 2.0 (R2): the loads
+  before each go were 1.28 to 1.99 (*measured*; the run_parts logs under `table/runs`, `small/runs`, `base/`).
+- **Files changed:** new `src/test/bench/mlxf_bench_workflow_insert.f90` (the workflow); `src/test/bench/mlxf_bench_workflow.f90`
+  (the suite `insert`, a refusal message on every workflow, each stage's seconds inside the timed passes, stages
+  of one name summed); `src/test/framework/mlxf_test_defs.f90` (the two sizes, `WORKFLOW_INSERT_SEED`,
+  `WORKFLOW_REF_INSERT` and its box); `scripts/run_workflow.sh` (`all` is `insert`); `scripts/workflow_summary.py` (the
+  summed median rate per invocation, stages of one name); `doc/code_base_map.md`; this plan. No toy class changed.
+- **Exit items:**
+  - `mode=agree` passes bit for bit at both sizes on the final build (`agree_final/`): the stored halves and the
+    corrected halves of the host route and of the pull are the same bits, 0 of 811,008 words at `size=small` and 0
+    of 12,441,600 at `size=bench` (*exact*). The planted violation of section 6 for this workflow: one plane's weight
+    one unit in the last place higher on the host route makes the agreement fail (479 words of the stored halves,
+    455 of the corrected; `plants/plant_ulp.log`), then removed (the toy file is the base's bytes).
+  - The GPU pass at three parts reproduces Phase 0's rate within the frozen spread: its summed median rate (each
+    part's plane copies over its median pass, summed; the definition of Phase 0's figure) is 19,477 and 18,927
+    plane copies per second (*measured*, `table/series/insert_bench.tsv`), inside Phase 0's 18,460 to 19,540. Phase
+    0's own benchmark rerun on this build gives 12,678 and 13,303 at one part and 19,097 and 19,121 at three
+    (`base/`, inside both frozen ranges).
+  - The first row of the table (`table/BENCH/WORKFLOW_SUMMARY.md`, two invocations per mode, CPU, GPU, CPU, GPU;
+    every number *measured*):
+
+    | `insert`, `size=bench`, `nparts=3 nthr=10` | CPU route (s per pass) | GPU (s per pass) | CPU / GPU | Flags |
+    | --- | --- | --- | --- | --- |
+    | the planes' preparation | 0.00708 | 0.0138 | 0.51 | weak scaling (0.60) |
+    | `insert_planes_batch` | 2.346 | 0.300 | 7.83 | weak scaling (0.93); slow baseline (1.30 of the reference) |
+    | `compress_exp` | 0.0107 | 0.0159 | 0.67 | weak scaling (0.59) |
+    | `sampl_dens_correct` | 0.00624 | 0.00627 | 1.00 | weak scaling (1.00) |
+    | **headline** (2.389, 2.383 / 0.3326, 0.3355) | **2.386** | **0.334** | **7.14** | spreads 0.25 % and 0.85 % |
+
+    Stage seconds are the slowest part's in the profile pass. MLX's peak summed over the GPU pass's parts 2.49e9 B,
+    0 on the CPU route; the largest resident part 2.12e9 B (CPU) and 2.06e9 B (GPU).
+  - Decision 11 at one part, `mode=cpu`, `size=bench` (all 6,000 planes): 2.719 s per pass with 1 thread and
+    2.925 s with 10 (*measured*): the host route's team gives no speed-up, so every stage is flagged "weak
+    scaling". The insertion's cost at three parts is 11.7 thread-milliseconds per plane copy (*derived*: 2.346 s x
+    10 threads / 2,000 copies), 1.30 times the reference's 9 (three times the *derived* 5.7 Mflop at 1.9 GFLOP/s):
+    "slow baseline". With one thread the same insertion costs 0.45 thread-milliseconds per copy (*derived*,
+    2.682 s / 6,000): the baseline's slowness is its team, not its arithmetic. SIMPLE's own scaling is not measured
+    here; the page will say what the flag means.
+  - The common gate on the final source (`logs/`): Debug and Release built from scratch, 0 warnings
+    (`p2f_build_*.log`); the fast gate 13/13 (Debug 32.31 s, Release 14.97 s; `p2f_gate.log`); `check_tree.sh`
+    passed; `check_toy_offstate.sh --exec` rc 0; the identity set equals Phase 0's bytes (`identity_final/`,
+    SHA-256 `e2d65e88...33dba5`, *exact*); the formatters on every touched Fortran file.
+- **Frozen in this phase** (decision 3's *guessed* rule): `size=small` of `insert` is box 64 and 12,000 planes in
+  batches of 500. At `nparts=3 nthr=10` its pass takes 4.96 s on the CPU route and 0.29 s with the GPU, and a
+  part's peak footprint is at most 0.79e9 B (*measured*, `small/`); ratio 17.03 there (the host route at box 64
+  scales worse still).
+- **Decisions taken under delegation:**
+  - The toy has no images, so "the planes' preparation" is the gathering of each batch's orientations and
+    prepared planes from the part's, which `update_state_half_rec` does before it calls the class; the planes
+    themselves (one seeded case of the insertion fixture per batch of the size, seed `WORKFLOW_INSERT_SEED` + batch,
+    plane i in the even half when i is odd, state 1, the case's weights, the identity point group) are made once,
+    untimed, as SIMPLE's images are read before the job.
+  - Each half runs in `calc_3Drec`'s order (init, the batches, `write_state_half_partial`); `sampl_dens_correct`,
+    which SIMPLE runs when it assembles the partials, runs on the half before `kill_state_half_rec`, with the copy of
+    the corrected half. The GPU pass sets the pull explicitly (`REC_FORMS%pull`, tile 8 x 8 x 8).
+  - The agreement asserts identity for the corrected halves too: they are the same quotient of the same bits, and
+    measured identical at both sizes.
+  - The reproduction of Phase 0's rate uses Phase 0's definition (the summed median rate of `run_parts.sh`). A
+    narrower "rated" rate (the insertion and compression stages only) was tried first and read 20,067 to 20,671,
+    above the range, because it leaves out the gathering and the release that Phase 0's pass holds; it was removed
+    from the code before the final build (the timed records of `table/` and `small/` still carry its lines, which
+    added only arithmetic on clock readings to the timed loop).
+  - The GPU pass at one part (`mode=gpu nparts=1`, 6,000 planes per process, 14,804 and 14,839 copies per second) is
+    not Phase 0's one-part figure (1,000 planes per process): fixed costs per half are spread over three times the
+    copies. Reported only.
+  - The reference cost is written into a record only at box 160, the box it was derived for.
+- **What it means, in short:** at three parts of ten threads the GPU makes the insertion workflow about 7 times
+  faster than the toy's CPU route (17 times at box 64), and the GPU side runs at the speed the reconstructor's own
+  benchmark measured. The CPU route is a weak baseline: its team (SIMPLE's colours of h lines, one parallel region
+  per plane copy) is no faster than one thread, which the flags report; the ratio is capacity added to that CPU
+  allocation, not a statement about what a better CPU code would do.
+
+### Phase 3, the workflow `match` (2026-11-28, 14:56 to 17:30, local M5 Ultra; run `mlxf_workflows_a`)
+
+- **Base:** as Phase 0 (`da6a932` with the formatter pass, R1). Paths below are under
+  `/Users/hael/agent_runs/mlxf_workflows_a/scratch/keep/phase3`. Rulings applied: R3 (FFTW beside OpenMP, first, before any
+  transform was written or timed; recorded in decision 6), R5 (the reproduction accepted as shown, below), R6 (this
+  phase added to `test/CMakeLists.txt`'s row of the file table for R3 a's link order). R4 concerns Phases 4 and 11.
+  Timed steps at a load of at most 2.0 (R2): 1.78 to 2.00 before each go (*measured*, the run_parts logs).
+- **Files changed:** `test/CMakeLists.txt` (R3 a: `fftw3f_threads` first); `src/test/framework/mlxf_test_fftw.f90`
+  (R3 b, d: the threads gate `FFTW_THREADS_DIM` 200 and `FFTW_THREADS_DIM3` 100, FFTW's allocator and its buffers
+  `fftw_alloc_cbuf`, `fftw_alloc_rbuf`, `fftw_free_cbuf`, `fftw_free_rbuf`, row plans made on given buffers, aligned,
+  executions on rank-2 arrays with an alignment check), `mlxf_test_fftw_tester.f90` (rows on FFTW's per-thread
+  buffers), `mlxf_test_defs.f90` (`parameters%l_fft`, `polarft_host_table%l_fft`, the polar sizes of
+  `workflow_size`, `match`'s sizes, seed, pool, tile plan, GPU block and reference cost); `src/test/toys/polar/`: `mlxf_toy_polarft_calc.f90` (`l_fft`, the plans, the threads'
+  FFTW buffers), `mlxf_toy_polarft_core.f90` (`new` takes `l_fft`, refuses when the plans cannot be made),
+  `mlxf_toy_polarft_block.f90` (the block kernel's FFTW path, SIMPLE's tile of `PFTC_BLOCK_NR` rows per execution;
+  `ring_inverse_fft`; the buffers and plans made and released), `mlxf_toy_polarft_corr.f90` (`gen_objfun_vals`'s
+  transform through one pair's plan under `l_fft`), `mlxf_polarft_host_fixture.f90` (the table's `l_fft`),
+  `mlxf_strategy3D_tables.f90` (`route_rows` with `l_fft`, `oracle_rows` with the oracle's distances),
+  `mlxf_toy_polarft_objfun_tester.f90` (gate S under `l_fft`, `test_block_fft`); `test/offstate/mlxf_offstate_exec.f90`
+  (the calculator refuses `l_fft` without FFTW); new `src/test/bench/mlxf_bench_workflow_match.f90`;
+  `src/test/bench/mlxf_bench_workflow.f90` (the suite `match`, `l_agree`); `scripts/run_workflow.sh` (`all` is
+  `insert match`); `doc/policies/toy_example_policy.md` (section 8, point 4: both host routes, the polar one under
+  `l_fft` and the gridding one, are timed; the gridding sentence was Phase 2's to change and is fixed here);
+  `doc/code_base_map.md`; this plan. Nothing under `src/core`, `src/defs` or `build/gen`.
+- **Exit items:**
+  - With `l_fft` off the identity set and the off-state table are Phase 0's bytes, shown before anything was timed
+    (`identity/`) and again on the final build (`identity_final/`, SHA-256 `e2d65e88...33dba5`, *exact*). A first
+    version of the checks sat in the sub-suite `polarft_host`, whose assertion count is a line of the identity set
+    (65 to 89, `identity_pre/`): the checks were moved to `polarft_objfun` and the host tester is the base's bytes.
+  - With `l_fft` on (`unit_kernels suite=polarft_objfun`, in the fast gate): gate S for three seeds and both objectives
+    within `POLAR_CC_TOL` (4.98e-7; measured 1.59e-7 to 1.66e-7) and `POLAR_SCORE_TOL` (4.77e-7; 2.30e-7 to 3.03e-7);
+    the block kernel's rows against the oracle's distances within the host route's frozen `POLAR_ROW_FACTOR` e_cpu
+    (4.79e-7; 1.93e-7 to 2.16e-7), no minimising rotation off in 1,760 pairs, every draw on its own rows, a team of
+    four's bytes those of one thread (all *measured*). The planted violation of section 6 (one bin of every
+    transformed pair times 1.001 in the FFTW path) fails 11 checks (`plants/plant_1e-3_objfun.log`), then removed.
+  - FFTW against the direct sum at the bench size (CPU route, one part, 10 threads, two invocations each; the
+    direct sum from a scratch copy of the source whose workflow sets `l_fft` false): `fill_tab` 17.82 and 17.98 s
+    against 51.43 and 51.42 s, 2.86 to 2.89 times faster, the whole pass 2.60 times (*measured*; `table/`,
+    `direct/`): above the house rule's 1.30.
+  - `mode=agree` passes at `size=small` on the final build (`agree_final/`): the routes' rows within 6.13e-7 of each
+    other, under the sum of their frozen bounds 9.59e-7 (2 x `POLAR_ROW_FACTOR` x e_cpu, *derived*), every entry valid
+    or invalid on both, each route's draws on its own rows; the minimising rotation differs in 48 and the drawn one
+    in 61 of 18,000,000 pairs (reported). A one-off at `size=bench` (`agree/`) agreed too (7.04e-7), at a peak
+    footprint of 1.25e11 B (both routes' full rows): it is not part of any gate.
+  - The GPU pass at one part and Phase 0's dense rate, accepted as shown (R5): the workflow's rate (pairs over the
+    fill and the entries) is 2.781e7, 2.798e7 (blocks of 128 particles) and 2.780e7, 2.759e7 (a whole half, Phase
+    0's block) pairs per second, 4.6 % under Phase 0's 2.903e7 to 3.046e7, because every pass memoizes its particles
+    again, as SIMPLE does each iteration, and the next fill rebuilds the device's particle inputs. Phase 0's
+    benchmark rerun on this build gives 2.985e7 and 2.994e7, and the workflow's fill without that second memoization
+    3.058e7 and 3.060e7 (a scratch copy, `diag/`): the kernel runs at the base's speed (all *measured*).
+  - R3 a: `mlxf_test_exec` links `libfftw3f_threads` and GCC's `libgomp`; no library it loads, recursively, is
+    `libomp` (`r3a_otool.log`). R3 d's measurement (a scratch C probe, one batch of 32 rows of 364, FFTW's buffers):
+    aligned 2.55e6 to 2.67e6, unaligned 2.56e6 to 2.67e6 transforms per second over five rounds (*measured*,
+    `r3d/rows_align.log`): equal, as FFTW 3.3.11 from Homebrew has no SIMD codelets on arm64.
+  - The common gate on the final source (`logs/p3f_*.log`): Debug and Release
+    built from scratch, 0 warnings; the fast gate 13/13 (Debug 33.48 s, Release 14.44 s); `check_tree.sh` passed;
+    `check_toy_offstate.sh --exec` rc 0; the formatters on every touched Fortran file.
+- **Frozen in this phase** (decision 3's *guessed* rule): `size=small` of `match` is box 64, 18,000 particles,
+  1,000 references per half, `pftsz` 72, shells 2 to 25 (*guessed*: the bench case's scaled with the box), GPU blocks
+  of 128 particles. At `nparts=3 nthr=10` its pass takes 1.644 s on the CPU route and 0.361 s with the GPU (ratio
+  4.55), and a part's peak footprint is at most 1.47e9 B (*measured*, `small/`).
+- **Decision 11 at one part, `size=bench`** (*measured*, `table/`): 1 thread 195.8 s per pass, 10 threads 20.92 s; the
+  fill scales 9.9 times (178.5 s against 17.99 s), the memoization 8.8 times: no "weak scaling" but the assignment's
+  (4 ms). The fill's cost is 12.0 thread-microseconds per pair (*derived*: 17.99 s x 10 / 1.5e7), under the
+  reference's 15: no "slow baseline". At one part the GPU pass is 3.51 s, ratio 5.96; the fill alone 33.4. The
+  memoization (3.0 s in both modes, 85 % of the GPU pass) is the toy's direct transform (R4: the page says so).
+- **Decisions taken under delegation:**
+  - The toy has no assignment: the stage `assign` reads the batch's entries and takes each particle's best pair (its
+    smallest drawn distance), plain Fortran, the same in both modes.
+  - The data are synthetic as the polar table benchmark's, a particle seeded by its global index so that it is the
+    same in every split; the references (both halves) are memoized once in the preparation (the reference
+    preparation is Part B's `reproject`); every pass sets and memoizes the part's particles.
+  - The GPU's forms are set explicitly: the fused tail, tiles of 64 x 250, one block in flight; the block is a whole
+    half at `size=bench` (the benchmark's) and at most 128 particles at `size=small`, where a whole half's block
+    peaked at 3.06e9 B of MLX memory and 4.1e9 B of footprint per part; probes at 64, 128, 256 particles and a whole
+    half changed a part's pass by under 3 % (`sizing/`). The CPU route uses blocks of `PFTC_BLOCK_NB` under the team.
+  - The agreement of the two routes is judged on their full rows (the sum of their frozen bounds), their validity
+    and each route's draws; the count of minimising rotations that differ is reported, since the fixture's count
+    bound was calibrated on 96 pairs.
+  - The polar host route's plans live in an allocatable array of the calculator, beside its other allocatable
+    members, and are made in `new` on the first thread's buffers; a refused plan refuses `new`.
+- **What it means, in short:** with the GPU, the dense table of 6,000 particles against 2,500 references fills 33
+  times faster than on the toy's CPU route at one part of ten threads, whose scoring scales well and costs less per
+  pair than the reference; the whole pass gains less (6 times at one part, 4.6 at `size=small` and three parts)
+  because the toy memoizes its particles with a direct transform on the host in both modes. FFTW makes the CPU
+  route's inverse transforms 2.9 times faster than the direct sum, and the routes agree within their bounds.
+
+### Phase 4, the first table and the record (2026-11-28, 17:26 to 18:20, local M5 Ultra; run `mlxf_workflows_a`)
+
+- **Base:** as Phase 0 (`da6a932` with the formatter pass, R1); Phase 3's final Release build (no source of the
+  executable changed in this phase). Paths below are under `/Users/hael/agent_runs/mlxf_workflows_a/scratch/keep/phase4`.
+  Ruling applied: R4 (`match`'s memoization stage flagged as the toy's own, the ratio given with and without it).
+- **Files changed:** `scripts/workflow_summary.py` (R4: `TOY_STAGES`, the flag and the second headline); new
+  `doc/algorithms/13_cpu_and_gpu.md` and its section in `doc/algorithms/README.md`; `README.md` (the section "Compare
+  the CPU and the GPU on your machine"); `doc/policies/test_environment_policy.md` (the paragraph of
+  `bench_workflow` and `run_workflow.sh`); new `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_a_report.md`
+  (the plan's report) and `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_report.md` (the run's review
+  report); this plan.
+- **Exit items:**
+  - Decision 12's protocol for `insert` and `match` at `nparts=3 nthr=10`, `size=bench` then `size=small`
+    (`protocol.sh`, `protocol.log`): `BENCH/WORKFLOW_SUMMARY.md` and `.tsv` for both workflows and both sizes, with
+    every invocation's part files and run_parts directories (`bench/`, `small/`). Loads before each go 1.65 to 1.99
+    (*measured*, R2). Every mode's two invocations within the frozen 2.3 % but `match`'s GPU at `size=small` (2.43 %),
+    for which the third invocation ran; all three are reported. The one-part records of Phases 2 and 3 (decision
+    11's measurements) were appended to `bench/BENCH` for the flags (12 records; nothing else of those phases).
+  - `scripts/check_tree.sh` passes, rule `humandocs` included: the new page's links resolve.
+  - The report lists every file changed and every flag.
+- **The table** (*measured*, seconds per pass, CPU route / GPU / ratio; spreads of the two invocations in brackets):
+
+  | `nparts=3 nthr=10` | `size=bench` | `size=small` |
+  | --- | --- | --- |
+  | `insert`, the pass | 2.385 / 0.3218 / **7.41** (0.22 %, 1.54 %) | 4.955 / 0.2908 / **17.04** (0.18 %, 0.78 %) |
+  | `insert_planes_batch` | 2.358 / 0.289 / 8.16; weak scaling (0.93), slow baseline (1.31) | 4.933 / 0.256 / 19.25 |
+  | `match`, the pass | 7.973 / 1.415 / **5.63** (0.27 %, 1.49 %) | 1.643 / 0.3544 / **4.64** (0.68 %, 2.43 % over three) |
+  | `match` without the toy stage (R4) | 6.933 / 0.3829 / **18.11** | 1.442 / 0.158 / **9.12** |
+  | `fill_tab` | 6.898 / 0.2652 / 26.0; no flag | 1.436 / 0.1585 / 9.06 |
+  | `memoize_ptcls` (the toy's stage) | 1.040 / 1.032 / 1.01 | 0.2014 / 0.1964 / 1.03 |
+
+  The flags of decision 11 come from the one-part runs at `size=bench` (`size=small` has none): every `insert` stage
+  "weak scaling" (prep 0.60, insertion 0.93, compression 0.59, correction 1.00) and the insertion "slow baseline"
+  (*derived*: 2.358 s x 10 / 2,000 copies = 11.8 thread-ms per copy against 9); `match`'s
+  `assign` "weak scaling" (0.99, a 2 ms stage), its fill none (9.9 times on 10 threads; 13.8 thread-us per pair at
+  three parts, *derived*, against 15).
+- **Decisions taken under delegation:**
+  - R4's second headline is the mode's headline less the toy stage's profile seconds (the slowest part's), so that
+    the table carries it from the stage times as R4 says; its GPU value at three parts (0.383 s) is above the fill's
+    0.265 s because the three parts share the GPU.
+  - The flags at `size=bench` use the one-part measurements of Phases 2 and 3 (the same code for both workflows'
+    CPU routes), appended to the protocol's output rather than measured again.
+  - The README's command for a small Mac is `nparts=2 nthr=4 size=small` (*guessed* for a 16 GB machine; the small
+    sizes' footprint was measured at three parts only).
+  - The page gives `match`'s ratio a SIMPLE user may expect as lying between the two headlines, nearer the second,
+    since SIMPLE memoizes with FFTW (R4); no number for SIMPLE is claimed.
+- **What it means, in short:** one command now compares the toy's CPU route and the GPU in the same processes and
+  threads, on any Mac. On the M5 Ultra at three processes of ten threads the dense table fills 26 times faster with
+  the GPU against a CPU route that scales and is cheaper per pair than the reference; the insertion gains 7.4 times
+  against a CPU route that does not scale at all, which the flags say. Part B adds the three workflows whose toys
+  have no CPU route yet.
