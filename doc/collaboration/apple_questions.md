@@ -141,6 +141,14 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
       would you recommend building it from `argsort`, `cumsum` and gathers, or a custom kernel?
     - Where: MLX `mlx/backend/metal/indexing.cpp` (`Scatter::eval_gpu`).
     - Meanwhile: we will measure the three forms.
+    - Amended 2026-11-27 (run `mlxf_kernel_k6`, MLX 0.32.4, M5 Ultra): measured at n = 160, two batches of 500
+      planes, 1,000 seeded orientations (2.34e6 voxels, about 232 deposits a voxel). `mlx_scatter_add` with
+      complex64 and float32 updates: repeatable on the CPU device, not on the GPU (about 1.16e6 voxels differ
+      between runs). A custom kernel that pulls (one thread per voxel, each voxel written once, its stencil from a
+      pre-pass) is deterministic, reproduces our host loop's float32 sum bit for bit, and inserts a batch of 500
+      in 0.026 s against 0.034 to 0.038 s for one thread per pixel with atomic adds, so we no longer need a
+      deterministic scatter-add for this insertion. The question stands for the general case (a scatter-add that
+      is repeatable on the GPU, for code that cannot be written as a pull).
 
 13. **Graph compilation called from C.** Status: open.
     - Ask: `mlx_compile` takes a closure; our closure calls back into Fortran. What is the per-call overhead
@@ -579,6 +587,20 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
       on any kernel, then evaluate its output on a CUDA GPU.
     - Meanwhile: on CUDA the test above is expected to fail as MLX's until this is answered, and a kernel passes a
       negative constant as an input, or shifted to be non-negative. The Metal path is unaffected.
+
+## R. Repeatability of scatter-add
+
+41. **Is `scatter_add` on the GPU documented as order-dependent?** Status: open, not sent; found 2026-11-27 with
+    MLX 0.32.4 on an M5 Ultra (run `mlxf_kernel_k6`).
+    - Ask: `mx.scatter_add` (through mlx-c `mlx_scatter_add`) with 1.42e8 float32 or complex64 updates into
+      2.34e6 positions gives the same bits over runs on the CPU device and different bits on the GPU (2,529 of
+      6,174 voxels at a small case, 1.16e6 of 2.34e6 at the large one, every run's digest different). The
+      documentation does not say that the result depends on the order of atomic additions on the GPU. Could the
+      documentation say so, and is a deterministic mode (for example sorted, or segmented) planned?
+    - Where: MLX `mlx/backend/metal/indexing.cpp` (the atomic kernels), `mlx/backend/cpu/indexing.cpp` (the
+      sequential loop).
+    - Meanwhile: the reconstruction's insertion is a pull kernel (question 12's amendment); scatter-add stays the
+      graph form's, a reference on the GPU only.
 
 ## For information (not Apple's to fix)
 

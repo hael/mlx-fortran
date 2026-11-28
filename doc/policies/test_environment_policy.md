@@ -160,6 +160,14 @@ both devices and the fused form on the GPU; the numbers are frozen on seed 1 (`C
 and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4 set it.
 `unit_kernels suite=cartft_calc_n64` is named-only: the middle fixture (box 64, shells 2 to 25) and the
 accumulation tables of both forms.
+`oracle_gridding` asserts the gridding oracle's 13 self-checks. `reconstructor` checks the toy gridding
+`reconstructor` on the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the correction
+on the oracle's own accumulators and the adjoint identity at n = 8; `reconstructor_n16` on 64 seeded planes at
+n = 16 with weights, both halves, a twofold axis and several batches, the driver `calc_3Drec`, the adjoint, the
+pull's batch splits and tile shapes; `reconstructor_host` on the host route (its team, and the table the off-state
+program writes byte for byte). The graph form on both devices and the pull on the GPU are judged by the rows
+`REC_INS_TOLERANCES` of `mlxf_test_defs.f90`, frozen on seed 1 (as rulings R1 to R4 of run `mlxf_kernel_k6` set
+them) and judged on seeds 2 and 3 at twice.
 
 **Benchmarks** are `mlxf_test_exec test=bench_<x> suite=<mode> [key=value ...]`, listed in the registry's
 `BENCHES` table and reached through `run_bench` (`check_test_registry.py` holds the two to each other). They
@@ -214,6 +222,13 @@ the arithmetic is the same, else within `FORMS_REDUCE_TOL` or `FORMS_INSERT_TOL`
 of five and prints decision 3's verdict of the kernel-forms plan; `suite=tail mode=part` is one process of
 `scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_kernel_forms RUN_PARTS_SUITE=tail`) and `suite=sizes mode=compile`
 the first evaluations of new sizes in a fresh process. A key a suite does not read stops it.
+
+`bench_reconstructor` is the gridding insertion at box 160 (1,000 planes in batches of 500): `suite=probe` the design
+probes (`item=scatter|coords|inputs|walk|argsort`), `suite=accuracy` rows T3 and T4 against the reference on the
+form's own coordinates (`seed=`), `suite=repeat` three insertions with their digests, the batch splits and the tile
+shapes, `suite=driver` one half of `calc_3Drec` with its splits and kernel counts, and the driver for
+`scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_reconstructor RUN_PARTS_SUITE=driver RUN_PARTS_UNIT=copies`;
+`form=graph|pull|null`, `device=`, `tile=`). A key a suite does not read stops it.
 
 `bench_cartft` is one part's share of a pass of continuous refinement at box 160 (shells 2 to 62): per batch of
 50 nthr particles the slots staged by the team and the lockstep to every status. `suite=time` is the canonical

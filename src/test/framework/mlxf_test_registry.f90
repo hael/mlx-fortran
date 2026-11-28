@@ -69,6 +69,9 @@ use mlxf_bench_blas,                    only: run_bench_blas
 use mlxf_bench_kernel_forms,            only: run_bench_kernel_forms
 use mlxf_bench_user_costs,              only: run_bench_user_costs
 use mlxf_bench_cartft,                  only: run_bench_cartft
+use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n16_tests, &
+                                              run_all_reconstructor_host_tests, run_all_oracle_gridding_tests
+use mlxf_bench_reconstructor,           only: run_bench_reconstructor
 use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
 implicit none
 private
@@ -83,8 +86,8 @@ end interface
 character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(8) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
-    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft']
+character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
+    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor']
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
 character(len=*), parameter :: NAMED_ONLY(6) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64']
@@ -216,6 +219,12 @@ contains
                 ! cartft_pose_opt: above 0.5 s in Release: the oracle's references and its double-precision reference
                 ! solves (the recovery starts' selection, the noisy fixture's solves) for three seeds and two objectives
                 call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
+                call run_suite('oracle_gridding', run_all_oracle_gridding_tests, suite, ran)
+                call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
+                ! reconstructor_n16: above 0.5 s in Release: three seeds of 64 planes with their copies on each device and
+                ! form, the oracle's references, and the adjoint's explicit rows at n = 16
+                call run_suite('reconstructor_n16', run_all_reconstructor_n16_tests, suite, ran)
+                call run_suite('reconstructor_host', run_all_reconstructor_host_tests, suite, ran)
             case default
                 found = .false.
                 return
@@ -265,6 +274,8 @@ contains
                 call run_bench_user_costs(mode, found)
             case('cartft')
                 call run_bench_cartft(mode, found)
+            case('reconstructor')
+                call run_bench_reconstructor(mode, found)
         end select
     end subroutine run_bench
 

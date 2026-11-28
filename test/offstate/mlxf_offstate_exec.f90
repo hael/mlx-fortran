@@ -5,22 +5,27 @@
 ! same fixture on the host route, asks each toy class for the MLX backend: every one must refuse with "built
 ! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's
 ! calculator for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports
-! the refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. Exit
-! status 1 when a check fails.
+! the refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The
+! gridding reconstructor refuses the MLX backend and writes the table of its host route (calc_3Drec on the host
+! fixture), which a team of four fills with the same bytes. Exit status 1 when a check fails.
 program mlxf_offstate_exec
-use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-use mlxf_test_defs,               only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, parameters, &
-                                        polarft_host_fixture, polarft_host_table, polarft_neigh_table, lm_options, &
-                                        cartft_pose_batch
-use mlxf_toy_polarft_calc,        only: polarft_calc
-use mlxf_toy_projector,           only: projector
-use mlxf_toy_reconstructor_pcg,   only: reconstructor_pcg
-use mlxf_toy_cartft_calc,         only: cartft_calc
-use mlxf_toy_cartft_pose_opt,     only: cartft_pose_opt
-use mlxf_toy_lm_solver,           only: lm_state, lm_begin, lm_advance, lm_answer
-use mlxf_toy_cartft_lm_quadratic, only: cartft_lm_quadratic
-use mlxf_polarft_host_fixture,    only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
-                                        fill_polarft_neigh_table, write_polarft_neigh_table
+use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
+use mlxf_test_defs,                  only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, parameters, &
+                                           polarft_host_fixture, polarft_host_table, polarft_neigh_table, lm_options, &
+                                           cartft_pose_batch, RH_BOX, RH_NPTCLS, builder, rec_partial
+use mlxf_toy_polarft_calc,           only: polarft_calc
+use mlxf_toy_projector,              only: projector
+use mlxf_toy_reconstructor_pcg,      only: reconstructor_pcg
+use mlxf_toy_cartft_calc,            only: cartft_calc
+use mlxf_toy_cartft_pose_opt,        only: cartft_pose_opt
+use mlxf_toy_lm_solver,              only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_cartft_lm_quadratic,    only: cartft_lm_quadratic
+use mlxf_toy_reconstructor,          only: reconstructor
+use mlxf_toy_matcher_3drec,          only: calc_3Drec
+use mlxf_reconstructor_host_fixture, only: make_reconstructor_host_builder, write_reconstructor_host_table
+use mlxf_polarft_host_fixture,       only: make_polarft_host_fixture, fill_polarft_host_table, &
+                                           write_polarft_host_table, fill_polarft_neigh_table, &
+                                           write_polarft_neigh_table
 implicit none
 integer, parameter         :: SEEDS(3) = [1, 2, 3]
 integer, parameter         :: NTEAM    = 4
@@ -45,6 +50,9 @@ type(lm_state)             :: lst
 type(lm_options)           :: lopt
 real(real64)               :: qa(5, 5), qf, qg(5)
 integer                    :: is, nfailed, req, i
+type(reconstructor)        :: grec
+type(builder)              :: gbuild
+type(rec_partial)          :: gone, gteam
 nfailed = 0
 write(*,'(a)') 'mlxf_offstate_exec: built without USE_MLX and without the library'
 ! the polar host route: the table of one thread, written, and that of a team
@@ -144,6 +152,20 @@ do
 end do
 call check(lst%outcome%status == LM_ACCEPTED .and. all(abs(quad%x - QMIN) < QTOL), &
     &'the resumable solve reaches the quadratic''s minimum without MLX')
+! the gridding reconstructor: the MLX backend refused; the host route's table, and a team's bytes
+call grec%new_accumulator(parameters(box=8), expand=.true.)
+call check(index(grec%message(), 'built without MLX') > 0, 'reconstructor refuses the MLX backend: '//grec%message())
+call grec%kill()
+gbuild = make_reconstructor_host_builder()
+call calc_3Drec(parameters(box=RH_BOX, nthr=1, l_mlx=.false.), gbuild, RH_NPTCLS, [(i, i = 1, RH_NPTCLS)], gone)
+call check(len(gone%msg) == 0, 'calc_3Drec runs the host route: '//gone%msg)
+if( len(gone%msg) == 0 ) call write_reconstructor_host_table(gone)
+call calc_3Drec(parameters(box=RH_BOX, nthr=NTEAM, l_mlx=.false.), gbuild, RH_NPTCLS, [(i, i = 1, RH_NPTCLS)], gteam)
+call check(len(gteam%msg) == 0, 'a team of four runs the host route: '//gteam%msg)
+if( len(gone%msg) == 0 .and. len(gteam%msg) == 0 ) call check(all(transfer(gone%cmat, 1, 2 * size(gone%cmat)) == &
+    &transfer(gteam%cmat, 1, 2 * size(gteam%cmat))) .and. all(transfer(gone%rho, 1, size(gone%rho)) == &
+    &transfer(gteam%rho, 1, size(gteam%rho))), 'a team of four fills the gridding reconstructor''s stored halves '// &
+    &'with the bytes of one thread')
 if( nfailed > 0 )then
     write(*,'(a,i0,a)') 'mlxf_offstate_exec: FAILED (', nfailed, ' checks)'
     error stop 1

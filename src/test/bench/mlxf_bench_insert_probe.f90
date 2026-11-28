@@ -12,18 +12,18 @@
 ! the seconds per batch.
 module mlxf_bench_insert_probe
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf,                   only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
-                                  mlx_synchronize, mlx_set_default_device, mlx_peak_memory, mlx_reset_peak_memory, &
-                                  mlx_zeros, MLX_DEVICES, MLX_DTYPES
-use mlxf_test_defs,         only: KBWINSZ, KBALPHA, MAXIMGBATCHSZ, PROJ_TIE_MARGIN, PROBE_ERR_CAP, probe_case
-use mlxf_oracle_gridding,   only: oracle_grid_plane, oracle_grid_lattice, oracle_grid_selfcheck
-use mlxf_oracle_projection, only: oracle_proj_stencil
-use mlxf_test_utils,        only: assert_true, set_fixed_seed, bits_equal
-use mlxf_test_reduce,       only: nan_maxval, nan_max
+use mlxf,                       only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
+                                      mlx_synchronize, mlx_set_default_device, mlx_peak_memory, mlx_reset_peak_memory, &
+                                      mlx_zeros, MLX_DEVICES, MLX_DTYPES
+use mlxf_test_defs,             only: KBWINSZ, KBALPHA, MAXIMGBATCHSZ, PROBE_ERR_CAP, INSERT_PROBE_SEED, probe_case
+use mlxf_oracle_gridding,       only: oracle_grid_selfcheck
+use mlxf_oracle_insert_fixture, only: oracle_case, seeded_case, oracle_insert, coordinate_floor
+use mlxf_test_utils,            only: assert_true, bits_equal
+use mlxf_test_reduce,           only: nan_maxval, nan_max
 implicit none
 private
 
-public :: run_bench_insert_probe, probe_spec, seeded_case, window_coefficients
+public :: run_bench_insert_probe, probe_spec, window_coefficients
 
 character(len=1), parameter :: NL = achar(10)
 real(real64),     parameter :: PI = acos(-1._real64)
@@ -43,7 +43,7 @@ integer,          parameter :: N_LARGE    = 160
 integer,          parameter :: NBATCH     = 2
 integer,          parameter :: NREPEAT    = 9
 integer,          parameter :: NTIMED     = 3
-integer,          parameter :: PROBE_SEED = 17
+integer,          parameter :: PROBE_SEED = INSERT_PROBE_SEED
 ! the deposits of one thread: the source the two kernels share, then the atomic and the plain additions
 character(len=*), parameter :: SRC_HEAD = &
     &'const uint i = thread_position_in_grid.x;'//NL// &
@@ -129,197 +129,18 @@ contains
         write(*,'(a,i0,a,es10.3)') '    oracle_grid self-check: ', count(errors <= limits), ' of 13 within their limits; '// &
             &'largest error ', maxval(errors)
         call probe_small(oracle_case())
-        call probe_small(seeded_case('seeded n=16', N_SEEDED, NP_SEEDED, .false.))
-        call probe_large(seeded_case('collision-heavy, seeded orientations', N_LARGE, NBATCH * MAXIMGBATCHSZ, .false.))
-        call probe_large(seeded_case('collision-heavy, one orientation', N_LARGE, NBATCH * MAXIMGBATCHSZ, .true.))
+        call probe_small(seeded_case('seeded n=16', N_SEEDED, NP_SEEDED, .false., seed=PROBE_SEED))
+        call probe_large(seeded_case('collision-heavy, seeded orientations', N_LARGE, NBATCH * MAXIMGBATCHSZ, .false., &
+            &seed=PROBE_SEED))
+        call probe_large(seeded_case('collision-heavy, one orientation', N_LARGE, NBATCH * MAXIMGBATCHSZ, .true., &
+            &seed=PROBE_SEED))
     end subroutine run_bench_insert_probe
 
     ! ---- the cases ---------------------------------------------------------------------------------------------
 
-    ! the disc's pixels of a box n, in the oracle's loop order (k from -nyq to nyq - 1, h from -nyq to nyq)
-    function disc_pixels( n ) result(hk)
-        integer, intent(in) :: n
-        real(real32), allocatable :: hk(:,:)
-        integer                   :: h, k, nyq, s
-        nyq = n / 2
-        allocate(hk(2, (n + 1)**2))
-        s = 0
-        do k = -nyq, nyq - 1
-            do h = -nyq, nyq
-                if( h * h + k * k > nyq * (nyq + 1) ) cycle
-                s = s + 1
-                hk(:, s) = real([h, k], real32)
-            end do
-        end do
-        hk = hk(:, 1:s)
-    end function disc_pixels
-
-    ! the kernel's data of every disc pixel from the oracle's half arrays (the conjugate of the mate where k > 0)
-    subroutine fill_pixels( cs, p )
-        type(probe_case), intent(inout) :: cs
-        integer,          intent(in)    :: p
-        integer :: i, h, k, nyq
-        nyq = cs%n / 2
-        do i = 1, cs%npix
-            h = nint(cs%hk(1, i))
-            k = nint(cs%hk(2, i))
-            if( k <= 0 )then
-                cs%c(i, p) = cmplx(cs%oc(h+nyq+1, k+nyq+1, p), kind=real32)
-                cs%q(i, p) = real(cs%oq(h+nyq+1, k+nyq+1, p), real32)
-            else
-                cs%c(i, p) = cmplx(conjg(cs%oc(nyq+1-h, nyq+1-k, p)), kind=real32)
-                cs%q(i, p) = real(cs%oq(nyq+1-h, nyq+1-k, p), real32)
-            endif
-        end do
-    end subroutine fill_pixels
-
-    ! a pixel of the half k <= 0 near a tie under plane p's rotation (its mate shares the distance) loses its data
-    subroutine drop_ties( cs, p )
-        type(probe_case), intent(inout) :: cs
-        integer,          intent(in)    :: p
-        real(real64) :: loc(3)
-        integer      :: h, k, nyq, a
-        nyq = cs%n / 2
-        do k = -nyq, 0
-            do h = -nyq, nyq
-                do a = 1, 3
-                    loc(a) = real(h, real64) * real(cs%rot(1, a, p), real64) + &
-                             &real(k, real64) * real(cs%rot(2, a, p), real64)
-                end do
-                if( any(abs(loc - (floor(loc) + 0.5_real64)) < PROJ_TIE_MARGIN) )then
-                    if( abs(cs%oq(h+nyq+1, k+nyq+1, p)) > 0._real64 .or. abs(cs%oc(h+nyq+1, k+nyq+1, p)) > 0._real64 ) &
-                        &cs%ntie = cs%ntie + 1
-                    cs%oc(h+nyq+1, k+nyq+1, p) = (0._real64, 0._real64)
-                    cs%oq(h+nyq+1, k+nyq+1, p) = 0._real64
-                endif
-            end do
-        end do
-    end subroutine drop_ties
-
-    ! the oracle's three planes at n = 8 (their own rotations, weights and data)
-    function oracle_case() result(cs)
-        type(probe_case)             :: cs
-        type(oracle_grid_plane)      :: pl
-        complex(real64), allocatable :: c(:,:)
-        real(real64),    allocatable :: q(:,:)
-        integer                      :: p
-        cs%name = 'the oracle''s three planes, n=8'
-        cs%n    = N_ORACLE
-        cs%hk   = disc_pixels(cs%n)
-        cs%npix = size(cs%hk, 2)
-        allocate(cs%rot(3, 3, 3), cs%omega(3), cs%c(cs%npix, 3), cs%q(cs%npix, 3), cs%oc(cs%n+1, cs%n+1, 3), &
-            &cs%oq(cs%n+1, cs%n+1, 3), c(cs%n+1, cs%n+1), q(cs%n+1, cs%n+1))
-        do p = 1, 3
-            call pl%new(p, cs%n)
-            call pl%samples(c, q)
-            cs%oc(:, :, p)  = c
-            cs%oq(:, :, p)  = q
-            cs%rot(:, :, p) = real(pl%rotation(), real32)
-            cs%omega(p)     = real(pl%weight(), real32)
-            call pl%kill()
-            call drop_ties(cs, p)
-            call fill_pixels(cs, p)
-        end do
-    end function oracle_case
-
-    ! np seeded planes of box n: data rounded once to single precision (decaying with the radius), weights in
-    ! [0.5, 1.5), rotations uniform on the sphere, or all the first one (one)
-    function seeded_case( name, n, np, one ) result(cs)
-        character(len=*), intent(in) :: name
-        integer,          intent(in) :: n, np
-        logical,          intent(in) :: one
-        type(probe_case)          :: cs
-        real(real64)              :: u(3), e(3), r1(3, 3), r2(3, 3), r3(3, 3), r21(3, 3), amp, ws
-        real(real64), allocatable :: re(:,:), im(:,:), qq(:,:)
-        integer                   :: p, h, k, nyq
-        cs%name = name
-        cs%n    = n
-        cs%hk   = disc_pixels(n)
-        cs%npix = size(cs%hk, 2)
-        nyq     = n / 2
-        allocate(cs%rot(3, 3, np), cs%omega(np), cs%c(cs%npix, np), cs%q(cs%npix, np), cs%oc(n+1, n+1, np), &
-            &cs%oq(n+1, n+1, np), re(n+1, n+1), im(n+1, n+1), qq(n+1, n+1))
-        call set_fixed_seed(PROBE_SEED + n + merge(1, 0, one))
-        do p = 1, np
-            if( p == 1 .or. .not. one )then
-                call random_number(u)
-                e   = [360._real64 * u(1), acos(2._real64 * u(2) - 1._real64) * 180._real64 / PI, 360._real64 * u(3)]
-                r1  = rot_z(e(1))
-                r2  = rot_y(e(2))
-                r3  = rot_z(e(3))
-                r21 = matmul(r2, r1)
-                cs%rot(:, :, p) = real(matmul(r3, r21), real32)
-            else
-                cs%rot(:, :, p) = cs%rot(:, :, 1)
-            endif
-            call random_number(ws)
-            cs%omega(p) = real(0.5_real64 + ws, real32)
-            call random_number(re)
-            call random_number(im)
-            call random_number(qq)
-            cs%oc(:, :, p) = (0._real64, 0._real64)
-            cs%oq(:, :, p) = 0._real64
-            do k = -nyq, 0
-                do h = -nyq, nyq
-                    amp = 1._real64 / (1._real64 + real(h * h + k * k, real64) / real(nyq * nyq, real64))
-                    cs%oc(h+nyq+1, k+nyq+1, p) = cmplx(cmplx(amp * (2._real64 * re(h+nyq+1, k+nyq+1) - 1._real64), &
-                        &amp * (2._real64 * im(h+nyq+1, k+nyq+1) - 1._real64), real64), kind=real32)
-                    cs%oq(h+nyq+1, k+nyq+1, p) = real(real(amp * (0.1_real64 + qq(h+nyq+1, k+nyq+1)), real32), real64)
-                end do
-            end do
-            call drop_ties(cs, p)
-            call fill_pixels(cs, p)
-        end do
-    end function seeded_case
-
-    pure function rot_z( a ) result(r)
-        real(real64), intent(in) :: a
-        real(real64) :: r(3, 3), c, s
-        c = cos(a * PI / 180._real64)
-        s = sin(a * PI / 180._real64)
-        r = reshape([c, -s, 0._real64, s, c, 0._real64, 0._real64, 0._real64, 1._real64], [3, 3])
-    end function rot_z
-
-    pure function rot_y( a ) result(r)
-        real(real64), intent(in) :: a
-        real(real64) :: r(3, 3), c, s
-        c = cos(a * PI / 180._real64)
-        s = sin(a * PI / 180._real64)
-        r = reshape([c, 0._real64, s, 0._real64, 1._real64, 0._real64, -s, 0._real64, c], [3, 3])
-    end function rot_y
 
     ! ---- the oracle --------------------------------------------------------------------------------------------
 
-    ! the oracle's numerator and density of a case (the accumulators before compression, widened from the toy's
-    ! single-precision inputs), and the sum of the numerator's |terms| per voxel (the data's moduli inserted)
-    subroutine oracle_insert( cs, num, dens, scale )
-        type(probe_case),             intent(in)  :: cs
-        complex(real64), allocatable, intent(out) :: num(:)
-        real(real64),    allocatable, intent(out) :: dens(:), scale(:)
-        type(oracle_grid_lattice)    :: lat, lab
-        complex(real64), allocatable :: acc(:,:,:)
-        real(real64),    allocatable :: den(:,:,:), mags(:,:)
-        integer                      :: p, nh, nk
-        nh = cs%n / 2 + HALO_LOW + HALO + 1
-        nk = cs%n + 2 * HALO + 1
-        call lat%new(cs%n)
-        call lab%new(cs%n)
-        allocate(mags(cs%n+1, cs%n+1), acc(nh, nk, nk), den(nh, nk, nk))
-        do p = 1, size(cs%omega)
-            call lat%insert(cs%oc(:, :, p), cs%oq(:, :, p), real(cs%rot(:, :, p), real64), real(cs%omega(p), real64))
-            mags = abs(cs%oc(:, :, p))
-            call lab%insert(cmplx(mags, 0._real64, real64), cs%oq(:, :, p), real(cs%rot(:, :, p), real64), &
-                &real(cs%omega(p), real64))
-        end do
-        acc   = lat%numerator()
-        num   = reshape(acc, [size(acc)])
-        den   = lat%density()
-        dens  = reshape(den, [size(den)])
-        acc   = lab%numerator()
-        scale = reshape(real(acc), [size(acc)])
-        call lat%kill()
-        call lab%kill()
-    end subroutine oracle_insert
 
     ! ---- the kernels -------------------------------------------------------------------------------------------
 
@@ -551,43 +372,6 @@ contains
         call assert_true(st == 0, 'probe '//trim(cs%name)//': the control ran')
     end subroutine probe_large
 
-    ! the density with the oracle's rule in double precision, but from coordinates rounded to single precision
-    ! (h R(1, a) + k R(2, a) in float32, as a float32 kernel forms them): against the oracle's density, the floor
-    ! that single-precision coordinates alone set on a voxel's error (reported, not judged)
-    function coordinate_floor( cs, dens ) result(err)
-        type(probe_case), intent(in) :: cs
-        real(real64),     intent(in) :: dens(:)
-        real(real64)              :: err
-        real(real64), allocatable :: ref(:)
-        real(real32)              :: l32
-        real(real64)              :: w(3, 3), ww
-        integer                   :: tap(3, 3), p, i, a, j1, j2, j3, nh, nk, hk2, v
-        nh  = cs%n / 2 + HALO_LOW + HALO + 1
-        nk  = cs%n + 2 * HALO + 1
-        hk2 = cs%n / 2 + HALO
-        allocate(ref(size(dens)), source=0._real64)
-        do p = 1, size(cs%omega)
-            do i = 1, cs%npix
-                if( abs(real(cs%c(i, p))) + abs(aimag(cs%c(i, p))) <= DATA_FLOOR .and. cs%q(i, p) <= DATA_FLOOR ) cycle
-                do a = 1, 3
-                    l32 = cs%hk(1, i) * cs%rot(1, a, p)
-                    l32 = l32 + cs%hk(2, i) * cs%rot(2, a, p)
-                    call oracle_proj_stencil(real(l32, real64), tap(:, a), w(:, a))
-                end do
-                if( all(tap(:, 1) < 0) ) cycle
-                do j3 = 1, 3
-                    do j2 = 1, 3
-                        do j1 = 1, 3
-                            ww = w(j1, 1) * w(j2, 2) * w(j3, 3)
-                            v  = 1 + (tap(j1, 1) + HALO_LOW) + nh * ((tap(j2, 2) + hk2) + nk * (tap(j3, 3) + hk2))
-                            ref(v) = ref(v) + ww * real(cs%omega(p), real64) * real(cs%q(i, p), real64)
-                        end do
-                    end do
-                end do
-            end do
-        end do
-        err = nan_maxval(merge(abs(ref - dens) / max(dens, tiny(1._real64)), 0._real64, dens > 0._real64))
-    end function coordinate_floor
 
     ! the pixels of a case that deposit: data, and an h tap that is not negative (as the oracle decides, in double
     ! precision)

@@ -49,3 +49,9 @@ mlxf_toy_reconstructor_pcg host
 mlxf_toy_reconstructor_pcg_mlx glue
 mlxf_toy_reconstructor_pcg_workspace device
 mlxf_toy_srchspace_map host
+mlxf_toy_matcher_3drec host
+mlxf_toy_reconstructor host
+mlxf_toy_reconstructor_mlx glue
+mlxf_toy_reconstructor_workspace device
+mlxf_toy_reconstructor_workspace_graph device
+mlxf_toy_reconstructor_workspace_pull device

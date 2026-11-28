@@ -16,7 +16,8 @@ use mlxf_test_defs,               only: POLAR_DIST_INVALID, POLAR_DIST_MAX, POLA
                                         polarft_tile_spec, OSMPL_PAD_FAC, polar_table_entries, probe_case
 use mlxf_toy_polarft_workspace,   only: tail_spec
 use mlxf_toy_projector_workspace, only: gather_spec
-use mlxf_bench_insert_probe,      only: probe_spec, seeded_case, window_coefficients
+use mlxf_bench_insert_probe,      only: probe_spec, window_coefficients
+use mlxf_oracle_insert_fixture,   only: seeded_case
 use mlxf_oracle_polar,            only: polar_first_min, polar_draws_off
 use mlxf_bench_kernel_forms_src,  only: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, &
                                         tail_plain_spec, reduce_spec, sizes_in_input, select_spec, insert_pull_spec

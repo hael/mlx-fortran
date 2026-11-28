@@ -96,7 +96,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
   - **defs/** — the constants and vocabularies shared by more than one module of mlx-fortran (exported = defs, local = stay)
     - `mlxf_defs.f90` — the constants and vocabularies more than one module uses: the hard-error status, the devices, the dtypes
   - **test/** — test-only code compiled into mlxf_test_exec: framework/ (assertions, the suite registry, the ABI probe), toys/ (the toys that mirror SIMPLE, one folder per toy), oracles/ (their independent references), bench/ (the benchmarks)
-    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms, the user-facing costs and the Cartesian pose refinement
+    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms, the user-facing costs, the Cartesian pose refinement and the gridding reconstructor's insertion
       - `mlxf_bench_blas.f90` — the crossover of BLAS and MLX matrix products: sgemm and cgemm on the host against matmul on MLX's devices
       - `mlxf_bench_cartft.f90` — benchmark of the toy Cartesian pose refinement at SIMPLE's sizes: one part's share of a pass of continuous refinement, timed
       - `mlxf_bench_insert_probe.f90` — the protected-update probe: SIMPLE's gridding insertion as one Metal kernel with atomic float32 deposits, against the oracle
@@ -105,6 +105,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_polar_table.f90` — benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists
       - `mlxf_bench_projector.f90` — benchmark of the toy projector at SIMPLE's sizes: the reprojection of one state timed, chained to family A, and judged
       - `mlxf_bench_recon_pcg.f90` — benchmark of the toy reconstructor_pcg at SIMPLE's boxes: transforms, timing, profile, probe, accuracy
+      - `mlxf_bench_reconstructor.f90` — the gridding reconstructor's benchmark: the design's probes, the accuracy, repeatability and driver of its forms at n = 160
       - `mlxf_bench_user_costs.f90` — the costs a porter meets: evaluation per step against batched, element reads, copies against the shared buffer, warm compiled callbacks
     - **framework/** — the test library: assertions and the summary, the suite registry, the test definitions, the NaN-safe reductions, and the ABI probe of the generated layer (a C header, its echo functions compiled by Apple's clang, and the tester)
       - `mlxf_abi_tester.f90` — the ABI probe: every argument and result class of the generated bind(c) layer echoed by C, and the C layouts
@@ -112,9 +113,10 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec
-    - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses (with the tester of their self-check), projections, gridding, the reconstruction's fixture and PCG, with their self-checks and the testers that assert them
+    - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses (with the tester of their self-check), projections, gridding, the reconstruction's fixture and PCG, the insertion's fixture, with their self-checks and the testers that assert them
       - `mlxf_oracle_dft.f90` — host oracle: direct discrete Fourier transforms in complex double precision, 1D and 3D, and their self-check
       - `mlxf_oracle_gridding.f90` — host oracle of the gridding insertion on the native grid: accumulators, stored half, density correction, map
+      - `mlxf_oracle_insert_fixture.f90` — the insertion's fixture: planes of the gridding oracle and seeded planes, symmetry copies, SIMPLE's packing, references
       - `mlxf_oracle_neigh.f90` — host oracle of the neighbourhood lists: spiral directions, cones, cells, block orders, SIMPLE's peaks and pool, and the covers' pair counts
       - `mlxf_oracle_neigh_tester.f90` — tests of the neighbourhood lists' host oracle: its self-checks asserted
       - `mlxf_oracle_pcg.f90` — host oracle of the PCG problem: stencil matrix, transform operator, preconditioner, Cholesky and PCG solves
@@ -175,15 +177,23 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_projector_pft_batch_mlx.f90` — the toy batch projector on MLX (glue): the gather through the projector's workspace, to the host or left on the device
         - `mlxf_toy_projector_tester.f90` — tests of the toy projector: the polar gather against the host oracle, its controls, repeatability, its lifecycle
         - `mlxf_toy_projector_workspace.f90` — the toy projector's GPU workspace (test only): the padded transform, the expanded cube and the polar gather in two forms
-      - **recon/** — the reconstruction toy: reconstructor_pcg with its GPU workspace, the PCG engine's record and its device engine, and their testers
+      - **recon/** — the reconstruction toys: reconstructor_pcg with its GPU workspace, the PCG engine's record and its device engine; the gridding reconstructor with its driver calc_3Drec, its GPU workspace (the graph form and the pull with its stencil pre-pass) and host fixture; and their testers
+        - `mlxf_reconstructor_host_fixture.f90` — the fixture of the gridding reconstructor's host route: seeded prepared planes and orientations, the table of calc_3Drec's stored halves
+        - `mlxf_toy_matcher_3drec.f90` — the toy driver calc_3Drec (test only): SIMPLE's reconstruction of a part, a half at a time in batches of prepared planes
         - `mlxf_toy_pcg_solver.f90` — the toy PCG engine's record (test only): SIMPLE's pcg_solver_outcome of simple_pcg_solver, with its kill
         - `mlxf_toy_pcg_solver_mlx.f90` — the toy PCG engine on MLX (test only): SIMPLE's abstract operator and pcg_solve of simple_pcg_solver on device vectors with host scalars
         - `mlxf_toy_pcg_solver_tester.f90` — tests of the toy PCG engine: its stops on constructed systems, and the stencil problem against host Cholesky
+        - `mlxf_toy_reconstructor.f90` — the toy reconstructor (test only): a miniature of SIMPLE's gridding insertion of prepared planes into the expanded accumulators
+        - `mlxf_toy_reconstructor_mlx.f90` — the toy reconstructor on MLX (glue): its device state, the batches handed to the workspace, the stored half and the copies to the host
         - `mlxf_toy_reconstructor_pcg.f90` — the toy reconstructor_pcg (test only): a miniature of SIMPLE's PCG reconstruction from the raw accumulators to the map
         - `mlxf_toy_reconstructor_pcg_mlx.f90` — the toy reconstructor_pcg on MLX (glue): its device state, the device forms of the operator, the engine's adapter and the transfers
         - `mlxf_toy_reconstructor_pcg_tester.f90` — tests of the toy reconstructor_pcg: the operator, preconditioner, kernel and right-hand side against the host oracle
         - `mlxf_toy_reconstructor_pcg_tester_solve.f90` — the toy reconstructor_pcg's solve gates: iterates against the oracle under rules E, F2, F5 and T, start and ship, repeatability
         - `mlxf_toy_reconstructor_pcg_workspace.f90` — the toy reconstructor_pcg's device state (test only): the kernel and preconditioner spectra, envelopes, mask, right-hand side
+        - `mlxf_toy_reconstructor_tester.f90` — tests of the toy gridding reconstructor and its driver calc_3Drec against the gridding oracle, per form and device
+        - `mlxf_toy_reconstructor_workspace.f90` — the toy reconstructor's device state (test only): the expanded grids of one half, the maps of the disc and the stored half, the packed result
+        - `mlxf_toy_reconstructor_workspace_graph.f90` — the toy reconstructor's graph form (test only): the insertion, compression and correction from library operations
+        - `mlxf_toy_reconstructor_workspace_pull.f90` — the toy reconstructor's pull (test only): one thread per voxel adds a batch's terms in SIMPLE's order, each voxel written once
       - `mlxf_toy_device_work.f90` — the opaque device state of a toy class (test only): an abstract type with one deferred binding, kill
       - `mlxf_toy_seam_tester.f90` — tests of the toys' seam: the opaque device state's lifecycle on a test double, each class's backends, refusals and cycles
 - **test/** — mlxf_test_exec, the one test executable, and the CTest entries

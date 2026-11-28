@@ -6,14 +6,16 @@
 ! calculator, the projector, the reconstructor, the Cartesian calculator): 1,000 cycles of new and kill leave the registry's count as it was,
 ! the host backend makes no device object, and what the host backend cannot do is refused with a message. The
 ! neighbourhood driver: 1,000 cycles of new_neigh_pipeline and kill around list fills leave the count, and its
-! refusals.
+! refusals. The gridding reconstructor: 100 cycles of new_accumulator and kill per backend leave the count and the
+! active memory, and its refusals (a batch before new_accumulator, an odd box, rows that are not a rotation's, a
+! plane of another box).
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
                                        mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
                                        sum, MLX_DEVICES
 use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, NEIGH_ORDERS, parameters, &
-                                       polarft_host_fixture, cartft_pose_batch, CARTFT_FORMS
+                                       polarft_host_fixture, cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -22,6 +24,7 @@ use mlxf_toy_projector,          only: projector
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
+use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 implicit none
 private
@@ -42,6 +45,9 @@ integer, parameter :: P_N = 4
 integer, parameter :: R_N = 4
 ! a Cartesian calculator of an 8-cube padded to 16, one state, two slots
 integer, parameter :: CF_N = 8
+! a gridding reconstructor of an 8-cube, and its cycles per backend
+integer, parameter :: G_N       = 8
+integer, parameter :: GCYCLES   = 100
 
 ! the double of a workspace: one device array, and how often its kill released one
 type, extends(device_work) :: work_double
@@ -90,6 +96,7 @@ contains
             call test_projector(devs(i))
             call test_reconstructor_pcg(devs(i))
             call test_cartft(devs(i))
+            call test_reconstructor(devs(i))
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_seam_tests
@@ -753,5 +760,92 @@ contains
         call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc%kill releases a device state of any '// &
             &'type')
     end subroutine test_cartft
+
+    ! ---- the gridding reconstructor ------------------------------------------------------------------------------
+
+    ! one prepared plane of box n with data on its half, the identity orientation and point group
+    subroutine small_plane( n, fpl, o, se )
+        integer,           intent(in)  :: n
+        type(fplane_type), intent(out) :: fpl
+        type(ori),         intent(out) :: o
+        type(sym),         intent(out) :: se
+        allocate(fpl%cmplx_plane(-n / 2:n / 2, -n / 2:0), fpl%ctfsq_plane(-n / 2:n / 2, -n / 2:0))
+        fpl%cmplx_plane = (0.5_real32, -0.25_real32)
+        fpl%ctfsq_plane = 0.75_real32
+        fpl%nyq         = n / 2
+        fpl%frlims(1, :) = [-n, n]
+        fpl%frlims(2, :) = [-n, n - 2]
+        o%rmat = 0._real32
+        o%rmat(1, 1) = 1._real32
+        o%rmat(2, 2) = 1._real32
+        o%rmat(3, 3) = 1._real32
+        se%nsym  = 1
+        se%rmats = reshape(o%rmat, [3, 3, 1])
+    end subroutine small_plane
+
+    ! a reconstructor's cycles of new_accumulator, one insertion, compress_exp and kill on both backends, and its
+    ! refusals
+    subroutine test_reconstructor( dev )
+        integer, intent(in) :: dev
+        type(reconstructor)          :: rec
+        type(fplane_type)            :: fpl, other
+        type(ori)                    :: o, bad
+        type(sym)                    :: se
+        complex(real32), allocatable :: cmat(:,:,:)
+        real(real32),    allocatable :: rho(:,:,:)
+        integer                      :: live0, i, nbad, ib
+        integer(int64)               :: mem0, mem1
+        logical                      :: l_mlx
+        write(*,'(a)') 'test_reconstructor'
+        call small_plane(G_N, fpl, o, se)
+        do ib = 1, 2
+            l_mlx = ib == 1
+            nbad  = 0
+            call mlx_synchronize()
+            live0 = mlx_live_count()
+            mem0  = mlx_active_memory()
+            do i = 1, GCYCLES
+                call rec%new_accumulator(parameters(box=G_N, l_mlx=l_mlx), expand=.true.)
+                call rec%insert_plane_oversamp(se, o, fpl, w=1._real32)
+                call rec%compress_exp()
+                call rec%get_cmat_rho(cmat, rho)
+                if( len(rec%message()) > 0 .or. size(cmat) /= (G_N / 2 + 1) * G_N**2 ) nbad = nbad + 1
+                if( l_mlx .and. i == 1 ) call assert_true(mlx_live_count() > live0, device_name(dev)// &
+                    &': a reconstructor on MLX holds device arrays')
+                if( .not. l_mlx .and. i == 1 ) call assert_int(live0, mlx_live_count(), device_name(dev)// &
+                    &': a reconstructor on the host backend makes no device object')
+                call rec%kill()
+            end do
+            call mlx_synchronize()
+            mem1 = mlx_active_memory()
+            call assert_int(0, nbad, device_name(dev)//': reconstructor: every cycle was carried out on the '// &
+                &trim(merge('MLX ', 'host', l_mlx))//' backend')
+            call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor: 100 cycles of '// &
+                &'new_accumulator and kill leave the live handles as they were')
+            call assert_true(mem1 == mem0, device_name(dev)//': reconstructor: 100 cycles leave the active memory '// &
+                &'as it was')
+        end do
+        ! a batch before new_accumulator
+        call rec%insert_plane_oversamp(se, o, fpl)
+        call assert_true(index(rec%message(), 'no accumulators') > 0, device_name(dev)//': reconstructor: a '// &
+            &'plane before new_accumulator is refused: '//rec%message())
+        ! an odd box
+        call rec%new_accumulator(parameters(box=G_N + 1), expand=.true.)
+        call assert_true(index(rec%message(), 'the box is even') > 0, device_name(dev)//': reconstructor: an odd '// &
+            &'box is refused: '//rec%message())
+        call rec%kill()
+        ! rows that are not a rotation's, a plane of another box
+        call rec%new_accumulator(parameters(box=G_N), expand=.true.)
+        bad = o
+        bad%rmat(1, 1) = 1.1_real32
+        call rec%insert_plane_oversamp(se, bad, fpl)
+        call assert_true(index(rec%message(), 'not a rotation') > 0, device_name(dev)//': reconstructor: rows '// &
+            &'that are not a rotation''s are refused: '//rec%message())
+        call small_plane(2 * G_N, other, bad, se)
+        call rec%insert_plane_oversamp(se, o, other)
+        call assert_true(index(rec%message(), 'another box') > 0, device_name(dev)//': reconstructor: a plane of '// &
+            &'another box is refused: '//rec%message())
+        call rec%kill()
+    end subroutine test_reconstructor
 
 end module mlxf_toy_seam_tester

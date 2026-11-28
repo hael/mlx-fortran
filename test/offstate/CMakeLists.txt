@@ -58,7 +58,8 @@ endif()
 
 # with them the test definitions and the fixture of the polar host route, plain Fortran both
 add_executable(mlxf_offstate_exec "${CMAKE_CURRENT_LIST_DIR}/mlxf_offstate_exec.f90" ${_sources}
-    "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_defs.f90" "${MLXF_OFFSTATE_ROOT}/src/test/toys/polar/mlxf_polarft_host_fixture.f90")
+    "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_defs.f90" "${MLXF_OFFSTATE_ROOT}/src/test/toys/polar/mlxf_polarft_host_fixture.f90"
+    "${MLXF_OFFSTATE_ROOT}/src/test/toys/recon/mlxf_reconstructor_host_fixture.f90")
 set_target_properties(mlxf_offstate_exec PROPERTIES
     LINKER_LANGUAGE          Fortran
     Fortran_MODULE_DIRECTORY "${PROJECT_BINARY_DIR}/modules")

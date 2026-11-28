@@ -971,4 +971,127 @@ type :: lm_outcome
     real(real64) :: f           = 0._real64
 end type lm_outcome
 
+! ---- the gridding reconstructor (toy reconstructor and its driver calc_3Drec) ----
+
+! SIMPLE's prepared plane (simple_type_defs), for the members the toy reads: the sums of a particle's
+! CTF-weighted transform and of its squared CTF on the native lattice for k <= 0 only, cmplx_plane(h, k) and
+! ctfsq_plane(h, k) with h = -nyq .. nyq and k = -nyq .. 0, zero beyond the Nyquist shell; frlims, the plane's
+! limits on the padded lattice (twice the native ones), and nyq, its Nyquist index
+type :: fplane_type
+    complex(real32), allocatable :: cmplx_plane(:,:)
+    real(real32),    allocatable :: ctfsq_plane(:,:)
+    integer                      :: frlims(3, 2) = 0
+    integer                      :: nyq          = 0
+end type fplane_type
+
+! a particle's orientation, for what the toy reads of SIMPLE's ori: the rotation matrix (get_mat), the state
+! (get_state), the half (get_eo: 0 even, 1 odd) and the weight the insertion takes
+type :: ori
+    real(real32) :: rmat(3, 3) = 0._real32
+    integer      :: state      = 1
+    integer      :: eo         = 0
+    real(real32) :: w          = 1._real32
+end type ori
+
+! a point group, for what the toy reads of SIMPLE's sym: the number of operators and their matrices as
+! get_sym_rmat returns them (the first the identity)
+type :: sym
+    integer                   :: nsym = 1
+    real(real32), allocatable :: rmats(:,:,:)
+end type sym
+
+! SIMPLE's builder, for what calc_3Drec reads: the point group (pgrpsyms), the particles' orientations
+! (spproj_field) and the stack of prepared planes that stands for reading and preparing the images (fpls)
+type :: builder
+    type(sym)                      :: pgrpsyms
+    type(ori),         allocatable :: spproj_field(:)
+    type(fplane_type), allocatable :: fpls(:)
+end type builder
+
+! what write_state_half_partial hands on in the place of the file of raw accumulators: per half (1 even, 2 odd)
+! the packed numerator and density (n/2 + 1, n, n), and the message of a refusal (empty when none)
+type :: rec_partial
+    complex(real32),  allocatable :: cmat(:,:,:,:)
+    real(real32),     allocatable :: rho(:,:,:,:)
+    character(len=:), allocatable :: msg
+end type rec_partial
+
+! the insertion: SIMPLE's floor under which a sample, and a compressed voxel's numerator and density, count as
+! nothing (TINY); the density under which a corrected voxel is zero (the gridding oracle's); the rows of a plane
+! copy's rotation are orthonormal within REC_ROT_TOL (guessed); the graph form adds this many plane copies at a time
+real(real32), parameter :: REC_DATA_TINY  = 1.e-10_real32
+real(real32), parameter :: REC_RHO_FLOOR  = 1.e-6_real32
+real(real32), parameter :: REC_ROT_TOL    = 1.e-5_real32
+integer,      parameter :: REC_GRAPH_TILE = 50
+! how a form computes a coordinate h r1 + k r2 in single precision (the insertion fixture's references): one fma of
+! the second product onto the rounded first, or each product and the sum rounded once
+integer, parameter :: FIXTURE_COORD_FMA = 1
+integer, parameter :: FIXTURE_COORD_TWO = 2
+! the gridding reconstructor's host fixture: its box and planes
+integer, parameter :: RH_BOX    = 16
+integer, parameter :: RH_NPTCLS = 24
+! the gridding reconstructor's forms of the insertion on the device: auto (the pull on the GPU, the graph form on
+! the CPU), the graph of library operations, the pull kernel (one thread per voxel), and the null insertion (the
+! batch uploaded, the grids unchanged: the variants' ceiling)
+type :: rec_form_codes
+    integer :: auto  = 0
+    integer :: graph = 1
+    integer :: pull  = 2
+    integer :: null  = 3
+end type rec_form_codes
+type(rec_form_codes), parameter :: REC_FORMS = rec_form_codes()
+! the pull's threadgroup (its tile of voxels) by default
+integer, parameter :: REC_PULL_TILE(3) = [8, 8, 8]
+! the insertion probe's seed, the default of the insertion fixture's seeded planes
+integer, parameter :: INSERT_PROBE_SEED = 17
+
+! the insertion's gates (rows T1 to T6, per form, device and accumulator): the ceiling, and the error measured on
+! seed 1 (the largest over the fixtures of the row), frozen before seeds 2 and 3 ran; the gate is POLAR_ROW_FACTOR
+! times the frozen error, which lies under the ceiling. Zero: not frozen
+type :: rec_ins_tolerance
+    character(len=32) :: name    = ''
+    real(real64)      :: ceiling = 0._real64
+    real(real64)      :: frozen  = 0._real64
+end type rec_ins_tolerance
+
+! the rows of the small fixtures (T1, T2, T5, T6) per form and device, then the bench's (T3, T4); the ceilings of T1,
+! T2 and T5 as the maintainer ruled them, the small fixtures' rows frozen on seed 1; the adjoint's (T6) at the
+! largest over the forms and devices per accumulator (the GPU's scatter-add order changes from run to run)
+type(rec_ins_tolerance), parameter :: REC_INS_TOLERANCES(35) = [&
+    &rec_ins_tolerance('T1 graph cpu num', 2.e-5_real64, 6.670835284e-06_real64), &
+    &rec_ins_tolerance('T1 graph cpu dens', 2.e-5_real64, 6.673874175e-06_real64), &
+    &rec_ins_tolerance('T2 graph cpu num', 1.e-5_real64, 1.341901551e-06_real64), &
+    &rec_ins_tolerance('T2 graph cpu dens', 1.e-5_real64, 1.462391563e-06_real64), &
+    &rec_ins_tolerance('T5 graph cpu num', 2.e-5_real64, 5.056021355e-06_real64), &
+    &rec_ins_tolerance('T5 graph cpu dens', 2.e-5_real64, 5.089551580e-06_real64), &
+    &rec_ins_tolerance('T5 graph cpu corr', 1.e-5_real64, 2.324271798e-07_real64), &
+    &rec_ins_tolerance('T6 graph cpu num', 1.e-5_real64, 4.736889524e-09_real64), &
+    &rec_ins_tolerance('T6 graph cpu dens', 1.e-5_real64, 2.005613992e-08_real64), &
+    &rec_ins_tolerance('T1 graph gpu num', 2.e-5_real64, 6.670835284e-06_real64), &
+    &rec_ins_tolerance('T1 graph gpu dens', 2.e-5_real64, 6.673874175e-06_real64), &
+    &rec_ins_tolerance('T2 graph gpu num', 1.e-5_real64, 1.341901551e-06_real64), &
+    &rec_ins_tolerance('T2 graph gpu dens', 1.e-5_real64, 1.462391563e-06_real64), &
+    &rec_ins_tolerance('T5 graph gpu num', 2.e-5_real64, 5.056021355e-06_real64), &
+    &rec_ins_tolerance('T5 graph gpu dens', 2.e-5_real64, 5.089551580e-06_real64), &
+    &rec_ins_tolerance('T5 graph gpu corr', 1.e-5_real64, 2.267822021e-07_real64), &
+    &rec_ins_tolerance('T6 graph gpu num', 1.e-5_real64, 4.736889524e-09_real64), &
+    &rec_ins_tolerance('T6 graph gpu dens', 1.e-5_real64, 2.005613992e-08_real64), &
+    &rec_ins_tolerance('T1 host num', 2.e-5_real64, 5.410581615e-06_real64), &
+    &rec_ins_tolerance('T1 host dens', 2.e-5_real64, 5.396209563e-06_real64), &
+    &rec_ins_tolerance('T2 host num', 1.e-5_real64, 1.293708311e-06_real64), &
+    &rec_ins_tolerance('T2 host dens', 1.e-5_real64, 1.336826983e-06_real64), &
+    &rec_ins_tolerance('T5 host num', 2.e-5_real64, 4.763397596e-06_real64), &
+    &rec_ins_tolerance('T5 host dens', 2.e-5_real64, 4.788436724e-06_real64), &
+    &rec_ins_tolerance('T5 host corr', 1.e-5_real64, 2.916733483e-07_real64), &
+    &rec_ins_tolerance('T6 host num', 1.e-5_real64, 4.736889524e-09_real64), &
+    &rec_ins_tolerance('T6 host dens', 1.e-5_real64, 2.005613992e-08_real64), &
+    &rec_ins_tolerance('T3 graph cpu num', 2.e-5_real64, 2.124714061e-06_real64), &
+    &rec_ins_tolerance('T3 graph cpu dens', 2.e-5_real64, 5.418912345e-06_real64), &
+    &rec_ins_tolerance('T4 graph cpu num', 1.e-4_real64, 2.235774462e-07_real64), &
+    &rec_ins_tolerance('T4 graph cpu dens', 1.e-4_real64, 9.614001740e-06_real64), &
+    &rec_ins_tolerance('T3 graph gpu num', 2.e-5_real64, 2.124714061e-06_real64), &
+    &rec_ins_tolerance('T3 graph gpu dens', 2.e-5_real64, 5.272914729e-06_real64), &
+    &rec_ins_tolerance('T4 graph gpu num', 1.e-4_real64, 2.488004106e-07_real64), &
+    &rec_ins_tolerance('T4 graph gpu dens', 1.e-4_real64, 1.054356583e-05_real64)]
+
 end module mlxf_test_defs

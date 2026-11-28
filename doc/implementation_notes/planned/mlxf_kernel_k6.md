@@ -2,6 +2,13 @@
 
 Status, 2026-11-26: planned; ruled as recommended by Hans, 2026-11-26 ("Rule as recommended"), every decision of section 3 and the run order K4, K3, K5, K6, K7; revised after ranks 2d to 2f (runs `mlxf_refactor`, `mlxf_toy_layout`,
 `mlxf_kernel_forms`).
+Rulings applied (recorded on first use, Phase 0, 2026-11-27): the kernel type was renamed before this run's
+base (Hans's ruling of the CUDA plan's decision 6, run `mlxf_cuda_prep`): wherever this plan says
+`mlx_metal_kernel` or `mlx_metal_kernel_spec`, read `mlx_custom_kernel` and `mlx_custom_kernel_spec`, with
+`cuda_source` left empty (the CUDA sources of kept kernels are the CUDA plan's Part B, after K7). The standing
+ruling of 2026-11-26 (roadmap decision 19, MLX-centric and portable to NVIDIA) holds for every kernel this run
+keeps, and the report gains the section "For a CUDA twin". The standing delegation of 2026-11-27 (float32-floor
+freezes ruled by the controller) applies to the stops it names.
 Base: the commit that holds this plan, after rank 2g's result and K5's (the run pins its hash in Phase 0 and
 records it). The revision was checked against `ae7d623` (ranks 2d to 2f committed) with the three uncommitted
 document edits of 2026-11-26; the draft was written at `b2c43a4`. SIMPLE is pinned at `28c753993`, the mirror
@@ -162,8 +169,9 @@ contradicts is marked **differs**.
 ### The queue
 
 Ranks 2d, 2e and 2f are delivered and committed (`ae7d623`); rank 2g, the user-facing hardening, runs next and
-before this batch (roadmap decision 17). Then the five kernel plans run in the order K3, K4, K5, K6, K7, one at
-a time, each on the tree the earlier ones left. K3, K4 and K7 edit the polar toy; K5 and K6 bring new classes.
+before this batch (roadmap decision 17). Then the five kernel plans run in the order K4, K3, K5, K6, K7 (roadmap
+decision 18, the maintainer's ruling; this sentence read K3, K4 before Phase 0 corrected it), one at a time, each
+on the tree the earlier ones left. K3, K4 and K7 edit the polar toy; K5 and K6 bring new classes.
 All five edit `src/test/framework/mlxf_test_defs.f90`, `src/test/framework/mlxf_test_registry.f90`, the
 folders' `.inf` files, `doc/code_base_map.md`, `scripts/toy_mirror.txt`, `scripts/toy_seam.txt`,
 `test/offstate/` and the families note.
@@ -206,7 +214,8 @@ driver; a host file, since it calls the class only). Glue: `mlxf_toy_reconstruct
 `mlxf_toy_reconstructor_workspace_graph` and `mlxf_toy_reconstructor_workspace_pull`. The class holds its device
 state as one scalar `class(device_work), allocatable :: ws` (a scalar component is finalized, an array one is
 not: the seam report). Tester: `mlxf_toy_reconstructor_tester`. If the tree's rules refuse the capital in
-`mlxf_toy_matcher_3Drec`, the file is `mlxf_toy_matcher_3drec` and the ledger line says so.
+`mlxf_toy_matcher_3Drec`, the file is `mlxf_toy_matcher_3drec` and the ledger line says so (taken in Phase 1: the
+off-state build reads the seam ledger's stems in lowercase).
 
 **3. Records.** `mlxf_test_defs.f90` gains `fplane_type` under SIMPLE's name and members (`cmplx_plane`,
 `ctfsq_plane`, `frlims`, `nyq`), and three records that stand for classes the toy does not model, as
@@ -790,14 +799,15 @@ Exit: acceptance 10 and 11.
 
 | File | What | Phases |
 |---|---|---|
-| `src/test/toys/recon/mlxf_toy_reconstructor.f90` | new, host: the class, its host route if ruled | 1, 2 |
-| `src/test/toys/recon/mlxf_toy_reconstructor_mlx.f90` | new, glue: `<name>_mlx` procedures and stubs | 1, 2, 3 |
+| `src/test/toys/recon/mlxf_toy_reconstructor.f90` | new, host: the class, its host route if ruled; the pull's threadgroup in `set_insert_form` (ruled R5) | 1, 2, 3, 4 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_mlx.f90` | new, glue: `<name>_mlx` procedures and stubs; the kernel count (ruled R6) | 1, 2, 3, 4 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_workspace.f90` | new, device: the type, lifecycle, sources' header | 1, 2, 3 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_workspace_graph.f90` | new, device: graph insertion, compression, correction | 1 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_workspace_pull.f90` | new, device: the pull and its variants | 2, 3 |
-| `src/test/toys/recon/mlxf_toy_matcher_3Drec.f90` | new, host: `calc_3Drec` and its steps | 1, 2 |
+| `src/test/toys/recon/mlxf_toy_matcher_3drec.f90` | new, host: `calc_3Drec` and its steps | 1, 2 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_tester.f90` | new: the suites of decisions 19 to 22 | 1, 2, 3 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the new class's cycles and refusals in sub-suite `seam` | 1, 2 |
+| `src/test/toys/recon/mlxf_reconstructor_host_fixture.f90` | new (added in Phase 1): the host route's fixture and table, plain Fortran over the toy's host modules, shared by sub-suite `reconstructor_host` and the off-state program (as `mlxf_polarft_host_fixture` is for the polar toy) | 1 |
 | `src/test/oracles/mlxf_oracle_insert_fixture.f90` | new: the probe's fixture, copies, packing, references | 1, 2 |
 | `src/test/bench/mlxf_bench_reconstructor.f90` | new: `probe`, `sweep`, `accuracy`, `repeat`, `driver` | 0, 1, 2, 3, 4 |
 | `src/test/bench/mlxf_bench_insert_probe.f90` | imports the fixture; nothing else | 1 |
@@ -808,7 +818,7 @@ Exit: acceptance 10 and 11.
 | `src/test/oracles/oracles.inf` | the folder's description: the insertion's fixture | 1 |
 | `src/test/bench/bench.inf` | the folder's description: the new bench | 0, 5 |
 | `doc/code_base_map.md` | regenerated by `scripts/generate_codeoverview.py` in each phase that adds or removes a Fortran file or edits an `.inf` (the static gate checks it) | 0, 1, 2, 3, 5 |
-| `scripts/toy_mirror.txt` | header sentence for the files read; a line per public name | 1, 2, 3 |
+| `scripts/toy_mirror.txt` | header sentence for the files read; a line per public name; `kernels_made` (ruled R6) | 1, 2, 3, 4 |
 | `scripts/toy_seam.txt` | a line per new toy file | 1, 2 |
 | `test/offstate/mlxf_offstate_exec.f90` | asks `reconstructor` for the MLX backend; the host table if ruled | 1 |
 | `test/offstate/CMakeLists.txt` | only if a non-toy file must be named | 1 |
@@ -828,3 +838,683 @@ Exit: acceptance 10 and 11.
 The run fills this section: per phase the dates and times, the base hash, what the queue's re-check found, each
 probe's number, the frozen tolerances and configurations before the runs they judge, the tables, the rulings
 taken under delegation, the deviations, and the planted violations with the gate that caught each.
+
+### Phase 0, 2026-11-27, 20:45 to 21:00 (local), the M5 Ultra (30 cores), in the session
+
+Base: `913f560df3fd2a53c5bdcaa24e32430f8800c25b` (K5 committed), tree clean at the start. Toolchain found: Homebrew
+GCC 16.2.0 (`gfortran-16`, `gcc-16`, as the maintainer's build tree has them), CMake 4.5.1, Homebrew MLX 0.32.4
+and mlx-c 0.8.0 (shared). Trees: `scratch/build_debug`, `scratch/build_release` under the run directory, configured
+by hand (`-DBUILD_TESTS=ON -DFORTLS=OFF -DMLXF_WERROR=ON`, install prefix the tree). Evidence:
+`/Users/hael/agent_runs/mlxf_kernel_k6/scratch/keep/phase0/` (written `keep/phase0/` below).
+
+Files changed: `src/test/bench/mlxf_bench_reconstructor.f90` (new: suite `probe`, items `scatter`, `coords`,
+`inputs`, `walk`, `argsort`), `src/test/framework/mlxf_test_registry.f90` (`BENCHES(9)` with `reconstructor` and
+its dispatch), `src/test/bench/bench.inf`, `doc/code_base_map.md` (regenerated), this plan (the rulings' note at
+the head, the queue's order, Progress).
+
+**The base is green** (*measured*). Debug and Release from scratch, zero compiler warnings, both fast gates pass
+(`keep/phase0/p0_build_*.log`, `p0_gate_*.log`); unit areas at the base, Release / Debug: core 216 / 215, array
+232, ops 3,132, linalg 714, fft 194, compile 63, transforms 308, fast 152, random 486, io 917, distributed 55,
+kernels 4,861 (`keep/phase0/base_units/`). With Phase 0's bench, rebuilt from scratch: the same counts (core 216 /
+214, the known range 214 to 216), zero warnings, both gates pass (`p0_build2_*.log`, `unit_counts_final.txt`,
+`final_units/`); the Release fast gate run alone: 13 entries, 10.39 s, load 2.81 before
+(`fast_gate_release_alone.log`). `unit_core` reports 1 GPU device (Apple M5 Ultra, applegpu_g17d).
+
+**The queue, as found** (*exact*, read in the tree and the reports of rank 2g, K4, K3, K5, rank 2h and the CUDA
+prep):
+- Run order K4, K3, K5, K6, K7 (roadmap decision 18); the queue's sentence that said K3, K4 is corrected.
+- Rank 2g did touch test files: `BENCHES` gained `user_costs`, `USER_COST_TOL` entered `mlxf_test_defs.f90`; it
+  changed none of `mlx_scatter_add`, `mlx_take`, the kernels. Rank 2h (Linux, not in the queue's list) moved the
+  reconstructor tester's helpers and added `check_submodule_linkage.py`; the CUDA prep renamed the kernel type
+  (ruling applied above) and added the named-only `kernel_sources`.
+- Counts: `unit_kernels` 4,861 (1,953 at `ae7d623`); the other areas as above; the fast gate 13 entries, bound
+  38.74 s unchanged, 10.39 to 11.47 s in Release this session. Section 5's base counts are read as these.
+- Registry: `BENCHES(8)` before this phase (now 9), `NAMED_ONLY(6)` (adds `kernel_sources`, `cartft_calc_n64`);
+  area `kernels` 20 sub-suite rows. `NAMED_ONLY` lists sub-suites only; a bench is by hand by construction, so
+  `bench_reconstructor` enters `BENCHES` alone (decision 23's "named-only" is met so; recorded as a reading).
+- `parameters` unchanged (pftsz, box, nthr, prob_beta, shift_sigma, smpd, trs, nspace, nstates, box_crop,
+  l_mlx). No `fplane_type`, `ori`, `sym`, `builder`, `REC_INS_*` or `TINY` anywhere in `src/` or `test/`: no name
+  this plan adds is taken. Taken locally: `NREPEAT`, `NTIMED`, `PROBE_SEED` (the probe), `COMPRESS_FLOOR`,
+  `RHO_FLOOR` (the oracle), private and not in `mlxf_test_defs.f90`.
+- Ledgers: formats unchanged; `scripts/toy_mirror.txt` 274 data lines (335 in all), `scripts/toy_seam.txt` 38 (51);
+  `SEAM_PENDING` = 0.
+- Off-state: the program asks `polarft_calc`, `projector`, `reconstructor_pcg`, `cartft_calc` (and its optimizer)
+  for the MLX backend and the neighbourhood driver's refusal; `scripts/check_toy_offstate.sh --exec` compares the
+  sub-suites `polarft_host` and `eul_prob_tab_neigh`.
+- `scripts/run_parts.sh`: `RUN_PARTS_BENCH=bench_polar_table`, `RUN_PARTS_SUITE=time`, `RUN_PARTS_UNIT=pairs`,
+  `RUN_PARTS_LOAD=2`, `RUN_PARTS_LOAD_WAIT=1800`, `RUN_PARTS_MEM_SHARE=0.8`, `RUN_PARTS_TSV`; BENCH.tsv columns read
+  20, 21, 26, 27, 30 (unchanged; the CUDA prep's extra columns appear on a CUDA host only).
+- Apple questions: the last is 40; decision 32's new entries start at 41.
+- `mlxf_bench_insert_probe.f90` changed only by the rename; every procedure decision 18 names is present;
+  `mlxf_oracle_gridding.f90` and `mlxf_toy_device_work.f90` unchanged since `ae7d623`. The probe's public names are
+  imported by `mlxf_bench_kernel_forms.f90` (`probe_spec`, `seeded_case`, `window_coefficients`), the registry
+  (`run_bench_insert_probe`) and now `mlxf_bench_reconstructor.f90` (`seeded_case`). No premise changed in a way
+  a decision depends on: no stop.
+
+**The probes** (`mlxf_test_exec test=bench_reconstructor suite=probe item=<item>`, Release, `MLX_ENABLE_TF32=0`,
+each after the load rule, `uptime` in each log; one-minute load 2.8 to 3.6 throughout):
+1. `mlx_scatter_add` (`probe_scatter_inv1.log`, `probe_scatter_inv2.log`), deposits from float32 coordinates,
+   complex64 numerator and float32 density updates: accepted on both devices. n = 16, 64 planes, 259,848
+   positions; n = 160, one batch of 500, 142,186,536 positions (*measured*). CPU: the same bits over three runs
+   and over both invocations (digests `8900D5CB84190BC2` at n = 16, `6E313080D99961F8` at n = 160); 2.75 to 2.84 s
+   a batch at n = 160. GPU: not repeatable: 2,529 to 2,569 of 6,174 voxels (n = 16) and 1,158,499 to 1,163,270 of
+   2,341,350 (n = 160) differ from run 1 over runs 2 and 3, every digest different; 0.0105 to 0.0218 s a batch
+   after the first (0.036 to 0.038 s). Error against the deposits summed in double precision, over the sum of
+   their moduli: 3.6e-7 numerator, 2.2e-6 density at n = 160. Item 11's expectation holds (*measured* now); the
+   GPU's non-repeatability is not in MLX's documentation, so decision 32's scatter entry is due in Phase 5. A
+   first run of this probe passed 0-based positions to `mlx_scatter_add` (whose indices are Fortran's, 1-based):
+   errors of 2.5e2, the same on both devices; fixed before the runs above, its repeatability counts agreed.
+2. The coordinate's bits (`probe_coords.log`), 1e6 seeded triples at n = 160: the kernel's `metal::fma(k, r2,
+   h * r1)` against the host's `ieee_fma`: 0 differing; the kernel's plain `h * r1 + k * r2` against the host's two
+   roundings: 0; plain against fma: 314,846 (31 %); the host's double-precision statement of the fma equals
+   `ieee_fma` on all. So MLX's Metal compile honours an explicit `fma` and does not contract `a * b + c` (*measured*,
+   MLX 0.32.4). GNU Fortran 16.2 has `ieee_fma` (compiled and used). **Decision 6: no fallback**; the host
+   reference states the coordinate with `ieee_fma`. No kernel and host statement differ, so decision 32's
+   contraction entry is not triggered (recorded in the report).
+3. A kernel object's inputs (`probe_inputs.log`): one object over the lattice of n = 160 with threadgroups of
+   (8, 8, 8), called with 500, 250 and 1 plane copies (rows of another shape, the count in an int32 input): every
+   one of 2,341,350 voxels as expected, complex64 input and output, for the grid of the lattice's own extents
+   (86, 165, 165), not a multiple of the threadgroup, and for the grid padded to (88, 168, 168). **Decision 10: the
+   grid is the lattice's extents, no padding** (the source keeps its bounds test). **Decision 28's unverified
+   item holds:** inputs of another shape go through the same object. **The complex64 default stands.**
+4. The null walk (`probe_walk_inv1.log`, `probe_walk_inv2.log`), n = 160, 500 seeded copies, 8 x 8 x 8 tiles
+   (11 x 21 x 21): per voxel 63.47 copies pass the tile's test and 19.09 the voxel's (0.301 of a tile's passes;
+   decision 7 *derived* about 0.3, and about 38 copies a tile where the host's lists hold 62.27 at the
+   conservative 8.67); all copies per thread 5.33 / 5.44 ms a batch (median of 6 after 3 dropped, spread 5.31 to
+   5.88 ms), with host-made tile lists 1.02 / 1.03 ms, the lists made in 3.8 ms on the host (*measured*, two
+   invocations). Against the mark of decision 8 (10 x 0.037 s = 0.37 s) the walk is 70 times under it: **decision
+   8's early end does not apply**: Phase 2 builds the plain walk (decision 12 (a)), the lists stay variant (b).
+5. `mlx_argsort` of 142,000,000 uint32 keys over the lattice's voxels, GPU (`probe_argsort.log`): 0.2248 s, MLX peak
+   3.41e9 B (the keys 5.68e8 B), keys in order (*measured*, once): the sorted fallback's floor.
+
+The atomic kernel in the same session (`insert_probe_atomic.log`, `bench_insert_probe suite=probe`): its K2 table
+again (284,313,105 and 281,043,000 deposits *exact*; errors 1.072e-4 and 3.246e-6 / 8.084e-5; 1,137,894 to
+1,138,999 voxels differ over repeats), 0.0272 s a batch of 500 seeded planes and 0.0073 s for one orientation
+(*measured*, best of 3). The marks of decision 24 are judged against the atomic seconds of Phase 2's session; at
+today's 0.0272 s they would be 1.09 s (40 times) and 4.90 s (180 times) (*derived*).
+
+Observed, not judged: the program prints the note `IEEE_OVERFLOW_FLAG` signalling at its end for every probe item
+but `inputs`, and the unchanged `bench_insert_probe` prints it too; it is not from the new code's arithmetic
+(`ieee_fma` alone does not raise it, *measured* in a standalone program).
+
+Decisions taken under delegation: (a) the probes live in `mlxf_bench_reconstructor` as items of suite `probe`
+(`item=`), timed as the median of 6 of 9 passes after 3 dropped; (b) the coordinate triples are (h, k) in the disc
+of n = 160 with the two first rows' entries of one axis of a uniform rotation, seed 6001; (c) the scatter's
+deposits are made on the host from `ieee_fma` coordinates with the projection oracle's stencil in double
+precision, each update rounded once (the probe measures the operation, not the deposit rule); (d) the null walk's
+tile test is 8.67 (a tile's half-diagonal plus 2.599, rounded up) and the walk is kept alive by a test of the
+count against a value it never takes; (e) `bench_reconstructor` enters `BENCHES` only (see the queue).
+
+Exit: the base is green and recorded; every premise of the queue recorded as found; each probe has its number;
+decisions 6 (no fallback), 8 (no early end, the plain walk first), 10 (no padding) and the complex64 default are
+settled above, before Phase 1.
+
+What it means, in short: nothing in the tree K5 left blocks K6. The pull's ingredients all work through the
+wrapper at n = 160: odd grids, one object for every batch size, complex64 grids, and a pinned coordinate the host
+can reproduce bit for bit. The plane walk alone costs a fifth of the atomic kernel's batch, so the plain pull is
+worth building first. `mlx_scatter_add` is repeatable on the CPU and not on the GPU, as expected, which is why the
+graph form is a reference on the GPU only.
+
+### Phase 1, 2026-11-27 (evening), the M5 Ultra, in the session: STOPPED for a ruling (ceilings of T1, T2, T5)
+
+Base: `913f560` with Phase 0's working-tree changes. Evidence under
+`/Users/hael/agent_runs/mlxf_kernel_k6/scratch/keep/phase1/` and `scratch/keep/p1_seed1_rows.txt`.
+
+**Built** (the static gate passes; Release builds with MLXF_WERROR; Debug not yet rebuilt): the records of decision 3
+in `mlxf_test_defs.f90` (`fplane_type`, `ori`, `sym`, `builder`, and `rec_partial` for what
+`write_state_half_partial` hands on), the constants `REC_DATA_TINY`, `REC_RHO_FLOOR`, `REC_ROT_TOL`,
+`REC_GRAPH_TILE`, `FIXTURE_COORD_FMA`/`_TWO`, `RH_BOX`/`RH_NPTCLS`, `INSERT_PROBE_SEED`, and the tolerance table
+`REC_INS_TOLERANCES` (35 rows, ceilings of decision 19, nothing frozen); the fixture
+`mlxf_oracle_insert_fixture` (decision 18: the probe's fixture moved, the seed an optional argument whose default is
+the probe's 17, symmetry copies, SIMPLE's packing, the reference on a form's coordinates); the probe imports it and
+prints its K2 table again (284,313,105 and 281,043,000 deposits *exact*, 1.072e-4; `insert_probe_after_move.log`),
+the kernel-forms bench's import re-pointed and `bench_kernel_forms suite=insert` reproduces `69E0B77A01359E6B`
+(`kernel_forms_insert_agree.log`); the host class `mlxf_toy_reconstructor` with its host route (decision 15),
+the driver `mlxf_toy_matcher_3drec` (decision 2's fallback: the off-state build's CMake list reads the seam
+ledger's stems in lowercase, so the capital was refused there; renamed when the off-state program was added), the glue with its stubs, the
+workspace with the graph form (`_graph`), the tester (sub-suites `reconstructor`, `reconstructor_n16`,
+`reconstructor_host`, `oracle_gridding`), the host fixture `mlxf_reconstructor_host_fixture` (added to the file
+table), the registry rows, both ledgers (rules `mirror` and `seam` pass), the `.inf` files and the map.
+
+**Sound** (*measured*, seed 1, both devices): the oracle's 13 checks; no deposit where the oracle has none in
+every fixture and form; the host route's compression equals the oracle's stored half rounded once, bit for bit, at
+n = 4 and 8 (the conjugate rule of h = 0), its correction within four float32 units; a team of four inserts the
+host route's bits of one thread; `calc_3Drec` reconstructs both halves on every backend; the adjoint identity
+(T6) at 1e-9 to 1.5e-8 against its ceiling 1e-5; T5's corrected volume at 2.3e-7 to 2.9e-7; the graph form gives
+the same errors on the CPU and the GPU to five digits; every sub-suite under 0.5 s in Release (0.05 to 0.37 s).
+MLX evaluates `h r1 + k r2` with two roundings on both devices, bit for bit (a standalone check of 12,000
+coordinates, `scratch/coordprobe/p4.f90`), so the graph form's coordinate rule is decision 6's "two rounded
+products", as the plan expected.
+
+**The stop** (section 7, "a measured tolerance is above its ceiling on seed 1"; the standing delegation covers
+float32 floors at least 10 times under their ceiling, not a ceiling miss). Seed 1, the largest error of each row
+over the fixtures, its gate POLAR_ROW_FACTOR = 2 times that (*measured*, `cal_*.log`, `p1_seed1_rows.txt`):
+
+| Row | graph cpu | graph gpu | host | ceiling | fixture of the largest |
+|---|---|---|---|---|---|
+| T1 num / dens | 6.67e-6 / 6.67e-6 | the same | 5.41e-6 / 5.40e-6 | 1e-5 | n = 16 seeded, half 1 |
+| T2 num / dens | 6.70e-6 / 6.73e-6 | the same | 1.29e-6 / 1.34e-6 | 2e-6 | n = 16 seeded, half 0 |
+| T5 num / dens | 5.06e-6 / 5.09e-6 | the same | 4.76e-6 / 4.79e-6 | 1e-5 | n = 16 seeded, half 0 |
+| T5 corrected | 2.3e-7 | 2.5e-7 | 2.9e-7 | 1e-5 | passes |
+| T6 num / dens | 2.5e-9 / 1.5e-8 | 2.1e-9 / 6.9e-9 | 1.0e-9 / 7.3e-9 | 1e-5 | passes |
+
+Twice T1 (1.33e-5 graph, 1.08e-5 host), twice T2 (1.34e-5 graph, 2.6e-6 host) and twice T5 of the graph form
+(1.01e-5) exceed their ceilings. The plan's own numbers foresee it for T1: the probe *measured* 6.52e-6 at n = 16,
+and twice that is above the guessed 1e-5. The largest errors sit in voxels at the lattice's outer edge, whose terms
+all come from taps at the window's edge, where (decision 6) one float32 unit of a coordinate moves a weight about
+14 times as much, on each of three axes. The host route agrees with its own reference to 8 to 11 float32 units
+(T2), the graph form to about 50; the graph form's excess is not explained (its coordinates follow the two-rounding
+rule exactly; forming the window's offset as `(base + j) - loc`, as SIMPLE does, changed nothing; the host route's
+window rounded without fma gives its same T2). Nothing is frozen, and seeds 2 and 3 have not run.
+
+**What the maintainer needs to decide** (recommendation first):
+1. *Recommended:* ceilings of 2e-5 for T1 and T5 and 1e-5 for T2 (*derived*: three times the probe's measured
+   6.52e-6 at n = 16 for T1 and T5; for T2, the edge voxels' conditioning, 3 axes x 14 x the float32 unit of a
+   coordinate near 8 (9.5e-7), bounds a voxel's error from one unit of coordinate or weight at 4e-5, and the forms
+   measure 1.3e-6 to 6.7e-6), then freeze seed 1 as measured and judge seeds 2 and 3. The graph form's excess over the
+   host route in T2 is recorded as an open diagnosis, not a gate.
+2. Or keep the ceilings and judge T1, T2 and T5 only over voxels whose sum of |terms| is above a fraction of the
+   grid's largest (the edge voxels counted, not judged), a metric change the plan does not name.
+3. Or judge the fixtures at n = 8 only for T1 and T2 (the n = 16 fixture reported), against the plan's decision 18.
+
+Not done in this phase (waiting for the ruling): the seam sub-suite's cycles and refusals, the off-state program
+and `scripts/check_toy_offstate.sh`'s second table, the bench's T3, T4, repeatability and driver suites at n = 160,
+the controls of decision 21, the frozen tolerances, Debug from scratch and the fast gate.
+
+Decisions taken under delegation (Phase 1): the host route pins every `a b + c` to one rounding (`ieee_fma`: the
+coordinate, the window's polynomial, the accumulation), so that its bits do not depend on the build; a plane copy's
+rotation is the particle's matrix times the operator in double precision rounded once; the toy's planes hold
+h = -nyq .. nyq, k = -nyq .. 0 with padded limits that make the insertion read k up to nyq - 1 through mates (the
+oracle's disc); `compress_exp` keeps SIMPLE's two floors (the voxel skipped when both accumulators are under TINY,
+the numerator zeroed under TINY), `sampl_dens_correct` takes the oracle's density floor 1e-6 (SIMPLE has none);
+`write_state_half_partial` gains a dummy `parts` (the record handed on in the place of the file) and `calc_3Drec`
+passes it; the orientation's weight is a member of `ori` (SIMPLE's weights path); the window's coefficients are a
+third statement in the toy's host module (the probe's and the projector workspace's are not importable by a host
+file); `INSERT_PROBE_SEED` = 17 in `mlxf_test_defs.f90` is the probe's seed and the fixture's default, the probe's
+`PROBE_SEED` names it; the tolerance gate is POLAR_ROW_FACTOR times the frozen seed-1 error, an unfrozen row runs
+seed 1 only; the host fixture of the off-state table is a new file (as `mlxf_polarft_host_fixture` is).
+
+### Phase 1 resumed, 2026-11-27, under ruling R1 (`spec/rulings.md`: T1 and T5 ceiling 2e-5, T2 diagnose then 1e-5)
+
+**R1 applied** (first use; decision 19's table reads, for T1 and T5, ceiling 2e-5, *derived* as three times the
+probe's *measured* 6.52e-6 at n = 16; for T2, ceiling 1e-5, *derived* from the edge voxels' bound of about 4e-5).
+
+**The T2 diagnosis** (box about 60 minutes, closed within it). The cause is in the test reference, not in the toy
+or in MLX: the fixture's two-rounding coordinate (`coordinate` in `mlxf_oracle_insert_fixture`, each product and
+the sum rounded once through double precision) was rewritten by GNU Fortran at `-O3` (the round-once forms folded
+back to single precision and the sum of two products contracted into an fma), so the graph form, whose coordinates
+are the two-rounding statement bit for bit (*measured*: 42,240 of 42,240 coordinates of the n = 16 fixture in the
+test executable, and 12,000 in a standalone program), was judged against fma coordinates, one unit apart on some
+axes, which an edge voxel amplifies about 40 times. Excluded on the way (*measured*): the batch split, the
+symmetry copies, the window's evaluation (graph and host weights 15 and 14 float32 units at the edge taps against
+the double window, corner products 25 and 28), the window offset's form, the host route's fma. The fix keeps the
+design: the reference's intermediate products are `volatile` (an optimiser can no longer fold them). Before and
+after, seed 1 (*measured*, `keep/phase1/cal_*.log` before, `cal2_*.log` after): graph T2 6.70e-6 / 6.73e-6 (n = 16,
+half 0) became 1.21e-6 / 1.23e-6; the graph's largest T2 is now 1.34e-6 / 1.46e-6 (n = 8, the oracle's planes, as
+the host route's 1.29e-6 / 1.34e-6); T1, T5 and T6 unchanged (their references do not use the fixture's
+coordinate). In short: SIMPLE-style "round once in double" fixtures are not safe from contraction at `-O3`
+unless the intermediates are pinned; the skill's testing rule says so for fixtures and the same holds for a
+reference's coordinates (proposal for the report).
+
+**Frozen** (seed 1, before seeds 2 and 3 ran; the gate is POLAR_ROW_FACTOR = 2 times each; *measured*,
+`keep/phase1/seed1_rows_after.txt`; in `REC_INS_TOLERANCES`):
+
+| Row | graph cpu | graph gpu | host | ceiling |
+|---|---|---|---|---|
+| T1 num / dens | 6.670835284e-6 / 6.673874175e-6 | the same | 5.410581615e-6 / 5.396209563e-6 | 2e-5 |
+| T2 num / dens | 1.341901551e-6 / 1.462391563e-6 | the same | 1.293708311e-6 / 1.336826983e-6 | 1e-5 |
+| T5 num / dens | 5.056021355e-6 / 5.089551580e-6 | the same | 4.763397596e-6 / 4.788436724e-6 | 2e-5 |
+| T5 corrected | 2.324271798e-7 | 2.267822021e-7 | 2.916733483e-7 | 1e-5 |
+| T6 num / dens | 2.283490454e-9 / 1.376020830e-8 | 3.404624810e-10 / 1.204611684e-8 | 9.883517855e-10 / 7.282403691e-9 | 1e-5 |
+
+T3 and T4 (the bench at n = 160) are frozen when the bench's seed 1 has run.
+
+**Seeds 2 and 3** (*measured*, `keep/phase1/judge_*.log`; sub-suites 0.17 s, 0.95 s, 0.19 s, 0.01 s in Release):
+every T1, T2 and T5 row passes on every form and device; `reconstructor_host` and `oracle_gridding` pass in full.
+One row fails: **T6 graph gpu num**, frozen at 3.404624810e-10 on seed 1 (gate 6.81e-10), measures 2.430e-9 (n = 8,
+seed 2), 1.208e-9 (n = 8, seed 3) and 1.373e-9 (n = 16, seed 1 itself, re-run). The GPU's scatter-add order changes
+from run to run (Phase 0, probe 1), so this row's seed-1 value is not repeatable, and every T6 value measured (graph
+on both devices, host; seeds 1 to 3) lies between 2.0e-11 and 1.75e-8, 570 to 500,000 times under the ceiling 1e-5.
+
+**Stop for the controller** (the standing delegation: a number at a float32 floor, at least 10 times under its
+ceiling, whose seeds spread past the judging factor). Recommended option: freeze each T6 row at the largest T6 error
+measured on seed 1 over the forms and devices for its accumulator, numerator 2.283490454e-9 (graph cpu) and density
+1.376020830e-8 (graph cpu), which every seed of every form and device measured so far lies under twice
+(largest: numerator 2.430e-9, density 1.749e-8). The alternative, per-row values re-measured until a GPU run is
+covered, is a freeze taken from a run that passed, which the run's rules exclude.
+
+**R2 applied** (the controller, under the standing delegation, 2026-11-27): every T6 row is frozen at the largest
+seed-1 T6 error over the forms and devices for its accumulator, numerator 2.283490454e-9 and density
+1.376020830e-8 (both graph cpu), judged at POLAR_ROW_FACTOR = 2, ceiling 1e-5. The GPU graph form's T6 is not
+repeatable run to run: its inner product <G z, y> sums the grids the GPU's scatter-add filled, whose order of
+addition (atomic) changes between runs (Phase 0, probe 1), so seed 1's own value moved from 3.4e-10 to 1.4e-9
+between two runs; the row measures a float32 cancellation floor 4,000 times under its ceiling.
+
+**After R2** (*measured*): every row of the four sub-suites passes on seeds 1 to 3 on both devices
+(`keep/phase1/judge2_*.log`: 84, 258, 159 and 14 checks). Done since: the seam sub-suite holds the class's 100 cycles
+of `new_accumulator`, an insertion, `compress_exp` and `kill` per backend (live handles and MLX's active memory as
+they were; the host backend makes no device object) and its refusals (a plane before `new_accumulator`, an odd box,
+rows that are not a rotation's, a plane of another box): 164 checks (140 before), `keep/phase1/seam.log`. `kill`
+forgets the last refusal and `new_accumulator` keeps the glue's. The driver's module is `mlxf_toy_matcher_3drec`
+(decision 2's fallback, taken: the off-state build reads the seam ledger's stems in lowercase). The off-state program
+asks `reconstructor` for the MLX backend ("built without MLX") and writes the host route's table, a team of four
+gives one thread's bytes; `scripts/check_toy_offstate.sh --exec` passes in Debug and Release and compares the table
+(3,744 lines) byte for byte with `mlxf_test_exec suite=reconstructor_host` (`keep/phase1/offstate.log`); the
+off-state CMake list names the host fixture. The bench gained suites `accuracy`, `repeat` and `driver`.
+
+**The controls of decision 21 that concern the rule** (planted one at a time in a scratch copy of the source with
+its own Release tree, `scratch/plant/plants.py`, logs `scratch/plant/plant_NN.log*`; each shown to fail, nothing
+left in the repository):
+
+| Control | Caught by |
+|---|---|
+| weights not normalised (graph; host) | T1 and T2 of every fixture (`reconstructor`, `reconstructor_n16`; `reconstructor_host`) |
+| the scale 4 as 8 (graph; host) | T1, T2 of the numerator, T5 |
+| the conjugate for k > 0 omitted (graph; host) | T1, T2 of the numerator |
+| the skip of negative h taps omitted (graph; host) | T1, T2 and the stray-deposit check |
+| the voxel index in C order (graph) | T1, T2, T5, T6 |
+| `rint` for `round` (graph: ties to even) | the exact-ties fixture only (10 checks), as designed |
+| a symmetry copy dropped | `reconstructor_n16` (the twofold fixture), 104 checks |
+| the halves exchanged (the driver) | `test_driver`'s T5 per half, both forms |
+| the conjugate rule of h = 0 in `compress_exp` omitted (graph; host) | T5 (graph); the host's stored half on the oracle's accumulators, 16 and 63 elements |
+| a batch that replaces the stored grid (graph) | `reconstructor_n16` (several batches), 84 checks |
+| one window coefficient moved by 1e-4 | T1 and T2 of every form and fixture |
+| a ledger line removed | the static gate, rule `mirror` |
+| a host file that imports `mlxf` | the static gate, rule `seam` |
+
+**Stop for a ruling** (section 7), with two findings, *measured*:
+
+1. **T3's density misses its ceiling on seed 1 on both devices.** At n = 160, 1,000 seeded planes, the graph form
+   against the reference on its own coordinates: numerator 2.124714061e-6 (both devices), density 5.20e-6 / 5.20e-6
+   / 5.27e-6 (GPU, three runs) and 5.418912345e-6 (CPU), so twice the density (1.04e-5 to 1.08e-5) is above the
+   ceiling 1e-5 (decision 17, *guessed* from `PROBE_ERR_CAP`). T4 (one orientation): numerator 2.2e-7 to 2.5e-7,
+   density 9.4e-6 to 1.05e-5 (gates under 1e-4). Against the oracle, reported: 1.082e-4 (T3, the coordinates' floor,
+   as K2's 1.07e-4) and 9.33e-5 (T4 density). Why the density and not the numerator: both are float32 running sums
+   of about 232 terms a voxel (*measured* K2 mean), but the density's terms are all positive, so each addition
+   rounds against a partial sum that grows with the count (error up to about n eps / 2 = 1.4e-5 for n = 232,
+   *derived*), while the numerator's terms have random phases and its partial sums grow as the square root.
+   Logs: `keep/phase1/acc_gpu_seed1_run{1,2,3}.log`, `acc_cpu_seed1.log` (38 s on the GPU, 63 s on the CPU).
+2. **T6 is still not repeatable on the GPU under R2's freeze.** 30 runs of `reconstructor` and `reconstructor_n16` on
+   the GPU (360 T6 values, `keep/phase1/t6_spread_gpu.log`): numerator up to 4.737e-9 (gate 4.567e-9), density up to
+   3.556e-8 (gate 2.752e-8); 4 of 360 values exceed R2's gates (one also showed in a plant's run), so the fast gate
+   would fail now and then. Seed 1's largest over the 30 runs: numerator 4.737e-9, density 2.006e-8.
+
+**What is needed** (recommended first):
+- T3: a ceiling of 2e-5 for T3 (as R1 set for T1 and T5; *derived*: n eps / 2 = 1.4e-5 for the mean 232 terms a
+  voxel), then seed 1 frozen as measured (the largest over the devices) and seeds 2 and 3 judged. Alternatives: a
+  ceiling for the density alone; or the compensated register of decision 17, which is the pull's, not the graph
+  form's.
+- T6 (the delegation's case, but bundled here since the T3 miss needs Hans anyway): freeze each T6 row at the largest
+  seed-1 value over the forms, the devices and 30 GPU runs, numerator 4.737e-9 and density 2.006e-8, every one of the
+  360 values measured lying under twice them; ceiling 1e-5 (2,000 times above).
+
+Not yet done in Phase 1: the T3 and T4 freeze and seeds 2 and 3, the repeat and driver suites' runs on both devices,
+Debug and Release from scratch with the gates and the unit counts.
+
+### Phase 1 resumed under R3 and R4 (2026-11-27, after 22:31)
+
+**R3 applied** (the controller): every T6 row frozen at the largest seed-1 value over the forms and 30 GPU runs,
+numerator 4.736889524e-9 and density 2.005613992e-8 (*measured*, `keep/phase1/t6_spread_gpu.log`), judged at 2 times;
+all 360 values measured lie under twice them. **R4 applied** (Hans): T3's ceiling is 2e-5 for the numerator and the
+density of every form (the pull of Phases 2 and 3 included); T4's stays 1e-4.
+
+**Frozen before seeds 2 and 3 ran** (*measured*, seed 1; the GPU's value the largest of its three runs,
+`keep/phase1/acc_gpu_seed1_run{1,2,3}.log`, `acc_cpu_seed1.log`; a decision under delegation, as R3 takes the
+largest over GPU runs):
+
+| Row | graph cpu | graph gpu | ceiling |
+|---|---|---|---|
+| T3 num / dens | 2.124714061e-6 / 5.418912345e-6 | 2.124714061e-6 / 5.272914729e-6 | 2e-5 |
+| T4 num / dens | 2.235774462e-7 / 9.614001740e-6 | 2.488004106e-7 / 1.054356583e-5 | 1e-4 |
+
+**Seeds 2 and 3 at n = 160** (*measured*, `keep/phase1/acc_{gpu,cpu}_seed{2,3}.log`): every T3 and T4 row passes on both
+devices. T3 numerator 2.24e-6 / 2.14e-6, density 3.83e-6 to 4.26e-6 / 2.69e-6 to 2.71e-6 (seeds 2 / 3); T4 numerator
+1.8e-7 to 2.1e-7, density 9.6e-6 to 9.9e-6; against the oracle (reported) 9.3e-5 to 9.7e-5 (T3) and 6.8e-5 to
+7.4e-5 (T4 density), the coordinates' floor. All small-fixture sub-suites, `seam` and `oracle_gridding` pass with
+the final values (`judge3_*.log`).
+
+**Decision 16's premise, measured** (`keep/phase1/repeat_{gpu,cpu}_inv{1,2}.log`, the seeded fixture at n = 160,
+three insertions from fresh objects, two invocations): the graph form on the CPU device is repeatable bit for bit,
+digest `4E26816B2346828B` in all six insertions; on the GPU it is not: 1,172,303 to 1,172,677 of 2,341,350 voxels
+differ from the first insertion, every digest different (scatter-add's atomic order).
+
+**The graph form's driver** (one half of `calc_3Drec`: `new_accumulator`, two batches of 500, `compress_exp`, the
+copy out, `kill`; median of 6 of 9 passes after 3 dropped, *measured*, one-minute load 1.2 to 1.5,
+`keep/phase1/driver_{gpu,cpu}.log`): GPU 0.956 s a half (0.931 to 0.974), 0.478 s a batch of 500, 1,046 plane
+copies per second; CPU 13.04 s a half (12.97 to 13.09), 6.52 s a batch, 76.7 plane copies per second. The atomic
+kernel's 0.027 to 0.035 s a batch (this session's probes) is the speed reference of Phase 2.
+
+**Gates** (*measured*): Debug and Release from scratch with MLXF_WERROR, zero compiler warnings, both fast gates pass
+(`keep/phase1/p1_build_*.log` copies under `scratch/logs`); the Release fast gate alone: 13 entries, 11.00 s (bound
+38.74 s; load 3.75); the static gate passes; `scripts/check_toy_offstate.sh --exec` passes (`offstate_final.log`).
+Unit areas, Release and Debug alike (`unit_counts_final.txt`): core 216, array 232, ops 3,132, linalg 714, fft 194,
+compile 63, transforms 308, fast 152, random 486, io 917, distributed 55, kernels 5,400 (Phase 0's 4,861 plus 539:
+`seam` 24, `reconstructor` 84, `reconstructor_n16` 258, `reconstructor_host` 159, `oracle_gridding` 14). The
+sub-suites take 0.01 to 0.95 s in Release (`reconstructor_n16` above 0.5 s: three seeds of 64 planes with copies,
+both devices, and the adjoint's explicit rows at n = 16; recorded here, its registration comment to follow in the
+phase that next edits the registry).
+
+**Exit of Phase 1**:
+- Acceptance 1: the toy `reconstructor` and `calc_3Drec` in the integration shape (host class and driver, glue with
+  stubs, a device workspace behind `class(device_work)`), both ledgers hold every public name (rules `mirror` and
+  `seam` pass and fail with a line removed, control 17), `seam` cycles `new_accumulator` and `kill` 100 times per
+  backend with MLX's active memory as it was and holds the refusals; the refusal of `l_mlx` without MLX is the
+  off-state program's.
+- Acceptance 2: the graph form passes T1, T2, T5 and T6 on both devices on seeds 2 and 3, and T3 and T4 on both
+  devices.
+- Acceptance 3: the graph form's repeatability per device, with counts (above).
+- The frozen tolerances are in Progress and `mlxf_test_defs.f90` (R1 to R4); section 5's gates pass.
+
+**Decisions taken under delegation** (in addition to those listed at the first stop): the GPU's T3 and T4 freeze is
+the largest of three seed-1 runs (the GPU's scatter order changes, as R3 takes the largest over runs); the bench's
+`driver` suite times one half of `calc_3Drec` through its public steps on all planes of one half (the empty other
+half not timed); the planted controls run in a scratch copy of the source with its own build tree, so that no plant
+touches the repository; `kill` of the class forgets the last refusal and `new_accumulator` keeps the glue's; the
+oracle fixture's two-rounding coordinate holds its intermediates `volatile`.
+
+What it means, in short: the gridding reconstructor exists in SIMPLE's shape with a graph form on both devices and a
+host route, judged against the double-precision oracle at the float32 floor; the graph form is repeatable on the
+CPU and not on the GPU, which is why the pull of Phase 2 is the GPU's form under ruling B; on the GPU the graph
+form inserts a batch of 500 in about 0.48 s, some 15 times the atomic kernel. The one surprise was the compiler, not
+MLX: a reference written to round once in double precision was contracted into an fma at `-O3`.
+
+### Phase 2, 2026-11-27, 22:45 to 23:00, the M5 Ultra, in the session: the pull
+
+Base `913f560` with Phases 0 and 1 in the working tree. Evidence: `/Users/hael/agent_runs/mlxf_kernel_k6/scratch/keep/phase2/`.
+Files changed: `src/test/toys/recon/mlxf_toy_reconstructor_workspace_pull.f90` (new: the pull's kernel, its object,
+the null insertion), `mlxf_toy_reconstructor_workspace.f90` (the form, the kernel object, the window on the device),
+`mlxf_toy_reconstructor.f90` (the additions `set_insert_form` and `stage_seconds`, the driver's stages timed),
+`mlxf_toy_reconstructor_mlx.f90` (the form chosen by device, the host's wait as its own glue procedure),
+`mlxf_toy_reconstructor_tester.f90` (the pull on the GPU in every small-fixture test, the batch-split identity),
+`mlxf_bench_reconstructor.f90` (`form=` on `accuracy`, `repeat`, `driver`; the batch splits; the splits),
+`mlxf_test_defs.f90` (`REC_FORMS`, `REC_PULL_TILE`), `mlxf_test_registry.f90` (the comment of `reconstructor_n16`),
+both ledgers, `doc/code_base_map.md`.
+
+**The pull** (decision 10, walk (a), the grid of the lattice's own extents, tiles of 8 x 8 x 8): one thread per voxel,
+per plane copy in order the slab test against the tile's centre and then against the voxel, the 6 x 6 candidates in
+SIMPLE's order (the colour of h, then k ascending), the stencil the host route states (`fma(k, r2, h r1)`,
+`round`, the window's polynomial, the accumulation each `a b + c` one rounding, the reciprocal by
+`precise::divide`), the register from the stored value, each voxel written once; one kernel object per box and tile,
+batches of any size through `par`. One defect found and fixed in the first n = 160 run: Metal reports a smaller
+`threads_per_threadgroup` for the threadgroups at the edge of a grid that is not a multiple of the tile, which
+misplaced those tiles' centres (errors of 1.0, 4,864 voxels apart from the host route); the tile is now placed from
+`thread_position_in_grid - thread_position_in_threadgroup` and sized from `par` (*measured* before and after,
+`acc_pull_seed1.log`). n = 16 had not shown it (a misplacement of 2 voxels, inside the slab's margin).
+
+**Gates** (*measured*):
+- Small fixtures on the GPU: the pull passes every frozen row it is judged by (the graph form's rows of the GPU,
+  decision taken: "against the frozen tolerances"; its T2 against the fma-coordinate reference) on seeds 1 to 3:
+  `reconstructor` 124 checks, `reconstructor_n16` 380, `reconstructor_host` 159, `seam` 164 (`run2_*.log`).
+- Batch splits: at n = 16 one batch, batches of 16 and of 1 plane give the same bits; at n = 160, 1,000 planes in
+  batches of 500, 250 and 1 give one digest, `43DDACE992EEDB5E` (`repeat_pull_inv{1,2}.log`).
+- Repeatability (decision 22): three insertions from fresh objects in each of two invocations, the same digest
+  `43DDACE992EEDB5E`, 0 voxels apart.
+- T3 and T4 at n = 160 (`acc_pull_seed{1,2,3}.log`, judged by the graph form's GPU rows): T3 numerator 2.29e-6 /
+  1.93e-6 / 1.96e-6, density 5.35e-6 / 4.19e-6 / 2.62e-6; T4 numerator 1.95e-7 / 2.34e-7 / 2.04e-7, density
+  9.71e-6 / 9.69e-6 / 9.87e-6 (seeds 1 / 2 / 3); against the oracle (reported) 8.8e-5 to 1.02e-4 (T3).
+- Reported (decision 9): the pull equals the host route bit for bit, 0 voxels apart at n = 16 (6,174) and at
+  n = 160 (2,341,350, T3 and T4, seeds 1 to 3): SIMPLE's order of summation reproduced on the GPU. It differs from
+  the graph form in 2,982 of 6,174 voxels (n = 16) and 1,222,720 to 1,222,792 (T3), 43,165 to 44,132 (T4) of
+  2,341,350 at n = 160.
+
+**The remaining controls of decision 21** (`scratch/plant2/plants2.py`, logs `scratch/plant2/plant_NN.log*`, in a
+scratch copy, nothing left in the repository):
+
+| Control | Caught by |
+|---|---|
+| the scan cut to 5 x 5 (k to k0 + 4, colour 5 skipped) | T1 and T5 (17 + 52 checks), and T3 at n = 160 (4) |
+| the colour order reversed | **no gate**: accuracy and the batch-split identity do not see the order; only the reported identity with the host route moves (0 to 2,318 of 6,174 voxels) |
+| a term that depends on the pass | decision 22's repeatability gate (1.13e6 voxels apart) and the batch-split gate |
+| the scale 4 as 8, the conjugate omitted, the h-tap skip omitted, `rint` for `round`, weights not normalised, the voxel index in C order (all in the pull) | T1, T2, T5 or the exact-ties fixture, 5 to 58 checks each |
+
+The colour plant's first batch run and the scan plant's first run disagreed with their reruns alone; the scan plant's
+first run measured the unplanted kernel (no change at all), its rerun alone the planted one (recorded as found).
+The colour order is decision 9's identity, which the plan reports and does not gate; the control is therefore
+shown to change only the report, a finding for the report (decision 21 names decision 11's gate for it, which
+cannot see the order).
+
+**The driver at one process** (decision 24; one half of `calc_3Drec`, two batches of 500, median of 6 of 9 passes,
+*measured*, one-minute load 1.2 to 2.0, `driver_*.log`, `insert_probe_atomic.log`):
+
+| Form | seconds per batch of 500 | plane copies per second | insertion split per batch |
+|---|---|---|---|
+| pull (two invocations) | 0.0494 / 0.0511 | 10,131 / 9,794 | 0.0385 / 0.0402 |
+| null insertion | 0.0118 | 42,475 | 0 |
+| graph form, GPU | 0.480 | 1,042 | 0.467 (submission 0.387, evaluation 0.080) |
+| atomic kernel (`bench_insert_probe`, same session) | 0.0370 (one orientation 0.0072) | | |
+
+The pull's splits per half: construction 0.0018 s, packing 0.0048, upload and submission 0.0022, evaluation (the
+insertion) 0.077 / 0.080, compression 0.0005, copy out 0.0003.
+- The variants' ceiling: driver of the pull over the null insertion's, 4.20 / 4.34 (*derived*), above 1.30:
+  Phase 3 is entered.
+- The registered line of decision 24: the pull's insertion split over the atomic kernel's seconds per batch,
+  1.04 / 1.09 (*derived*, both invocations), against the estimate 1.66 (run `mlxf_kernel_forms`, from n = 64 and 96)
+  and the draft's refuted 27; the early-stop mark (180) is far away.
+
+**Section 5's gates**: Debug and Release from scratch with MLXF_WERROR, zero warnings, both fast gates pass
+(`scratch/logs/p2_build_*.log`); the Release gate alone 11.39 s (13 entries, load 4.3 rising from this run's build);
+the static gate; `check_toy_offstate.sh --exec` (`offstate_final.log`); every unit area at Phase 1's counts but
+kernels 5,562 (5,400 + 162: the pull in `reconstructor` 40 and `reconstructor_n16` 122), Release and Debug alike
+(`unit_counts_final.txt`).
+
+**Exit**: acceptance 4 (the pull passes T1 to T6 on the GPU, the batch-split identities, repeatability over three
+repeats and two invocations; kept on these gates); acceptance 5 (the variants' ceiling 4.2 and the factor 1.04 to
+1.09 recorded before Phase 3); section 5's gates.
+
+**Decisions taken under delegation**: the pull is judged by the graph form's frozen GPU rows (no new rows; its T2
+reference is the fma rule); `REC_FORMS` with an `auto` default (the pull on the GPU, the graph form on the CPU) and
+the class's addition `set_insert_form`; the null insertion lives in the pull's submodule as the ceiling's
+measurement (a form of the bench, not of SIMPLE); the tile's extents travel in `par` (with the box the only
+template integer); the driver's stages are timed in the host class and the host's wait is its own glue procedure.
+
+What it means, in short: the deterministic pull reproduces SIMPLE's sum bit for bit on the GPU (the host route's
+float32 miniature, at n = 16 and 160), is repeatable over repeats, invocations and batch splits, and inserts a batch
+of 500 at n = 160 in 0.039 to 0.040 s, 1.04 to 1.09 times the atomic kernel: determinism costs under 10 % here,
+not the 27 times the draft feared. The whole driver is 0.049 s a batch, 4.2 times the null insertion, which leaves
+the variants of Phase 3 room.
+
+### Phase 3, 2026-11-27, from 23:05, the M5 Ultra, in the session: the pull's variants
+
+**Configurations, frozen before any verdict runs** (decision 24's order; the kept form so far is the plain pull,
+tiles of 8 x 8 x 8, driver 0.0494 / 0.0511 s a batch in Phase 2):
+1. The stencil pre-pass (decision 13): a second kernel, one thread per pixel of the (2 nyq + 1) x 2 nyq square and
+   plane copy, threadgroups of 32 x 8 x 1, writes the bases (3 int32) and the nine normalised weights (9 float32) per
+   pixel and copy with the plain pull's own statements; its batch is the whole batch of the driver (500 copies, no
+   symmetry), its outputs sized for the largest batch seen (161 x 160 x 500 x 48 B = 618e6 B at n = 160,
+   *derived*), under `PROJ_BUDGET_B`; the pull reads a candidate's bases and its three weights. Same tile as the
+   plain pull.
+2. The tile lists (decision 12 (b)): per batch, on the host in double precision, the copies whose slab meets each
+   tile (the kernel's reach plus 1e-3), in order, as int32 `tcount` and `tlist (ncopies, ntiles)`; the list's tile
+   equals the threadgroup, 8 x 8 x 8; the kernel walks its tile's list and keeps the voxel's own slab test.
+3. The tile shapes 4 x 8 x 8 and 4 x 4 x 4: the threadgroup of the kept form (and its list's tile, if lists are
+   kept), the same source.
+Verdict (decision 24): kept when the kept form's driver time is at least 1.30 times the variant's in both
+invocations at one process, then at three processes; a variant that does not pass is removed.
+
+**Bits** (*measured*): every variant gives the plain pull's bits, at n = 16 (`reconstructor_n16`, the twofold
+fixture, seed 1: the pre-pass, the lists, the pre-pass with lists, tiles of 4 x 8 x 8 and 4 x 4 x 4,
+`keep/phase3/run1_*.log`, `run2_n16.log`) and at n = 160 (1,000 seeded planes: one digest `43DDACE992EEDB5E` over
+three repeats and the batch splits 500, 250 and 1 for each, `keep/phase3/repeat_*.log`). Decision 22's tile-shape
+identity holds with it.
+
+**Verdicts** (decision 24, one half of `calc_3Drec` at n = 160, median of 6 of 9 passes, *measured*, one-minute load
+2.0 to 2.3, `keep/phase3/driver_*.log`, `d2_*.log`; ratios *derived*):
+
+| Variant, against the form kept so far | kept / variant, invocation 1 / 2 | Verdict |
+|---|---|---|
+| the pre-pass against the plain pull (0.0980 / 0.0982 s a half) | 0.0980 / 0.0732 = 1.339; 0.0982 / 0.0734 = 1.338 | passes at one process |
+| the pre-pass at three processes (`run_parts.sh`, 10 threads each, from go to the last exit) | 2.230 / 1.506 = 1.48; 2.261 / 1.489 = 1.52 | **kept** |
+| the tile lists with the pre-pass against the pre-pass (0.0756 / 0.0736 s) | 0.0756 / 0.0813 = 0.93; 0.0736 / 0.0799 = 0.92 | rejected |
+| tiles of 4 x 8 x 8 with the pre-pass | 0.0756 / 0.0670 = 1.13; 0.0736 / 0.0673 = 1.09 | rejected |
+| tiles of 4 x 4 x 4 with the pre-pass | 0.0756 / 0.0634 = 1.19; 0.0736 / 0.0610 = 1.21 | rejected |
+
+Also measured against the plain pull, before the pre-pass was kept: the lists alone 0.94 / 0.94, tiles of 4 x 8 x 8
+1.13 / 1.13 and 4 x 4 x 4 1.32 / 1.36 (the last above 1.30 against the plain pull, but the rule judges a variant
+against the form kept so far, the pre-pass, against which it measures 1.19 / 1.21). Parts (`keep/phase3/parts_*`,
+`run_parts.sh` with RUN_PARTS_LOAD = 4, the run's load rule): the plain pull 10,113 / 10,275 plane copies per second at
+one process, 16,372 / 15,073 summed at three; the pre-pass 13,429 / 13,527 and 22,477 / 21,932; MLX peak a process
+3.6e9 B (plain) and 4.2e9 B (pre-pass).
+
+**After the pre-pass, the mark of 40** (decision 24): the kept form's insertion split 0.0258 to 0.0265 s a batch of
+500 (evaluation 0.0516 to 0.0530 s a half) against the atomic kernel's 0.0339 s a batch in the same session
+(`insert_probe_atomic.log`): a factor 0.77 (*derived*), far under 40. The early stop does not apply.
+
+**The kept form**: the pull with the stencil pre-pass (the pre-pass's batch the driver's batch of 500 copies, its
+outputs sized for the largest batch seen, threadgroups of 32 x 8 x 1), no tile lists, tiles of 8 x 8 x 8. Removed
+from the toy (no code left): the tile lists and their host builder, the pre-pass with lists, and the plain pull's
+in-kernel stencil (the pre-pass replaces it; `REC_FORMS%pull` now names the kept form). The tile stays a launch
+parameter of the kept kernel (`set_insert_form`'s optional tile, the bench's `tile=`), for decision 22's report of
+the tile shapes' identity; the tester holds tiles of 4 x 8 x 8 and 4 x 4 x 4 to the default's bits.
+
+**Section 5's gates** (*measured*): Debug and Release from scratch with MLXF_WERROR, zero warnings, both fast gates pass
+(`scratch/logs/p3_build_*.log`); the Release gate alone 11.73 s (load 5.0 falling; 13 entries, bound 38.74 s); the
+static gate; `check_toy_offstate.sh --exec`; every unit area at its earlier count, kernels 5,566 (Phase 2's 5,562
+plus the tile shapes' 4 at n = 16), Release and Debug alike (`keep/phase3/unit_counts_final.txt`, `offstate_final.log`).
+The kept form after the removals: the four sub-suites pass (`final_*.log`) and the n = 160 digest is unchanged
+(`repeat_kept.log`).
+
+**Exit**: acceptance 6 (each variant built in decision 24's order, its verdict against the form kept so far, its bits
+equal the plain pull's); the kept form named; no code of a rejected variant left; section 5's gates.
+
+**Decisions taken under delegation**: the variants were selected through `REC_FORMS` codes and the tile through
+`set_insert_form` while they were judged (the workspace's constant of the plan); the lists were judged against the
+kept pre-pass as their combination with it; the pre-pass's kernel object is made at the first batch with room for that
+batch's copies (a larger batch makes a new one, counted); the bench's `driver` suite gained `run_parts.sh`'s part
+protocol (`go=`, `part=`, `nparts=`, `nthr=`, a row of `bench_reconstructor.tsv`); `run_parts.sh` ran with
+RUN_PARTS_LOAD = 4 (the run's load rule) instead of its default 2; with the pre-pass kept, the plain pull's in-kernel
+stencil was removed as the losing path.
+
+What it means, in short: computing each pixel's stencil once per copy, instead of once per voxel that reads it,
+made the pull 1.34 times faster at one process and about 1.5 times at three, with the bits unchanged; host-made tile
+lists and smaller tiles did not pay against it. The kept pull inserts a batch of 500 in about 0.026 s, under the
+atomic kernel's 0.034 s, deterministic and in SIMPLE's order.
+
+**R5 applied** (the driver's check of Phase 3's files, ruled): Phase 3 changed `mlxf_toy_reconstructor.f90`, whose
+file-table row named Phases 1 and 2 (the optional `tile(3)` of `set_insert_form` and the matching dummy of
+`set_insert_form_mlx`, the variants' plumbing decision 24 needs, kept in the toy). The row now covers Phases 1, 2, 3
+and 4 (Phase 4 may add the stages it times to the class).
+
+### Phase 4, 2026-11-27, 23:20 to 23:45, the M5 Ultra, in the session: the bench, the parts and the table
+
+Base `913f560` with Phases 0 to 3 in the working tree; the kept form is the pull with the stencil pre-pass, tiles of
+8 x 8 x 8 (`REC_FORMS%pull`). Evidence: `/Users/hael/agent_runs/mlxf_kernel_k6/scratch/keep/phase4/`. Files changed:
+`mlxf_toy_reconstructor.f90` and `mlxf_toy_reconstructor_mlx.f90` (the inquiry `kernels_made`, R5's row),
+`mlxf_bench_reconstructor.f90` (the driver prints the kernel objects and the first pass's construction and
+evaluation), `scripts/toy_mirror.txt` (the inquiry's line).
+
+**Accuracy and repeat on the kept form** (*measured*, `acc_kept_seed{1,2,3}.log`, `repeat_kept_*.log`): T3 and T4 pass
+on seeds 1 to 3 (seed 1 is the calibration of the rows it is judged by, seeds 2 and 3 judged): T3 numerator 2.29e-6 /
+1.93e-6 / 1.96e-6, density 5.35e-6 / 4.19e-6 / 2.62e-6; T4 numerator 1.95e-7 / 2.34e-7 / 2.04e-7, density 9.71e-6 /
+9.69e-6 / 9.87e-6; the host route's bits, 0 voxels apart, on every case. Repeatability (decision 22): three insertions
+from fresh objects in each of two invocations, the batch splits 500, 250 and 1, and the tiles of 8 x 8 x 8, 4 x 8 x 8
+and 4 x 4 x 4 all give one digest, `43DDACE992EEDB5E`. Reported: the graph form on the GPU is not repeatable
+(1,172,303 to 1,172,677 voxels apart between runs, Phase 1), on the CPU it is (`4E26816B2346828B`).
+
+**Decision 24's table** (one half of `calc_3Drec` at n = 160, 1,000 seeded planes in two batches of 500; median of
+6 of 9 passes after 3 dropped, *measured*, the one-minute load 1.0 to 2.5 before each run, `driver_*.log`; laid out
+without a verdict):
+
+| Form, device | seconds per batch of 500 (inv. 1 / 2) | plane copies per second (inv. 1 / 2) | insertion split per batch |
+|---|---|---|---|
+| kept form (pull with pre-pass), GPU | 0.0367 / 0.0369 | 13,644 / 13,538 | 0.0258 / 0.0261 |
+| graph form, GPU | 0.432 / 0.475 | 1,158 / 1,052 | 0.420 / 0.467 (submission 0.351 / 0.391, evaluation 0.069 / 0.075) |
+| graph form, CPU | 6.540 / 6.727 | 76.5 / 74.3 | 6.538 / 6.744 (submission 3.344 / 3.428, evaluation 3.194 / 3.316) |
+| (a) the atomic kernel, GPU, same session (`insert_probe_atomic.log`) | 0.0375 (one orientation 0.0073) | | |
+| (c) SIMPLE's cost, *derived* and unmeasured (decision 26) | 0.05 on 30 threads at perfect scaling; 1.5 thread-seconds | | |
+| null insertion, GPU (the batch uploaded) | 0.0117 / 0.0115 | 42,801 / 43,351 | 0 |
+
+The kept form's splits per half (inv. 1 / 2): construction 0.0019 / 0.0019 s, packing on the host 0.0046 / 0.0044,
+upload and submission 0.0023 / 0.0023, the insertion's evaluation 0.0515 / 0.0522, compression 0.0005 / 0.0005, the
+copy out 0.0003 / 0.0003.
+
+At 1, 3 and 6 processes (`run_parts.sh`, RUN_PARTS_LOAD = 4, 30, 10 and 5 threads, `parts_pull/run_parts.tsv`,
+*measured*, inv. 1 / 2):
+
+| processes | go to the last exit, s | total plane copies per second | per process | the largest footprint, B | MLX peak a process, B | load before |
+|---|---|---|---|---|---|---|
+| 1 | 0.739 / 0.734 | 13,720 / 13,605 | 13,720 / 13,605 | 4.20e9 / 4.20e9 | 8.30e8 | 1.09 / 1.37 |
+| 3 | 1.532 / 1.495 | 21,584 / 22,614 | 7,195 / 7,538 | 4.29e9 / 4.29e9 | 8.30e8 | 1.09 / 1.37 |
+| 6 | 2.889 / 2.917 | 27,570 / 22,960 | 4,595 / 3,827 | 4.29e9 / 4.36e9 | 8.30e8 | 1.41 / 1.50 |
+
+(The rates are over each process's best pass; the sums of the median rates are 13,076 / 13,255, 18,567 / 18,670 and
+19,133 / 19,601.) Memory per part is reported, not judged.
+
+**The registered line** (decision 24): the kept form's insertion split over the atomic kernel's seconds per batch of
+the same session, 0.0258 / 0.0375 = 0.69 and 0.0261 / 0.0375 = 0.70 (*derived*), beside the estimates: 1.66 (run
+`mlxf_kernel_forms`, from its measured 14.5 at n = 64 and 5.6 at n = 96, for the plain pull) and the draft's 27 (plain
+pull), 6 (with the pre-pass) and 3.5 (with the pre-pass and the lists) from decision 7's arithmetic. Neither estimate
+held: the plain pull measured 1.04 / 1.09 (Phase 2) and the kept pre-pass 0.69 / 0.70; the pull is faster than the
+atomic kernel at n = 160.
+
+**Decisions 28 and 29** (*measured*, `driver_pull_inv*.log`): the kept form makes 2 kernel objects a half (the pull's
+and its pre-pass's), every batch of 500, 250, 3 or 1 copies through the same objects with the sizes in `par` (the
+pre-pass's object is remade when a batch exceeds its room: one more object when batches grow); the graph form on the
+GPU makes 1 (none on the CPU device). The first pass of a fresh process costs 0.0040 s of construction and 0.072 /
+0.074 s of evaluation against the median pass's 0.0019 s and 0.0515 / 0.0522 s: the Metal compilation of the two
+sources, about 0.021 s once a process (*derived*). Each later half makes its two objects anew from the cached sources;
+the construction split (0.0019 s a half, with the grids' and maps' making) is 2.6 % of the half, and the objects' first
+evaluations are inside the evaluation split, not separable here (run `mlxf_kernel_forms` *measured* 2.6 to 3.1 ms for
+the first evaluation of a new object of a cached source: 5 to 6 ms a half, about 7 to 8 % of it, *derived*). That is
+above decision 29's 1 %, so its proposal 5 (`apply` with a launch of its own, or objects kept across halves) is raised
+again in the report. The skill line proposed by run `mlxf_kernel_forms` (sizes that change per call in an int32
+input) is cited there with these counts.
+
+**Decision 14** (`mlx_async_eval` against a plain `mlx_eval` at the submission; the alternative built in a scratch copy
+only, `driver_pull_eval_inv*.log`, *measured*): with the plain wait the kept form takes 0.0418 / 0.0420 s a batch
+against 0.0367 / 0.0369 s with the asynchronous submission, which therefore stays (a gain of 13 %, *derived*: the host
+packs the next batch while the GPU inserts).
+
+**Section 5's gates**: see the end of this phase's record.
+
+**Section 5's gates of Phase 4** (*measured*): Debug and Release from scratch with MLXF_WERROR, zero warnings, both fast
+gates pass (`scratch/logs/p4_build_*.log`); the Release gate alone 11.46 s (13 entries, bound 38.74 s, load 4.5 falling
+after the builds); the static gate; `check_toy_offstate.sh --exec` (`offstate_final.log`); every unit area at Phase 3's
+counts, kernels 5,566, Release and Debug alike (`unit_counts_final.txt`). The bench is named-only (`BENCHES`), outside
+the fast gate.
+
+**Exit**: acceptance 8 (decision 24's table without a verdict: the kept form at 1, 3 and 6 processes with the splits,
+footprints and loads, beside the atomic kernel's seconds of the same session, the graph form's on both devices and
+SIMPLE's derived cost labelled as such; the registered line with both estimates); acceptance 9 (decisions 28 and 29's
+counts, the skill line cited for the report); section 5's gates.
+
+**Decisions taken under delegation**: decision 14's alternative (a plain wait) was measured in a scratch copy and not
+brought into the toy (it lost); the per-object cost of decision 29 is bounded by the construction split and by run
+`mlxf_kernel_forms`'s per-object measurement rather than separated (separating it needs objects kept across halves, the
+proposal itself); the parts ran with RUN_PARTS_LOAD = 4 (the run's load rule).
+
+What it means, in short: on one M5 Ultra process the deterministic insertion takes 0.037 s a batch of 500 at
+n = 160 (0.026 s of it the insertion itself, about 0.7 times the atomic kernel's), 13,600 plane copies a second, 12
+times the graph form on the GPU and 180 times the graph form on the CPU; three parts reach about 22,000 a second, six
+about 23,000 to 27,500, the GPU's share of the work saturating. Whether that is worth a plan for SIMPLE is the
+maintainer's to judge from the table.
+
+**R6 applied** (the controller, a fence omission): Phase 4 changed the glue (`nkernels` copied beside `nwaits`) and the
+mirror ledger (the addition `reconstructor%kernels_made`), the plumbing of decisions 28 and 29's count of kernel
+objects; both stay, and their file-table rows now cover Phase 4.
+
+### Phase 5, 2026-11-27, 23:35 to 23:55, the M5 Ultra: the record
+
+Files changed: `doc/collaboration/apple_questions.md` (question 12 amended with the pull's measured cost; question 41,
+the repeatability of `scatter_add` on the GPU, which the documentation does not state; decision 32's contraction entry
+not written: the kernel's and the host's coordinates agreed bit for bit, Metal honouring an explicit `fma` and not
+contracting `a b + c`), `doc/implementation_notes/planned/mlxf_kernel_families.md` (family C's outcome and closed
+decisions, row K6, section 2a row C), `doc/implementation_notes/planned/mlxf_roadmap.md` (rank 2's item, decision 14's
+outcome), `doc/history/2026-11.md`, `doc/policies/toy_example_policy.md` (the gridding reconstructor's host route),
+`doc/policies/test_environment_policy.md` (the four sub-suites and `bench_reconstructor`),
+`doc/implementation_notes/README.md` (the index), `src/test/toys/recon/recon.inf`, `doc/code_base_map.md`, this plan,
+and the report `doc/implementation_notes/completed/mlxf_kernel_k6_report.md`.
+
+**The last-phase gates** (*measured*, `scratch/keep/phase5/`): `scripts/release_gate.sh --allow-dirty` passes
+(`release_gate.log`: an export built in Debug and Release from scratch with MLXF_WERROR and MLXF_REQUIRE_GPU, its fast
+gates, `check_install.sh` with the GPU, `check_embed.sh`, `check_toy_offstate.sh`); `scripts/check_toy_offstate.sh
+--exec` passes (the polar, neighbourhood and gridding host tables, 135, 402 and 3,744 lines, byte for byte,
+`offstate_exec.log`); the Release fast gate 10 times of 10, 10.98 to 11.30 s (`fast_gate_{1..10}.log`, bound 38.74 s);
+the static gate passes. The release gate's build trees in the checkout were deleted after its log was kept.
+
+**Exit**: acceptance 10 (the Apple questions of decision 32 written, not sent; the families note's section 5 and row
+K6, the roadmap's item with the corrected premises and the ruling's outcome, the history's entry); acceptance 11
+(section 5's last-phase gates; the report in the how-to's order, ending with the commit message that names every new
+file).
+
+What it means, in short: K6 is recorded where the next reader looks for it; the run's open questions (the colour
+order's gate, decision 29's proposal, decision 30's follow-up, two skill lines) are listed in the report for Hans.

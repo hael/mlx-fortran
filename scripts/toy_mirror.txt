@@ -13,7 +13,8 @@
 # from image, simple_image.f90 and simple_image_fft.f90; for the PCG reconstruction src/main/volume/
 # simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures reconstructor_pcg inherits,
 # and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
-# simple_cartft_pose_opt_system.f90, and src/utils/math/simple_lm_solver.f90 and simple_linalg.f90). The polar calculator's memos are those of its one memo layout
+# simple_cartft_pose_opt_system.f90, and src/utils/math/simple_lm_solver.f90 and simple_linalg.f90; for the gridding reconstructor src/main/volume/simple_reconstructor.f90,
+# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90). The polar calculator's memos are those of its one memo layout
 # (ft_ref_terms, ft_ptcl_wterms), which the pin holds since 23eb95cc2; the earlier pin was d354efee2.
 
 # ---- the opaque device state of a toy class ----
@@ -333,3 +334,43 @@ mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%accept addition the trial made 
 # ---- the Cartesian calculator's fused pose evaluation: the toy's own (the seam; kept or deleted by the verdict) ----
 mlxf_toy_cartft_workspace_fused cartft_fused_spec addition the fused kernel of one launch: its Metal source, inputs, outputs, grid and threadgroup
 mlxf_toy_cartft_workspace_fused cartft_fused_evaluate addition one launch of the fused kernel and the copy of its partials
+
+# ---- the gridding reconstructor (src/main/volume/simple_reconstructor.f90) and its driver ----
+mlxf_toy_reconstructor reconstructor simple_reconstructor reconstructor
+mlxf_toy_reconstructor reconstructor%new_accumulator simple_reconstructor reconstructor%new_accumulator
+mlxf_toy_reconstructor reconstructor%reset_exp simple_reconstructor reconstructor%reset_exp
+mlxf_toy_reconstructor reconstructor%insert_plane_oversamp simple_reconstructor reconstructor%insert_plane_oversamp
+mlxf_toy_reconstructor reconstructor%compress_exp simple_reconstructor reconstructor%compress_exp
+mlxf_toy_reconstructor reconstructor%sampl_dens_correct simple_reconstructor reconstructor%sampl_dens_correct
+mlxf_toy_reconstructor reconstructor%dealloc_exp simple_reconstructor reconstructor%dealloc_exp
+mlxf_toy_reconstructor reconstructor%kill simple_reconstructor reconstructor%kill
+mlxf_toy_reconstructor reconstructor%insert_planes_batch addition the batch entry: what update_state_half_rec's loop of insert_plane_oversamp inserts, as one submission on the device
+mlxf_toy_reconstructor reconstructor%get_cmat_rho addition the stored half's numerator and density to the host, in the place of write_raw_accum (one copy on the device)
+mlxf_toy_reconstructor reconstructor%get_exp addition inquiry: the expanded accumulators to the host for the tests (SIMPLE's are public members)
+mlxf_toy_reconstructor reconstructor%message addition inquiry: the reason of the last refusal
+mlxf_toy_reconstructor reconstructor%host_waits addition inquiry: the host's waits for the device, the seam's count
+mlxf_toy_reconstructor reconstructor%set_insert_form addition the device's form of the insertion (graph, pull, null; by default the pull on the GPU), for the tests and the benchmark; SIMPLE has one insertion
+mlxf_toy_reconstructor reconstructor%stage_seconds addition inquiry: the seconds of the driver's stages, the benchmark's splits
+mlxf_toy_reconstructor reconstructor%kernels_made addition inquiry: the device's kernel objects made since new_accumulator (the benchmark's count of decisions 28 and 29)
+# the driver's module is mlxf_toy_matcher_3drec in lowercase: the off-state build reads the seam ledger's stems so
+mlxf_toy_matcher_3drec calc_3Drec simple_matcher_3Drec calc_3Drec
+mlxf_toy_matcher_3drec init_state_half_rec simple_matcher_3Drec init_state_half_rec
+mlxf_toy_matcher_3drec update_state_half_rec simple_matcher_3Drec update_state_half_rec
+mlxf_toy_matcher_3drec write_state_half_partial simple_matcher_3Drec write_state_half_partial
+mlxf_toy_matcher_3drec kill_state_half_rec simple_matcher_3Drec kill_state_half_rec
+
+# ---- its device state: everything here is the toy's own (the seam) ----
+mlxf_toy_reconstructor_workspace reconstructor_workspace addition the one type that holds the MLX handles of one half: the expanded grids, the maps of the disc and the stored half, the packed result
+mlxf_toy_reconstructor_workspace reconstructor_workspace%new addition zero grids and the host-made maps of a box
+mlxf_toy_reconstructor_workspace reconstructor_workspace%kill addition releases every handle
+mlxf_toy_reconstructor_workspace reconstructor_workspace%reset addition the grids zeroed
+mlxf_toy_reconstructor_workspace reconstructor_workspace%wait addition the host's one wait for the batch in flight
+mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_exp addition the expanded grids to the host
+mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_packed addition the stored half to the host
+mlxf_toy_reconstructor_workspace reconstructor_workspace%message addition inquiry: the reason of the last refusal
+mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_graph addition the graph form of a batch's insertion (library operations and scatter-add)
+mlxf_toy_reconstructor_workspace reconstructor_workspace%compress addition the stored half from the grids on the device
+mlxf_toy_reconstructor_workspace reconstructor_workspace%correct addition the stored half's density correction on the device
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_form addition the form of the insertion and the pull's threadgroup; the pull's kernel object made once (the pre-pass's at its first batch)
+mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_pull addition the pull: a stencil pre-pass, then one thread per voxel adds a batch in SIMPLE's order, each voxel written once
+mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_null addition the null insertion: the batch uploaded, the grids unchanged (the variants' ceiling)

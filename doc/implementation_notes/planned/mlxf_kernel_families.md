@@ -61,7 +61,7 @@ of `d354efee2` added.
 | A | `polarft_calc` (`pftc/simple_polarft_calc.f90` and its submodules) | `new`, `kill`, `reallocate_ptcls`, `set_ref_pft`, `set_ptcl_pft`, `set_ptcl_ctfmat`, `set_eo`, `memoize_refs`, `memoize_ptcls`, `memoize_ref_bins`, `score_block_posterior`, `new_shiftmap`, `setup_shiftmaps`, `kill_shiftmap`, `gen_shiftmap`, `shiftmap_mode`, and the inquiries `get_nrefs`, `get_pftsz`, `ptcl_iseven`, `wsqsum_ptcl_band` (built: `src/test/mlxf_toy_polarft_calc.f90`) | `eul_prob_tab` with `new_pipeline`, `fill_tab_range` (its steps `cut_blocks`, `process_block`, `finish_particle_map`) and `kill` (built: `src/test/mlxf_toy_eul_prob_tab.f90`); `eul_prob_tab_neigh` with `new_neigh_pipeline`, `fill_tab_range` (modes `geom` and `state`, covers route, dense and pairs) and `kill` (built by K3: `src/test/toys/polar/mlxf_toy_eul_prob_tab_neigh.f90`, with `srchspace_map` and `cone_view_dist`); later `shiftmap_srch` |
 | B1 | `projector` (`image/simple_projector.f90`, `simple_projector_pft_batch.f90`) | `new`, `set_rmat`, `get_cmat`, `pad_fft`, `expand_cmat`, `is_expanded`, `kill_expanded`, `kill`; `fproject_polar_batch_opt` (built: `src/test/mlxf_toy_projector.f90`, `_workspace.f90`, `_pft_batch.f90`, K2) | the reprojection model's `vol_pad2ref_pfts_opt`, which fills `polarft_calc` through `set_ref_pft`, or on the toy's device route through the workspace (built: `src/test/mlxf_toy_polarft_core.f90`) |
 | B2 | `cartft_calc` (`cftc/simple_cartft_calc.f90`) | `new`, `kill`, `set_ref`, `new_ptcls`, the particle setters, `pose_normal_terms`, `shift_normal_terms` | `cartft_pose_opt` (`cftc/simple_cartft_pose_opt.f90`) |
-| C | `reconstructor` (`volume/simple_reconstructor.f90`) | `insert_plane_oversamp`, `compress_exp`, `sampl_dens_correct` | `calc_3Drec` (`strategies/search/simple_matcher_3Drec.f90`) with its batches of prepared planes |
+| C | `reconstructor` (`volume/simple_reconstructor.f90`) | `new_accumulator`, `reset_exp`, `insert_plane_oversamp`, `compress_exp`, `sampl_dens_correct` (kept in the toy though the master calls it), `dealloc_exp`, `kill` | `calc_3Drec` (`strategies/search/simple_matcher_3Drec.f90`) with its batches of prepared planes; toy `mlxf_toy_matcher_3drec` (K6) |
 | D | `reconstructor_pcg` (`volume/simple_reconstructor_pcg.f90`, with the members of `volume/simple_pcg_lattice.f90` it reads) | `new`, `kill`, `set_window_sphere`, `mask_mul`, `set_lambda_relative`, `end_accum`, `apply_normal`, `apply_normal_kernel`, `apply_precond`, `dot_real_volume`, `solve_accum`, `get_effective_lambda`, `get_solve_support` (built: `src/test/mlxf_toy_reconstructor_pcg.f90` and its glue `_mlx.f90`) | `pcg_solve` with `pcg_operator` and `pcg_solver_outcome` (`opt/simple_pcg_solver.f90`; built: `src/test/mlxf_toy_pcg_solver.f90` for the record, `mlxf_toy_pcg_solver_mlx.f90` for the device engine); the master's assembly in `simple_rec3D_pcg_strategy.f90` is the canonical driver |
 
 For each toy, its plan fixes the seam (which component holds the MLX state, what stays resident, where the
@@ -460,11 +460,30 @@ coordinates' rounding, which every form on float32 coordinates shares; the atomi
 (Hans, 2026-11-25: "B for the probe, keep the defaults"): K6 needs a deterministic form, the atomic kernel its speed reference.
 
 
-**Open decisions.**
-- Whether bitwise identity with the CPU's order is required, or repeatability on the GPU is enough.
-- The block size of form 3.
-- After the probe (ruled B): K6 requires a deterministic form, with the atomic kernel as its speed reference; its
-  cap is judged against a reference on the kernel's own float32 coordinates (or coordinates kept in double).
+**K6's outcome** (run `mlxf_kernel_k6`, 2026-11-27, `completed/mlxf_kernel_k6_report.md`; *measured* at n = 160, two
+batches of 500, the M5 Ultra). The toy `reconstructor` (`src/test/toys/recon/`) with its driver `calc_3Drec` in the
+integration shape, a host route (SIMPLE's loop in single precision with its colours) and two device forms:
+- the graph form (coordinates, weights and the 27 terms by library operations, `mlx_scatter_add`): the reference and
+  the CPU device's form; repeatable on the CPU, not on the GPU (1.17e6 of 2.34e6 voxels apart between runs); 0.43 to
+  0.48 s a batch on the GPU, 6.5 to 6.7 s on the CPU;
+- the pull, kept: one thread per voxel adds the batch's terms in SIMPLE's order (copy, colour of h, k) from the
+  stored value, each voxel written once, its stencil from a pre-pass (one thread per pixel and copy); it equals the
+  host route bit for bit (0 voxels apart at n = 16 and 160), is repeatable over repeats, invocations, batch splits
+  and tile shapes, and inserts a batch in 0.026 s (driver 0.037 s, 13,600 plane copies a second) against the atomic
+  kernel's 0.034 to 0.038 s: a factor of 0.69 to 0.70, where 1.66 was extrapolated and the draft feared 27. Tile
+  lists and smaller tiles did not pay (decision 24's 30 % rule); three parts reach about 22,000 plane copies a second.
+The forms of this section's list became: 1 kept as the graph form (reference); 2 (sort and segmented sums) not built,
+the pull having passed its gates; 3 replaced by the pull (threadgroup memory measured slower by run
+`mlxf_kernel_forms`). Premises corrected by K6's check: `sampl_dens_correct` is the master's, not a part's; the
+gridding accumulators do not feed `reconstructor_pcg`'s `set_raw_accum` (another lattice, scale and disc); the
+insertion is not the adjoint of K2's projector (tested against an explicit host matrix instead).
+
+**Decisions closed by K6.**
+- Bitwise identity with the CPU's order: not required (repeatability is the gate), but reached: the pull reproduces
+  the host route's float32 sum bit for bit, which a SIMPLE integration can make its acceptance test.
+- The block size: tiles of 8 x 8 x 8 (4 x 8 x 8 and 4 x 4 x 4 measured slower against the kept form).
+- After the probe (ruled B): the deterministic form is the pull; its accuracy is judged against a reference on its
+  own float32 coordinates (T2, T3, T4) and reported against the double oracle.
 
 ## 6. Family D: the PCG solve
 
@@ -592,7 +611,7 @@ best of three, two invocations bit for bit equal; seed 1 of the full-coverage fi
 | 160 | R, R4 (reported) | 200, `maxits` | 1.672 s | 0.057 s | 1.614 s | 0.008 s | 3.70e9 B |
 | 256 | R, R4 (reported) | 200, `maxits` | 6.818 s | 0.247 s | 6.571 s | 0.033 s | 1.47e10 B |
 
-MLX's CPU device with the same graph: 1.99 s (F2) and 3.82 s (F5) at n = 160, 8.52 s (F2) at n = 256, one core busy: the GPU 24 to 36 times faster. The transforms are 46 to 50 % of the solve under F2 and 64 % under
+MLX's CPU device with the same graph: 1.99 s (F2) and 3.82 s (F5) at n = 160, 8.52 s (F2) at n = 256, one core busy: the GPU 24 to 36 times faster. The transforms are 50 to 54 % of the solve under F2 and 64 to 65 % under
 F5; no fused kernel, wait-free or compiled form can gain 30 % on the driver (the ceilings 1.13 to 1.19); the
 inner products' line sums added in double are within 6.4e-9 of the double sum. SIMPLE was not measured: no record of
 a PCG solve at box 160 or 256 is in hand.
@@ -624,7 +643,7 @@ solution of the near-singular system either way. Reported for SIMPLE, not a K8 g
 | K3 | A2: arbitrary reference sets | `mlx_gather_mm` or `mlx_block_masked_mm` | listed pairs equal the dense kernel's; occupancy and rate reported for cone-shaped sets, with and without orientation order. **Delivered 2026-11-27, the list route and the pair-list kernel kept** ([report](../completed/mlxf_kernel_k3_report.md)): neither wrapper is used; the listed references are gathered (`mlx_gather`) into list tiles of the dense graph; on `2500_4` the route is 2.49 times faster than the dense fill with selection at the 10-degree cone and 1.84 times for the `state` fill; the pair-list kernel (a SIMD group per pair and bin) is 3.65 times faster than the route at the cone and is not built for `state`; occupancy 5 to 15 % at the cone, 67 to 80 % for `state` |
 | K4 | A3: the shift lattice and the map reductions | K1's tail | the reference-side variant reproduces the Fourier-Bessel oracle's cells; a particle-side variant passes a decision-level test frozen before timing (roadmap decision 13); the chosen variant passes the map gates; timed against milestone 1's maps at the M5 grids. **Delivered 2026-11-27, nothing kept** ([report](../completed/mlxf_kernel_k4_report.md)): both lattices reproduce the oracle's cells; the particle-side one failed the decision-level test (2 of 12 rows) and the reference-side one its ceiling (0.18); the fused map reductions gave 1.23 (below 1.30, rulings R1 and R2); the Fourier-Bessel maps with the graph reductions stay; the oracles' self-checks and the modes' shifts (`shiftmap_shifts`) were added |
 | K5 | B2: the pose objective with gradient and Gauss-Newton matrix | Metal kernel wrapper | the objective, gradient and matrix match the host oracle; planted poses are recovered; evaluations per second timed. **Delivered 2026-11-27, the fused form kept** ([report](../completed/mlxf_kernel_k5_report.md); rulings R1 to R4): the terms within about 1e-6 of the double oracle on both devices; planted poses recovered (Euclidean to 4.5e-7, the correlation within 1e-3); the fused kernel 6.53 times the graph at one process, 8.8 to 9.0 at three, 10.3 to 10.6 at six; the graph form stays the default |
-| K6 | C: the insertion, three forms | `mlx_scatter_add`, `mlx_argsort`, the scans, Metal kernel wrapper; K2 | the adjoint identity, numerator and density pass; the repeatability gate is applied to each form, and only a form that passes it is kept (roadmap decision 14); timed. A protected-update probe on a collision-heavy fixture follows K2 directly |
+| K6 | C: the insertion (done, run `mlxf_kernel_k6`) | `mlx_scatter_add`, `mlx_custom_kernel`; K2's probe | the toy `reconstructor` and `calc_3Drec` with a host route, the graph form (reference, CPU) and the pull with a stencil pre-pass (kept on the GPU): T1 to T6 on both devices and seeds, repeatability over repeats, invocations, batch splits and tile shapes, the host route's bits reproduced; 0.037 s a batch of 500 at n = 160, the insertion 0.7 times the atomic kernel |
 | K7 | A4: the cc finish and the classic reductions | `mlx_argpartition` or `mlx_topk` | both objectives and each reduction match the oracle |
 | K8 | D: the PCG solve | `mlx_rfftn`, `mlx_irfftn` | the operator matches the explicit matrix; the solution and true residual match host Cholesky; the termination gates pass; judged by the time to the same true residual at N = 160 and 256, with the iteration count and peak memory beside it. **Delivered 2026-11-25** (rulings R1 and R2: judged at SIMPLE's 2 and 5 iterations; [report](../completed/mlxf_kernel_k8_report.md)) |
 

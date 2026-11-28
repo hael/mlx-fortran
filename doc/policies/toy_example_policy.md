@@ -172,6 +172,12 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      device state and no switch: it drives the calculator it is given and reports that calculator's refusal; its
      resumable engine `mlxf_toy_lm_solver` (SIMPLE's `lm_solve` with the evaluation the caller's) runs without
      MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
+   - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
+     host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
+     team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. It is never
+     timed; it is the float32 comparator of SIMPLE's order, which the device's pull reproduces bit for bit, and the
+     off-state program writes its table (`mlxf_reconstructor_host_fixture`), which `scripts/check_toy_offstate.sh
+     --exec` compares with `mlxf_test_exec suite=reconstructor_host`.
 5. **A device engine beside a host module.** Where SIMPLE's module would gain a device engine beside its host
    one, the toy has two modules: `mlxf_toy_pcg_solver` keeps the host record (`pcg_solver_outcome`), and the
    device module `mlxf_toy_pcg_solver_mlx` has the operator and `pcg_solve` on device vectors. Both stand
