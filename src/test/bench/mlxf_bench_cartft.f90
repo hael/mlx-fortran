@@ -37,30 +37,30 @@ private
 public :: run_bench_cartft
 
 ! the case: the cropped box, its padding, the band, the sampling of the CTF's argument
-integer,      parameter :: BOX_CROP = 160
-integer,      parameter :: BOX_PD   = 2 * BOX_CROP
-integer,      parameter :: KFROM    = 2
-integer,      parameter :: KTO      = 62
+integer,          parameter :: BOX_CROP         = 160
+integer,          parameter :: BOX_PD           = 2 * BOX_CROP
+integer,          parameter :: KFROM            = 2
+integer,          parameter :: KTO              = 62
 ! the half plane's pixels on shells 2 to 62 of box 160 (6,136), padded to a multiple of the pixel quantum
-integer, parameter :: NPIX_TABLE = 6144
+integer,          parameter :: NPIX_TABLE       = 6144
 ! the volume: blobs inside this radius (voxels), their number, widths and amplitudes
-real(real64), parameter :: BLOB_RADIUS = 58._real64
-integer,      parameter :: NBLOBS      = 48
-real(real64), parameter :: BLOB_SIG(2) = [1._real64, 4._real64]
-real(real64), parameter :: BLOB_AMP(2) = [0.3_real64, 1._real64]
+real(real64),     parameter :: BLOB_RADIUS      = 58._real64
+integer,          parameter :: NBLOBS           = 48
+real(real64),     parameter :: BLOB_SIG(2)      = [1._real64, 4._real64]
+real(real64),     parameter :: BLOB_AMP(2)      = [0.3_real64, 1._real64]
 ! the planted shifts lie in [-PLANT_SHIFT, PLANT_SHIFT] pixels per axis
-real(real64), parameter :: PLANT_SHIFT = 3._real64
+real(real64),     parameter :: PLANT_SHIFT      = 3._real64
 ! the particles per batch of one thread (SIMPLE's BATCHTHRSZ)
-integer,      parameter :: BATCHTHRSZ  = 50
-real(real64), parameter :: PI          = acos(-1._real64)
+integer,          parameter :: BATCHTHRSZ       = 50
+real(real64),     parameter :: PI               = acos(-1._real64)
 ! a graph tile's live bytes per entry and pixel (27 gathered values, weights, slopes, positions; the products), and
 ! the transform's working memory while a reference is prepared, guessed
-real(real64), parameter :: TILE_B_PER_PIXEL = 1000._real64
-real(real64), parameter :: FFT_WORK_B       = 2.e9_real64
+real(real64),     parameter :: TILE_B_PER_PIXEL = 1000._real64
+real(real64),     parameter :: FFT_WORK_B       = 2.e9_real64
 ! the digest's starting state
-integer(int64), parameter :: DIGEST_START = 88172645463325252_int64
+integer(int64),   parameter :: DIGEST_START     = 88172645463325252_int64
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(4) = [character(len=112) :: &
+character(len=*), parameter :: SUITE_KEYS(4)    = [character(len=112) :: &
     &'time form tile blocks tg quantum plain batch nbatch objfun nthr nparts part go seed passes', &
     &'sweep form batch objfun nthr nparts part go seed passes', &
     &'stages form tile blocks tg quantum plain batch objfun nthr nparts part go seed', &

@@ -18,7 +18,7 @@ public :: disc_pixels, fill_pixels, drop_ties, oracle_case, seeded_case, oracle_
 public :: symmetric_case, twofold_axis, pack_planes, case_subset, insert_reference, lattice_shape
 private
 
-real(real64), parameter :: PI = acos(-1._real64)
+real(real64), parameter :: PI         = acos(-1._real64)
 ! the oracle's accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO; the
 ! numerator's scale; the floor under which a pixel's data count as nothing
 integer,      parameter :: HALO_LOW   = 3
@@ -26,7 +26,7 @@ integer,      parameter :: HALO       = 2
 real(real64), parameter :: NUM_SCALE  = 4._real64
 real(real32), parameter :: DATA_FLOOR = 1.e-10_real32
 ! the oracle's box of its three planes
-integer, parameter :: N_ORACLE = 8
+integer,      parameter :: N_ORACLE   = 8
 
 contains
 

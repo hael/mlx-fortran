@@ -13,44 +13,44 @@ implicit none
 public :: oracle_pcg_problem, oracle_pcg_true, oracle_pcg_cholesky, oracle_pcg_selfcheck
 private
 
-real(real64), parameter :: PI     = acos(-1._real64)
-real(real64), parameter :: LAMBDA = 0.25_real64
+real(real64),             parameter :: PI                   = acos(-1._real64)
+real(real64),             parameter :: LAMBDA               = 0.25_real64
 ! the stencil of the spectral part: the centre and each of the six face neighbours
-real(real64), parameter :: CENTRE    = 7._real64
-real(real64), parameter :: NEIGHBOUR = -1._real64
+real(real64),             parameter :: CENTRE               = 7._real64
+real(real64),             parameter :: NEIGHBOUR            = -1._real64
 ! the window: one inside, a half on the surface of the n-cube
-real(real64), parameter :: S_INSIDE  = 1._real64
-real(real64), parameter :: S_SURFACE = 0.5_real64
+real(real64),             parameter :: S_INSIDE             = 1._real64
+real(real64),             parameter :: S_SURFACE            = 0.5_real64
 ! the solve stops when the updated residual falls to TOL_STOP times |b|; its statuses
-real(real64), parameter :: TOL_STOP        = 1.e-14_real64
-integer,      parameter :: STATUS_CONVERGED = 0
-integer,      parameter :: STATUS_LIMIT     = 1
-integer,      parameter :: STATUS_NOT_SPD   = 2
-integer,      parameter :: STATUS_NOT_FINITE = 3
+real(real64),             parameter :: TOL_STOP             = 1.e-14_real64
+integer,                  parameter :: STATUS_CONVERGED     = 0
+integer,                  parameter :: STATUS_LIMIT         = 1
+integer,                  parameter :: STATUS_NOT_SPD       = 2
+integer,                  parameter :: STATUS_NOT_FINITE    = 3
 ! the self-check: the fixture's sizes, the bound on the spectrum, and the limits of the transform and normwise
 ! checks; exact checks have limit 0
-integer,      parameter :: N_SMALL = 4
-integer,      parameter :: M_SMALL = 8
-integer,      parameter :: N_LARGE = 8
-integer,      parameter :: M_LARGE = 16
-real(real64), parameter :: SPECTRUM_MAX  = 13.25_real64
+integer,                  parameter :: N_SMALL              = 4
+integer,                  parameter :: M_SMALL              = 8
+integer,                  parameter :: N_LARGE              = 8
+integer,                  parameter :: M_LARGE              = 16
+real(real64),             parameter :: SPECTRUM_MAX         = 13.25_real64
 ! the explicit matrices' entries by value in the padded, zero-face and unpadded cases: diagonal 7.25, 2 and 0.25,
 ! off-diagonal -1, -1/2 and -1/4
-integer,      parameter :: DIAG_725(3) = [8, 8, 64]
-integer,      parameter :: DIAG_2(3)   = [56, 40, 0]
-integer,      parameter :: DIAG_025(3) = [0, 16, 0]
-integer,      parameter :: OFF_1(3)    = [24, 24, 384]
-integer,      parameter :: OFF_05(3)   = [48, 40, 0]
-integer,      parameter :: OFF_025(3)  = [216, 144, 0]
-real(real64), parameter :: TOL_TRANSFORM = 1.e-12_real64
-real(real64), parameter :: TOL_NORM      = 1.e-12_real64
-integer,      parameter :: NCHECK    = 14
-integer,      parameter :: LABEL_LEN = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
+integer,                  parameter :: DIAG_725(3)          = [8, 8, 64]
+integer,                  parameter :: DIAG_2(3)            = [56, 40, 0]
+integer,                  parameter :: DIAG_025(3)          = [0, 16, 0]
+integer,                  parameter :: OFF_1(3)             = [24, 24, 384]
+integer,                  parameter :: OFF_05(3)            = [48, 40, 0]
+integer,                  parameter :: OFF_025(3)           = [216, 144, 0]
+real(real64),             parameter :: TOL_TRANSFORM        = 1.e-12_real64
+real(real64),             parameter :: TOL_NORM             = 1.e-12_real64
+integer,                  parameter :: NCHECK               = 14
+integer,                  parameter :: LABEL_LEN            = 24
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)  = [character(len=LABEL_LEN) :: &
     'counts', 'symmetry', 'curvature', 'transforms vs matrix', 'stencil vs matrix', 'stencil vs transforms 16', &
     'imaginary parts', 'precond vs cholesky', 'cholesky vs true', 'pcg vs cholesky', 'pcg true residual', &
     'unpadded one step', 'statuses', 'zero rhs']
-real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, 0._real64, 0._real64, TOL_NORM, TOL_NORM, TOL_NORM, &
+real(real64),             parameter :: CHECK_LIMITS(NCHECK) = [0._real64, 0._real64, 0._real64, TOL_NORM, TOL_NORM, TOL_NORM, &
     TOL_TRANSFORM, TOL_NORM, TOL_NORM, TOL_NORM, TOL_NORM, TOL_NORM, 0._real64, 0._real64]
 
 ! one problem: an n-cube in an m-grid with its window, the sign of the operator (-1 makes it negative definite)

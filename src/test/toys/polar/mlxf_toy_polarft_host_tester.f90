@@ -21,7 +21,7 @@ implicit none
 private
 public :: run_all_polarft_host_tests
 
-integer, parameter :: NROTS = 2 * PH_PFTSZ
+integer, parameter :: NROTS    = 2 * PH_PFTSZ
 ! the fixture's seeds, and the team the table is compared across
 integer, parameter :: SEEDS(3) = [1, 2, 3]
 integer, parameter :: NTEAM    = 4

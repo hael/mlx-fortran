@@ -25,10 +25,10 @@ real(real64), parameter :: LM_DAMPING_DECREASE_RATIO     = 0.75_real64
 integer,      parameter :: LM_MAX_CONSECUTIVE_REJECTIONS = 8
 ! the phases of a solve between calls: running (the next advance proposes), waiting for a trial's terms, waiting
 ! for the current point's terms after an accept that changed it, ended
-integer, parameter :: PHASE_RUNNING = 0
-integer, parameter :: PHASE_TRIAL   = 1
-integer, parameter :: PHASE_CURRENT = 2
-integer, parameter :: PHASE_ENDED   = 3
+integer,      parameter :: PHASE_RUNNING                 = 0
+integer,      parameter :: PHASE_TRIAL                   = 1
+integer,      parameter :: PHASE_CURRENT                 = 2
+integer,      parameter :: PHASE_ENDED                   = 3
 
 ! the client of the solve: it holds the current point and a trial point; propose forms the trial from the current
 ! one, accept adopts it. Its terms come from the caller, through lm_answer

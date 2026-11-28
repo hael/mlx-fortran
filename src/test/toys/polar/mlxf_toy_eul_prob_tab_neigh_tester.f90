@@ -36,24 +36,24 @@ implicit none
 private
 public :: run_all_eul_prob_tab_neigh_tests
 
-integer, parameter :: NROTS = 2 * PH_PFTSZ
-integer, parameter :: NBINS = PH_PFTSZ + 1
+integer,        parameter :: NROTS = 2 * PH_PFTSZ
+integer,        parameter :: NBINS = PH_PFTSZ + 1
 ! the fixture's seeds: the calibration's, then the judged ones
-integer, parameter :: SEEDS(3) = [1, 2, 3]
+integer,        parameter :: SEEDS(3) = [1, 2, 3]
 ! the host team the entries are compared across
-integer, parameter :: NTEAM = 24
+integer,        parameter :: NTEAM = 24
 ! the digest's start
 integer(int64), parameter :: DIGEST0 = 88172645463325252_int64
 ! the lists: one reference, two, seven, a sparse list shared by blocks, 23 (two list tiles, the second partial)
 ! and every reference in order (the dense block)
-integer, parameter :: NLISTS = 6
-integer, parameter :: LIST_N(NLISTS) = [1, 2, 7, 8, 23, PH_NREFS]
+integer,        parameter :: NLISTS = 6
+integer,        parameter :: LIST_N(NLISTS) = [1, 2, 7, 8, 23, PH_NREFS]
 ! the blocks: five particles of the even half (one invalid, a partial particle tile) and twelve of the odd half
 ! (two particle tiles, the second partial)
-integer, parameter :: NBLOCKS = 2
-integer, parameter :: BLOCK_N(NBLOCKS) = [5, 12]
+integer,        parameter :: NBLOCKS = 2
+integer,        parameter :: BLOCK_N(NBLOCKS) = [5, 12]
 ! the configurations: the host backend, then the MLX backend's compiled and fused tails
-integer, parameter :: CFG_HOST = 1, CFG_GRAPH = 2, CFG_METAL = 3
+integer,        parameter :: CFG_HOST = 1, CFG_GRAPH = 2, CFG_METAL = 3
 
 ! a block to score: its backend, particles (project indices of one half) and reference list
 type :: scored_block

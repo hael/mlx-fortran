@@ -12,7 +12,7 @@ public :: run_all_fast_tests, run_all_kernel_sources_tests
 
 character(len=*), parameter :: NL = new_line('a')
 ! the histogram of test_atomic_outputs: weighted updates into bins
-integer, parameter :: NUPDATES = 4096, NBINS = 13
+integer,          parameter :: NUPDATES = 4096, NBINS = 13
 
 contains
 

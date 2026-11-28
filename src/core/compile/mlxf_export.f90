@@ -16,6 +16,7 @@ use mlxf_device,   only: mlxf_require_device
 use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
 use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
+
 public :: mlx_export_function, mlx_function_exporter, mlx_imported_function
 private
 

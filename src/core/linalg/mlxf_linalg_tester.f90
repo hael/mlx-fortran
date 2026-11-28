@@ -81,4 +81,5 @@ contains
             end do
         end do
     end subroutine test_matmul
+
 end module mlxf_linalg_tester

@@ -22,6 +22,7 @@ use mlxf_error,        only: mlxf_check, mlxf_fail
 use mlxf_calls,        only: mlxf_check_dtype, mlxf_int_op, mlxf_one_based
 use mlxf_transfer,     only: mlx_from
 implicit none
+
 public :: mlx_random_seed, mlx_random_key, mlx_random_split, mlx_random_bits, mlx_random_uniform, mlx_random_normal, &
     &mlx_random_laplace, mlx_random_gumbel, mlx_random_truncated_normal, mlx_random_randint, mlx_random_bernoulli, &
     &mlx_random_multivariate_normal, mlx_random_categorical, mlx_random_permutation

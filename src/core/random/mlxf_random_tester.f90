@@ -18,7 +18,7 @@ implicit none
 private
 public :: run_all_random_tests
 
-real(real64), parameter :: PI = 3.14159265358979323846_real64
+real(real64), parameter :: PI          = 3.14159265358979323846_real64
 real(real64), parameter :: EULER_GAMMA = 0.57721566490153286061_real64
 
 ! the mean, the variance and the fourth central moment of a distribution

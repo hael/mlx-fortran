@@ -19,14 +19,14 @@ implicit none
 private
 public :: run_all_pcg_solver_tests
 
-real(real64), parameter :: PI = acos(-1._real64)
+real(real64),     parameter :: PI             = acos(-1._real64)
 ! the stencil problem's ridge and the solve's rules: the residual's tolerance, no step test, the iterations
-real(real64), parameter :: STENCIL_LAMBDA = 0.25_real64
-real(real32), parameter :: STENCIL_RTOL   = 1.e-6_real32
+real(real64),     parameter :: STENCIL_LAMBDA = 0.25_real64
+real(real32),     parameter :: STENCIL_RTOL   = 1.e-6_real32
 ! the diagonal system of the recomputation's cases
-integer, parameter :: NREC = 80
+integer,          parameter :: NREC           = 80
 ! the stencil's windows judged against the explicit matrix
-character(len=8), parameter :: WINS(2) = [character(len=8) :: 'surface', 'face']
+character(len=8), parameter :: WINS(2)        = [character(len=8) :: 'surface', 'face']
 
 ! a dense system on the device: y = A x, z = B x, A's applications counted, A + shift I from application `first`
 type, extends(pcg_operator) :: dense_operator

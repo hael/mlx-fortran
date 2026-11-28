@@ -23,6 +23,7 @@ use mlxf_device,       only: mlxf_require_device
 use mlxf_error,        only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
 use mlxf_registry,     only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
+
 public :: mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, &
     &mlx_depends
 private

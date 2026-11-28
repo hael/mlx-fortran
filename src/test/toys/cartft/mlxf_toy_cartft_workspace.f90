@@ -20,13 +20,13 @@ implicit none
 public :: cartft_workspace, cartft_kernel_builds
 private
 
-real(real64), parameter :: TWOPI = 2._real64 * acos(-1._real64)
+real(real64), parameter :: TWOPI       = 2._real64 * acos(-1._real64)
 ! the sums of one entry: the Euclidean objective's and the correlation's
-integer, parameter :: NSUM_EUCLID = 23
-integer, parameter :: NSUM_CC     = 27
+integer,      parameter :: NSUM_EUCLID = 23
+integer,      parameter :: NSUM_CC     = 27
 ! the fused form's kernel objects held at once (one per launch shape), and a Metal threadgroup's largest size
-integer, parameter :: KMAX   = 64
-integer, parameter :: TG_MAX = 1024
+integer,      parameter :: KMAX        = 64
+integer,      parameter :: TG_MAX      = 1024
 
 ! one calculator's device state: the box, the padded box m and the expanded side e; per reference its cube and
 ! whether it is set, the bank of the set cubes (flat) with each reference's offset in it; the batch: its pixels,

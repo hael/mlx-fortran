@@ -25,9 +25,9 @@ public :: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests
 
 ! the unit vectors of the explicit operator built before one evaluation; the lifecycle's cycles; the fixed vectors
 ! of the named-only fixture
-integer, parameter :: NCOLS    = 64
-integer, parameter :: NCYCLES  = 100
-integer, parameter :: NVEC_N32 = 8
+integer, parameter :: NCOLS       = 64
+integer, parameter :: NCYCLES     = 100
+integer, parameter :: NVEC_N32    = 8
 ! the gates of the operator, and those of the solve, in RECON_PCG_TOLERANCES
 integer, parameter :: NOP_GATES   = 9
 integer, parameter :: SOLVE_FIRST = 10

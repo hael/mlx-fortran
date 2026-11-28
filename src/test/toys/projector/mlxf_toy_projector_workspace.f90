@@ -22,15 +22,15 @@ implicit none
 public :: projector_workspace, projector_bank, gather_spec, gather_kernel_builds
 private
 
-character(len=1), parameter :: NL = achar(10)
+character(len=1), parameter :: NL                 = achar(10)
 ! the window's polynomial: terms 0 .. NCOEF - 1 of I0's series; the kernel reads them, then 2/W and 1/W
-integer, parameter :: NCOEF = 15
+integer,          parameter :: NCOEF              = 15
 ! a Metal threadgroup holds at most this many threads on the M5 Ultra
-integer, parameter :: TG_MAX = 1024
+integer,          parameter :: TG_MAX             = 1024
 ! the fused gather: one thread per (point, direction) of a tile. hk is (2, npts), rot (2, 3, T): R(1, a) of
 ! direction d at rot[6 d + 2 a], R(2, a) beside it; the cube is read at (h1 + L) + E ((h2 + L) + E (h3 + L)); the
 ! sample of point p and direction d is written at p + NPTS d
-character(len=*), parameter :: GATHER_SOURCE = &
+character(len=*), parameter :: GATHER_SOURCE      = &
     &'const uint p = thread_position_in_grid.x;'//NL// &
     &'const uint d = thread_position_in_grid.y;'//NL// &
     &'if (p >= uint(NPTS)) return;'//NL// &

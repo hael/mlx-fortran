@@ -18,21 +18,21 @@ implicit none
 private
 public :: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
 
-integer, parameter :: NREF  = 7
-integer, parameter :: NPTCL = 5
+integer,      parameter :: NREF            = 7
+integer,      parameter :: NPTCL           = 5
 ! the poses of the five particles: reference, rotation, radius and direction indices (1-based)
-integer, parameter :: POSES(4, NPTCL) = reshape([2, 4, 3, 1, 5, 10, 4, 5, 7, 17, 2, 11, 1, 1, 1, 1, 3, 22, 4, 14], &
+integer,      parameter :: POSES(4, NPTCL) = reshape([2, 4, 3, 1, 5, 10, 4, 5, 7, 17, 2, 11, 1, 1, 1, 1, 3, 22, 4, 14], &
     &[4, NPTCL])
 ! the candidate lists: in order, permuted, with a duplicate
-integer, parameter :: CANDS(3, 3) = reshape([7, 2, 5, 5, 7, 2, 2, 2, 7], [3, 3])
+integer,      parameter :: CANDS(3, 3)     = reshape([7, 2, 5, 5, 7, 2, 2, 2, 7], [3, 3])
 ! tempered and physical inverse temperatures, the screen's prior weight
-real(real32), parameter :: TEMP_T = 9._real32
-real(real32), parameter :: TEMP_PHYS = 30._real32
-real(real64), parameter :: PRIOR_SCREEN = 0.5_real64
+real(real32), parameter :: TEMP_T          = 9._real32
+real(real32), parameter :: TEMP_PHYS       = 30._real32
+real(real64), parameter :: PRIOR_SCREEN    = 0.5_real64
 ! the noise of the seeded fixtures relative to each particle ring's rms
-real(real64), parameter :: SEED_NOISE = 0.05_real64
+real(real64), parameter :: SEED_NOISE      = 0.05_real64
 ! the map the tests build on their own grid over every shell: the calculator's full-band map
-integer, parameter :: IMAP = SHIFTMAP_FULL
+integer,      parameter :: IMAP            = SHIFTMAP_FULL
 
 ! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid
 type :: map_fixture

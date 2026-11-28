@@ -17,6 +17,7 @@ use mlxf_array,        only: mlx_array, mlxf_handle, mlxf_adopt
 use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
 use mlxf_error,        only: mlxf_check, mlxf_fail
 implicit none
+
 public :: mlx_conv1d, mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d
 public :: mlx_conv_transpose3d
 private

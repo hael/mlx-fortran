@@ -11,7 +11,7 @@ private
 public :: run_all_error_tests, run_all_recovery_half_tests
 
 ! one row of the recovery graph: 2**20 float32, 4 MiB
-integer, parameter :: ROW = 2**20
+integer, parameter :: ROW        = 2**20
 ! the rows of the graph the fast gate evaluates after the failure: 1 GiB
 integer, parameter :: SMALL_ROWS = 256
 

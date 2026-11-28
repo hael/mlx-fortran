@@ -19,6 +19,7 @@ use mlxf_device,              only: mlxf_enter, mlxf_require_device
 use mlxf_error,               only: mlxf_check, mlxf_fail, mlxf_guard_thread
 use mlxf_registry,            only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
+
 public :: mlx_group, mlx_distributed_init, mlx_distributed_is_available, mlx_all_sum, mlx_all_max, mlx_all_min, &
     &mlx_all_gather, mlx_sum_scatter, mlx_send, mlx_recv, mlx_recv_like
 private

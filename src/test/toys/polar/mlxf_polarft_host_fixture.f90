@@ -27,14 +27,14 @@ public :: write_polarft_host_table, polarft_host_centres, fill_polarft_neigh_tab
 public :: make_strategy3D_fixture, fill_strategy3D_table, write_strategy3D_table
 private
 
-integer, parameter :: NROTS = 2 * PH_PFTSZ
+integer,      parameter :: NROTS          = 2 * PH_PFTSZ
 ! the particle whose signal is a thousandth of the others': every rotation of its rows is invalid
-integer, parameter :: PTCL_INVALID = 5
+integer,      parameter :: PTCL_INVALID   = 5
 ! the particles' inverse temperatures, in turn
 real(real32), parameter :: TEMP_LEVELS(4) = [0._real32, 1._real32, 30._real32, 1.e4_real32]
 ! the MLX backend's tile plan of the fixture (particles and references per tile): partial tiles both ways
-integer, parameter :: PH_BT = 8
-integer, parameter :: PH_RT = 16
+integer,      parameter :: PH_BT          = 8
+integer,      parameter :: PH_RT          = 16
 
 contains
 

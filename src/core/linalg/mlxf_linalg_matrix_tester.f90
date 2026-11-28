@@ -20,11 +20,13 @@ use mlxf_test_defs,   only: ELEM_CEILING, MATRIX_TOLERANCES, LINALG_RESIDUAL_FAC
                             ELEM_SEED_CALIBRATION
 use mlxf_test_reduce, only: nan_maxval, nan_max
 implicit none
+
 private
+
 public :: run_all_linalg_matrix_tests
 
 ! the order of the square fixtures and the extents of the rectangular ones
-integer, parameter :: N = 5, LONG = 6, SHORT = 4
+integer,      parameter :: N = 5, LONG = 6, SHORT = 4
 ! the ends of every constructed spectrum: a condition number of 6
 real(real64), parameter :: SPECTRUM_LOW = 0.5_real64, SPECTRUM_HIGH = 3._real64
 
@@ -109,7 +111,9 @@ contains
         call assert_true(ieee_is_nan(y(1)), 'a NaN makes norm2 NaN')
         call fetch_values(norm2(mlx_from([ieee_value(1._real32, ieee_positive_inf), 1._real32])), y)
         call assert_true(.not. ieee_is_finite(y(1)) .and. y(1) > 0._real64, 'an infinity makes norm2 +infinity')
+
     contains
+
         subroutine near( res, want, rel, label )
             type(mlx_array),  intent(in) :: res
             real(real64),     intent(in) :: want, rel
@@ -159,7 +163,9 @@ contains
             a = mlx_astype(mlx_from(x), dt)
             call within(norm2(a), sqrt(327680._real64), eps, 'norm2 of 65536 values alternating 1 and 3')
         end do
+
     contains
+
         subroutine within( res, want, rel, name )
             type(mlx_array),  intent(in) :: res
             real(real64),     intent(in) :: want, rel

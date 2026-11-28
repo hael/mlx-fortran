@@ -136,7 +136,9 @@ contains
         r = mlx_take(x, mlx_from([100000000]))
         call assert_true(all(r%shape() == [1]), 'and builds a take of a far index lazily, without evaluating it')
         call r%kill()
+
     contains
+
         subroutine accept( indices, extent, label )
             type(mlx_array),  intent(in) :: indices
             integer,          intent(in) :: extent

@@ -10,10 +10,10 @@ use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, 
                           POLARFT_TAILS, POLARFT_TAIL_TG
 implicit none
 
-character(len=1), parameter :: NL = achar(10)
+character(len=1), parameter :: NL           = achar(10)
 ! the setup and the first sweep up to the distance of rotation i with its marker; par holds the limit, the
 ! invalid distance, the bound of a valid one, the weight's cutoff and the draw's floor
-character(len=*), parameter :: SRC_HEAD = &
+character(len=*), parameter :: SRC_HEAD     = &
     &'uint e = thread_position_in_grid.x;'//NL// &
     &'uint nrots = raw_shape[2];'//NL// &
     &'uint rt = raw_shape[1];'//NL// &
@@ -33,13 +33,13 @@ character(len=*), parameter :: SRC_HEAD = &
     &'  float d = fma(raw[base + i], w, 1.0f);'//NL// &
     &'  if (!(d <= dmax)) d = dbad;'//NL
 ! the rows variant's statement
-character(len=*), parameter :: SRC_ROWS = '  rows[base + i] = d;'//NL
+character(len=*), parameter :: SRC_ROWS     = '  rows[base + i] = d;'//NL
 ! the first minimum among the valid rotations
-character(len=*), parameter :: SRC_MIN = &
+character(len=*), parameter :: SRC_MIN      = &
     &'  if (d < dvalid && d < dmin) { dmin = d; imin = i; }'//NL// &
     &'}'//NL
 ! the weight of rotation i, from its distance computed again, added to s with the compensation c
-character(len=*), parameter :: SRC_WEIGHT = &
+character(len=*), parameter :: SRC_WEIGHT   = &
     &'  float d = fma(raw[base + i], w, 1.0f);'//NL// &
     &'  if (!(d <= dmax)) d = dbad;'//NL// &
     &'  if (!(d < dvalid)) continue;'//NL// &
@@ -52,7 +52,7 @@ character(len=*), parameter :: SRC_WEIGHT = &
 ! the rotation drawn when no rotation reaches the target: the minimising one (rotation 1 without a valid one)
 character(len=*), parameter :: SRC_FALLBACK = 'uint pick = imin;'//NL
 ! the entry: the distance at the drawn rotation, by the same operation as the row's, and the rotation 1-based
-character(len=*), parameter :: SRC_ENTRY = &
+character(len=*), parameter :: SRC_ENTRY    = &
     &'float dp = fma(raw[base + pick], w, 1.0f);'//NL// &
     &'if (!(dp <= dmax)) dp = dbad;'//NL// &
     &'dists[e] = dp;'//NL// &
@@ -60,7 +60,7 @@ character(len=*), parameter :: SRC_ENTRY = &
 ! the same tail for MLX's CUDA backend, the Metal pieces' statements with the pair from the thread's block and
 ! index, unsigned int for uint, fmaf, expf (MLX compiles without fast math) and fmaxf; MLX launches whole blocks,
 ! and the guard on e returns the threads past the pairs
-character(len=*), parameter :: CUDA_HEAD = &
+character(len=*), parameter :: CUDA_HEAD    = &
     &'typedef unsigned int uint;'//NL// &
     &'uint e = blockIdx.x * blockDim.x + threadIdx.x;'//NL// &
     &'uint nrots = raw_shape[2];'//NL// &
@@ -80,7 +80,7 @@ character(len=*), parameter :: CUDA_HEAD = &
     &'for (uint i = 0; i < nrots; ++i) {'//NL// &
     &'  float d = fmaf(raw[base + i], w, 1.0f);'//NL// &
     &'  if (!(d <= dmax)) d = dbad;'//NL
-character(len=*), parameter :: CUDA_WEIGHT = &
+character(len=*), parameter :: CUDA_WEIGHT  = &
     &'  float d = fmaf(raw[base + i], w, 1.0f);'//NL// &
     &'  if (!(d <= dmax)) d = dbad;'//NL// &
     &'  if (!(d < dvalid)) continue;'//NL// &
@@ -90,7 +90,7 @@ character(len=*), parameter :: CUDA_WEIGHT = &
     &'  float t = s + y;'//NL// &
     &'  c = (t - s) - y;'//NL// &
     &'  s = t;'//NL
-character(len=*), parameter :: CUDA_ENTRY = &
+character(len=*), parameter :: CUDA_ENTRY   = &
     &'float dp = fmaf(raw[base + pick], w, 1.0f);'//NL// &
     &'if (!(dp <= dmax)) dp = dbad;'//NL// &
     &'dists[e] = dp;'//NL// &

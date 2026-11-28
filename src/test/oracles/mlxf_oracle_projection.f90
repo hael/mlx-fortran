@@ -18,75 +18,75 @@ public :: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_polar_coords, o
           oracle_proj_multiplicity, oracle_proj_edge_index, oracle_proj_edge_gather, oracle_proj_selfcheck
 private
 
-real(real64),    parameter :: PI    = acos(-1._real64)
-real(real64),    parameter :: TWOPI = 2._real64 * PI
-complex(real64), parameter :: CZERO = (0._real64, 0._real64)
+real(real64),             parameter :: PI                     = acos(-1._real64)
+real(real64),             parameter :: TWOPI                  = 2._real64 * PI
+complex(real64),          parameter :: CZERO                  = (0._real64, 0._real64)
 ! the phantom's cube and the padding: coordinates scale by PADFAC, the route by PADFAC**3
-integer,         parameter :: NBOX   = 6
-integer,         parameter :: PADFAC = 2
-integer,         parameter :: MPAD   = PADFAC * NBOX
+integer,                  parameter :: NBOX                   = 6
+integer,                  parameter :: PADFAC                 = 2
+integer,                  parameter :: MPAD                   = PADFAC * NBOX
 ! the two blobs: centres in centred coordinates, the second's amplitude and width
-real(real64),    parameter :: BLOB1(3)    = [-1._real64, 0._real64, 1._real64]
-real(real64),    parameter :: BLOB2(3)    = [1._real64, 1._real64, -1._real64]
-real(real64),    parameter :: BLOB2_AMP   = 0.7_real64
-real(real64),    parameter :: BLOB2_SIGMA = 0.7_real64
+real(real64),             parameter :: BLOB1(3)               = [-1._real64, 0._real64, 1._real64]
+real(real64),             parameter :: BLOB2(3)               = [1._real64, 1._real64, -1._real64]
+real(real64),             parameter :: BLOB2_AMP              = 0.7_real64
+real(real64),             parameter :: BLOB2_SIGMA            = 0.7_real64
 ! the polar set: angles on the full ring, shells, rotations
-integer,         parameter :: NANG   = 12
-integer,         parameter :: NSHELL = 2
-integer,         parameter :: NROT   = 3
-integer,         parameter :: NPOLAR = NANG * NSHELL * NROT
+integer,                  parameter :: NANG                   = 12
+integer,                  parameter :: NSHELL                 = 2
+integer,                  parameter :: NROT                   = 3
+integer,                  parameter :: NPOLAR                 = NANG * NSHELL * NROT
 ! the Cartesian half slice (h, k, 0), h = 0 .. SLICE_H, k = -SLICE_K .. SLICE_K, under each rotation
-integer,         parameter :: SLICE_H = 2
-integer,         parameter :: SLICE_K = 2
-integer,         parameter :: NSLICE  = (SLICE_H + 1) * (2 * SLICE_K + 1) * NROT
+integer,                  parameter :: SLICE_H                = 2
+integer,                  parameter :: SLICE_K                = 2
+integer,                  parameter :: NSLICE                 = (SLICE_H + 1) * (2 * SLICE_K + 1) * NROT
 ! the rotations R(i,j), written by rows: the identity, a quarter turn about z, Rz(3/5, 4/5) Ry(5/13, 12/13)
-real(real64),    parameter :: R_IDENTITY(3, 3) = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, &
+real(real64),             parameter :: R_IDENTITY(3, 3)       = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, &
                                                          0._real64, 0._real64, 0._real64, 1._real64], [3, 3], order=[2, 1])
-real(real64),    parameter :: R_QUARTER(3, 3)  = reshape([0._real64, -1._real64, 0._real64, 1._real64, 0._real64, &
+real(real64),             parameter :: R_QUARTER(3, 3)        = reshape([0._real64, -1._real64, 0._real64, 1._real64, 0._real64, &
                                                          0._real64, 0._real64, 0._real64, 1._real64], [3, 3], order=[2, 1])
-real(real64),    parameter :: R_OBLIQUE(3, 3)  = reshape([15._real64, -52._real64, 36._real64, 20._real64, 39._real64, &
+real(real64),             parameter :: R_OBLIQUE(3, 3)        = reshape([15._real64, -52._real64, 36._real64, 20._real64, 39._real64, &
                                                          48._real64, -60._real64, 0._real64, 25._real64], [3, 3], &
                                                          order=[2, 1]) / 65._real64
 ! the boundary queries, padded coordinates by columns: half-integers about zero, Nyquist and the wrap
-integer, parameter :: NQUERY = 4
-real(real64),    parameter :: QUERIES(3, NQUERY) = reshape([0.5_real64, -0.5_real64, 1.5_real64, -1.5_real64, &
+integer,                  parameter :: NQUERY                 = 4
+real(real64),             parameter :: QUERIES(3, NQUERY)     = reshape([0.5_real64, -0.5_real64, 1.5_real64, -1.5_real64, &
                                                            2.5_real64, -2.5_real64, 5.5_real64, -5.5_real64, 6._real64, &
                                                            -5.5_real64, 0._real64, -6._real64], [3, NQUERY])
 ! the window: three points, half-width 1.5, shape parameter of a width-3 window at oversampling 2
-real(real64),    parameter :: KB_HALF = 1.5_real64
-real(real64),    parameter :: KB_BETA = PI * sqrt((3._real64 / 2._real64)**2 * (2._real64 - 0.5_real64)**2 - 0.8_real64)
-integer,         parameter :: MAXTERM = 500
+real(real64),             parameter :: KB_HALF                = 1.5_real64
+real(real64),             parameter :: KB_BETA                = PI * sqrt((3._real64 / 2._real64)**2 * (2._real64 - 0.5_real64)**2 - 0.8_real64)
+integer,                  parameter :: MAXTERM                = 500
 ! the self-check: points of the trapezoid rule for I0, the least distance of a sample coordinate from a
 ! half-integer, and the limits of the transform, entry, element and adjoint checks; exact checks have limit 0
-integer,         parameter :: NTRAP         = 64
-real(real64),    parameter :: MIN_MARGIN    = 1.e-4_real64
-real(real64),    parameter :: TOL_TRANSFORM = 1.e-12_real64
-real(real64),    parameter :: TOL_ENTRY     = 1.e-13_real64
-real(real64),    parameter :: TOL_ELEMENT   = 1.e-13_real64
-real(real64),    parameter :: TOL_ADJOINT   = 1.e-12_real64
-complex(real64), parameter :: CONSTANT      = (0.75_real64, -1.25_real64)
+integer,                  parameter :: NTRAP                  = 64
+real(real64),             parameter :: MIN_MARGIN             = 1.e-4_real64
+real(real64),             parameter :: TOL_TRANSFORM          = 1.e-12_real64
+real(real64),             parameter :: TOL_ENTRY              = 1.e-13_real64
+real(real64),             parameter :: TOL_ELEMENT            = 1.e-13_real64
+real(real64),             parameter :: TOL_ADJOINT            = 1.e-12_real64
+complex(real64),          parameter :: CONSTANT               = (0.75_real64, -1.25_real64)
 ! the window pinned from outside KB_BETA: its weights at an integer coordinate as read elsewhere to seven
 ! digits, with the limit those digits allow, and pi sqrt(4.2625) typed on its own
-real(real64),    parameter :: W0_READ    = 0.6906488_real64
-real(real64),    parameter :: W1_READ    = 0.1546756_real64
-real(real64),    parameter :: TOL_READ   = 5.e-7_real64
-real(real64),    parameter :: BETA_TYPED = 6.48607653051083_real64
+real(real64),             parameter :: W0_READ                = 0.6906488_real64
+real(real64),             parameter :: W1_READ                = 0.1546756_real64
+real(real64),             parameter :: TOL_READ               = 5.e-7_real64
+real(real64),             parameter :: BETA_TYPED             = 6.48607653051083_real64
 ! coordinates whose first-dimension stencils reach the two columns beyond Nyquist on either side
-integer, parameter :: NEDGE = 4
-real(real64),    parameter :: EDGE_QUERIES(3, NEDGE) = reshape([6.75_real64, 0.25_real64, -6._real64, -6.75_real64, &
+integer,                  parameter :: NEDGE                  = 4
+real(real64),             parameter :: EDGE_QUERIES(3, NEDGE) = reshape([6.75_real64, 0.25_real64, -6._real64, -6.75_real64, &
                                                               5.5_real64, 1.25_real64, 7.25_real64, -2.5_real64, &
                                                               3.75_real64, -7.25_real64, 6._real64, -0.5_real64], &
                                                              [3, NEDGE])
-integer,         parameter :: NCHECK    = 32
-integer,         parameter :: LABEL_LEN = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
+integer,                  parameter :: NCHECK                 = 32
+integer,                  parameter :: LABEL_LEN              = 24
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)    = [character(len=LABEL_LEN) :: &
     'counts', 'margins', 'rotations', 'coordinates', 'stencil bases', 'i0 series', 'boundary weights', &
     'matrix pattern', 'matrix entries', 'gather vs matrix', 'constant field', 'scatter vs matrix', &
     'numerator vs matrix', 'density vs matrix', 'totals', 'adjoint plain', 'adjoint with D', 'packed gather', &
     'packed fold', 'packed adjoint', 'unit point', 'off-centre point', 'friedel mates', 'pack expand', &
     'multiplicity', 'row duplicates', 'window weights', 'window beta', 'pack expand phantom', 'edge index', &
     'edge samples', 'edge gather']
-real(real64),    parameter :: CHECK_LIMITS(NCHECK) = [0._real64, 0._real64, TOL_ENTRY, TOL_ENTRY, 0._real64, &
+real(real64),             parameter :: CHECK_LIMITS(NCHECK)   = [0._real64, 0._real64, TOL_ENTRY, TOL_ENTRY, 0._real64, &
     TOL_TRANSFORM, TOL_ENTRY, 0._real64, TOL_ENTRY, TOL_ELEMENT, TOL_ELEMENT, TOL_ELEMENT, TOL_ELEMENT, &
     TOL_ELEMENT, TOL_ELEMENT, TOL_ADJOINT, TOL_ADJOINT, TOL_ELEMENT, TOL_ELEMENT, TOL_ADJOINT, TOL_TRANSFORM, &
     TOL_TRANSFORM, TOL_TRANSFORM, 0._real64, TOL_ADJOINT, TOL_ENTRY, TOL_READ, TOL_ENTRY, TOL_TRANSFORM, 0._real64, &

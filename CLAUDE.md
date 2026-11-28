@@ -16,6 +16,10 @@ adapted or rejected, and why.
   each item (milestone 1 is closed: `doc/implementation_notes/completed/mlxf_milestone1.md`).
 - `doc/architecture_principles.md`: the house rules' origin and reasons. A disagreement between it and a
   skill is a defect fixed first.
+- `doc/algorithms/`: the method for people (reviewers, users, the paper): how the binding maps Fortran onto
+  MLX, the reference implementations' algorithms with their measured speed and accuracy, precision and
+  determinism. Plain language, no record labels (rule `humandocs`); a result that moves a measured number
+  updates its page.
 - `doc/policies/`: the binding, compile-time, test and toy-example policies.
 - `doc/history/YYYY-MM.md`: owner decisions, delivered batches, negative results, overrides; newest first.
 - `doc/collaboration/apple_questions.md`: questions and reports for the MLX team, numbered, with a status;

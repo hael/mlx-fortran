@@ -28,42 +28,42 @@ private
 
 real(real64), parameter :: PI = acos(-1._real64)
 ! the draws of seed s start from this base plus 1,000 s
-integer, parameter :: SEED_BASE = 5101
+integer,      parameter :: SEED_BASE = 5101
 ! the small fixtures: box 16, shells 1 to 7 for the Euclidean objective and 0 to 7 for the correlation; the four
 ! multiples of the Euclidean particles (the clamp's three branches at the planted pose) and the correlation's one
 integer,      parameter :: SMALL_BOX = 16
 integer,      parameter :: SMALL_KTO = 7
 real(real64), parameter :: SMALL_MULTS_EUCLID(4) = [1._real64, 2.5_real64, 0.02_real64, 40._real64]
-real(real64), parameter :: SMALL_MULT_CC         = 2.5_real64
-integer,      parameter :: SMALL_NPOSE           = 3
+real(real64), parameter :: SMALL_MULT_CC = 2.5_real64
+integer,      parameter :: SMALL_NPOSE = 3
 ! the recovery fixtures: eight noise-free particles, and four with noise of this share of the model's power; their
 ! draws are offset from the terms fixture's of the same seed
-integer,      parameter :: RECOVERY_NPTCLS      = 8
-integer,      parameter :: NOISY_NPTCLS         = 4
-real(real64), parameter :: NOISE_SHARE          = 0.1_real64
+integer,      parameter :: RECOVERY_NPTCLS = 8
+integer,      parameter :: NOISY_NPTCLS = 4
+real(real64), parameter :: NOISE_SHARE = 0.1_real64
 integer,      parameter :: RECOVERY_SEED_OFFSET = 100
-integer,      parameter :: NOISY_SEED_OFFSET    = 200
+integer,      parameter :: NOISY_SEED_OFFSET = 200
 ! the bench's accuracy fixture: box 160, shells 2 to 62 (SIMPLE's polar matching case cropped), eight particles of
 ! alternating multiples, two poses each; its draws offset from the terms fixture's of the same seed
-integer,      parameter :: BENCH_BOX         = 160
-integer,      parameter :: BENCH_KFROMTO(2)  = [2, 62]
+integer,      parameter :: BENCH_BOX = 160
+integer,      parameter :: BENCH_KFROMTO(2) = [2, 62]
 integer,      parameter :: BENCH_SEED_OFFSET = 300
 ! the fixture's last step (spec(6) of build): none, the recovery fixture's starts, the noisy fixture's noise
-integer, parameter :: FINISH_NONE = 0, FINISH_STARTS = 1, FINISH_NOISE = 2
+integer,      parameter :: FINISH_NONE = 0, FINISH_STARTS = 1, FINISH_NOISE = 2
 ! the middle fixture: box 64, shells 2 to 25, eight particles of alternating multiples, two poses each
-integer,      parameter :: MIDDLE_BOX       = 64
+integer,      parameter :: MIDDLE_BOX = 64
 integer,      parameter :: MIDDLE_KFROMTO(2) = [2, 25]
-integer,      parameter :: MIDDLE_NPTCLS    = 8
-integer,      parameter :: MIDDLE_NPOSE     = 2
-real(real64), parameter :: MIDDLE_MULTS(2)  = [1._real64, 2.5_real64]
+integer,      parameter :: MIDDLE_NPTCLS = 8
+integer,      parameter :: MIDDLE_NPOSE = 2
+real(real64), parameter :: MIDDLE_MULTS(2) = [1._real64, 2.5_real64]
 ! an evaluation pose is displaced from the planted one by a rotation vector of this length range (radians) and a
 ! shift of this length range (pixels); planted shifts lie in [-PLANT_SHIFT, PLANT_SHIFT] per axis
-real(real64), parameter :: DISPLACE_ROT(2)   = [0.05_real64, 0.15_real64]
+real(real64), parameter :: DISPLACE_ROT(2) = [0.05_real64, 0.15_real64]
 real(real64), parameter :: DISPLACE_SHIFT(2) = [0.5_real64, 2._real64]
-real(real64), parameter :: PLANT_SHIFT       = 2._real64
-integer,      parameter :: NBLOBS            = 5
+real(real64), parameter :: PLANT_SHIFT = 2._real64
+integer,      parameter :: NBLOBS = 5
 ! the blobs' widths (voxels): a narrow blob keeps every frequency of the band well above the transform's rounding
-real(real64), parameter :: BLOB_WIDTH(2)     = [0.6_real64, 1.2_real64]
+real(real64), parameter :: BLOB_WIDTH(2) = [0.6_real64, 1.2_real64]
 
 contains
 
@@ -386,7 +386,6 @@ contains
             endif
         end do
     end subroutine cartft_fixture_load
-
 
     ! from the oracle's model of particle ip(1) at pose ip(2), in double precision on the half plane doubled and the centre
     ! once: f0 (the weighted powers' sum over the particle's) and the residual's power by shell of the band

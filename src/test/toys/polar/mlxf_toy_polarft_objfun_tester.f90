@@ -24,7 +24,7 @@ private
 public :: run_all_polarft_objfun_tests
 
 ! the fixture's seeds: the calibration's, then the judged ones
-integer, parameter :: SEEDS(3) = [1, 2, 3]
+integer,      parameter :: SEEDS(3)      = [1, 2, 3]
 ! the ceiling of a score tolerance
 real(real64), parameter :: SCORE_CEILING = 1.e-5_real64
 

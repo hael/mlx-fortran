@@ -16,23 +16,23 @@ implicit none
 private
 public :: run_all_polarft_tail_tests
 
-integer, parameter :: PFTSZ  = 32
-integer, parameter :: NROTS  = 2 * PFTSZ
-integer, parameter :: NK     = 10
-integer, parameter :: NREF   = 8
-integer, parameter :: NPTCL  = 12
-integer, parameter :: SEED   = 11
+integer,      parameter :: PFTSZ              = 32
+integer,      parameter :: NROTS              = 2 * PFTSZ
+integer,      parameter :: NK                 = 10
+integer,      parameter :: NREF               = 8
+integer,      parameter :: NPTCL              = 12
+integer,      parameter :: SEED               = 11
 ! the canonical tile plan of the data: partial tiles on both sides
-integer, parameter :: RT = 3
-integer, parameter :: BT = 4
+integer,      parameter :: RT                 = 3
+integer,      parameter :: BT                 = 4
 ! the particle whose signal is a thousandth of the others': its rows have no valid rotation
-integer, parameter :: PTCL_INVALID = 3
+integer,      parameter :: PTCL_INVALID       = 3
 ! the inverse temperatures, in turn
-real(real32), parameter :: TEMP_LEVELS(4) = [0._real32, 1._real32, 30._real32, 1.e4_real32]
+real(real32), parameter :: TEMP_LEVELS(4)     = [0._real32, 1._real32, 30._real32, 1.e4_real32]
 ! the live handles a workspace adds when its reference tiles are made with the compiled tail (the tiles and the
 ! compiled function), and what the fused tail adds to that (its constants; the kernel replaces the function)
-integer, parameter :: LIVE_PER_WORKSPACE = 2
-integer, parameter :: LIVE_FUSED_EXTRA   = 1
+integer,      parameter :: LIVE_PER_WORKSPACE = 2
+integer,      parameter :: LIVE_FUSED_EXTRA   = 1
 
 ! seeded data: the references' rings per half, the particles' rings and CTFs, the shell weights per half, the
 ! inverse temperatures

@@ -246,6 +246,13 @@ the style of the others and checked where reading can check them.
 - **Adapt (XEMA's two areas):** the record agents keep is `doc/` outside `doc/user/`; the pages for library
   users (the README, and from Phase 5 `doc/user/`) are plain language, describe what the library does now, and
   carry no dates, plans or record citations.
+- **Adopt (XEMA): an algorithms section for people.** `doc/algorithms/` (XEMA's `docs/algorithms/`): a README
+  that explains the whole method for a reviewer, each section ending in links to one page per stage with its
+  mathematics, and why each choice holds, including what was tried and lost. Adapted: the stages are the
+  binding's mapping of Fortran onto MLX, the reference implementations of the toys, and the cross-cutting
+  precision and determinism; every number carries its conditions and traces to a report, a plan's record or
+  the code. No record labels and no broken links, checked by rule `humandocs`; a result that moves a measured
+  number updates its page.
 - **Deferred (both): a generated code map** from the `!@descr:` lines, once the tree passes about thirty
   modules.
 

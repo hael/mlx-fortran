@@ -108,7 +108,9 @@ contains
         n = [1, 2, 3]
         host = sum(n+1)*2
         call assert_int(18, host, 'a native integer array plus an integer still compiles and computes on the host')
+
     contains
+
         subroutine exact( res, kind, want, label )
             type(mlx_array),  intent(in) :: res
             integer,          intent(in) :: kind
@@ -769,11 +771,11 @@ contains
         integer, intent(in) :: dev
         integer, parameter :: CODES(6) = [MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, &
             &MLX_DTYPES%float16, MLX_DTYPES%bfloat16]
-        type(mlx_array) :: a, u, b
-        integer(int32)  :: x(5), y(5)
-        real(real32)    :: z(5)
-        integer         :: c, st
-        logical         :: ok
+        type(mlx_array)    :: a, u, b
+        integer(int32)     :: x(5), y(5)
+        real(real32)       :: z(5)
+        integer            :: c, st
+        logical            :: ok
         write(*,'(A)') 'test_device_dtypes'
         x = [0, 1, 2, 100, 255]
         a = mlx_from(x)
@@ -879,8 +881,8 @@ contains
     ! which mlx_alloc sizes Metal takes without a copy (printed), and that the data written through the view
     ! is the array's either way
     subroutine test_zero_copy_table
-        integer, parameter :: NSIZES = 11
-        integer, parameter :: BYTES(NSIZES) = [1024, 4096, 16384, 20480, 49152, 100000, 1048576, 1052672, 16777216, &
+        integer,      parameter   :: NSIZES = 11
+        integer,      parameter   :: BYTES(NSIZES) = [1024, 4096, 16384, 20480, 49152, 100000, 1048576, 1052672, 16777216, &
             &67104768, 67108864]
         real(real32), pointer     :: view(:)
         real(real32), allocatable :: y(:)

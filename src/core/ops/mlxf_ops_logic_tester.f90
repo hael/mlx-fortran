@@ -203,7 +203,9 @@ contains
             &'int64 == 16777217, which float32 cannot tell from 16777216')
         call flags(mlx_from([0.5_real32, 1._real32]) >= 1, [.false., .true.], 'float32 >= 1')
         call flags(mlx_from([.true._c_bool, .false._c_bool]) == 1, [.true., .false.], 'boolean == 1, as int32')
+
     contains
+
         subroutine flags( res, want, label )
             type(mlx_array),  intent(in) :: res
             logical,          intent(in) :: want(:)

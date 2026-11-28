@@ -30,7 +30,9 @@ with the oracle's within 6e-6 at n = 8 and 32, and the reported residuals with t
 |b| at n = 160 and 7.7e-8 at n = 256. The device stops where the oracle stops, by the same test. Maps and histories are bit
 for bit equal across passes and across invocations at n = 160 and 256.
 
-**Nothing to fuse.** The transforms are 46 to 50 % of the solve under 2 iterations and 64 % under 5. The time is in
+**Nothing to fuse.** The transforms are 50 to 54 % of the solve under 2 iterations and 64 to 65 % under 5 (t_fft over
+t_solve at n = 160 and 256; the 0.458 to 0.497 of the Phase 3 record is f = 1 - t_fft / t_solve, the share
+outside the transforms). The time is in
 `end_accum` (56 to 74 % of the driver at n = 256: the host's statistics of the density and the finalisation's
 three transforms). Ceilings measured on the driver bound what each second path could gain at
 n = 256: a free pointwise kernel 1.13 (F2) and 1.19 (F5) times, waits removed 0.3 to 0.5 %. Decision 18 entered

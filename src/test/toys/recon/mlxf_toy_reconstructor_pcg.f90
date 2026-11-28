@@ -22,15 +22,15 @@ implicit none
 public :: reconstructor_pcg
 private
 
-real(real64), parameter :: PI = acos(-1._real64)
+real(real64),     parameter :: PI                       = acos(-1._real64)
 ! the soft window's edge beyond the mask radius (SIMPLE's mask3D_soft), in pixels
-real(real64), parameter :: SOFT_EDGE = 6._real64
+real(real64),     parameter :: SOFT_EDGE                = 6._real64
 ! the density statistics: the native shells of the ridge's scale
-integer, parameter :: DATA_SCALE_NATIVE_SHELLS = 6
+integer,          parameter :: DATA_SCALE_NATIVE_SHELLS = 6
 ! the stages timed: the density's statistics, the finalisation's graph and wait, the engine, the map's copy
-integer, parameter :: NSTAGES = 4
+integer,          parameter :: NSTAGES                  = 4
 ! what a procedure that needs the device answers on the host backend
-character(len=*), parameter :: NO_HOST_ROUTE = 'refused: the toy has no host route'
+character(len=*), parameter :: NO_HOST_ROUTE            = 'refused: the toy has no host route'
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. The lattice's (public, as pcg_lattice's are
 ! in SIMPLE): the native and padded boxes, the padding factor and offset, the native Nyquist radius, padsc =

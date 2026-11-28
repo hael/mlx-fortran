@@ -19,7 +19,7 @@ public :: gpu_only_skip, cpu_matmul_shape_exact, metal_check_runs
 public :: judge_error, find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, digest_bits
 public :: wait_for_go_file
 
-integer, parameter :: MSGLEN = 512
+integer,      parameter :: MSGLEN      = 512
 ! a part process polls for its go file this often (microseconds), and gives up after this many seconds
 integer,      parameter :: GO_POLL_US  = 10000
 real(real64), parameter :: GO_WAIT_MAX = 3600._real64

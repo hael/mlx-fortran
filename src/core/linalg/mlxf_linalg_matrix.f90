@@ -31,10 +31,12 @@ use mlxf_ops_create,      only: mlx_ones_like
 use mlxf_ops_reduce,      only: sum, mlxf_reduce_scale, mlxf_scaled_reduction
 use mlxf_ops_shape,       only: mlx_squeeze
 implicit none
+
 public :: mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, mlx_slogdet, mlx_cholesky, mlx_cholesky_inv, mlx_qr, mlx_lu
 public :: mlx_lu_factor, mlx_svd, mlx_eigh, mlx_eigvalsh, mlx_eig, mlx_eigvals, mlx_solve, mlx_solve_triangular
 public :: mlx_norm, mlx_norm_matrix, norm2
 private
+
 interface mlx_svd
     module procedure svd_factors, svd_values
 end interface mlx_svd

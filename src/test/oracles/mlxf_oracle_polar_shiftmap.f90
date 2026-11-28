@@ -15,45 +15,45 @@ implicit none
 public :: oracle_shiftmap, oracle_shiftmap_kscreen, oracle_shiftmap_temps, oracle_shiftmap_selfcheck
 private
 
-real(real64), parameter :: PI    = acos(-1._real64)
-real(real64), parameter :: TWOPI = 2._real64 * PI
+real(real64),             parameter :: PI                         = acos(-1._real64)
+real(real64),             parameter :: TWOPI                      = 2._real64 * PI
 ! rings per unit of box / kstop
-real(real64), parameter :: STEP_DIVISOR = 4._real64
+real(real64),             parameter :: STEP_DIVISOR               = 4._real64
 ! Bessel orders are kept while the function at the band's last shell is at least this
-real(real64), parameter :: BESSEL_FLOOR = 1.e-8_real64
+real(real64),             parameter :: BESSEL_FLOOR               = 1.e-8_real64
 ! cells whose log weight relative to the largest is at most this are left out of the width
-real(real64), parameter :: LOG_WEIGHT_FLOOR = -40._real64
+real(real64),             parameter :: LOG_WEIGHT_FLOOR           = -40._real64
 ! the factor of production's temperature
-real(real64), parameter :: PROB_BETA = 0.3_real64
+real(real64),             parameter :: PROB_BETA                  = 0.3_real64
 ! the self-check's maps: fixture size, kstop, then the hand-worked nrho and nalpha; radius and hand-worked step
-integer, parameter :: NCASE = 7
-integer,      parameter :: CASE_INT(4, NCASE) = reshape([1, 4, 3, 12, 1, 4, 4, 14, 1, 4, 2, 7, 2, 3, 3, 12, 2, 3, 5, 18, &
+integer,                  parameter :: NCASE                      = 7
+integer,                  parameter :: CASE_INT(4, NCASE)         = reshape([1, 4, 3, 12, 1, 4, 4, 14, 1, 4, 2, 7, 2, 3, 3, 12, 2, 3, 5, 18, &
                                                         1, 5, 4, 14, 3, 4, 3, 12], [4, NCASE])
-real(real64), parameter :: CASE_REAL(2, NCASE) = reshape([5._real64, 2._real64, 7._real64, 2._real64, 1.5_real64, &
+real(real64),             parameter :: CASE_REAL(2, NCASE)        = reshape([5._real64, 2._real64, 7._real64, 2._real64, 1.5_real64, &
     1.5_real64, 5._real64, 2._real64, 9._real64, 2._real64, 5._real64, 1.6_real64, 6._real64, 2.5_real64], [2, NCASE])
 ! the hand-worked number of Bessel orders per ring of each map, -1 beyond its rings
-integer, parameter :: MAXRING = 5
-integer,      parameter :: NHARM_HAND(MAXRING, NCASE) = reshape([0, 10, 13, -1, -1, 0, 10, 13, 16, -1, 0, 9, -1, -1, -1, &
+integer,                  parameter :: MAXRING                    = 5
+integer,                  parameter :: NHARM_HAND(MAXRING, NCASE) = reshape([0, 10, 13, -1, -1, 0, 10, 13, 16, -1, 0, 9, -1, -1, -1, &
     0, 10, 13, -1, -1, 0, 10, 13, 16, 19, 0, 10, 13, 16, -1, 0, 10, 13, -1, -1], [MAXRING, NCASE])
 ! the map of the hand-made tables and of the retyped Bessel sum, its largest order, and the map with a quarter
 ! turn among its directions
-integer,      parameter :: CASE_TABLES  = 2
-integer,      parameter :: NHARM_MAX    = 16
-integer,      parameter :: CASE_QUARTER = 1
+integer,                  parameter :: CASE_TABLES                = 2
+integer,                  parameter :: NHARM_MAX                  = 16
+integer,                  parameter :: CASE_QUARTER               = 1
 ! points of the trapezoid rule for the Bessel integral
-integer, parameter :: NTRAP = 128
+integer,                  parameter :: NTRAP                      = 128
 ! the self-check's limits: identities and closed forms, and the truncated form against the direct cell; exact
 ! checks have limit 0
-real(real64), parameter :: TOL_ROUTE  = 1.e-12_real64
-real(real64), parameter :: TOL_BESSEL = 1.e-6_real64
-integer,      parameter :: NCHECK    = 21
-integer,      parameter :: LABEL_LEN = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
+real(real64),             parameter :: TOL_ROUTE                  = 1.e-12_real64
+real(real64),             parameter :: TOL_BESSEL                 = 1.e-6_real64
+integer,                  parameter :: NCHECK                     = 21
+integer,                  parameter :: LABEL_LEN                  = 24
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)        = [character(len=LABEL_LEN) :: &
     'kscreen', 'smooth sizes', 'grid counts', 'grid values', 'areas per ring', 'areas sum', 'bessel vs integral', &
     'nharm by hand', 'band power', 'cell vs direct loss', 'cc cell vs direct cc', 'bessel vs direct cell', &
     'bessel cc vs direct', 'bessel vs retyped sum', 'mode ties', 'mode by terms', 'width by hand', 'width skip', &
     'width cutoff', 'temperatures', 'zero power']
-real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, 0._real64, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, &
+real(real64),             parameter :: CHECK_LIMITS(NCHECK)       = [0._real64, 0._real64, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_BESSEL, TOL_BESSEL, TOL_ROUTE, 0._real64, 0._real64, &
     TOL_ROUTE, TOL_ROUTE, 0._real64, TOL_ROUTE, 0._real64]
 

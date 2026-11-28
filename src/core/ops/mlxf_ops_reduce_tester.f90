@@ -520,7 +520,9 @@ contains
                 end do
             end do
         end do
+
     contains
+
         ! a result of one element (any rank) within one float32 epsilon of max(1, |want|)
         subroutine exact( res, want, label )
             type(mlx_array),  intent(in) :: res
@@ -590,7 +592,9 @@ contains
         call values_of(r, y)
         call assert_true(all(r%shape() == [3]) .and. all(ieee_is_nan(y)), &
             &'the mean over an extent of zero is NaN, in the reduction''s shape, not a refusal')
+
     contains
+
         subroutine near( res, ref, tol, label )
             type(mlx_array),  intent(in) :: res
             real(real64),     intent(in) :: ref, tol
@@ -642,7 +646,9 @@ contains
                 call check(mlx_std(a2, [1, 2]), merge(0._real64, 1._real64, j == 1), 'mlx_std over [1, 2]')
             end do
         end do
+
     contains
+
         subroutine check( res, want, name )
             type(mlx_array),  intent(in) :: res
             real(real64),     intent(in) :: want
@@ -661,7 +667,7 @@ contains
     ! kinds, the largest finite half values, false and true), in every form; a reduction over nonzero extents of
     ! an empty array keeps MLX's (empty) result
     subroutine test_empty_extrema
-        integer, parameter :: KINDS(13) = [MLX_DTYPES%float32, MLX_DTYPES%float64, MLX_DTYPES%float16, &
+        integer,      parameter   :: KINDS(13) = [MLX_DTYPES%float32, MLX_DTYPES%float64, MLX_DTYPES%float16, &
             &MLX_DTYPES%bfloat16, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%uint8, &
             &MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%bool]
         type(mlx_array)           :: a, r
@@ -743,7 +749,9 @@ contains
             call assert_true(r%kind() == KINDS(k) .and. shaped, &
                 &'maxval over the nonzero dimension 2 of a (0, 3) array: an empty (0) result')
         end do
+
     contains
+
         ! whether every element of res equals the identity, exactly: integer kinds in int64 (the unsigned maximum as
         ! its bits, -1), the floating kinds and booleans through float32 (float64 itself), where they are exact
         logical function holds( res, want, kind, low )

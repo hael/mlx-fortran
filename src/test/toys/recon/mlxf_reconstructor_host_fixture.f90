@@ -12,9 +12,9 @@ implicit none
 public :: make_reconstructor_host_builder, write_reconstructor_host_table
 private
 
-real(real64), parameter :: PI = acos(-1._real64)
+real(real64), parameter :: PI      = acos(-1._real64)
 ! the fixture's seed
-integer, parameter :: RH_SEED   = 11
+integer,      parameter :: RH_SEED = 11
 
 contains
 

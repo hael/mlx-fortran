@@ -75,7 +75,9 @@ contains
                 call report('steps evaluated once at the end', dev, t(1:), 'per step', NSTEP)
             endif
         end do
+
     contains
+
         subroutine recurrence( each, y )
             logical,      intent(in)  :: each
             real(real32), intent(out) :: y(:)

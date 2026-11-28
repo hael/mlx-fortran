@@ -29,10 +29,10 @@ private
 public :: run_all_cartft_pose_opt_tests
 
 ! the team of the independence check
-integer, parameter :: NTEAM          = 4
+integer,      parameter :: NTEAM            = 4
 ! the oracle's solve: its parameter scaling, its step caps and its two short-step stops
-real(real64), parameter :: ORACLE_SCALE(5) = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
-real(real64), parameter :: ORACLE_ROT_CAP  = 0.1_real64
+real(real64), parameter :: ORACLE_SCALE(5)  = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
+real(real64), parameter :: ORACLE_ROT_CAP   = 0.1_real64
 real(real64), parameter :: ORACLE_SHIFT_CAP = 1._real64
 real(real64), parameter :: ORACLE_STEP_STOP = 1.e-8_real64
 
@@ -424,7 +424,6 @@ contains
         same_results = all(bits_equal(a%rotmat, b%rotmat)) .and. all(bits_equal(a%shift, b%shift)) .and. &
                        &all(a%status == b%status) .and. all(a%passes == b%passes)
     end function same_results
-
 
     ! ---- the solve alone's problem -------------------------------------------------------------------------------
 

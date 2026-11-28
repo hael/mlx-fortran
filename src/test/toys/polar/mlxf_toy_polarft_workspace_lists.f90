@@ -12,13 +12,13 @@ use mlxf,           only: mlx_from, mlx_gather, reshape, mlx_slice, mlx_concaten
 use mlxf_test_defs, only: polarft_tile_spec, POLARFT_TAILS
 implicit none
 
-character(len=1), parameter :: NL = achar(10)
+character(len=1), parameter :: NL            = achar(10)
 ! the kernel's grid: 32 threads per (pair, bin), at most this many in one launch
-integer(int64), parameter :: PAIR_GRID_MAX = 2147483647_int64
+integer(int64),   parameter :: PAIR_GRID_MAX = 2147483647_int64
 ! the pair-list kernel. sz holds the pairs, the bins, 4nk and the tiles' rt; pp each pair's particle in the block
 ! and pr its reference (0-based). MLX's layouts: pt [particles][bins][4nk], bank [tiles][bins][2rt][4nk], o
 ! [pairs][bins][2]; a SIMD group per (pair, bin), each lane summing every 32nd term; groups past the pairs return
-character(len=*), parameter :: PAIR_SRC = &
+character(len=*), parameter :: PAIR_SRC      = &
     &'uint g = thread_position_in_grid.x / 32;'//NL// &
     &'uint lane = thread_index_in_simdgroup;'//NL// &
     &'uint np = sz[0]; uint n1 = sz[1]; uint gk = sz[2]; uint rt = sz[3];'//NL// &

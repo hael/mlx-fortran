@@ -25,32 +25,32 @@ implicit none
 private
 public :: run_all_polarft_calc_tests
 
-integer, parameter :: PFTSZ  = 32
-integer, parameter :: NK     = 10
-integer, parameter :: KFROM  = 2
-integer, parameter :: NROTS  = 2 * PFTSZ
-integer, parameter :: NBINS  = PFTSZ + 1
-integer, parameter :: NREFS  = 8
-integer, parameter :: NPTCLS = 12
+integer,      parameter :: PFTSZ           = 32
+integer,      parameter :: NK              = 10
+integer,      parameter :: KFROM           = 2
+integer,      parameter :: NROTS           = 2 * PFTSZ
+integer,      parameter :: NBINS           = PFTSZ + 1
+integer,      parameter :: NREFS           = 8
+integer,      parameter :: NPTCLS          = 12
 ! the fixture's inverse temperatures, and the level of each particle by its place in its half
-real(real32), parameter :: TEMP_LEVELS(4) = [0._real32, 1._real32, 30._real32, 1.e4_real32]
-integer,      parameter :: PLACE_LEVEL(6) = [1, 2, 3, 4, 3, 2]
+real(real32), parameter :: TEMP_LEVELS(4)  = [0._real32, 1._real32, 30._real32, 1.e4_real32]
+integer,      parameter :: PLACE_LEVEL(6)  = [1, 2, 3, 4, 3, 2]
 integer,      parameter :: ALL_REFS(NREFS) = [1, 2, 3, 4, 5, 6, 7, 8]
 ! the particle whose signal is a thousandth of the others': every rotation of its rows is invalid
-integer, parameter :: PTCL_INVALID = 5
+integer,      parameter :: PTCL_INVALID    = 5
 ! the particles scored from a seed bank, one per half: each is the reference translated by a 2D shift in its own
 ! frame, and its bank the same particle translated back, as the production calculator's shifted particle
-integer, parameter :: PTCL_BANK(2) = [3, 8]
+integer,      parameter :: PTCL_BANK(2)    = [3, 8]
 ! the box of the translation phase: shell k at angle theta moves by exp(i 2 pi k (sin theta sx - cos theta sy) / BOX)
-integer, parameter :: BOX = 2 * PFTSZ
+integer,      parameter :: BOX             = 2 * PFTSZ
 ! the particles whose rows straddle the invalid distance (inverse temperatures 1 and 0): banks as above, the
 ! particle scaled so that a rotation off the alignment sits just above the invalid distance
-integer, parameter :: PTCL_MIXED(2) = [11, 2]
+integer,      parameter :: PTCL_MIXED(2)   = [11, 2]
 ! the off-alignment distance the mixed particles' scale aims at, just above the invalid distance
-real(real64), parameter :: MIXED_DIST = 24._real64
+real(real64), parameter :: MIXED_DIST      = 24._real64
 ! the canonical tile plan of the fixture: partial tiles on both sides (8 = 3 + 3 + 2 references, 6 = 4 + 2)
-integer, parameter :: RT = 3
-integer, parameter :: BT = 4
+integer,      parameter :: RT              = 3
+integer,      parameter :: BT              = 4
 
 ! one seeded fixture: rings of the references (per half), the particles, their banks and CTFs, and the banks'
 ! memos (the calculator is handed a seed bank as its memo)

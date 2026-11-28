@@ -38,6 +38,7 @@ use mlxf_error,        only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thre
 use mlxf_registry,     only: registry_add, registry_retain, registry_release, registry_is_live
 use mlxf_calls,        only: mlxf_binary, mlxf_check_dtype, mlxf_zero_based
 implicit none
+
 public :: mlx_custom_kernel, mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_scaled_dot_product_attention, mlx_cross_entropy
 private
 

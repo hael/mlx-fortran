@@ -534,4 +534,3 @@ contains
         call assert_true(all(back == bits), 'bitcast int32 to float32 and back keeps every bit')
     end subroutine test_take_and_bitcast
 end module mlxf_ops_tester
-

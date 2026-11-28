@@ -15,13 +15,13 @@ implicit none
 public :: cartft_calc
 private
 
-real(real64), parameter :: PI            = acos(-1._real64)
-real(real64), parameter :: NUMERIC_FLOOR = epsilon(1._real64)**2
+real(real64), parameter :: PI                  = acos(-1._real64)
+real(real64), parameter :: NUMERIC_FLOOR       = epsilon(1._real64)**2
 ! the range of the regression slope of data on model that scales the Gauss-Newton matrices
 real(real64), parameter :: CURVATURE_SCALE_MIN = 0.05_real64
 real(real64), parameter :: CURVATURE_SCALE_MAX = 20._real64
 ! I0's power series stops when a term no longer changes the sum, at most after this many terms
-integer, parameter :: MAXTERM = 500
+integer,      parameter :: MAXTERM             = 500
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has: the counts, the box and padded box, the
 ! padding factor, the reference weight, the shell of each pixel, the spectra; per slot its whitened observation

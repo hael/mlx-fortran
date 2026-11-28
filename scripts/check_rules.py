@@ -12,7 +12,8 @@ entry in the same change, so the ratchet holds what was gained).
 Rules:
   layout     no `block` construct; no `goto`; no `!>` comment; no `interface operator`/`interface
              assignment` block (operators are type-bound generics); `if( cond )then`, a blank inside each
-             parenthesis of an `if`'s condition (the skill's layout); a THROW_HARD/THROW_WARN call on one
+             parenthesis of an `if`'s condition (the skill's layout); a contains inside a procedure (not one of a
+             derived type) has a blank line on each side; a THROW_HARD/THROW_WARN call on one
              physical line; no typed character constructor of non-literal elements passed straight as an
              argument (gfortran 15 corrupts the heap; assign it to a local first)
   inf        every directory holding Fortran has a non-empty <dir>.inf
@@ -141,6 +142,12 @@ Rules:
   cbsig      the procedures C++ calls keep C's passing modes: each dummy of the four callbacks of CALLBACKS is
              declared with or without value as C passes it (a dummy the procedure ignores, which no test can
              observe, included)
+  humandocs  the pages of HUMANDOC_DIRS (doc/algorithms/) are written for people and carry none of the record's
+             labels outside fenced code: no section sign, no path into doc/implementation_notes/ or
+             doc/history/, no date, no plan or run name (the basenames of doc/implementation_notes/, a report's
+             without _report), no deliverable or ruling code (K5, R1), no "Phase <n>", "decision <n>",
+             "ruling", "roadmap rank", "question <n>", no benchmark case label (2500_4), no TODO/FIXME/XXX;
+             every relative link resolves (XEMA's check_human_docs.py)
 
 Python 3.7 or newer, standard library only; it runs before the compile.
 """
@@ -279,6 +286,29 @@ def raw_code(line):
         else:
             out.append(c)
     return ''.join(out)
+
+
+INNER_CONTAINS_LINE = re.compile(r'^\s+contains\s*$', re.I)
+TYPE_OPEN_LINE = re.compile(r'^\s*type\b(?!\s*\()(?!\s+is\b)', re.I)
+TYPE_CLOSE_LINE = re.compile(r'^\s*end\s*type\b', re.I)
+
+
+def check_inner_contains(rel, lines, out):
+    """a contains inside a procedure has a blank line on each side; a derived type's contains (its type-bound
+    procedures) is exempt, and so is a module-level contains (the restyle pass places those)"""
+    in_type = False
+    for n, raw in enumerate(lines, 1):
+        code = code_of(raw)
+        if TYPE_CLOSE_LINE.match(code):
+            in_type = False
+        elif TYPE_OPEN_LINE.match(code):
+            in_type = True
+        if in_type or not INNER_CONTAINS_LINE.match(code):
+            continue
+        if n >= 2 and lines[n - 2].strip():
+            out.append('%s:%d: layout: a contains inside a procedure needs a blank line before it' % (rel, n))
+        if n < len(lines) and lines[n].strip():
+            out.append('%s:%d: layout: a contains inside a procedure needs a blank line after it' % (rel, n))
 
 
 def check_layout(rel, lines, out):
@@ -982,6 +1012,69 @@ def check_docex(root, out):
     return out
 
 
+HUMANDOC_DIRS = ('doc/algorithms',)
+PLAN_DIR = 'doc/implementation_notes'
+# (pattern, why it does not belong on a page written for people)
+HUMANDOC_LABELS = (
+    (re.compile(r'§'), 'a section citation of an internal document'),
+    (re.compile(r'implementation_notes/|doc/history|\bhistory/\d'), 'a path into the record; explain it here'),
+    (re.compile(r'\b20\d\d-\d\d(-\d\d)?\b'), 'a date'),
+    (re.compile(r'\b[KR]\d+\b'), 'a deliverable or ruling code'),
+    (re.compile(r'\b[Pp]hase \d'), 'a plan phase'),
+    (re.compile(r'\b[Dd]ecision \d'), 'a plan decision number'),
+    (re.compile(r'\b[Rr]uling'), 'a ruling of the record'),
+    (re.compile(r'\broadmap rank\b', re.I), 'a roadmap rank'),
+    (re.compile(r'\b[Qq]uestion \d'), 'a question number of the record'),
+    (re.compile(r'\b2500_\d\b'), 'a benchmark case label'),
+    (re.compile(r'\b(TODO|FIXME|XXX)\b'), 'unfinished text'),
+)
+HUMANDOC_LINK = re.compile(r'\]\(([^)\s]+)\)')
+
+
+def plan_names(root):
+    names = set()
+    for dirpath, _, fnames in os.walk(os.path.join(root, PLAN_DIR)):
+        for f in fnames:
+            if f.endswith('.md') and f != 'README.md':
+                names.add(re.sub(r'_report$', '', f[:-3]))
+    return names
+
+
+def check_humandocs(root, out):
+    names = plan_names(root)
+    runs = re.compile(r'\b(%s)\b' % '|'.join(sorted(map(re.escape, names)))) if names else None
+    for d in HUMANDOC_DIRS:
+        top = os.path.join(root, d)
+        if not os.path.isdir(top):
+            continue
+        for f in sorted(os.listdir(top)):
+            if not f.endswith('.md'):
+                continue
+            rel = d + '/' + f
+            fence = False
+            for k, line in enumerate(read(root, rel).split('\n'), 1):
+                if line.lstrip().startswith('```'):
+                    fence = not fence
+                    continue
+                if fence:
+                    continue
+                for pat, why in HUMANDOC_LABELS:
+                    m = pat.search(line)
+                    if m:
+                        out.append('%s:%d: humandocs: %s (%s)' % (rel, k, why, m.group(0)))
+                if runs:
+                    m = runs.search(line)
+                    if m:
+                        out.append('%s:%d: humandocs: a plan or run name of the record (%s)' % (rel, k, m.group(0)))
+                for target in HUMANDOC_LINK.findall(line):
+                    if re.match(r'[a-z]+:', target) or target.startswith('#'):
+                        continue
+                    loc = target.split('#', 1)[0]
+                    if loc and not os.path.exists(os.path.normpath(os.path.join(top, loc))):
+                        out.append('%s:%d: humandocs: the link %s does not resolve' % (rel, k, target))
+    return out
+
+
 # the procedures C++ calls and their C signatures: each dummy, passed by value (True) or by reference (False)
 CALLBACKS = {
     'src/core/runtime/mlxf_error.f90': {'record_mlx_error': (('msg', True), ('data', True))},
@@ -1513,6 +1606,7 @@ def main():
         codes = [code_of(l) for l in lines]
         raws = [raw_code(l) for l in lines]
         check_layout(rel, lines, out)
+        check_inner_contains(rel, lines, out)
         check_ctor(rel, codes, out)
         check_cbstop(rel, lines, out)
         check_arity(rel, lines, out, mirrored.get(toy_module(lines)[0], ()) if rel.startswith(TOY_DIR) else ())
@@ -1553,6 +1647,7 @@ def main():
     check_fortlsoff(root, out)
     check_devquery(root, files, out)
     check_docex(root, out)
+    check_humandocs(root, out)
     check_cbsig(root, out)
     check_parity(root, files, api, out)
     check_seam(root, files, out)

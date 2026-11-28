@@ -41,18 +41,18 @@ integer, parameter :: FULL_EVERY = 100
 ! the cycles of a shift map's lifecycle
 integer, parameter :: NMAPCYCLES = 100
 ! the classes' smallest fixtures: a calculator of two references and two particles on a ring of eight samples
-integer, parameter :: C_PFTSZ = 4
-integer, parameter :: C_NK    = 2
-integer, parameter :: C_NREFS = 2
+integer, parameter :: C_PFTSZ    = 4
+integer, parameter :: C_NK       = 2
+integer, parameter :: C_NREFS    = 2
 ! a projector of a 4-cube padded to 8
-integer, parameter :: P_N = 4
+integer, parameter :: P_N        = 4
 ! a reconstructor of a 4-cube on the padded lattice of 8
-integer, parameter :: R_N = 4
+integer, parameter :: R_N        = 4
 ! a Cartesian calculator of an 8-cube padded to 16, one state, two slots
-integer, parameter :: CF_N = 8
+integer, parameter :: CF_N       = 8
 ! a gridding reconstructor of an 8-cube, and its cycles per backend
-integer, parameter :: G_N       = 8
-integer, parameter :: GCYCLES   = 100
+integer, parameter :: G_N        = 8
+integer, parameter :: GCYCLES    = 100
 
 ! the double of a workspace: one device array, and how often its kill released one
 type, extends(device_work) :: work_double

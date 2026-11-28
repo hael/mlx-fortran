@@ -12,6 +12,7 @@ use mlxf_device,   only: mlxf_enter, mlxf_require_device
 use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_guard_thread
 use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
+
 public :: mlx_stream, mlx_new_stream, mlx_default_stream, mlx_set_default_stream, mlx_synchronize
 private
 

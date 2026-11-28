@@ -42,22 +42,22 @@ private
 public :: run_bench_polar_table
 
 ! the accuracy block: particles (half each half) against references per half, at SIMPLE's case geometry
-integer, parameter :: BLOCK_NPTCLS = 64
-integer, parameter :: BLOCK_NREFS  = 1000
+integer,          parameter :: BLOCK_NPTCLS      = 64
+integer,          parameter :: BLOCK_NREFS       = 1000
 ! distinct reference rings generated per half; larger reference sets reuse them in turn (timing only)
-integer, parameter :: POOL_RINGS = 1000
+integer,          parameter :: POOL_RINGS        = 1000
 ! the particles' inverse temperatures, in turn: the production median (about 420) and three around it
-real(real32), parameter :: TEMP_LEVELS(4) = [1._real32, 30._real32, 420._real32, 1.e4_real32]
+real(real32),     parameter :: TEMP_LEVELS(4)    = [1._real32, 30._real32, 420._real32, 1.e4_real32]
 ! the estimate's count of rotation-row temporaries a tile's tail holds at once: the compiled tail's (conservative)
 ! and the fused one's (the inverse transform's rows it reads)
-integer, parameter :: TAIL_ROWS       = 12
-integer, parameter :: TAIL_ROWS_FUSED = 1
+integer,          parameter :: TAIL_ROWS         = 12
+integer,          parameter :: TAIL_ROWS_FUSED   = 1
 ! the formulation the dense rows record: packed real products, the inverse real FFT and the compiled tail, or the
 ! fused one
 character(len=*), parameter :: FORMULATION       = 'B+compiled'
 character(len=*), parameter :: FORMULATION_FUSED = 'B+metal'
 ! the digest's starting state (any non-zero value)
-integer(int64), parameter :: DIGEST_START = 88172645463325252_int64
+integer(int64),   parameter :: DIGEST_START      = 88172645463325252_int64
 
 ! one of SIMPLE's measured cases
 type :: bench_case

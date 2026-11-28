@@ -13,9 +13,11 @@ use mlxf_device,    only: mlxf_enter, mlxf_require_device
 use mlxf_error,     only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
 use mlxf_registry,  only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
+
 public :: mlx_function, mlx_compile, mlx_enable_compile, mlx_disable_compile, mlx_set_compile_mode
 public :: mlxf_function_handle, mlxf_function_adopt
 private
+
 abstract interface
     subroutine array_callback( inputs, outputs, status )
         import :: mlx_array
@@ -260,4 +262,5 @@ contains
         deallocate(state, stat=st)
         if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', status=st)
     end subroutine delete_payload
+
 end module mlxf_compile

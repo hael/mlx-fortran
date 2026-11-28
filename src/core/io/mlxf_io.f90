@@ -32,6 +32,7 @@ use mlxf_libc,          only: c_fopen, c_fclose, c_dup, c_fdopen, c_string_copy,
                               c_geteuid, c_file_info
 use mlxf_calls,         only: mlxf_cpu_stream
 implicit none
+
 public :: mlx_save, mlx_load, mlx_save_safetensors, mlx_load_safetensors, mlx_save_gguf, mlx_load_gguf, mlx_print_graph, &
     &mlx_export_to_dot, mlxf_save_begin, mlxf_save_end
 private

@@ -1,0 +1,86 @@
+# 3. Devices, streams, threads and processes
+
+MLX runs an operation on its CPU device or its GPU device. A Fortran program that uses the library is
+usually also an OpenMP program, and the cryo-EM code it was written for runs as several processes that
+share one GPU. This page explains the rules that make the three levels safe, and what was measured about
+sharing.
+
+## Devices
+
+- The default device is MLX's: the GPU when one is present. `mlx_set_default_device` changes it. Nothing falls
+  back silently from one device to the other.
+- **float64 exists on the CPU device only.** A float64 operation built on the GPU stops, because Metal has no
+  float64. Even on the CPU device MLX computes some float64 operations in float32 (`exp`, `sin`, `cos`, `erf`,
+  every FFT), so their float64 results have float32 accuracy, and the tests hold them to float32 tolerances.
+- A few operations MLX implements on the CPU only (factorisations, inverses, eigenvalues, solvers); the library
+  always runs those on the CPU's default stream, whatever the default device.
+- The sessions a program can meet are told apart at run time: Metal with a GPU (both devices), Metal without
+  one (headless, sandboxed, virtual: MLX cannot allocate at all), a CPU-only MLX (Linux, or a build without
+  Metal), and MLX's CUDA backend, which builds and links but has not yet run on a GPU.
+
+## Streams
+
+A stream is a device's queue of work. Operations take no stream argument: they run on the default stream of
+the default device. A program that wants its own queue makes a stream and sets it as its device's default;
+`mlx_synchronize(stream)` waits for one stream's work. This keeps every operation's dummy list the intrinsic's
+and keeps the common case free of a parameter few programs need.
+
+## One submitting thread
+
+Graphs are built and evaluated from one thread. Every public procedure opens with an entry check before it
+looks at an operand. In an OpenMP build that check refuses any call made inside a parallel region, at any
+level, a team of one included, and stops the program with a message.
+
+Why so strict: MLX keeps its default streams and its global random key per thread, so work built on
+another thread would run on other queues and draw from another key than the program expects, and the
+library's registry of handles is shared state. A stop at the first call from a region makes that a visible
+error instead of a quiet difference.
+
+What an OpenMP program can do, and the reference implementations do:
+
+- run host work in parallel regions on data the library has copied out, or on host arrays it will hand in
+  later (the particle slots of [page 8](08_pose_refinement.md) are filled by a team; the upload is one serial
+  step at the next evaluation);
+- run the host half of an iteration in parallel and the device half serially: the lockstep pose refinement
+  advances every particle's solver on the team, then evaluates all their trial poses in one call from the
+  submitting thread;
+- copy derived types that hold *empty* handles inside a region (the assignment and release of empty handles
+  touch no shared state).
+
+A live handle copied into a region (`firstprivate`) and released there stops: GNU Fortran 16.2 does not
+finalize OpenMP private copies, and a compiler that does would otherwise update the registry from several
+threads.
+
+## Processes that share one GPU
+
+SIMPLE runs a refinement as `nparts` part processes, each with a team of OpenMP threads, all on one machine
+(on the M5 Ultra, for example, 3 × 10 or 6 × 5 threads). With the library each part is its own MLX process,
+and all of them submit to the one GPU. This decides how the reference implementations are timed and judged:
+
+- **Each benchmark runs alone and as 3 and 6 simultaneous processes,** started together on a "go" file, and
+  reports the total rate, the rate per process, the time from the go to the last process's exit, and one
+  process's memory, which multiplies by the number of parts.
+- **The time to the last exit is the honest measure when processes share a GPU.** Summing per-process median
+  rates counts shared GPU time more than once when the processes drift apart. This was measured: in three
+  processes of the largest polar case, one process finished 5 to 6 s ahead of the other two in every attempt,
+  and the summed per-process rate of the graph form exceeded what one GPU delivered to one process.
+- **Gains across parts are linear speedup** for SIMPLE, and memory is bought or the number of parts lowered:
+  memory per process is reported for every kernel and never used as a reason to reject a faster form.
+- The PCG reconstruction is the exception: it runs in SIMPLE's master process between iterations, while the
+  parts are idle, so it is timed alone.
+
+What sharing gave, measured on the M5 Ultra:
+
+| Workload | Total rate at 3 processes over 1 | At 6 over 1 |
+| --- | --- | --- |
+| Pose refinement, graph form (GPU saturated) | 1.19 to 1.20 | 1.06 to 1.11 |
+| Pose refinement, fused kernel | 1.59 to 1.66 | 1.88 to 1.96 |
+
+A concurrent 30-thread memory-streaming load on the CPU slowed the dense polar score on the GPU by 18 %: the
+CPU and the GPU share memory bandwidth, and standalone rates overstate what the GPU adds to busy cores.
+
+## Where to read the rules in full
+
+Devices, the sessions, streams and the threading guard are in the binding contract,
+[doc/policies/binding_contract_policy.md](../policies/binding_contract_policy.md); the obligations a program has
+are tabulated in the [quickstart](../quickstart.md).

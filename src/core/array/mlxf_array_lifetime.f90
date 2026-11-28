@@ -7,10 +7,10 @@ use mlxf_registry, only: registry_add, registry_retain, registry_release, regist
 use mlxf_device,   only: mlxf_enter
 implicit none
 
-character(len=*), parameter :: STALE_MSG  = 'stale mlx_array: copied without defined assignment (an allocatable '//&
+character(len=*), parameter :: STALE_MSG = 'stale mlx_array: copied without defined assignment (an allocatable '//&
     &'component of a derived type, allocate(source=), an array intrinsic, an overlapping section assignment, or a '//&
     &'self-assignment of a derived type holding handles)'
-character(len=*), parameter :: EMPTY_MSG  = 'operation on an empty mlx_array (declared, never assigned, or killed)'
+character(len=*), parameter :: EMPTY_MSG = 'operation on an empty mlx_array (declared, never assigned, or killed)'
 
 contains
 

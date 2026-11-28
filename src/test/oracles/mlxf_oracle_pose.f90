@@ -15,86 +15,86 @@ public :: oracle_pose_problem, oracle_pose_euler, oracle_pose_rotate, oracle_pos
           oracle_pose_fixture, oracle_pose_fixture_pose, oracle_pose_selfcheck
 private
 
-real(real64),    parameter :: PI    = acos(-1._real64)
-real(real64),    parameter :: TWOPI = 2._real64 * PI
-complex(real64), parameter :: CZERO = (0._real64, 0._real64)
+real(real64),             parameter :: PI                   = acos(-1._real64)
+real(real64),             parameter :: TWOPI                = 2._real64 * PI
+complex(real64),          parameter :: CZERO                = (0._real64, 0._real64)
 ! the padding of the reference, and the shape of the Kaiser-Bessel window whose envelope prepares it
-integer,         parameter :: PADFAC  = 2
-real(real64),    parameter :: KB_BETA = PI * sqrt(2.25_real64 * 1.5_real64**2 - 0.8_real64)
-integer,         parameter :: MAXTERM = 500
+integer,                  parameter :: PADFAC               = 2
+real(real64),             parameter :: KB_BETA              = PI * sqrt(2.25_real64 * 1.5_real64**2 - 0.8_real64)
+integer,                  parameter :: MAXTERM              = 500
 ! a power not above this has no objective; the clamp of the curvature scale
-real(real64),    parameter :: EPS       = epsilon(1._real64)
-real(real64),    parameter :: POW_FLOOR = EPS**2
-real(real64),    parameter :: SCALE_MIN = 0.05_real64
-real(real64),    parameter :: SCALE_MAX = 20._real64
+real(real64),             parameter :: EPS                  = epsilon(1._real64)
+real(real64),             parameter :: POW_FLOOR            = EPS**2
+real(real64),             parameter :: SCALE_MIN            = 0.05_real64
+real(real64),             parameter :: SCALE_MAX            = 20._real64
 ! the solve: parameter scaling, the stops, the caps of a step, the acceptance ratios and the damping schedule
-real(real64),    parameter :: SOLVE_SC(5)  = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
-real(real64),    parameter :: GRAD_STOP    = 1.e-8_real64
-real(real64),    parameter :: PRED_STOP    = 1.e-6_real64
-real(real64),    parameter :: STEP_STOP    = 1.e-8_real64
-real(real64),    parameter :: REL_STOP     = 1.e-6_real64
-real(real64),    parameter :: ROT_CAP      = 0.1_real64
-real(real64),    parameter :: SHIFT_CAP    = 1._real64
-real(real64),    parameter :: ACCEPT_RATIO = 0.25_real64
-real(real64),    parameter :: RELAX_RATIO  = 0.75_real64
-real(real64),    parameter :: MU_START     = 1.e-3_real64
-real(real64),    parameter :: MULT_START   = 4._real64
-integer,         parameter :: MAX_REJECT   = 8
-integer,         parameter :: MAXITER      = 40
+real(real64),             parameter :: SOLVE_SC(5)          = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
+real(real64),             parameter :: GRAD_STOP            = 1.e-8_real64
+real(real64),             parameter :: PRED_STOP            = 1.e-6_real64
+real(real64),             parameter :: STEP_STOP            = 1.e-8_real64
+real(real64),             parameter :: REL_STOP             = 1.e-6_real64
+real(real64),             parameter :: ROT_CAP              = 0.1_real64
+real(real64),             parameter :: SHIFT_CAP            = 1._real64
+real(real64),             parameter :: ACCEPT_RATIO         = 0.25_real64
+real(real64),             parameter :: RELAX_RATIO          = 0.75_real64
+real(real64),             parameter :: MU_START             = 1.e-3_real64
+real(real64),             parameter :: MULT_START           = 4._real64
+integer,                  parameter :: MAX_REJECT           = 8
+integer,                  parameter :: MAXITER              = 40
 ! why a solve ended: gradient below its stop, small step or small relative decrease after an accepted step,
 ! predicted decrease below its stop, a pivot of the matrix not above its floor, rejections in a row, iterations.
 ! A solve's trace holds per iteration: the objective held after it, the damping of its step, 1 or 0 for
 ! accepted, the step's rotation and shift lengths, the predicted decrease, the trial objective (NaN if none)
-integer,         parameter :: STATUS_GRADIENT  = 0
-integer,         parameter :: STATUS_STEP      = 1
-integer,         parameter :: STATUS_PREDICTED = 2
-integer,         parameter :: STATUS_NOT_PD    = 3
-integer,         parameter :: STATUS_REJECTED  = 4
-integer,         parameter :: STATUS_LIMIT     = 5
+integer,                  parameter :: STATUS_GRADIENT      = 0
+integer,                  parameter :: STATUS_STEP          = 1
+integer,                  parameter :: STATUS_PREDICTED     = 2
+integer,                  parameter :: STATUS_NOT_PD        = 3
+integer,                  parameter :: STATUS_REJECTED      = 4
+integer,                  parameter :: STATUS_LIMIT         = 5
 ! the fixture: a box of 16 with three Gaussian blobs (amplitude, centre in centred coordinates, width) by columns
-integer, parameter :: FIX_BOX = 16
-real(real64),    parameter :: BLOBS(5, 3) = reshape([1._real64, 1.5_real64, -1._real64, 0.5_real64, 1.2_real64, &
+integer,                  parameter :: FIX_BOX              = 16
+real(real64),             parameter :: BLOBS(5, 3)          = reshape([1._real64, 1.5_real64, -1._real64, 0.5_real64, 1.2_real64, &
     0.7_real64, -2._real64, 1.5_real64, -1._real64, 1.6_real64, 0.5_real64, 0.5_real64, 2._real64, 2.5_real64, &
     0.9_real64], [5, 3])
 ! its bands: shells 1 to 7 for the Euclidean objective, 0 to 7 for the correlation
-integer, parameter :: FIX_KTO = 7
+integer,                  parameter :: FIX_KTO              = 7
 ! its planted pose (Euler angles and shift), the displacement of the start (a rotation vector on the right and a
 ! shift), and the factor of the particle that is a multiple of the model
-real(real64),    parameter :: PLANT_EULER(3)    = [0.6_real64, 1._real64, -0.4_real64]
-real(real64),    parameter :: PLANT_SHIFT(2)    = [0.8_real64, -1.3_real64]
-real(real64),    parameter :: DISPLACE_OMEGA(3) = 0.05_real64 * [2._real64, -1._real64, 2._real64] / 3._real64
-real(real64),    parameter :: DISPLACE_SHIFT(2) = [0.3_real64, -0.4_real64]
-real(real64),    parameter :: MULTIPLE          = 2.5_real64
+real(real64),             parameter :: PLANT_EULER(3)       = [0.6_real64, 1._real64, -0.4_real64]
+real(real64),             parameter :: PLANT_SHIFT(2)       = [0.8_real64, -1.3_real64]
+real(real64),             parameter :: DISPLACE_OMEGA(3)    = 0.05_real64 * [2._real64, -1._real64, 2._real64] / 3._real64
+real(real64),             parameter :: DISPLACE_SHIFT(2)    = [0.3_real64, -0.4_real64]
+real(real64),             parameter :: MULTIPLE             = 2.5_real64
 ! the self-check: the step of central differences, the least distance of a coordinate from a half-integer where
 ! they are taken, the points of the trapezoid rule for I0, the window's two weights as they are quoted to seven
 ! decimals where the window is specified, and the limits
-real(real64),    parameter :: DIFF_STEP   = 1.e-5_real64
-real(real64),    parameter :: MIN_MARGIN  = 1.e-3_real64
-integer,         parameter :: NTRAP       = 64
-real(real64),    parameter :: W0_PRINTED  = 0.6906488_real64
-real(real64),    parameter :: W1_PRINTED  = 0.1546756_real64
-real(real64),    parameter :: TOL_ROUTE   = 1.e-12_real64
-real(real64),    parameter :: TOL_DIFF    = 1.e-7_real64
-real(real64),    parameter :: TOL_CELL    = 1.e-10_real64
-real(real64),    parameter :: TOL_SOLVE   = 1.e-6_real64
-real(real64),    parameter :: TOL_PRINTED = 5.e-8_real64
+real(real64),             parameter :: DIFF_STEP            = 1.e-5_real64
+real(real64),             parameter :: MIN_MARGIN           = 1.e-3_real64
+integer,                  parameter :: NTRAP                = 64
+real(real64),             parameter :: W0_PRINTED           = 0.6906488_real64
+real(real64),             parameter :: W1_PRINTED           = 0.1546756_real64
+real(real64),             parameter :: TOL_ROUTE            = 1.e-12_real64
+real(real64),             parameter :: TOL_DIFF             = 1.e-7_real64
+real(real64),             parameter :: TOL_CELL             = 1.e-10_real64
+real(real64),             parameter :: TOL_SOLVE            = 1.e-6_real64
+real(real64),             parameter :: TOL_PRINTED          = 5.e-8_real64
 ! a step of the solve is short below this length in both parts; its predicted decrease is compared with the
 ! actual one when it is above the rounding of an objective, to this relative limit
-real(real64),    parameter :: SHORT_STEP      = 1.e-3_real64
-real(real64),    parameter :: LEAST_PREDICTED = 1.e-10_real64
-real(real64),    parameter :: TOL_PREDICTED   = 1.e-2_real64
+real(real64),             parameter :: SHORT_STEP           = 1.e-3_real64
+real(real64),             parameter :: LEAST_PREDICTED      = 1.e-10_real64
+real(real64),             parameter :: TOL_PREDICTED        = 1.e-2_real64
 ! the limit on a first step recomputed by another elimination of the same five equations
-real(real64),    parameter :: TOL_FIRST_STEP  = 1.e-9_real64
-integer,         parameter :: NCHECK    = 32
-integer,         parameter :: LABEL_LEN = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
+real(real64),             parameter :: TOL_FIRST_STEP       = 1.e-9_real64
+integer,                  parameter :: NCHECK               = 32
+integer,                  parameter :: LABEL_LEN            = 24
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)  = [character(len=LABEL_LEN) :: &
     'counts', 'i0 series', 'kb weights printed', 'envelopes by hand', 'euler and increment', 'transform vs sum', &
     'hermitian', 'gather vs kernel sum', 'gather at lattice', 'gather slope in cell', 'margins', &
     'model at lattice', 'powers by count', 'objectives vs plane', 'euclid zero residual', 'euclid multiple', &
     'euclid matrix', 'euclid gradient', 'cc zero residual', 'cc multiple', 'cc matrix', 'cc gradient', &
     'shift terms euclid', 'shift terms cc', 'nan floor', 'solve euclid rotation', 'solve euclid shift', &
     'solve cc rotation', 'solve cc shift', 'solve history', 'solve at solution', 'solve rules']
-real(real64),    parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_ROUTE, TOL_PRINTED, TOL_ROUTE, TOL_ROUTE, &
+real(real64),             parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_ROUTE, TOL_PRINTED, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_CELL, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, TOL_DIFF, TOL_DIFF, TOL_ROUTE, TOL_ROUTE, TOL_DIFF, TOL_DIFF, TOL_ROUTE, TOL_ROUTE, 0._real64, &
     TOL_SOLVE, TOL_SOLVE, TOL_SOLVE, TOL_SOLVE, 0._real64, 0._real64, 0._real64]

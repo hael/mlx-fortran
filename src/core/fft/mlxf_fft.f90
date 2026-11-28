@@ -16,6 +16,7 @@ use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_devic
 use mlxf_error,        only: mlxf_fail, mlxf_check
 use mlxf_calls,        only: mlxf_check_dim, mlxf_axes_of, mlxf_vector_op
 implicit none
+
 public :: mlx_fft, mlx_ifft, mlx_rfft, mlx_irfft, mlx_fft2, mlx_ifft2, mlx_fftn, mlx_ifftn, mlx_rfft2, mlx_irfft2, &
     &mlx_rfftn, mlx_irfftn, mlx_fftshift, mlx_ifftshift, mlx_fftfreq, mlx_rfftfreq
 private

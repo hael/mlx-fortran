@@ -30,7 +30,7 @@ private
 public :: run_bench_kernel_forms
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(7) = [character(len=96) :: 'probe form', &
+character(len=*), parameter :: SUITE_KEYS(7)  = [character(len=96) :: 'probe form', &
     &'tail mode seed tiles form passes nparts part nthr go', 'reduce mode seed', 'sizes mode seed form set', &
     &'select mode seed', 'insert mode seed n', 'waits mode seed']
 character(len=*), parameter :: PROBE_FORMS(5) = [character(len=3) :: 'all', 'a', 'b', 'c', 'd']
@@ -47,82 +47,82 @@ integer(int64),   parameter :: DIGEST_START   = 88172645463325252_int64
 real(real64),     parameter :: PI             = acos(-1._real64)
 ! ---- the probe: group sizes and groups of the group sum, the fixed tree's group, the SIMD launch, the
 ! threadgroup array's sizes by doubling (bytes), the seed
-integer, parameter :: GROUP_TGS(4)  = [32, 64, 256, 1024]
-integer, parameter :: GROUP_NG      = 64
-integer, parameter :: TREE_TG       = 256
-integer, parameter :: SIMD_N        = 256
-integer, parameter :: SIMD_TG       = 64
-integer, parameter :: SIMD_W        = 32
-integer, parameter :: SIMD_NOUT     = 7
-integer, parameter :: TGMEM_FIRST   = 4096
-integer, parameter :: TGMEM_LAST    = 65536
-integer, parameter :: TGMEM_THREADS = 256
-integer, parameter :: PROBE_SEED    = 26
+integer,          parameter :: GROUP_TGS(4)   = [32, 64, 256, 1024]
+integer,          parameter :: GROUP_NG       = 64
+integer,          parameter :: TREE_TG        = 256
+integer,          parameter :: SIMD_N         = 256
+integer,          parameter :: SIMD_TG        = 64
+integer,          parameter :: SIMD_W         = 32
+integer,          parameter :: SIMD_NOUT      = 7
+integer,          parameter :: TGMEM_FIRST    = 4096
+integer,          parameter :: TGMEM_LAST     = 65536
+integer,          parameter :: TGMEM_THREADS  = 256
+integer,          parameter :: PROBE_SEED     = 26
 ! ---- agreement and timing: runs compared for repeatability; timed evaluations per form and pair (median);
 ! interleaved pairs; A-A pairs
-integer, parameter :: NREPEAT = 3
-integer, parameter :: NTIMED  = 5
-integer, parameter :: NPAIRS  = 5
-integer, parameter :: NAA     = 3
+integer,          parameter :: NREPEAT        = 3
+integer,          parameter :: NTIMED         = 5
+integer,          parameter :: NPAIRS         = 5
+integer,          parameter :: NAA            = 3
 ! ---- the tail: K1's canonical tile (pftsz 182, rt 250, bt 64), 40 tiles, blocks of 4 tiles (64,000 pairs) for
 ! the rotation bound; the particles' inverse temperatures in turn; the temperature that leaves the minimum only
-integer,      parameter :: TAIL_PFTSZ  = 182
-integer,      parameter :: TAIL_NK     = 61
-integer,      parameter :: TAIL_RT     = 250
-integer,      parameter :: TAIL_BT     = 64
-integer,      parameter :: TAIL_TILES  = 40
-integer,      parameter :: TAIL_BLOCK  = 4
-integer,      parameter :: TAIL_PASSES = 9
-real(real32), parameter :: TEMP_LEVELS(4) = [1._real32, 30._real32, 420._real32, 1.e4_real32]
-real(real32), parameter :: TEMP_MINIMA    = 1.e30_real32
+integer,          parameter :: TAIL_PFTSZ     = 182
+integer,          parameter :: TAIL_NK        = 61
+integer,          parameter :: TAIL_RT        = 250
+integer,          parameter :: TAIL_BT        = 64
+integer,          parameter :: TAIL_TILES     = 40
+integer,          parameter :: TAIL_BLOCK     = 4
+integer,          parameter :: TAIL_PASSES    = 9
+real(real32),     parameter :: TEMP_LEVELS(4) = [1._real32, 30._real32, 420._real32, 1.e4_real32]
+real(real32),     parameter :: TEMP_MINIMA    = 1.e30_real32
 ! the rows' planted cases, by cumulative share of the pairs: no valid rotation, every seventh rotation invalid, a
 ! tie at the minimum 37 rotations apart, the minimum at the last rotation; a raw value that makes an entry invalid
-real(real64), parameter :: SHARE_NONE  = 0.005_real64
-real(real64), parameter :: SHARE_SOME  = 0.010_real64
-real(real64), parameter :: SHARE_TIE   = 0.020_real64
-real(real64), parameter :: SHARE_LAST  = 0.030_real64
-real(real32), parameter :: RAW_INVALID = 1.e30_real32
+real(real64),     parameter :: SHARE_NONE     = 0.005_real64
+real(real64),     parameter :: SHARE_SOME     = 0.010_real64
+real(real64),     parameter :: SHARE_TIE      = 0.020_real64
+real(real64),     parameter :: SHARE_LAST     = 0.030_real64
+real(real32),     parameter :: RAW_INVALID    = 1.e30_real32
 ! ---- the reduction: evaluations, sums per evaluation, terms (the last ones zero, as padding), threads a group
-integer, parameter :: RED_NE    = 500
-integer, parameter :: RED_NS    = 23
-integer, parameter :: RED_NT    = 6144
-integer, parameter :: RED_NREAL = 6136
-integer, parameter :: RED_TG    = 256
+integer,          parameter :: RED_NE         = 500
+integer,          parameter :: RED_NS         = 23
+integer,          parameter :: RED_NT         = 6144
+integer,          parameter :: RED_NREAL      = 6136
+integer,          parameter :: RED_TG         = 256
 ! ---- the sizes: K2's canonical fused gather (box 160 padded to 320, pftsz 182, shells 2 to 62, 2,500 directions a
 ! launch, 64 threads a group, both parities), the npts values of the compile runs (shells dropped in eights), the
 ! insertion probe's kernel at n = 64 on one batch of 500 planes, its collision-free check on one plane with data
 ! only on pixels 6 apart (their windows never meet)
-integer, parameter :: SZ_M      = 320
-integer, parameter :: SZ_PFTSZ  = 182
-integer, parameter :: SZ_KFROM  = 2
-integer, parameter :: SZ_NK     = 61
-integer, parameter :: SZ_TN     = 2500
-integer, parameter :: SZ_TG     = 64
-integer, parameter :: SZ_NCOMP  = 8
-integer, parameter :: SZ_N      = 64
-integer, parameter :: SZ_PLANES = 500
-integer, parameter :: SZ_SPARSE = 6
+integer,          parameter :: SZ_M           = 320
+integer,          parameter :: SZ_PFTSZ       = 182
+integer,          parameter :: SZ_KFROM       = 2
+integer,          parameter :: SZ_NK          = 61
+integer,          parameter :: SZ_TN          = 2500
+integer,          parameter :: SZ_TG          = 64
+integer,          parameter :: SZ_NCOMP       = 8
+integer,          parameter :: SZ_N           = 64
+integer,          parameter :: SZ_PLANES      = 500
+integer,          parameter :: SZ_SPARSE      = 6
 ! ---- the selection: references by particles, the K values (SIMPLE's npeaks and npeaks_inpl), the share of the
 ! columns with planted ties
-integer,      parameter :: SEL_NREF    = 10000
-integer,      parameter :: SEL_NPART   = 1024
-integer,      parameter :: SEL_KS(2)   = [3, 10]
-real(real64), parameter :: SEL_SHARE   = 0.01_real64
-real(real32), parameter :: SEL_SENTRY  = -huge(1._real32)
+integer,          parameter :: SEL_NREF       = 10000
+integer,          parameter :: SEL_NPART      = 1024
+integer,          parameter :: SEL_KS(2)      = [3, 10]
+real(real64),     parameter :: SEL_SHARE      = 0.01_real64
+real(real32),     parameter :: SEL_SENTRY     = -huge(1._real32)
 ! ---- the insertion: one batch of planes (the probe's MAXIMGBATCHSZ), the seeds' batches taken in turn from one
 ! seeded case of three batches
-integer, parameter :: INS_PLANES = 500
-integer, parameter :: INS_SEEDS  = 3
+integer,          parameter :: INS_PLANES     = 500
+integer,          parameter :: INS_SEEDS      = 3
 ! ---- the waits: 40 tiles of K3's product (bt 64 by 4nk 244 by 2rt 500, 183 bins), about 30 % of the pairs
 ! listed (seeded), a persistent buffer of the largest count of seed 1 times 1.25, the sentinel of its tail
-integer,      parameter :: WAIT_TILES = 40
-integer,      parameter :: WAIT_BT    = 64
-integer,      parameter :: WAIT_K4    = 244
-integer,      parameter :: WAIT_RT    = 250
-integer,      parameter :: WAIT_BINS  = 183
-real(real32), parameter :: WAIT_SHARE = 0.3_real32
-real(real64), parameter :: WAIT_CAP   = 1.25_real64
-real(real32), parameter :: WAIT_SENT  = -huge(1._real32)
+integer,          parameter :: WAIT_TILES     = 40
+integer,          parameter :: WAIT_BT        = 64
+integer,          parameter :: WAIT_K4        = 244
+integer,          parameter :: WAIT_RT        = 250
+integer,          parameter :: WAIT_BINS      = 183
+real(real32),     parameter :: WAIT_SHARE     = 0.3_real32
+real(real64),     parameter :: WAIT_CAP       = 1.25_real64
+real(real32),     parameter :: WAIT_SENT      = -huge(1._real32)
 
 ! a suite whose forms are timed: seconds(f) is one evaluation of form f, launched and waited for
 type, abstract :: form_bench
@@ -483,13 +483,13 @@ contains
     ! (b) the SIMD-group functions on integers: lane and SIMD-group indices, the width, sum, minimum, inclusive
     ! prefix sum and a shuffle, each compared with the host's for every thread
     subroutine probe_simd
-        type(mlx_custom_kernel)      :: kern
-        type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: xd
-        real(real32),    allocatable :: x(:), res(:,:), ref(:,:)
-        character(len=*), parameter  :: WHAT(SIMD_NOUT) = [character(len=25) :: 'lane index', 'SIMD-group index', &
+        type(mlx_custom_kernel)       :: kern
+        type(mlx_array),  allocatable :: outs(:)
+        type(mlx_array)               :: xd
+        real(real32),     allocatable :: x(:), res(:,:), ref(:,:)
+        character(len=*), parameter   :: WHAT(SIMD_NOUT) = [character(len=25) :: 'lane index', 'SIMD-group index', &
             &'width', 'simd_sum', 'simd_min', 'simd_prefix_inclusive_sum', 'simd_shuffle']
-        integer :: st, k
+        integer                       :: st, k
         x    = small_integers(SIMD_N, PROBE_SEED)
         kern = mlx_custom_kernel(simd_probe_spec(SIMD_N, SIMD_TG, SIMD_NOUT))
         xd   = mlx_from(x)

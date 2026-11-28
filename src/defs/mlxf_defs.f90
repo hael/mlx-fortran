@@ -22,7 +22,7 @@ private :: MLXC_INT8, MLXC_INT16, MLXC_UINT8, MLXC_UINT16, MLXC_UINT32, MLXC_UIN
 integer, parameter :: MLXF_HARD_ERROR_STATUS = 86
 
 ! what mlx-c's map iterators return when no pair is left (0 is a pair, 1 a failure)
-integer, parameter :: MLXF_MAP_END = 2
+integer, parameter :: MLXF_MAP_END           = 2
 
 ! the device types the device procedures take and return
 type :: mlx_device_codes

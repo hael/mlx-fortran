@@ -25,8 +25,8 @@ private
 
 public :: run_bench_insert_probe, probe_spec, window_coefficients
 
-character(len=1), parameter :: NL = achar(10)
-real(real64),     parameter :: PI = acos(-1._real64)
+character(len=1), parameter :: NL         = achar(10)
+real(real64),     parameter :: PI         = acos(-1._real64)
 ! the oracle's accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO; the
 ! numerator's scale; the floor under which a pixel's data count as nothing
 integer,          parameter :: HALO_LOW   = 3
@@ -34,7 +34,7 @@ integer,          parameter :: HALO       = 2
 real(real32),     parameter :: NUM_SCALE  = 4._real32
 real(real32),     parameter :: DATA_FLOOR = 1.e-10_real32
 ! the window's polynomial terms
-integer, parameter :: NCOEF = 15
+integer,          parameter :: NCOEF      = 15
 ! the cases: the small boxes and plane counts, the large box, its batches, the repeats of the large cases
 integer,          parameter :: N_ORACLE   = 8
 integer,          parameter :: N_SEEDED   = 16
@@ -44,8 +44,9 @@ integer,          parameter :: NBATCH     = 2
 integer,          parameter :: NREPEAT    = 9
 integer,          parameter :: NTIMED     = 3
 integer,          parameter :: PROBE_SEED = INSERT_PROBE_SEED
+
 ! the deposits of one thread: the source the two kernels share, then the atomic and the plain additions
-character(len=*), parameter :: SRC_HEAD = &
+character(len=*), parameter :: SRC_HEAD   = &
     &'const uint i = thread_position_in_grid.x;'//NL// &
     &'const uint p = thread_position_in_grid.y;'//NL// &
     &'if (i >= uint(NPIX)) return;'//NL// &
@@ -85,15 +86,17 @@ character(len=*), parameter :: SRC_HEAD = &
     &NL// &
     &'      const float fn = ww * 4.0f * om;'//NL// &
     &'      const float fd = ww * om;'//NL
+
 character(len=*), parameter :: SRC_ATOMIC = &
     &'      atomic_fetch_add_explicit(&num[2 * v], fn * cv.real, memory_order_relaxed);'//NL// &
     &'      atomic_fetch_add_explicit(&num[2 * v + 1], fn * cv.imag, memory_order_relaxed);'//NL// &
     &'      atomic_fetch_add_explicit(&dens[v], fd * qv, memory_order_relaxed);'//NL
-character(len=*), parameter :: SRC_PLAIN = &
+
+character(len=*), parameter :: SRC_PLAIN  = &
     &'      num[2 * v] = num[2 * v] + fn * cv.real;'//NL// &
     &'      num[2 * v + 1] = num[2 * v + 1] + fn * cv.imag;'//NL// &
     &'      dens[v] = dens[v] + fd * qv;'//NL
-character(len=*), parameter :: SRC_TAIL = '    }'//NL//'  }'//NL//'}'
+character(len=*), parameter :: SRC_TAIL   = '    }'//NL//'  }'//NL//'}'
 
 ! the results of one insertion of a case: the numerator (2, nvox) and the density (nvox), and the batches' seconds
 type :: probe_run
@@ -135,12 +138,6 @@ contains
         call probe_large(seeded_case('collision-heavy, one orientation', N_LARGE, NBATCH * MAXIMGBATCHSZ, .true., &
             &seed=PROBE_SEED))
     end subroutine run_bench_insert_probe
-
-    ! ---- the cases ---------------------------------------------------------------------------------------------
-
-
-    ! ---- the oracle --------------------------------------------------------------------------------------------
-
 
     ! ---- the kernels -------------------------------------------------------------------------------------------
 
@@ -371,7 +368,6 @@ contains
         write(*,'(a)') trim(line)
         call assert_true(st == 0, 'probe '//trim(cs%name)//': the control ran')
     end subroutine probe_large
-
 
     ! the pixels of a case that deposit: data, and an h tap that is not negative (as the oracle decides, in double
     ! precision)

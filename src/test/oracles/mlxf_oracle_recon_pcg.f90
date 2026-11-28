@@ -21,64 +21,64 @@ public :: oracle_recon_dense_matrices, oracle_recon_support_index, oracle_recon_
           oracle_recon_reference_spectrum
 private
 
-real(real64),    parameter :: PI    = acos(-1._real64)
-real(real64),    parameter :: TWOPI = 2._real64 * PI
-complex(real64), parameter :: CZERO = (0._real64, 0._real64)
+real(real64),             parameter :: PI                   = acos(-1._real64)
+real(real64),             parameter :: TWOPI                = 2._real64 * PI
+complex(real64),          parameter :: CZERO                = (0._real64, 0._real64)
 ! the lattice: the numerator's scale
-real(real64), parameter :: NUM_SCALE = 8._real64
+real(real64),             parameter :: NUM_SCALE            = 8._real64
 ! the kernel: its scale, the shells kept beyond n, the floor of the window transform's product
-real(real64),    parameter :: KERNEL_SCALE = 64._real64
-integer,         parameter :: KERNEL_CUT   = 3
-real(real64),    parameter :: KERNEL_FLOOR = 1.e-8_real64
+real(real64),             parameter :: KERNEL_SCALE         = 64._real64
+integer,                  parameter :: KERNEL_CUT           = 3
+real(real64),             parameter :: KERNEL_FLOOR         = 1.e-8_real64
 ! the ridge's mean runs over |q| <= n with ceiling(|q| / 2) <= RIDGE_SHELLS
-integer, parameter :: RIDGE_SHELLS = 6
+integer,                  parameter :: RIDGE_SHELLS         = 6
 ! the preconditioner: a density below PRE_KEEP of its shell's mean is left out, the others are floored by
 ! PRE_FLOOR of that mean
-real(real64),    parameter :: PRE_KEEP  = 0.1_real64
-real(real64),    parameter :: PRE_FLOOR = 0.01_real64
+real(real64),             parameter :: PRE_KEEP             = 0.1_real64
+real(real64),             parameter :: PRE_FLOOR            = 0.01_real64
 ! the mask: the soft edge added to the radius, and the least window a start is divided by
-real(real64),    parameter :: EDGE_WIDTH  = 6._real64
-real(real64),    parameter :: START_FLOOR = 0.1_real64
+real(real64),             parameter :: EDGE_WIDTH           = 6._real64
+real(real64),             parameter :: START_FLOOR          = 0.1_real64
 ! the solve: the reconstruction's rules, the interval of the residual's recomputation, the reasons returned
-real(real64),    parameter :: RTOL_RECON      = 1.e-4_real64
-real(real64),    parameter :: XTOL_RECON      = 1.5e-2_real64
-integer,         parameter :: MAXITS_RECON    = 50
-integer,         parameter :: RECOMPUTE_EVERY = 25
-integer,         parameter :: REASON_RTOL          = 1
-integer,         parameter :: REASON_XTOL          = 2
-integer,         parameter :: REASON_MAXITS        = 3
-integer,         parameter :: REASON_FIXED         = 4
-integer,         parameter :: REASON_INDEFINITE    = 5
-integer,         parameter :: REASON_ZERO_RHS      = 6
-integer,         parameter :: REASON_FIRST_PRODUCT = 7
+real(real64),             parameter :: RTOL_RECON           = 1.e-4_real64
+real(real64),             parameter :: XTOL_RECON           = 1.5e-2_real64
+integer,                  parameter :: MAXITS_RECON         = 50
+integer,                  parameter :: RECOMPUTE_EVERY      = 25
+integer,                  parameter :: REASON_RTOL          = 1
+integer,                  parameter :: REASON_XTOL          = 2
+integer,                  parameter :: REASON_MAXITS        = 3
+integer,                  parameter :: REASON_FIXED         = 4
+integer,                  parameter :: REASON_INDEFINITE    = 5
+integer,                  parameter :: REASON_ZERO_RHS      = 6
+integer,                  parameter :: REASON_FIRST_PRODUCT = 7
 ! the self-check: the two boxes with their mask radii and the relative ridge; per box and plane, the lattice
 ! voxels a plane touches and those of them that are read; per box, the mask's voxels, the voxels a start is
 ! divided on, the ridge's set, and the full-lattice voxels the kernel's cut keeps
-integer,         parameter :: N_SMALL = 4
-integer,         parameter :: N_LARGE = 8
-real(real64),    parameter :: MSKRAD(2)        = [1.25_real64, 2.5_real64]
-real(real64),    parameter :: LAMBDA_REL       = 0.05_real64
-integer,         parameter :: TOUCHED(3, 2)    = reshape([132, 132, 219, 408, 408, 611], [3, 2])
-integer,         parameter :: TOUCH_READ(3, 2) = reshape([99, 99, 141, 351, 351, 451], [3, 2])
-integer,         parameter :: IN_MASK(2)       = [27, 251]
-integer,         parameter :: IN_START(2)      = [19, 171]
-integer,         parameter :: IN_RIDGE(2)      = [151, 1151]
-integer,         parameter :: KEPT_FULL(2)     = [512, 3961]
+integer,                  parameter :: N_SMALL              = 4
+integer,                  parameter :: N_LARGE              = 8
+real(real64),             parameter :: MSKRAD(2)            = [1.25_real64, 2.5_real64]
+real(real64),             parameter :: LAMBDA_REL           = 0.05_real64
+integer,                  parameter :: TOUCHED(3, 2)        = reshape([132, 132, 219, 408, 408, 611], [3, 2])
+integer,                  parameter :: TOUCH_READ(3, 2)     = reshape([99, 99, 141, 351, 351, 451], [3, 2])
+integer,                  parameter :: IN_MASK(2)           = [27, 251]
+integer,                  parameter :: IN_START(2)          = [19, 171]
+integer,                  parameter :: IN_RIDGE(2)          = [151, 1151]
+integer,                  parameter :: KEPT_FULL(2)         = [512, 3961]
 ! the limits: an operator or a deposit loop against its explicit matrix, a solve iterated to TOL_TIGHT against
 ! the direct solution; the solve at the reconstruction's rtol is held to SOLVE_FACTOR rtol cond
-real(real64),    parameter :: TOL_MATRIX   = 1.e-12_real64
-real(real64),    parameter :: TOL_TIGHT    = 1.e-12_real64
-real(real64),    parameter :: TOL_SOLVE    = 1.e-9_real64
-real(real64),    parameter :: SOLVE_FACTOR = 10._real64
-integer,         parameter :: NCHECK    = 21
-integer,         parameter :: ICHECK_RTOL = 16
-integer,         parameter :: LABEL_LEN = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
+real(real64),             parameter :: TOL_MATRIX           = 1.e-12_real64
+real(real64),             parameter :: TOL_TIGHT            = 1.e-12_real64
+real(real64),             parameter :: TOL_SOLVE            = 1.e-9_real64
+real(real64),             parameter :: SOLVE_FACTOR         = 10._real64
+integer,                  parameter :: NCHECK               = 21
+integer,                  parameter :: ICHECK_RTOL          = 16
+integer,                  parameter :: LABEL_LEN            = 24
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)  = [character(len=LABEL_LEN) :: &
     'lattice counts', 'accumulator vs scatter', 'accumulator vs matrix', 'packing', 'packed hermitian', &
     'mask and window', 'kernel spectrum', 'ridge', 'operator vs dense', 'operator symmetry', 'null space', &
     'precond vs dense', 'precond symmetry', 'right-hand side', 'start and ship', 'solve rtol', 'solve to 1e-12', &
     'solve residuals', 'solve reasons', 'stops', 'recomputed residual']
-real(real64),    parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, &
+real(real64),             parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, &
     0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, &
     TOL_MATRIX, 0._real64, TOL_SOLVE, TOL_MATRIX, 0._real64, 0._real64, TOL_MATRIX]
 

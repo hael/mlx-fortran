@@ -169,7 +169,7 @@ interface mlx_synchronize
     procedure synchronize_all
 end interface mlx_synchronize
 
-! the procedures the type binds, the helpers the submodules share, and mlx_synchronize
+! the procedures the type binds, the helpers the submodules share, mlx_synchronize and the closure vectors
 interface
     module impure elemental subroutine assign_array( lhs, rhs )
         class(mlx_array), intent(inout) :: lhs
@@ -725,17 +725,13 @@ interface
         class(mlx_array), intent(in) :: a
         type(mlx_array) :: r
     end function not_array
-end interface
 
-interface
     module function mlxf_vector_of( arrays, proc ) result(v)
         type(mlx_array),  intent(in) :: arrays(:)
         character(len=*), intent(in) :: proc
         type(mlxc_vector_array) :: v
     end function mlxf_vector_of
-end interface
 
-interface
     module subroutine mlxf_vector_import( arrays, v, status )
         type(mlx_array),         allocatable, intent(out) :: arrays(:)
         type(mlxc_vector_array), intent(in)               :: v

@@ -16,16 +16,16 @@ use mlxf_oracle_pcg,         only: oracle_pcg_cholesky
 implicit none
 
 ! SIMPLE's engine rules (E) and production's iterations (F2, F5); rule T's iterations; the residual floor's samples
-real(real64), parameter :: RTOL_E   = 1.e-4_real64
-real(real64), parameter :: XTOL_E   = 1.5e-2_real64
-integer,      parameter :: MAXITS_E = 50
-integer,      parameter :: MAXITS_F = 5
-integer,      parameter :: MAXITS_T = 200
+real(real64), parameter :: RTOL_E             = 1.e-4_real64
+real(real64), parameter :: XTOL_E             = 1.5e-2_real64
+integer,      parameter :: MAXITS_E           = 50
+integer,      parameter :: MAXITS_F           = 5
+integer,      parameter :: MAXITS_T           = 200
 ! the oracle's reasons of the rules judged here: rtol, xtol
-integer,      parameter :: REASON_RTOL = 1
-integer,      parameter :: REASON_XTOL = 2
+integer,      parameter :: REASON_RTOL        = 1
+integer,      parameter :: REASON_XTOL        = 2
 ! the calibration seed: its stop under rule E is reported and not gated (its margin under 5 %)
-integer, parameter :: SEED_STOP_REPORTED = 1
+integer,      parameter :: SEED_STOP_REPORTED = 1
 
 contains
 

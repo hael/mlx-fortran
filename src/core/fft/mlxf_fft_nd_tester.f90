@@ -428,16 +428,16 @@ contains
     ! every transform against its direct reference on each seed, over all its forms: complex64 and float32 inputs
     ! on every device, float64 inputs to the forward transforms on the CPU
     subroutine test_transform_family
-        character(len=10), parameter :: NAMES(6) = [character(len=10) :: 'mlx_fftn', 'mlx_ifftn', 'mlx_rfftn', &
+        character(len=10), parameter   :: NAMES(6) = [character(len=10) :: 'mlx_fftn', 'mlx_ifftn', 'mlx_rfftn', &
             &'mlx_irfftn', 'mlx_rfft2', 'mlx_irfft2']
-        integer,        parameter   :: KINDS(6) = [T_FORWARD, T_INVERSE, T_REAL, T_REAL_INVERSE, T_REAL, T_REAL_INVERSE]
-        type(fft_form), allocatable :: forms(:)
-        integer,        allocatable :: seeds(:)
-        type(form_result)           :: res
-        type(elem_tolerance)        :: tol
-        real(real64)                :: x(N1, N2, N3, NB), y(N1, N2, N3, NB)
-        complex(real64)             :: w(N1, N2, N3, NB)
-        integer                     :: c, k
+        integer,           parameter   :: KINDS(6) = [T_FORWARD, T_INVERSE, T_REAL, T_REAL_INVERSE, T_REAL, T_REAL_INVERSE]
+        type(fft_form),    allocatable :: forms(:)
+        integer,           allocatable :: seeds(:)
+        type(form_result)              :: res
+        type(elem_tolerance)           :: tol
+        real(real64)                   :: x(N1, N2, N3, NB), y(N1, N2, N3, NB)
+        complex(real64)                :: w(N1, N2, N3, NB)
+        integer                        :: c, k
         write(*,'(a)') 'test_transform_family'
         seeds = family_seeds()
         do k = 1, size(seeds)

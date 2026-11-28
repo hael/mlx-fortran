@@ -21,7 +21,7 @@ private
 integer(int64), parameter :: TAIL_INDEX_MAX = 4294967295_int64
 
 ! the slots a caller may have in flight: one scored synchronously, or two overlapped
-integer, parameter :: POLARFT_NSLOTS = 2
+integer,        parameter :: POLARFT_NSLOTS = 2
 
 ! a classic block's table of in-plane bests (rpad, bpad): the score (float32, POLAR_SCORE_INVALID for a pair without
 ! a finite rotation and for padding) and the rotation (int32, 0 there); nrefs and nptcls the block's real ones

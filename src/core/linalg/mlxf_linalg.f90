@@ -22,9 +22,11 @@ use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_devic
 use mlxf_error,        only: mlxf_fail, mlxf_check
 use mlxf_calls,        only: mlxf_axes_of, mlxf_binary, mlxf_ternary_op, mlxf_zero_based
 implicit none
+
 public :: matmul, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm, mlx_addmm, mlx_inner, mlx_outer, mlx_kron
 public :: mlx_vecdot, mlx_cross, mlx_tensordot, mlx_einsum, mlx_hadamard_transform
 private
+
 interface matmul
     module procedure matmul_array
 end interface matmul

@@ -11,13 +11,13 @@ use mlxf,           only: mlx_last_error
 use mlxf_test_defs, only: REC_FORMS
 implicit none
 
-character(len=1), parameter :: NL = achar(10)
+character(len=1), parameter :: NL                  = achar(10)
 ! the kernel: buffers row-major and 0-based; voxel v = x + NH (y + NK z) of the grids (NH, NK, NK) with logical
 ! (x - 3, y - HK, z - HK); a packed plane (2 NYQ + 1, NYQ + 1) with (h, k) at (h + NYQ) + (2 NYQ + 1)(k + NYQ), plane
 ! p at offset PS p; rows (2, 3, NC) in the Fortran order, r1 and r2 of axis a at 6 c + 2 a and 6 c + 2 a + 1; par =
 ! (the copies NC, the copies of a plane NS, the tile's extents TX, TY, TZ: a threadgroup at the grid's edge holds
 ! fewer threads, so its tile is placed from its first thread and sized from par); the box N a template integer
-character(len=*), parameter :: PULL_HEAD = &
+character(len=*), parameter :: PULL_HEAD           = &
     &'const int NYQ = N / 2;'//NL// &
     &'const int NH = NYQ + 6;'//NL// &
     &'const int NK = N + 5;'//NL// &
@@ -47,18 +47,18 @@ character(len=*), parameter :: PULL_HEAD = &
     &'const float twoow = coef[15];'//NL// &
     &'const float oneow = coef[16];'//NL
 ! per copy: the slab tests, the projection, the copy's scale and weight
-character(len=*), parameter :: PULL_LOOP_ALL = &
+character(len=*), parameter :: PULL_LOOP_ALL       = &
     &'for (int c = 0; c < NC; ++c) {'//NL
-character(len=*), parameter :: PULL_COPY = &
+character(len=*), parameter :: PULL_COPY           = &
     &'  const uint o = 6u * uint(c);'//NL// &
     &'  const float r1[3] = {rows[o], rows[o + 2], rows[o + 4]};'//NL// &
     &'  const float r2[3] = {rows[o + 1], rows[o + 3], rows[o + 5]};'//NL// &
     &'  const float n0 = r1[1] * r2[2] - r1[2] * r2[1];'//NL// &
     &'  const float n1 = r1[2] * r2[0] - r1[0] * r2[2];'//NL// &
     &'  const float n2 = r1[0] * r2[1] - r1[1] * r2[0];'//NL
-character(len=*), parameter :: PULL_TILE_TEST = &
+character(len=*), parameter :: PULL_TILE_TEST      = &
     &'  if (metal::fabs(cx * n0 + cy * n1 + cz * n2) > reach) continue;'//NL
-character(len=*), parameter :: PULL_COPY_REST = &
+character(len=*), parameter :: PULL_COPY_REST      = &
     &'  if (metal::fabs(fx * n0 + fy * n1 + fz * n2) > 2.599f) continue;'//NL// &
     &'  const float hv = fx * r1[0] + fy * r1[1] + fz * r1[2];'//NL// &
     &'  const float kv = fx * r2[0] + fy * r2[1] + fz * r2[2];'//NL// &
@@ -69,7 +69,7 @@ character(len=*), parameter :: PULL_COPY_REST = &
     &'  const float dw = wts[c];'//NL
 ! the candidates: per colour l the one h of [h0, h0 + 5] with (h + NYQ) mod 6 = l, then k ascending; the disc and
 ! the prepared plane's limits; the data (the conjugate of the mate where k > 0) and its floor
-character(len=*), parameter :: PULL_SCAN = &
+character(len=*), parameter :: PULL_SCAN           = &
     &'  for (int l = 0; l < 6; ++l) {'//NL// &
     &'    const int h = h0 + (((l - h0 - NYQ) % 6) + 6) % 6;'//NL// &
     &'    if (h < -NYQ || h > NYQ) continue;'//NL// &
@@ -85,11 +85,11 @@ character(len=*), parameter :: PULL_SCAN = &
     &'      if (metal::fabs(cre) + metal::fabs(cim) <= 1.0e-10f && qv <= 1.0e-10f) continue;'//NL
 ! the stencil of the pixel per axis from the pre-pass: its base, the voxel's place in it and its weight; the skip of
 ! three negative h taps; then the voxel's weight wx (wy wz) and the terms added
-character(len=*), parameter :: PULL_STENCIL_HEAD = &
+character(len=*), parameter :: PULL_STENCIL_HEAD   = &
     &'      int t0[3];'//NL// &
     &'      float wsel[3];'//NL// &
     &'      bool reach_v = true;'//NL
-character(len=*), parameter :: PULL_STENCIL_READ = &
+character(len=*), parameter :: PULL_STENCIL_READ   = &
     &'      const uint pq = uint((h + NYQ) + (2 * NYQ + 1) * (k + NYQ)) + uint((2 * NYQ + 1) * (2 * NYQ)) * uint(c);'// &
     &NL// &
     &'      for (int a = 0; a < 3; ++a) {'//NL// &
@@ -98,7 +98,7 @@ character(len=*), parameter :: PULL_STENCIL_READ = &
     &'        if (oa < 0 || oa > 2) { reach_v = false; break; }'//NL// &
     &'        wsel[a] = w9[9u * pq + uint(3 * a + oa)];'//NL// &
     &'      }'//NL
-character(len=*), parameter :: PULL_TERMS = &
+character(len=*), parameter :: PULL_TERMS          = &
     &'      if (!reach_v || t0[0] + 2 < 0) continue;'//NL// &
     &'      const float ww = wsel[0] * (wsel[1] * wsel[2]);'//NL// &
     &'      ar = metal::fma(cre * scl, ww, ar);'//NL// &
@@ -110,7 +110,7 @@ character(len=*), parameter :: PULL_TERMS = &
 ! the pre-pass: one thread per pixel (h, k) of the disc and plane copy c, its bases and its three normalised weights
 ! per axis by the pull's own statements; buffers row-major and 0-based, pixel q = (h + NYQ) + (2 NYQ + 1)(k + NYQ)
 ! + (2 NYQ + 1)(2 NYQ) c, tz (3, q) and w9 (9, q) with weight j of axis a at 3 a + j
-character(len=*), parameter :: PRE_SRC = &
+character(len=*), parameter :: PRE_SRC             = &
     &'const int NYQ = N / 2;'//NL// &
     &'const int NC = par[0];'//NL// &
     &'const uint3 gid = thread_position_in_grid;'//NL// &
@@ -140,14 +140,14 @@ character(len=*), parameter :: PRE_SRC = &
     &'  const float rs = metal::precise::divide(1.0f, (w[0] + w[1]) + w[2]);'//NL// &
     &'  for (int j = 0; j < 3; ++j) w9[9u * pq + uint(3 * a + j)] = w[j] * rs;'//NL// &
     &'}'
-character(len=*), parameter :: PULL_WRITE = &
+character(len=*), parameter :: PULL_WRITE          = &
     &'onum[v] = complex64_t(ar, ai);'//NL// &
     &'odens[v] = ad;'
 ! the pull and the pre-pass for MLX's CUDA backend: the Metal pieces' statements with the thread's place from its
 ! block and index (the tile's origin the block's first thread: MLX launches whole blocks, and the grid guards
 ! return the threads past the grids), unsigned int for uint, sqrtf, fabsf, floorf, fmaf, roundf (half away from
 ! zero), fmaxf, __fdiv_rn (the IEEE division) and complex64_t's real() and imag(); the other pieces serve both
-character(len=*), parameter :: PULL_CUDA_HEAD = &
+character(len=*), parameter :: PULL_CUDA_HEAD      = &
     &'typedef unsigned int uint;'//NL// &
     &'const int NYQ = N / 2;'//NL// &
     &'const int NH = NYQ + 6;'//NL// &
@@ -189,7 +189,7 @@ character(len=*), parameter :: PULL_CUDA_COPY_REST = &
     &'  const uint pofs = uint(PS) * uint(c / NS);'//NL// &
     &'  const float scl = 4.0f * wts[c];'//NL// &
     &'  const float dw = wts[c];'//NL
-character(len=*), parameter :: PULL_CUDA_SCAN = &
+character(len=*), parameter :: PULL_CUDA_SCAN      = &
     &'  for (int l = 0; l < 6; ++l) {'//NL// &
     &'    const int h = h0 + (((l - h0 - NYQ) % 6) + 6) % 6;'//NL// &
     &'    if (h < -NYQ || h > NYQ) continue;'//NL// &
@@ -203,7 +203,7 @@ character(len=*), parameter :: PULL_CUDA_SCAN = &
     &'      const float cim = (k <= 0) ? cz0.imag() : -cz0.imag();'//NL// &
     &'      const float qv = qpl[ip];'//NL// &
     &'      if (fabsf(cre) + fabsf(cim) <= 1.0e-10f && qv <= 1.0e-10f) continue;'//NL
-character(len=*), parameter :: PULL_CUDA_TERMS = &
+character(len=*), parameter :: PULL_CUDA_TERMS     = &
     &'      if (!reach_v || t0[0] + 2 < 0) continue;'//NL// &
     &'      const float ww = wsel[0] * (wsel[1] * wsel[2]);'//NL// &
     &'      ar = fmaf(cre * scl, ww, ar);'//NL// &
@@ -212,7 +212,7 @@ character(len=*), parameter :: PULL_CUDA_TERMS = &
     &'    }'//NL// &
     &'  }'//NL// &
     &'}'//NL
-character(len=*), parameter :: PRE_CUDA_SRC = &
+character(len=*), parameter :: PRE_CUDA_SRC        = &
     &'typedef unsigned int uint;'//NL// &
     &'const int NYQ = N / 2;'//NL// &
     &'const int NC = par[0];'//NL// &

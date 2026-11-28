@@ -85,10 +85,10 @@ abstract interface
     end subroutine tester_entry
 end interface
 
-character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
+character(len=*), parameter :: AREAS(12)     = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
+character(len=*), parameter :: BENCHES(9)    = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
     &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor']
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
 character(len=*), parameter :: NAMED_ONLY(6) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &

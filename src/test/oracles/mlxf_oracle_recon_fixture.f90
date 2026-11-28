@@ -15,25 +15,25 @@ implicit none
 public :: oracle_recon_fixture_accum, oracle_recon_fixture_nplanes, oracle_recon_fixture_check
 private
 
-real(real64),    parameter :: PI    = acos(-1._real64)
-real(real64),    parameter :: TWOPI = 2._real64 * PI
-complex(real64), parameter :: CZERO = (0._real64, 0._real64)
+real(real64),    parameter :: PI                   = acos(-1._real64)
+real(real64),    parameter :: TWOPI                = 2._real64 * PI
+complex(real64), parameter :: CZERO                = (0._real64, 0._real64)
 ! the golden angle, the azimuth step of the spiral
-real(real64), parameter :: GOLDEN = PI * (3._real64 - sqrt(5._real64))
+real(real64),    parameter :: GOLDEN               = PI * (3._real64 - sqrt(5._real64))
 ! the lattice's numerator scale
-real(real64), parameter :: NUM_SCALE = 8._real64
+real(real64),    parameter :: NUM_SCALE            = 8._real64
 ! the CTF 1 / (1 + (a h**2 + b h k + c k**2) / n**2) by its (a, b, c) and the weights, plane j taking entry
 ! 1 + modulo(j - 1, 3) of each; the noise variance is one
-integer, parameter :: NFORM = 3
-real(real64),    parameter :: CTF_FORMS(3, NFORM) = reshape([1._real64, 1._real64, 2._real64, 3._real64, -1._real64, &
+integer,         parameter :: NFORM                = 3
+real(real64),    parameter :: CTF_FORMS(3, NFORM)  = reshape([1._real64, 1._real64, 2._real64, 3._real64, -1._real64, &
                                                            1._real64, 2._real64, 2._real64, 4._real64], [3, NFORM])
-real(real64), parameter :: PLANE_WEIGHTS(NFORM) = [1._real64, 0.75_real64, 1.25_real64]
+real(real64),    parameter :: PLANE_WEIGHTS(NFORM) = [1._real64, 0.75_real64, 1.25_real64]
 ! the phantom in units of n / 6: the blobs' centres, widths and amplitudes
-real(real64),    parameter :: BLOB_CENTRES(3, 2) = reshape([-1._real64, 0._real64, 1._real64, 1._real64, 1._real64, &
+real(real64),    parameter :: BLOB_CENTRES(3, 2)   = reshape([-1._real64, 0._real64, 1._real64, 1._real64, 1._real64, &
                                                            -1._real64], [3, 2])
-real(real64),    parameter :: BLOB_SIGMAS(2) = [1._real64, 0.7_real64]
-real(real64),    parameter :: BLOB_AMPS(2)   = [1._real64, 0.7_real64]
-real(real64),    parameter :: BLOB_UNIT      = 6._real64
+real(real64),    parameter :: BLOB_SIGMAS(2)       = [1._real64, 0.7_real64]
+real(real64),    parameter :: BLOB_AMPS(2)         = [1._real64, 0.7_real64]
+real(real64),    parameter :: BLOB_UNIT            = 6._real64
 
 ! one plane of the fixture: its rotation (rows: the plane's two axes, then its normal), shift in pixels and weight,
 ! and on h, k = -n/2 .. n/2 its sample y and CTF t

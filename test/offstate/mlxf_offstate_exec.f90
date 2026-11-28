@@ -32,15 +32,15 @@ use mlxf_polarft_host_fixture,       only: make_polarft_host_fixture, fill_polar
                                            write_polarft_neigh_table, make_strategy3D_fixture, fill_strategy3D_table, &
                                            write_strategy3D_table
 implicit none
-integer, parameter         :: SEEDS(3) = [1, 2, 3]
-integer, parameter         :: NTEAM    = 4
+integer,      parameter    :: SEEDS(3) = [1, 2, 3]
+integer,      parameter    :: NTEAM = 4
 ! the reductions of the classic strategies whose lines are written, in their order
-integer, parameter :: REDS(3)  = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
+integer,      parameter    :: REDS(3) = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
 ! the quadratic of the resumable solve: its minimum and its diagonally dominant matrix's diagonal and coupling
-real(real64), parameter    :: QMIN(5)  = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
+real(real64), parameter    :: QMIN(5) = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
 real(real64), parameter    :: QDIAG(5) = [4._real64, 3._real64, 5._real64, 2._real64, 1._real64]
-real(real64), parameter    :: QOFF     = 0.3_real64
-real(real64), parameter    :: QTOL     = 1.e-8_real64
+real(real64), parameter    :: QOFF = 0.3_real64
+real(real64), parameter    :: QTOL = 1.e-8_real64
 type(polarft_host_fixture) :: fx
 type(polarft_host_table)   :: one, team
 type(polarft_neigh_table)  :: nt

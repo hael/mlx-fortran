@@ -19,14 +19,14 @@ implicit none
 private
 public :: run_all_eul_prob_tab_tests
 
-integer, parameter :: NROT   = 24
-integer, parameter :: PFTSZ  = NROT / 2
-integer, parameter :: NK     = 4
-integer, parameter :: BOX    = 32
-integer, parameter :: NREF   = 5
-integer, parameter :: NPTCL  = 6
-integer, parameter :: NCAND  = 2
-integer, parameter :: SEED   = 7
+integer,      parameter :: NROT        = 24
+integer,      parameter :: PFTSZ       = NROT / 2
+integer,      parameter :: NK          = 4
+integer,      parameter :: BOX         = 32
+integer,      parameter :: NREF        = 5
+integer,      parameter :: NPTCL       = 6
+integer,      parameter :: NCAND       = 2
+integer,      parameter :: SEED        = 7
 ! the window of the maps (pixels) and the shift prior's width; with the box and the shells 1..NK, SIMPLE's rule
 ! gives the band's last shell max(1 + 1, NK / 2), radii a step of BOX / KSCREEN / 4 apart out to the window, and
 ! the smallest count of directions of small prime factors at or above 2 ceiling(2 pi KSCREEN TRS / BOX) + 3
@@ -37,7 +37,7 @@ integer,      parameter :: NRHO        = 3
 integer,      parameter :: NALPHA      = 12
 real(real64), parameter :: RHO_STEP    = 4._real64
 ! the dense draws' inverse temperature: high enough that a draw is the minimising rotation
-real(real32), parameter :: TEMP_SHARP = 1.e4_real32
+real(real32), parameter :: TEMP_SHARP  = 1.e4_real32
 
 ! the analytic fixture: rings of the references (per half) and of the particles, the CTFs, the weights per half,
 ! each particle's source reference, rotation (0-based) and cell of the window's grid, and the tail's form

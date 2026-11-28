@@ -17,13 +17,13 @@ implicit none
 public :: reconstructor
 private
 
-real(real64), parameter :: PI = acos(-1._real64)
+real(real64),     parameter :: PI       = acos(-1._real64)
 ! the padding factor of the prepared planes' limits, and the window's polynomial terms
-integer,      parameter :: PADF  = 2
-integer,      parameter :: NCOEF = 15
+integer,          parameter :: PADF     = 2
+integer,          parameter :: NCOEF    = 15
 ! the driver's stages timed: object construction, packing on the host, upload and submission, the insertion's
 ! evaluation (the host's waits), compression, the copy out
-integer, parameter :: NSTAGES = 6
+integer,          parameter :: NSTAGES  = 6
 ! what a procedure answers before new_accumulator
 character(len=*), parameter :: NOT_MADE = 'refused: no accumulators (new_accumulator first)'
 

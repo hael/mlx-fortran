@@ -47,13 +47,13 @@ character(len=*), parameter :: HOST_ROUTE = 'matmul'
 
 ! the products, the first square size, the passes (a warm-up, then the best of the rest), the floating-point work
 ! one timing aims at (repeating a fast product), the most repeats, the seed of the operands
-character(len=5), parameter :: KINDS(3)   = [character(len=5) :: 'sgemm', 'cgemm', 'polar']
-integer,          parameter :: NMIN       = 32
-integer,          parameter :: NPASS      = 3
-real(real64),     parameter :: WORK_AIM   = 2.e9_real64
-integer,          parameter :: MAX_REPS   = 1000
-integer,          parameter :: BLAS_SEED  = 23
-character(len=1), parameter :: T          = achar(9)
+character(len=5), parameter :: KINDS(3)  = [character(len=5) :: 'sgemm', 'cgemm', 'polar']
+integer,          parameter :: NMIN      = 32
+integer,          parameter :: NPASS     = 3
+real(real64),     parameter :: WORK_AIM  = 2.e9_real64
+integer,          parameter :: MAX_REPS  = 1000
+integer,          parameter :: BLAS_SEED = 23
+character(len=1), parameter :: T         = achar(9)
 
 ! one product's operands and results: kind, sizes (m, n, k, batch), real or complex operands, the host's result
 ! and the result brought back from MLX

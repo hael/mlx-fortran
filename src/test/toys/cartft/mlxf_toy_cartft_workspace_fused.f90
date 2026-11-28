@@ -14,12 +14,12 @@ implicit none
 public :: cartft_fused_spec, cartft_fused_evaluate
 private
 
-character(len=1), parameter :: NL = achar(10)
+character(len=1), parameter :: NL         = achar(10)
 ! the entry, its slot, bank offset and rows; a thread's compensated partials; inputs bank (complex64, flat), obs
 ! (complex64, NPIX x slots), trv (float, NPIX x slots), tab (float, 4 x NPIX: h, k, multiplicity, shell), ent (float,
 ! 8 x n: 2 R(1,:), 2 R(2,:), shift), sl (int32 0-based slots), rb (int32 bank offsets), cnt (int32, the entries), fs
 ! (float, 2 pi / box)
-character(len=*), parameter :: HEAD = &
+character(len=*), parameter :: HEAD       = &
     &'threadgroup float shm[NSG * NS];'//NL// &
     &'const uint e = threadgroup_position_in_grid.x;'//NL// &
     &'const uint t = thread_position_in_threadgroup.x;'//NL// &
@@ -37,7 +37,7 @@ character(len=*), parameter :: HEAD = &
     &'float cmp[NS];'//NL// &
     &'for (int q = 0; q < NS; ++q) { acc[q] = 0.0f; cmp[q] = 0.0f; }'//NL
 ! the pixel loop: coordinates, the stencil's weights and slopes, 27 gathered values, the model and its Jacobians
-character(len=*), parameter :: PIXEL = &
+character(len=*), parameter :: PIXEL      = &
     &'for (uint p = t; p < uint(NPIX); p += uint(TG)) {'//NL// &
     &'  const float hh = tab[4 * p];'//NL// &
     &'  const float kk = tab[4 * p + 1];'//NL// &
@@ -134,7 +134,7 @@ character(len=*), parameter :: PIXEL = &
     &'}'//NL
 ! the tree: simd_sum per SIMD group into the threadgroup array; after the barrier one thread writes the SIMD groups'
 ! sums (PART = NSG) or adds them in index order (PART = 1)
-character(len=*), parameter :: TREE = &
+character(len=*), parameter :: TREE       = &
     &'for (int j = 0; j < NS; ++j) {'//NL// &
     &'  const float v = simd_sum(acc[j]);'//NL// &
     &'  if (lane == 0) shm[sg * uint(NS) + uint(j)] = v;'//NL// &
@@ -156,7 +156,7 @@ character(len=*), parameter :: TREE = &
 ! of 32), shared memory and __syncthreads for the threadgroup array and barrier, each warp's sums reduced to its
 ! lane 0 by a shuffle tree; unsigned int for uint, rintf, cosf and sinf (MLX compiles without fast math) and
 ! complex64_t's real() and imag(); the early return is the whole block's, as on Metal
-character(len=*), parameter :: CUDA_HEAD = &
+character(len=*), parameter :: CUDA_HEAD  = &
     &'typedef unsigned int uint;'//NL// &
     &'__shared__ float shm[NSG * NS];'//NL// &
     &'const uint e = blockIdx.x;'//NL// &
@@ -269,7 +269,7 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'    }'//NL// &
     &'  }'//NL// &
     &'}'//NL
-character(len=*), parameter :: CUDA_TREE = &
+character(len=*), parameter :: CUDA_TREE  = &
     &'for (int j = 0; j < NS; ++j) {'//NL// &
     &'  float v = acc[j];'//NL// &
     &'  for (int sh = 16; sh > 0; sh /= 2) v += __shfl_down_sync(0xffffffffu, v, sh);'//NL// &

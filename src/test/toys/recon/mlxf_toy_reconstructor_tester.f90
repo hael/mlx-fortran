@@ -33,18 +33,18 @@ public :: run_all_oracle_gridding_tests
 
 ! the fixtures: the oracle's box, the seeded box and its planes, the planes of the adjoint at n = 8, the batch of
 ! the several-batch insertion, the team of the host route's check
-integer, parameter :: N8         = 8
-integer, parameter :: N16        = 16
-integer, parameter :: NP16       = 64
-integer, parameter :: NP_ADJ8    = 12
-integer, parameter :: BATCH16    = 7
-integer, parameter :: NTEAM      = 4
+integer,      parameter :: N8               = 8
+integer,      parameter :: N16              = 16
+integer,      parameter :: NP16             = 64
+integer,      parameter :: NP_ADJ8          = 12
+integer,      parameter :: BATCH16          = 7
+integer,      parameter :: NTEAM            = 4
 ! the seed streams of the fixtures beside the planes': the adjoint's volume
-integer, parameter :: ADJ_SEED   = 900
+integer,      parameter :: ADJ_SEED         = 900
 ! a density within this factor of a floor is counted, not judged
-real(real64), parameter :: FLOOR_MARGIN = 1.e-3_real64
+real(real64), parameter :: FLOOR_MARGIN     = 1.e-3_real64
 ! the oracle's floor under which a compressed voxel counts as nothing (SIMPLE's TINY)
-real(real64), parameter :: COMPRESS_FLOOR = real(REC_DATA_TINY, real64)
+real(real64), parameter :: COMPRESS_FLOOR   = real(REC_DATA_TINY, real64)
 ! the correction from single-precision inputs: a quotient's rounding and its inputs' (four float32 units)
 real(real64), parameter :: CORRECT_ROUNDING = 4._real64 * real(epsilon(1._real32), real64)
 

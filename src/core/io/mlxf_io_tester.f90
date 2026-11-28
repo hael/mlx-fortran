@@ -21,7 +21,7 @@ public :: run_all_io_tests
 ! the extents of the round-trip fixtures by rank, 0 to 4 (no shape of rank 2 or more reads the same reversed),
 ! and their sizes
 integer, parameter :: EXTENTS(4) = [2, 3, 4, 2]
-integer, parameter :: NMAX = 48
+integer, parameter :: NMAX       = 48
 
 ! what a .npy file must hold: the bytes of its elements, its Fortran shape and NumPy's name of its kind
 type :: npy_expectation
