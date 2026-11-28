@@ -410,12 +410,14 @@ contains
 
     ! ---- the tail ----------------------------------------------------------------------------------------------
 
-    ! T1: the current tail's inputs and outputs, one SIMD group of 32 lanes per pair, two pairs a threadgroup
+    ! T1: the current tail's inputs and outputs, one SIMD group of 32 lanes per pair, two pairs a threadgroup; a
+    ! Metal form only (the current tail's CUDA source is not this form's)
     function tail_simd_spec( spec_t ) result(spec)
         type(polarft_tile_spec), intent(in) :: spec_t
         type(mlx_custom_kernel_spec) :: spec
         integer                      :: np
         spec             = tail_spec(spec_t, .false.)
+        deallocate(spec%cuda_source)
         np               = spec_t%rt * spec_t%bt
         spec%name        = 'forms_tail_simd'
         spec%source      = T1_HEAD//T1_MIN//T1_DRAW
@@ -424,7 +426,7 @@ contains
     end function tail_simd_spec
 
     ! T2: the current tail's source with each compensated step replaced by a plain sum; ok is false when the
-    ! current source does not hold exactly the two steps it is derived from
+    ! current source does not hold exactly the two steps it is derived from; a Metal form only
     function tail_plain_spec( spec_t, ok ) result(spec)
         type(polarft_tile_spec), intent(in)  :: spec_t
         logical,                 intent(out) :: ok
@@ -432,6 +434,7 @@ contains
         character(len=:), allocatable :: src
         integer                       :: n, i
         spec = tail_spec(spec_t, .false.)
+        deallocate(spec%cuda_source)
         src  = spec%source
         n    = 0
         do
@@ -479,7 +482,8 @@ contains
     ! ---- sizes in an input -------------------------------------------------------------------------------------
 
     ! spec with its template integers read instead from an int32 input sz appended to the inputs: each template
-    ! name becomes a constant of the body from sz in the templates' order; the source is otherwise unchanged
+    ! name becomes a constant of the body from sz in the templates' order; the source is otherwise unchanged; a Metal
+    ! form only (a CUDA source of spec reads the templates)
     function sizes_in_input( spec ) result(s1)
         type(mlx_custom_kernel_spec), intent(in) :: spec
         type(mlx_custom_kernel_spec)  :: s1
@@ -498,6 +502,7 @@ contains
         s1%input_names = names
         s1%name        = trim(spec%name)//'_sizes'
         s1%source      = head//spec%source
+        if( allocated(s1%cuda_source) ) deallocate(s1%cuda_source)
         deallocate(s1%template_int_names, s1%template_ints)
     end function sizes_in_input
 

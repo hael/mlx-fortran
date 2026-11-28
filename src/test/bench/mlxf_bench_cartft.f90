@@ -11,24 +11,26 @@
 module mlxf_bench_cartft
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
-use omp_lib,                  only: omp_set_num_threads
-use mlxf,                     only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, mlx_reset_peak_memory, &
-                                    mlx_synchronize, mlx_active_memory, mlx_cache_memory, MLX_DEVICES
-use mlxf_test_defs,           only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                    CARTFT_PIX_QUANTUM, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
-                                    CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_FUSED_TG_GRID, &
-                                    CARTFT_FUSED_QUANTA, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_ACCEPTED, &
-                                    CARTFT_BENCH_ERR, CARTFT_BENCH_GLOBAL_ERR, CARTFT_CEIL_SIZES, CARTFT_BENCH_POOL, &
-                                    CARTFT_BENCH_NOISE, CARTFT_BENCH_START_DEG, CARTFT_BENCH_START_PX, &
-                                    CARTFT_BENCH_NBATCH, CARTFT_BUDGET_B, CARTFT_SWEEP_TILES, CARTFT_PARTIALS_GRID, &
-                                    POLAR_ROW_FACTOR, cartft_fixture, cartft_pose_batch, cartft_term_errors
-use mlxf_toy_cartft_calc,     only: cartft_calc
-use mlxf_toy_cartft_pose_opt, only: cartft_pose_opt, right_increment_rotation
-use mlxf_cartft_fixture,      only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
-                                    cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
-use mlxf_oracle_pose,         only: oracle_pose_problem
-use mlxf_test_utils,          only: assert_true, set_fixed_seed, digest_bits, wait_for_go_file
-use mlxf_test_reduce,         only: nan_maxval
+use omp_lib,                   only: omp_set_num_threads
+use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
+                                     mlx_reset_peak_memory, mlx_synchronize, mlx_active_memory, mlx_cache_memory, &
+                                     MLX_DEVICES
+use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
+                                     CARTFT_PIX_QUANTUM, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
+                                     CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_FUSED_TG_GRID, &
+                                     CARTFT_FUSED_QUANTA, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_ACCEPTED, &
+                                     CARTFT_BENCH_ERR, CARTFT_BENCH_GLOBAL_ERR, CARTFT_CEIL_SIZES, CARTFT_BENCH_POOL, &
+                                     CARTFT_BENCH_NOISE, CARTFT_BENCH_START_DEG, CARTFT_BENCH_START_PX, &
+                                     CARTFT_BENCH_NBATCH, CARTFT_BUDGET_B, CARTFT_SWEEP_TILES, CARTFT_PARTIALS_GRID, &
+                                     POLAR_ROW_FACTOR, cartft_fixture, cartft_pose_batch, cartft_term_errors
+use mlxf_toy_cartft_calc,      only: cartft_calc
+use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
+use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_cartft_fixture,       only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
+                                     cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
+use mlxf_oracle_pose,          only: oracle_pose_problem
+use mlxf_test_utils,           only: assert_true, set_fixed_seed, digest_bits, wait_for_go_file
+use mlxf_test_reduce,          only: nan_maxval
 implicit none
 private
 
@@ -219,6 +221,12 @@ contains
                 cfg%form = CARTFT_FORMS%graph
             case( 'fused' )
                 cfg%form = CARTFT_FORMS%fused
+                ! a fused form MLX refuses would fall back to the graph and be timed under the wrong name
+                if( .not. cartft_kernel_builds() )then
+                    write(*,'(a)') 'bench_cartft: refused: form=fused: MLX refuses the fused kernel here (no source of '//&
+                        &'its backend)'
+                    error stop 2
+                endif
             case default
                 write(*,'(a)') 'bench_cartft: form= is graph or fused'
                 error stop 2

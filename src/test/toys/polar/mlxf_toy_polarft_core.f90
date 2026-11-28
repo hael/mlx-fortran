@@ -140,6 +140,7 @@ contains
         self%bt            = POLAR_CANON_BT
         self%rt            = POLAR_CANON_RT
         self%tail          = POLARFT_TAILS%graph
+        self%refuse_kernels = .false.
         self%route         = POLARFT_REF_ROUTES%host
         self%l_rows        = .false.
         self%l_profile     = .false.
@@ -236,17 +237,28 @@ contains
         self%rt = rt
     end subroutine set_tile_plan
 
-    module subroutine set_tail_form( self, form )
+    module subroutine set_tail_form( self, form, refuse )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: form
+        logical, optional,   intent(in)    :: refuse
+        logical :: l_refuse
         if( form /= POLARFT_TAILS%graph .and. form /= POLARFT_TAILS%metal )then
             self%msg = 'polarft_calc%set_tail_form: refused: the form is one of POLARFT_TAILS'
             return
         endif
+        l_refuse = .false.
+        if( present(refuse) ) l_refuse = refuse
         self%msg = ''
-        if( form /= self%tail ) self%ref_gen_tiles = -1_int64
-        self%tail = form
+        if( form /= self%tail .or. (l_refuse .neqv. self%refuse_kernels) ) self%ref_gen_tiles = -1_int64
+        self%tail           = form
+        self%refuse_kernels = l_refuse
     end subroutine set_tail_form
+
+    module logical function pair_kernel_refused( self )
+        class(polarft_calc), intent(in) :: self
+        pair_kernel_refused = .false.
+        if( self%l_mlx ) pair_kernel_refused = pair_kernel_refused_mlx(self)
+    end function pair_kernel_refused
 
     module subroutine set_ref_route( self, route )
         class(polarft_calc), intent(inout) :: self

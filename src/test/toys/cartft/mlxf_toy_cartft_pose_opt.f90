@@ -145,11 +145,12 @@ contains
         logical,                intent(in)    :: iseven
         real(real64),           intent(inout) :: rotmat(3, 3), shift(2)
         type(cartft_pose_batch) :: batch
-        batch%iptcl  = [iptcl]
-        batch%state  = [state]
-        batch%iseven = [iseven]
-        batch%rotmat = reshape(rotmat, [3, 3, 1])
-        batch%shift  = reshape(shift, [2, 1])
+        allocate(batch%iptcl(1), batch%state(1), batch%iseven(1), batch%rotmat(3, 3, 1), batch%shift(2, 1))
+        batch%iptcl(1)          = iptcl
+        batch%state(1)          = state
+        batch%iseven(1)         = iseven
+        batch%rotmat(:, :, 1)   = rotmat
+        batch%shift(:, 1)       = shift
         call self%refine_pose_batch(calc, batch)
         rotmat                = batch%rotmat(:, :, 1)
         shift                 = batch%shift(:, 1)

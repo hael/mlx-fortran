@@ -202,7 +202,7 @@ contains
 
     ! the cover of the following fills: route, the lists' unions (the list route); dense, every reference (the dense
     ! fill followed by the selection of the listed entries); pairs, the listed pairs only (the pair-list kernel, the
-    ! cones on the MLX backend's GPU)
+    ! cones on the MLX backend's GPU; the list route at a fill where MLX refuses the kernel there)
     subroutine set_neigh_cover( self, cover )
         class(eul_prob_tab_neigh), intent(inout) :: self
         character(len=*),          intent(in)    :: cover
@@ -387,6 +387,14 @@ contains
             self%msg = ''
         endif
         if( len(self%msg) > 0 ) return
+        if( self%l_pairs )then
+            ! where MLX refuses the pair-list kernel the cover falls back to the list route, its graph form
+            if( self%pftc%pair_kernel_refused() )then
+                write(*,'(a)') 'eul_prob_tab_neigh: the pair-list kernel is refused on this MLX; the list route fills '//&
+                    &'the cones'
+                self%l_pairs = .false.
+            endif
+        endif
         if( .not. l_mlx )then
             call self%pftc%check_block_work(self%params%nthr)
             self%msg = self%pftc%message()

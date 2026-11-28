@@ -171,10 +171,11 @@ contains
 
     ! a neighbourhood fill of the fixture through eul_prob_tab_neigh on the backend, team, tail and options of
     ! tab, its cells by srchspace_map from the centres: the listed entries, pooled cells and occupancy, and the
-    ! first refusal in tab%msg
-    subroutine fill_polarft_neigh_table( fx, tab )
+    ! first refusal in tab%msg; with refuse the calculator's kernels are refused (the fallback's test)
+    subroutine fill_polarft_neigh_table( fx, tab, refuse )
         type(polarft_host_fixture), intent(in)    :: fx
         type(polarft_neigh_table),  intent(inout) :: tab
+        logical,          optional, intent(in)    :: refuse
         type(polarft_calc), target :: pftc
         type(eul_prob_tab_neigh)   :: drv
         type(srchspace_map)        :: map
@@ -182,10 +183,13 @@ contains
         real(real64)               :: centres(3, PH_NCELLS)
         real                       :: distmat(PH_NCELLS, PH_NSPACE)
         integer                    :: i, c
+        logical                    :: l_refuse
+        l_refuse = .false.
+        if( present(refuse) ) l_refuse = refuse
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx)
         call polarft_host_calc(fx, params, pftc, tab%msg)
-        if( len(tab%msg) == 0 .and. tab%tail /= POLARFT_TAILS%graph )then
-            call pftc%set_tail_form(tab%tail)
+        if( len(tab%msg) == 0 .and. (tab%tail /= POLARFT_TAILS%graph .or. l_refuse) )then
+            call pftc%set_tail_form(tab%tail, refuse=l_refuse)
             if( len(pftc%message()) == 0 ) call pftc%memoize_refs()
             call note(pftc%message())
         endif

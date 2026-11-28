@@ -8,7 +8,7 @@
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_lists
 use, intrinsic :: iso_fortran_env, only: int32
 use mlxf,           only: mlx_from, mlx_gather, reshape, mlx_slice, mlx_concatenate, mlx_irfft, mlx_async_eval, cmplx, &
-                          real, aimag, mlx_default_device, MLX_DEVICES, MLX_DTYPES
+                          real, aimag, mlx_default_device, mlx_last_error, MLX_DEVICES, MLX_DTYPES
 use mlxf_test_defs, only: polarft_tile_spec, POLARFT_TAILS
 implicit none
 
@@ -32,6 +32,25 @@ character(len=*), parameter :: PAIR_SRC = &
     &'for (uint i = lane; i < gk; i += 32) { float x = pt[ia + i]; sre = fma(x, bank[ib + i], sre); '// &
     &'sim = fma(x, bank[ic + i], sim); }'//NL// &
     &'sre = simd_sum(sre); sim = simd_sum(sim);'//NL// &
+    &'if (lane == 0) { o[2 * g] = sre; o[2 * g + 1] = sim; }'//NL
+! the same kernel for MLX's CUDA backend: a warp per (pair, bin), unsigned int for uint, fmaf, and each lane's sums
+! reduced to lane 0 by a shuffle tree; a group's 32 threads share g, so whole warps return past the pairs
+character(len=*), parameter :: PAIR_CUDA_SRC = &
+    &'typedef unsigned int uint;'//NL// &
+    &'uint g = (blockIdx.x * blockDim.x + threadIdx.x) / 32;'//NL// &
+    &'uint lane = threadIdx.x % 32;'//NL// &
+    &'uint np = sz[0]; uint n1 = sz[1]; uint gk = sz[2]; uint rt = sz[3];'//NL// &
+    &'if (g >= np * n1) return;'//NL// &
+    &'uint e = g / n1; uint k = g - e * n1;'//NL// &
+    &'uint p = pp[e]; uint r = pr[e]; uint c = r % rt; uint t = r / rt;'//NL// &
+    &'uint ia = (p * n1 + k) * gk;'//NL// &
+    &'uint ib = ((t * n1 + k) * 2 * rt + c) * gk;'//NL// &
+    &'uint ic = ib + rt * gk;'//NL// &
+    &'float sre = 0.0f; float sim = 0.0f;'//NL// &
+    &'for (uint i = lane; i < gk; i += 32) { float x = pt[ia + i]; sre = fmaf(x, bank[ib + i], sre); '// &
+    &'sim = fmaf(x, bank[ic + i], sim); }'//NL// &
+    &'for (int sh = 16; sh > 0; sh /= 2) { sre += __shfl_down_sync(0xffffffffu, sre, sh); '// &
+    &'sim += __shfl_down_sync(0xffffffffu, sim, sh); }'//NL// &
     &'if (lane == 0) { o[2 * g] = sre; o[2 * g + 1] = sim; }'//NL
 
 contains
@@ -87,22 +106,35 @@ contains
         self%pair_grown = 0
     end subroutine polarft_workspace_drop_list
 
-    ! the pair-list kernel of cap pairs: its source, launch shape and output, zero past the pairs it is given
-    function pair_spec( self, cap ) result(spec)
-        class(polarft_workspace), intent(in) :: self
-        integer,                  intent(in) :: cap
+    module function pair_spec( pftsz, cap ) result(spec)
+        integer, intent(in) :: pftsz, cap
         type(mlx_custom_kernel_spec) :: spec
         spec%name          = 'polar_pair_products'
         spec%source        = PAIR_SRC
+        spec%cuda_source   = PAIR_CUDA_SRC
         spec%input_names   = [character(len=4) :: 'bank', 'pt', 'pp', 'pr', 'sz']
         spec%output_names  = [character(len=1) :: 'o']
-        spec%output_shapes = [2, self%pftsz + 1, cap]
+        spec%output_shapes = [2, pftsz + 1, cap]
         spec%output_ranks  = [3]
         spec%output_dtypes = [MLX_DTYPES%float32]
-        spec%grid          = [32 * cap * (self%pftsz + 1), 1, 1]
+        spec%grid          = [32 * cap * (pftsz + 1), 1, 1]
         spec%threadgroup   = [256, 1, 1]
         spec%init_value    = 0.
     end function pair_spec
+
+    module logical function pair_kernel_builds( refuse )
+        logical, optional, intent(in) :: refuse
+        type(mlx_custom_kernel_spec) :: spec
+        type(mlx_custom_kernel)      :: k
+        integer                      :: st
+        spec = pair_spec(1, 1)
+        if( present(refuse) )then
+            if( refuse ) spec = mlx_custom_kernel_spec(name=spec%name)
+        endif
+        call k%new(spec, status=st)
+        pair_kernel_builds = st == 0
+        call k%kill()
+    end function pair_kernel_builds
 
     module subroutine polarft_workspace_submit_pairs( self, blk, ft_ptcl_wterms, status )
         class(polarft_workspace), intent(inout) :: self
@@ -113,8 +145,10 @@ contains
         complex(real32), allocatable :: terms(:,:,:)
         real(real32),    allocatable :: piw(:,:,:), ptm(:,:,:), pu(:,:)
         integer,         allocatable :: pcol(:), pref(:)
+        type(mlx_custom_kernel_spec) :: kspec
         type(mlx_array)              :: pt, ptp, o, c, raw, parts(2), sz, ipp, ipr, aiw, atm, au
         integer                      :: nb, np, n1, b, q, st, slot
+        logical                      :: grown
         status = 1
         slot   = blk%slot
         self%msg = pair_refusal(self, blk, shape(ft_ptcl_wterms))
@@ -124,16 +158,32 @@ contains
         n1 = self%pftsz + 1
         ! the capacity: the kernels are made for 1.25 times the pairs, and again when a list outgrows them
         if( np > self%pair_cap )then
-            if( self%pair_cap > 0 ) self%pair_grown = self%pair_grown + 1
+            grown = self%pair_cap > 0
             self%pair_cap = max(np, (5 * np + 3) / 4)
             if( 32_int64 * int(self%pair_cap, int64) * int(n1, int64) > PAIR_GRID_MAX )then
                 self%pair_cap = 0
                 self%msg = 'polarft_workspace%submit: refused: the pair list exceeds the pair-list kernel''s grid'
                 return
             endif
-            self%pair_kernel = mlx_custom_kernel(pair_spec(self, self%pair_cap))
-            self%pair_tail   = mlx_custom_kernel(tail_spec(polarft_tile_spec(pftsz=self%pftsz, nk=self%nk, rt=1, &
-                &bt=self%pair_cap), .false.))
+            kspec = pair_spec(self%pftsz, self%pair_cap)
+            ! the fallback's test: a spec without the source of any backend, which MLX refuses
+            if( self%refuse_kernels ) kspec = mlx_custom_kernel_spec(name=kspec%name)
+            call self%pair_kernel%new(kspec, status=st)
+            if( st /= 0 )then
+                self%pair_cap = 0
+                self%msg = 'polarft_workspace%submit: refused: the pair-list kernel is refused: '//mlx_last_error()
+                return
+            endif
+            ! the fused tail of the listed rows, used under the fused form only: MLX refuses it only where it refuses
+            ! the tile's fused tail, whose sources it shares, and the compiled tail then serves the listed rows
+            call self%pair_tail%new(tail_spec(polarft_tile_spec(pftsz=self%pftsz, nk=self%nk, rt=1, &
+                &bt=self%pair_cap), .false.), status=st)
+            if( st /= 0 .and. self%tail_form == POLARFT_TAILS%metal )then
+                self%pair_cap = 0
+                self%msg = 'polarft_workspace%submit: refused: the listed rows'' fused tail is refused: '//mlx_last_error()
+                return
+            endif
+            if( grown ) self%pair_grown = self%pair_grown + 1
         endif
         ! the block's particle terms, and per pair its particle, reference, 1/(2 wsq), inverse temperature and
         ! variate, padded to the capacity (the padding's entries are never read)
@@ -223,6 +273,11 @@ contains
             msg = 'polarft_workspace%submit: refused: the block lacks an input'
         else if( allocated(blk%banks) .or. blk%rows )then
             msg = 'polarft_workspace%submit: refused: the pair-list kernel takes no seed banks and keeps no rows'
+        else if( int(4 * self%nk, int64) * int(2 * self%rt, int64) * int(self%pftsz + 1, int64) * &
+            &int(self%ntiles, int64) > TAIL_INDEX_MAX .or. int(4 * self%nk, int64) * int(self%pftsz + 1, int64) * &
+            &int(size(blk%islots), int64) > TAIL_INDEX_MAX )then
+            msg = 'polarft_workspace%submit: refused: the resident tiles or the particles'' terms do not fit the '//&
+                &'pair-list kernel''s 32-bit offsets'
         endif
         if( len(msg) > 0 ) return
         nb = size(blk%islots)

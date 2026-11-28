@@ -28,6 +28,7 @@ use mlxf_toy_projector,          only: projector
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
+use mlxf_toy_cartft_workspace,   only: cartft_kernel_builds
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 implicit none
@@ -787,6 +788,7 @@ contains
         real(real64)            :: f, g(5), h(5, 5), kern(2), eye(3, 3)
         integer                 :: live0, nbad, i
         integer(int64)          :: mem0, mem1
+        logical                 :: l_fused
         write(*,'(a)') 'test_cartft'
         eye = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, 1._real64], &
               &[3, 3])
@@ -828,8 +830,12 @@ contains
             &'calculator')
         call assert_int(live0, mlx_live_count(), device_name(dev)//': a refused calculator and its optimizer made no '// &
             &'device object')
-        ! the fused form's kernel objects are the calculator's too: kill releases them with the rest
-        if( dev == MLX_DEVICES%gpu )then
+        ! the fused form's kernel objects are the calculator's too: kill releases them with the rest (where MLX
+        ! builds the kernel)
+        l_fused = cartft_kernel_builds()
+        if( dev == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel '//&
+            &'here: the fused pose evaluation'
+        if( dev == MLX_DEVICES%gpu .and. l_fused )then
             call small_cartft(calc, .true., nbad)
             call calc%set_eval_form(CARTFT_FORMS%fused)
             obs = (1._real32, 0._real32)

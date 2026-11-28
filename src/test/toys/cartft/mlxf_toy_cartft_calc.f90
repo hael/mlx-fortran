@@ -140,9 +140,10 @@ interface
         integer,            intent(in)    :: tile, blocks
     end subroutine set_eval_tile_mlx
 
-    module subroutine set_eval_form_mlx( self, form )
+    module subroutine set_eval_form_mlx( self, form, refuse )
         class(cartft_calc), intent(inout) :: self
         integer,            intent(in)    :: form
+        logical, optional,  intent(in)    :: refuse
     end subroutine set_eval_form_mlx
 
     module subroutine set_eval_kernel_mlx( self, tg, quantum, partials, compensated )
@@ -738,13 +739,15 @@ contains
         endif
     end subroutine set_eval_tile
 
-    ! the evaluation's form (CARTFT_FORMS): the graph, the default, or the fused kernel (GPU only)
-    subroutine set_eval_form( self, form )
+    ! the evaluation's form (CARTFT_FORMS): the graph, the default, or the fused kernel (GPU only); with refuse its
+    ! kernels are built from specs without a source, which MLX refuses, so that the graph evaluates (the fallback's test)
+    subroutine set_eval_form( self, form, refuse )
         class(cartft_calc), intent(inout) :: self
         integer,            intent(in)    :: form
+        logical, optional,  intent(in)    :: refuse
         self%msg = ''
         if( self%l_mlx )then
-            call set_eval_form_mlx(self, form)
+            call set_eval_form_mlx(self, form, refuse=refuse)
         else
             self%msg = 'cartft_calc%set_eval_form: refused: no calculator (new)'
         endif

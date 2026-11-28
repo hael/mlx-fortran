@@ -59,9 +59,9 @@ contains
                 do ieo = 1, N_REF_PARITIES
                     if( self%route == POLARFT_REF_ROUTES%device )then
                         ! the device route: the tiles from the device memos, which they replace
-                        call ws(ieo)%new_from_memos(spec, st)
+                        call ws(ieo)%new_from_memos(spec, st, refuse=self%refuse_kernels)
                     else
-                        call ws(ieo)%new(spec, self%ft_ref_terms(:, :, :, ieo), st)
+                        call ws(ieo)%new(spec, self%ft_ref_terms(:, :, :, ieo), st, refuse=self%refuse_kernels)
                     endif
                     if( st /= 0 )then
                         self%msg = ws(ieo)%message()

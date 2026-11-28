@@ -172,7 +172,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_workspace_reduce.f90` — the polar workspace's classic reductions: the best pair, the best k and the hill climb of a block's table, as MLX graphs, and their collection
         - `mlxf_toy_polarft_workspace_score.f90` — the polar workspace's scoring: block validation, the per-tile graph, the draw, copy-out
         - `mlxf_toy_polarft_workspace_shiftmap.f90` — the polar workspace's shift maps: the particle-reusing contraction, the direction transform and requested posterior outputs
-        - `mlxf_toy_polarft_workspace_tail.f90` — the polar workspace's fused tail: a Metal kernel per tile for the distances and the posterior draw of every pair
+        - `mlxf_toy_polarft_workspace_tail.f90` — the polar workspace's fused tail: a custom kernel per tile (Metal and CUDA sources) for the distances and draw of every pair
         - `mlxf_toy_srchspace_map.f90` — the toy search-space map (test only): SIMPLE's srchspace_map, a full space of directions mapped to the cells of a subspace
         - `mlxf_toy_strategy3D_greedy.f90` — the toy greedy strategy (test only): a miniature of SIMPLE's strategy3D_greedy, the best pair of a particle over every reference
         - `mlxf_toy_strategy3D_matcher.f90` — the toy batch owner of the classic strategies (test only): strategy3D_batch, the miniature of the particle loop of SIMPLE's refine3D_exec

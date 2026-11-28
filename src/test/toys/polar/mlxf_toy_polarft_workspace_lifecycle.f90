@@ -7,15 +7,18 @@ implicit none
 
 contains
 
-    module subroutine polarft_workspace_new( self, spec, ft_ref_terms, status )
+    module subroutine polarft_workspace_new( self, spec, ft_ref_terms, status, refuse )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         complex(real32),          intent(in)    :: ft_ref_terms(:,:,:)
         integer,                  intent(out)   :: status
+        logical,        optional, intent(in)    :: refuse
         real(real32),    allocatable :: rtiles(:,:,:,:)
         complex(real32), allocatable :: g(:)
         integer                      :: n1, nk2, nrefs, ntiles, t, c, r, p, ierr
         call drop_tiles(self)
+        self%refuse_kernels = .false.
+        if( present(refuse) ) self%refuse_kernels = refuse
         status = 1
         call check_refs(spec, shape(ft_ref_terms), self%msg)
         if( len(self%msg) > 0 ) return
@@ -104,8 +107,8 @@ contains
         call finish_tiles(self, spec, nrefs, status)
     end subroutine new_cc_tiles
 
-    ! the tail of spec's form beside the tiles in self%refs, the tiles evaluated and the preparation recorded; a
-    ! failure drops the tiles (status /= 0, message)
+    ! the tail of spec's form beside the tiles in self%refs (the compiled one also where MLX refuses the fused
+    ! kernel), the tiles evaluated and the preparation recorded; a failure drops the tiles (status /= 0, message)
     subroutine finish_tiles( self, spec, nrefs, status )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
@@ -120,7 +123,8 @@ contains
                 call drop_tiles(self)
                 return
             endif
-        else
+        endif
+        if( self%tail_form /= POLARFT_TAILS%metal )then
             ! the distances and draw as one compiled function, traced at the first tile on the current device
             f         = mlx_function(polar_tail_callback)
             self%tail = mlx_compile(f, shapeless=.false.)
@@ -223,13 +227,16 @@ contains
         self%l_memos    = .true.
     end subroutine memoize_sections
 
-    module subroutine new_from_memos( self, spec, status )
+    module subroutine new_from_memos( self, spec, status, refuse )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         integer,                  intent(out)   :: status
+        logical,        optional, intent(in)    :: refuse
         type(mlx_array) :: g(2), a, re, im, top(2), bottom(2), half(2)
         integer         :: n1, nk2, nrefs, ntiles, npad
         call drop_tiles(self)
+        self%refuse_kernels = .false.
+        if( present(refuse) ) self%refuse_kernels = refuse
         status = 1
         if( .not. self%l_memos )then
             self%msg = 'polarft_workspace%new_from_memos: refused: no device memos (memoize_refs on the device route)'

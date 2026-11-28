@@ -6,13 +6,13 @@
 ! The forms of the insertion are submodules; the host waits once per batch, before the next batch is submitted.
 module mlxf_toy_reconstructor_workspace
 use, intrinsic :: iso_fortran_env, only: int32, real32
-use mlxf,                 only: mlx_array, mlx_custom_kernel, mlx_from, mlx_to, mlx_eval, mlx_async_eval, mlx_zeros, &
-                                reshape, MLX_DTYPES
+use mlxf,                 only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
+                                mlx_async_eval, mlx_zeros, reshape, MLX_DTYPES
 use mlxf_test_defs,       only: REC_FORMS
 use mlxf_toy_device_work, only: device_work
 implicit none
 
-public :: reconstructor_workspace
+public :: reconstructor_workspace, pull_spec, prepass_spec, pull_kernels_build
 private
 
 ! the expanded grids' halo: h from -HALO_LOW, k and m to n/2 + HALO; the window's polynomial terms
@@ -28,7 +28,8 @@ integer, parameter :: NCOEF    = 15
 ! batch submitted and not waited for; nwaits the waits; msg the last refusal; form the insertion's form, tile the
 ! pull's threadgroup, pull_kern its kernel object (made once per box and tile), coefd the window on the device,
 ! nkernels the kernel objects made; kform the form the pull's object was made for, pre_kern the stencil pre-pass's
-! object and pre_cap the plane copies its outputs hold room for
+! object and pre_cap the plane copies its outputs hold room for; refuse_kernels the fallback's test (the kernels
+! built from specs without a source, which MLX refuses)
 type, extends(device_work) :: reconstructor_workspace
     integer                       :: n        = 0
     integer                       :: nyq      = 0
@@ -43,6 +44,7 @@ type, extends(device_work) :: reconstructor_workspace
     integer                       :: nkernels = 0
     integer                       :: kform    = -1
     integer                       :: pre_cap  = 0
+    logical                       :: refuse_kernels = .false.
     type(mlx_custom_kernel)       :: pull_kern
     type(mlx_custom_kernel)       :: pre_kern
     type(mlx_array)               :: coefd
@@ -103,11 +105,29 @@ interface
         real(real32),                   intent(in)    :: qpl(:,:,:), rows(:,:,:), wts(:)
     end subroutine insert_null
 
-    ! the form of the insertion (REC_FORMS) and the pull's threadgroup; the pull's kernel object made here
-    module subroutine set_form( self, form, tile )
+    ! the form of the insertion (REC_FORMS) and the pull's threadgroup; the pull's kernel object made here. Where MLX
+    ! refuses it the graph form inserts; with refuse its spec holds no source (the fallback's test)
+    module subroutine set_form( self, form, tile, refuse )
         class(reconstructor_workspace), intent(inout) :: self
         integer,                        intent(in)    :: form, tile(3)
+        logical,              optional, intent(in)    :: refuse
     end subroutine set_form
+
+    ! the pull's kernel for a box n and a threadgroup tile: one thread per voxel of the expanded grids
+    module function pull_spec( n, tile ) result(spec)
+        integer, intent(in) :: n, tile(3)
+        type(mlx_custom_kernel_spec) :: spec
+    end function pull_spec
+
+    ! the stencil pre-pass's kernel for a box n and batches of up to cap plane copies
+    module function prepass_spec( n, cap ) result(spec)
+        integer, intent(in) :: n, cap
+        type(mlx_custom_kernel_spec) :: spec
+    end function prepass_spec
+
+    ! whether the pull's and the pre-pass's kernels are built on this MLX (it has the sources of MLX's backend)
+    module logical function pull_kernels_build()
+    end function pull_kernels_build
 
     ! the stored half from the grids: the map, the conjugation of h = 0 at the mate, SIMPLE's floors
     module subroutine compress( self )

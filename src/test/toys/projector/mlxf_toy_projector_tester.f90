@@ -10,12 +10,12 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                         only: mlx_array, mlx_to, mlx_set_default_device, mlx_default_device, mlx_live_count, &
                                         mlx_active_memory, mlx_synchronize, MLX_DEVICES
 use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TIE_MARGIN, PROJ_FIXTURE_ERR, POLAR_ROW_FACTOR, &
-                                        ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, POLARFT_REF_ROUTES, &
+                                        PROJ_TG_DEFAULT, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, POLARFT_REF_ROUTES, &
                                         PROJ_CHAIN_ERR_HOST, PROJ_CHAIN_ERR_DEVICE, POLAR_DIST_MAX, POLAR_DIST_INVALID, &
                                         parameters, polar_table_entries, polar_row_check, fproject_spec
 use mlxf_toy_polarft_calc,        only: polarft_calc, vol_pad2ref_pfts_opt
 use mlxf_toy_projector,           only: projector
-use mlxf_toy_projector_workspace, only: projector_workspace
+use mlxf_toy_projector_workspace, only: projector_workspace, gather_kernel_builds
 use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
 use mlxf_oracle_projection,       only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_route, &
                                         oracle_proj_stencil, oracle_proj_polar_coords, oracle_proj_padded_field, &
@@ -116,12 +116,18 @@ contains
             call test_repeatability(PROJ_FORMS%graph)
             call test_lifecycle(PROJ_FORMS%graph)
             if( devs(i) == MLX_DEVICES%gpu )then
-                call test_fixtures(PROJ_FORMS%fused)
-                call test_controls(PROJ_FORMS%fused)
-                call test_repeatability(PROJ_FORMS%fused)
-                call test_lifecycle(PROJ_FORMS%fused)
-                call test_forms_agree()
-                call test_workspace_resize()
+                ! the fused form where MLX builds its kernel; the fallback of a refused kernel everywhere
+                if( gather_kernel_builds() )then
+                    call test_fixtures(PROJ_FORMS%fused)
+                    call test_controls(PROJ_FORMS%fused)
+                    call test_repeatability(PROJ_FORMS%fused)
+                    call test_lifecycle(PROJ_FORMS%fused)
+                    call test_forms_agree()
+                    call test_workspace_resize()
+                else
+                    write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the fused gather'
+                endif
+                call test_gather_refusal()
             endif
             call test_fused_refusals(devs(i))
         end do
@@ -769,6 +775,39 @@ contains
         call pftc%kill()
     end subroutine test_fused_refusals
 
+    ! a refused fused gather is a fallback, not a stop: the fused form asked for with its kernel's spec forced to
+    ! refuse projects the phantom as the graph form does, bit for bit, in tiles of two directions (the refusal at the
+    ! first tile, the graph form from there)
+    subroutine test_gather_refusal
+        type(proj_fixture)           :: fx
+        type(polarft_calc)           :: pftc
+        type(projector)              :: vol, vol_pad
+        complex(real32), allocatable :: rg(:,:,:), rr(:,:,:)
+        write(*,'(a)') 'test_gather_refusal'
+        fx = phantom_fixture(PROJ_FORMS%fused)
+        allocate(rg(fx%pftsz, fx%kfromto(2) - fx%kfromto(1) + 1, size(fx%rots, 3)))
+        allocate(rr, mold=rg)
+        call pftc%new(parameters(pftsz=fx%pftsz, box=fx%n, nspace=3, box_crop=fx%n), 3, [1, 1], fx%kfromto)
+        call vol%new([fx%n, fx%n, fx%n], 1._real32)
+        call vol%set_rmat(fx%vol, .false.)
+        call vol_pad%new([fx%m, fx%m, fx%m], 1._real32)
+        call vol%pad_fft(vol_pad)
+        call vol_pad%expand_cmat()
+        call vol_pad%set_fproject_tile(2, PROJ_TG_DEFAULT)
+        call vol_pad%set_fproject_form(PROJ_FORMS%graph)
+        call fproject_polar_batch_opt(vol_pad, fx%rots, 3, pftc, rg)
+        call assert_int(0, len(vol_pad%message()), 'the graph form projects: '//vol_pad%message())
+        call vol_pad%set_fproject_form(PROJ_FORMS%fused, refuse=.true.)
+        call fproject_polar_batch_opt(vol_pad, fx%rots, 3, pftc, rr)
+        call assert_int(0, len(vol_pad%message()), 'the fused form whose kernel MLX refuses projects: '//&
+            &vol_pad%message())
+        call assert_true(all(bits_equal(rr, rg)), 'a refused fused gather falls back to the graph: the sections bit '//&
+            &'for bit')
+        call vol_pad%kill()
+        call vol%kill()
+        call pftc%kill()
+    end subroutine test_gather_refusal
+
     ! NCYCLES cycles of new, pad_fft, expand_cmat, a projection and kill leave the live handles and the active
     ! memory where they were
     subroutine test_lifecycle( form )
@@ -810,7 +849,13 @@ contains
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call test_chain_rows(PROJ_FORMS%graph)
-            if( devs(i) == MLX_DEVICES%gpu ) call test_chain_rows(PROJ_FORMS%fused)
+            if( devs(i) == MLX_DEVICES%gpu )then
+                if( gather_kernel_builds() )then
+                    call test_chain_rows(PROJ_FORMS%fused)
+                else
+                    write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the fused gather'
+                endif
+            endif
             call test_chain_refusals()
             call test_chain_route_switch()
         end do

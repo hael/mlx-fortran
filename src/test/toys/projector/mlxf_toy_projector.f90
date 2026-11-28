@@ -84,9 +84,10 @@ interface
         class(projector), intent(inout) :: self
     end subroutine kill_expanded_mlx
 
-    module subroutine set_fproject_form_mlx( self, form )
-        class(projector), intent(inout) :: self
-        integer,          intent(in)    :: form
+    module subroutine set_fproject_form_mlx( self, form, refuse )
+        class(projector),  intent(inout) :: self
+        integer,           intent(in)    :: form
+        logical, optional, intent(in)    :: refuse
     end subroutine set_fproject_form_mlx
 
     module subroutine set_fproject_tile_mlx( self, tile, tg )
@@ -252,12 +253,14 @@ contains
         call self%kill()
     end subroutine projector_final
 
-    ! the form of the polar gather (PROJ_FORMS): the graph, or the fused Metal kernel (GPU only)
-    subroutine set_fproject_form( self, form )
-        class(projector), intent(inout) :: self
-        integer,          intent(in)    :: form
+    ! the form of the polar gather (PROJ_FORMS): the graph, or the fused kernel (GPU only); with refuse its kernels
+    ! are built from specs without a source, which MLX refuses, so that the graph runs (the fallback's test)
+    subroutine set_fproject_form( self, form, refuse )
+        class(projector),  intent(inout) :: self
+        integer,           intent(in)    :: form
+        logical, optional, intent(in)    :: refuse
         if( self%l_mlx )then
-            call set_fproject_form_mlx(self, form)
+            call set_fproject_form_mlx(self, form, refuse=refuse)
         else
             self%msg = 'projector%set_fproject_form: refused: no projector (new)'
         endif

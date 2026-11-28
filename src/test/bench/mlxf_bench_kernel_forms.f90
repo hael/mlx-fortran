@@ -296,8 +296,19 @@ contains
 
     ! the forms are Metal kernels: a session without a GPU is refused
     subroutine require_gpu
+        type(mlx_custom_kernel) :: k
+        integer                 :: st
         if( .not. gpu_present() )then
             write(*,'(a)') 'bench_kernel_forms: refused: the forms are Metal kernels and run on the GPU only'
+            error stop 2
+        endif
+        ! the forms have Metal sources only: where MLX refuses such a spec (a CUDA build) the bench refuses, rather
+        ! than stop at its first form
+        call k%new(tail_simd_spec(polarft_tile_spec(pftsz=1, nk=1, rt=1, bt=1)), status=st)
+        call k%kill()
+        if( st /= 0 )then
+            write(*,'(a)') 'bench_kernel_forms: refused: the forms are Metal kernels, and MLX refuses them here (no '//&
+                &'source of its backend)'
             error stop 2
         endif
         call mlx_set_default_device(MLX_DEVICES%gpu)

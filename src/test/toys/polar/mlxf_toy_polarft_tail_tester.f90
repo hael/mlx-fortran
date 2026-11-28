@@ -5,12 +5,13 @@
 ! dense fixture is the calculator's suite, which runs its GPU checks with both forms.
 module mlxf_toy_polarft_tail_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                  only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,        only: POLARFT_TAILS, POLARFT_TAIL_ROT_FIX, parameters, polar_table_entries
-use mlxf_toy_polarft_calc, only: polarft_calc
-use mlxf_toy_eul_prob_tab, only: eul_prob_tab
-use mlxf_oracle_polar,     only: polar_keyed_u, polar_draws_off
-use mlxf_test_utils,       only: assert_true, assert_int, device_name, bits_equal, set_fixed_seed, test_devices
+use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,             only: POLARFT_TAILS, POLARFT_TAIL_ROT_FIX, parameters, polar_table_entries
+use mlxf_toy_polarft_calc,      only: polarft_calc
+use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
+use mlxf_toy_polarft_workspace, only: tail_kernel_builds
+use mlxf_oracle_polar,          only: polar_keyed_u, polar_draws_off
+use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, set_fixed_seed, test_devices
 implicit none
 private
 public :: run_all_polarft_tail_tests
@@ -65,6 +66,8 @@ contains
             write(*,'(a)') '  on the '//device_name(devs(i))
             if( devs(i) == MLX_DEVICES%cpu )then
                 call test_cpu_refusal(dat)
+            else if( .not. tail_kernel_builds() )then
+                write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the fused tail'
             else
                 call test_kernel_identity(dat)
                 call test_repeatability(dat)

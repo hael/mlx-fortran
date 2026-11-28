@@ -8,21 +8,23 @@
 module mlxf_toy_cartft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf,                 only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,       only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
-                                CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_POSE_FLOOR_FACTOR, &
-                                CARTFT_PRED_ERR, CARTFT_OBJ_ERR, CARTFT_GRAD_ERR, CARTFT_MAT_ERR, CARTFT_SCALE_ERR, &
-                                CARTFT_N64_ERR, CARTFT_PRED_GLOBAL_ERR, CARTFT_N64_GLOBAL_ERR, CARTFT_CEIL_SMALL, &
-                                CARTFT_CEIL_SIZES, CARTFT_PARTIALS_GRID, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                POLAR_ROW_FACTOR, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, parameters, cartft_fixture, &
-                                cartft_term_errors, cartft_pose_batch, cartft_pose_terms
-use mlxf_toy_cartft_calc, only: cartft_calc
-use mlxf_cartft_fixture,  only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
-                                cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_measure_terms, &
-                                cartft_measure_shift_terms, cartft_measure_predict, cartft_batch_of
-use mlxf_oracle_pose,     only: oracle_pose_problem, oracle_pose_euler
-use mlxf_test_reduce,     only: nan_max, nan_maxval
-use mlxf_test_utils,      only: assert_true, device_name, test_devices, bits_equal, digest_bits
+use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
+                                     CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_POSE_FLOOR_FACTOR, &
+                                     CARTFT_PRED_ERR, CARTFT_OBJ_ERR, CARTFT_GRAD_ERR, CARTFT_MAT_ERR, &
+                                     CARTFT_SCALE_ERR, CARTFT_N64_ERR, CARTFT_PRED_GLOBAL_ERR, CARTFT_N64_GLOBAL_ERR, &
+                                     CARTFT_CEIL_SMALL, CARTFT_CEIL_SIZES, CARTFT_PARTIALS_GRID, CARTFT_TILE_DEFAULT, &
+                                     CARTFT_PARTIALS, POLAR_ROW_FACTOR, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, &
+                                     parameters, cartft_fixture, cartft_term_errors, cartft_pose_batch, &
+                                     cartft_pose_terms
+use mlxf_toy_cartft_calc,      only: cartft_calc
+use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_cartft_fixture,       only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
+                                     cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_measure_terms, &
+                                     cartft_measure_shift_terms, cartft_measure_predict, cartft_batch_of
+use mlxf_oracle_pose,          only: oracle_pose_problem, oracle_pose_euler
+use mlxf_test_reduce,          only: nan_max, nan_maxval
+use mlxf_test_utils,           only: assert_true, device_name, test_devices, bits_equal, digest_bits
 implicit none
 private
 public :: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
@@ -40,9 +42,11 @@ contains
     subroutine run_all_cartft_calc_tests
         integer, allocatable :: devs(:)
         integer              :: i, original, j
+        logical              :: l_fused
         write(*,'(a)') '**** running all cartft_calc tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        l_fused  = cartft_kernel_builds()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
@@ -58,7 +62,12 @@ contains
             if( devs(i) == MLX_DEVICES%gpu )then
                 call test_repeatability(OBJFUN_EUCLID, CARTFT_FORMS%graph)
                 call test_repeatability(OBJFUN_CC, CARTFT_FORMS%graph)
-                ! the fused form, judged with the graph form's frozen numbers
+                call test_fused_refusal()
+            endif
+            ! the fused form where MLX builds its kernel, judged with the graph form's frozen numbers
+            if( devs(i) == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused '//&
+                &'form''s kernel here: the fused pose evaluation'
+            if( devs(i) == MLX_DEVICES%gpu .and. l_fused )then
                 call test_terms(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, CARTFT_FORMS%fused)
                 call test_terms(OBJFUN_CC, ELEM_SEED_CALIBRATION, CARTFT_FORMS%fused)
                 do j = 1, size(ELEM_SEEDS_JUDGED)
@@ -78,13 +87,17 @@ contains
     subroutine run_all_cartft_calc_n64_tests
         integer, allocatable :: devs(:)
         integer              :: i, original, j, k, form
+        logical              :: l_fused
         write(*,'(a)') '**** running all cartft_calc_n64 tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        l_fused  = cartft_kernel_builds()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
-            do k = 1, merge(2, 1, devs(i) == MLX_DEVICES%gpu)
+            if( devs(i) == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused '//&
+                &'form''s kernel here: the fused pose evaluation'
+            do k = 1, merge(2, 1, devs(i) == MLX_DEVICES%gpu .and. l_fused)
                 form = merge(CARTFT_FORMS%graph, CARTFT_FORMS%fused, k == 1)
                 call test_middle(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, .true., form)
                 call test_middle(OBJFUN_CC, ELEM_SEED_CALIBRATION, .true., form)
@@ -322,6 +335,32 @@ contains
         call calc%kill()
         call prob%kill()
     end subroutine test_repeatability
+
+    ! a refused fused kernel is a fallback, not a stop: the fused form asked for with its kernel's spec forced to
+    ! refuse evaluates the terms fixture as the graph form does, bit for bit
+    subroutine test_fused_refusal
+        type(cartft_calc)         :: calc
+        type(cartft_fixture)      :: fx
+        type(oracle_pose_problem) :: prob
+        type(cartft_pose_batch)   :: batch
+        type(cartft_pose_terms)   :: tg, tr
+        integer                   :: i
+        write(*,'(a)') 'test_fused_refusal'
+        fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
+        call calc%new(1, fx%box, fx%nptcls)
+        call cartft_fixture_load(fx, calc)
+        call cartft_batch_of(fx, [(i, i = 1, fx%nptcls * fx%npose)], batch)
+        call calc%set_eval_form(CARTFT_FORMS%graph)
+        call calc%pose_normal_terms_batch(batch, tg)
+        call calc%set_eval_form(CARTFT_FORMS%fused, refuse=.true.)
+        call calc%pose_normal_terms_batch(batch, tr)
+        call assert_true(len(calc%message()) == 0, 'the fused form whose kernel MLX refuses evaluates: '//calc%message())
+        call assert_true(all(bits_equal(tr%objective, tg%objective)) .and. all(bits_equal(tr%gradient, tg%gradient)) &
+            &.and. all(bits_equal(tr%hessian, tg%hessian)), 'a refused fused kernel falls back to the graph form: '//&
+            &'the terms bit for bit')
+        call calc%kill()
+        call prob%kill()
+    end subroutine test_fused_refusal
 
     function form_name( form ) result(name)
         integer, intent(in) :: form

@@ -106,9 +106,10 @@ interface
     end subroutine wait_exp_mlx
 
     ! the device's form of the insertion (REC_FORMS)
-    module subroutine set_insert_form_mlx( self, form, tile )
+    module subroutine set_insert_form_mlx( self, form, tile, refuse )
         class(reconstructor), intent(inout) :: self
         integer,              intent(in)    :: form, tile(3)
+        logical, optional,    intent(in)    :: refuse
     end subroutine set_insert_form_mlx
 
     module subroutine compress_exp_mlx( self, status )
@@ -590,11 +591,14 @@ contains
     end function host_waits
 
     ! the device's form of the insertion (REC_FORMS: auto, graph, pull, null) and the pull's
-    ! threadgroup (REC_PULL_TILE when absent); after new_accumulator, on the MLX backend; the host route has one form
-    subroutine set_insert_form( self, form, tile )
+    ! threadgroup (REC_PULL_TILE when absent); after new_accumulator, on the MLX backend; the host route has one form.
+    ! Where MLX refuses the pull's kernels the graph form inserts; with refuse they are built from specs without a
+    ! source, which MLX refuses (the fallback's test)
+    subroutine set_insert_form( self, form, tile, refuse )
         class(reconstructor), intent(inout) :: self
         integer,              intent(in)    :: form
         integer, optional,    intent(in)    :: tile(3)
+        logical, optional,    intent(in)    :: refuse
         integer :: t(3)
         if( .not. self%exists )then
             self%msg = 'reconstructor%set_insert_form: '//NOT_MADE
@@ -602,7 +606,7 @@ contains
         endif
         t = REC_PULL_TILE
         if( present(tile) ) t = tile
-        if( self%l_mlx ) call set_insert_form_mlx(self, form, t)
+        if( self%l_mlx ) call set_insert_form_mlx(self, form, t, refuse=refuse)
     end subroutine set_insert_form
 
     ! the seconds since new_accumulator of the driver's stages: construction, packing, upload and submission, the

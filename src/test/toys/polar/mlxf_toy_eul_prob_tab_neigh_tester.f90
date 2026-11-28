@@ -29,6 +29,7 @@ use mlxf_oracle_neigh,           only: oracle_neigh_nearest, oracle_neigh_cones,
                                        oracle_neigh_columns, oracle_neigh_pool, oracle_neigh_cover, &
                                        oracle_neigh_near_edge
 use mlxf_test_reduce,            only: nan_maxval, nan_max
+use mlxf_toy_polarft_workspace,  only: tail_kernel_builds, pair_kernel_builds
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, bits_equal, test_devices, digest_bits, &
                                        cpu_matmul_shape_exact
 implicit none
@@ -83,27 +84,35 @@ contains
         type(neigh_tally)          :: tally
         integer, allocatable       :: devs(:)
         integer                    :: is, id, original
+        logical                    :: l_tail, l_pairs
         write(*,'(a)') '**** running all eul_prob_tab_neigh tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        ! the fused tail and the pair-list kernel where MLX builds their kernels
+        l_tail  = tail_kernel_builds()
+        l_pairs = pair_kernel_builds()
+        if( any(devs == MLX_DEVICES%gpu) .and. .not. l_tail ) write(*,'(a)') 'SKIP: MLX refuses the fused form''s '//&
+            &'kernel here: the fused tail'
+        if( any(devs == MLX_DEVICES%gpu) .and. .not. l_pairs ) write(*,'(a)') 'SKIP: MLX refuses the fused form''s '//&
+            &'kernel here: the pair-list kernel'
         do is = 1, size(SEEDS)
             fx = make_polarft_host_fixture(SEEDS(is))
             call run_config(fx, CFG_HOST, 0, tally)
             do id = 1, size(devs)
                 call mlx_set_default_device(devs(id))
                 call run_config(fx, CFG_GRAPH, devs(id), tally)
-                if( devs(id) == MLX_DEVICES%gpu ) call run_config(fx, CFG_METAL, devs(id), tally)
+                if( devs(id) == MLX_DEVICES%gpu .and. l_tail ) call run_config(fx, CFG_METAL, devs(id), tally)
             end do
             call mlx_set_default_device(original)
         end do
         do is = 1, size(SEEDS)
             fx = make_polarft_host_fixture(SEEDS(is))
             call test_cells(fx)
-            call run_driver(fx, CFG_HOST, 0)
+            call run_driver(fx, CFG_HOST, 0, l_pairs)
             do id = 1, size(devs)
                 call mlx_set_default_device(devs(id))
-                call run_driver(fx, CFG_GRAPH, devs(id))
-                if( devs(id) == MLX_DEVICES%gpu ) call run_driver(fx, CFG_METAL, devs(id))
+                call run_driver(fx, CFG_GRAPH, devs(id), l_pairs)
+                if( devs(id) == MLX_DEVICES%gpu .and. l_tail ) call run_driver(fx, CFG_METAL, devs(id), l_pairs)
             end do
             call mlx_set_default_device(original)
         end do
@@ -113,6 +122,7 @@ contains
         do id = 1, size(devs)
             call mlx_set_default_device(devs(id))
             call test_refusals(fx, .true., devs(id))
+            if( devs(id) == MLX_DEVICES%gpu ) call test_pairs_refusal(fx)
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_eul_prob_tab_neigh_tests
@@ -617,9 +627,10 @@ contains
     ! one configuration's neighbourhood fills on one seed: geom at both cones and state, both block orders, each
     ! held to the oracle (columns, lists, pools, members, occupancy), its entries to the memo oracle and, on the
     ! host backend and the compiled tail, to the dense table; then repeatability
-    subroutine run_driver( fx, cfg, dev )
+    subroutine run_driver( fx, cfg, dev, l_pairs )
         type(polarft_host_fixture), intent(in) :: fx
         integer,                    intent(in) :: cfg, dev
+        logical,                    intent(in) :: l_pairs
         type(polarft_host_table)      :: dense
         type(polarft_neigh_table)     :: tab
         character(len=128)            :: label
@@ -640,8 +651,8 @@ contains
                 write(label,'(a,a,f5.1,a,i0)') config_label(cfg, dev, fx%seed)//' '//trim(tab%mode), ' cone=', &
                     &tab%cone, ' order=', io
                 call check_fill(fx, tab, dense, cfg, trim(label))
-                ! the cones through the pair-list kernel, on the GPU
-                if( dev /= MLX_DEVICES%gpu .or. tab%mode /= 'geom' ) cycle
+                ! the cones through the pair-list kernel, on the GPU where MLX builds it
+                if( dev /= MLX_DEVICES%gpu .or. tab%mode /= 'geom' .or. .not. l_pairs ) cycle
                 tab       = polarft_neigh_table()
                 tab%l_mlx = .true.
                 tab%tail  = merge(POLARFT_TAILS%metal, POLARFT_TAILS%graph, cfg == CFG_METAL)
@@ -654,7 +665,7 @@ contains
         end do
         ! a cone of 0 degrees through the pair-list kernel lists no pair in either half: the fill holds no job and
         ! succeeds, as the route's does
-        if( dev == MLX_DEVICES%gpu )then
+        if( dev == MLX_DEVICES%gpu .and. l_pairs )then
             tab       = polarft_neigh_table()
             tab%l_mlx = .true.
             tab%tail  = merge(POLARFT_TAILS%metal, POLARFT_TAILS%graph, cfg == CFG_METAL)
@@ -1111,5 +1122,34 @@ contains
             call assert_true(index(tab%msg, 'unknown cover') > 0, label//': an unknown cover is refused: '//tab%msg)
         endif
     end subroutine test_refusals
+
+    ! a refused pair-list kernel is a fallback, not a stop: the pair cover with the calculator's kernels refused fills
+    ! the cones of the first mode by the list route, its entries and occupancy those of the route's fill bit for bit
+    subroutine test_pairs_refusal( fx )
+        type(polarft_host_fixture), intent(in) :: fx
+        type(polarft_neigh_table) :: route, refd
+        logical                   :: same
+        write(*,'(a)') 'test_pairs_refusal'
+        route       = polarft_neigh_table()
+        route%l_mlx = .true.
+        route%cone  = PH_CONES(1)
+        refd        = route
+        refd%cover  = 'pairs'
+        call fill_polarft_neigh_table(fx, route)
+        call fill_polarft_neigh_table(fx, refd, refuse=.true.)
+        call assert_int(0, len(refd%msg), 'the pair cover whose kernel MLX refuses fills the cones: '//refd%msg)
+        same = len(route%msg) == 0 .and. len(refd%msg) == 0
+        if( same ) same = allocated(route%lst%dists) .and. allocated(refd%lst%dists) .and. allocated(route%lst%irots) &
+            &.and. allocated(refd%lst%irots) .and. allocated(route%lst%refs) .and. allocated(refd%lst%refs) .and. &
+            &allocated(route%lst%ptr) .and. allocated(refd%lst%ptr)
+        if( same ) same = size(route%lst%dists) == size(refd%lst%dists) .and. size(route%lst%irots) == &
+            &size(refd%lst%irots) .and. size(route%lst%refs) == size(refd%lst%refs) .and. size(route%lst%ptr) == &
+            &size(refd%lst%ptr)
+        if( same ) same = all(bits_equal(route%lst%dists, refd%lst%dists)) .and. all(route%lst%irots == refd%lst%irots) &
+            &.and. all(route%lst%refs == refd%lst%refs) .and. all(route%lst%ptr == refd%lst%ptr)
+        call assert_true(same, 'a refused pair-list kernel falls back to the list route: the listed entries bit for bit')
+        call assert_true(all(bits_equal(refd%occ, route%occ)), 'the refused pair cover ran the list route: its '//&
+            &'occupancy is the route''s (the pair-list kernel computes the listed pairs only)')
+    end subroutine test_pairs_refusal
 
 end module mlxf_toy_eul_prob_tab_neigh_tester

@@ -6,8 +6,9 @@
 ! under USE_MLX; a build without MLX compiles the stubs, which refuse.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block_mlx
 #ifdef USE_MLX
+use mlxf,                       only: mlx_default_device, MLX_DEVICES
 use mlxf_test_defs,             only: OBJFUN_CC
-use mlxf_toy_polarft_workspace, only: polarft_workspace
+use mlxf_toy_polarft_workspace, only: polarft_workspace, pair_kernel_builds
 implicit none
 
 character(len=*), parameter :: WRONG_WORK = 'polarft_calc: refused: the device state is not a polarft_workspace'
@@ -212,6 +213,13 @@ contains
         blk%profile = self%l_profile
     end subroutine prepare_block
 
+    module logical function pair_kernel_refused_mlx( self )
+        class(polarft_calc), intent(in) :: self
+        pair_kernel_refused_mlx = .false.
+        if( mlx_default_device() == MLX_DEVICES%gpu ) pair_kernel_refused_mlx = .not. pair_kernel_builds(refuse=&
+            &self%refuse_kernels)
+    end function pair_kernel_refused_mlx
+
 #else
 implicit none
 
@@ -260,6 +268,11 @@ contains
         real(real64) :: t(5)
         t = 0._real64
     end function stage_seconds_mlx
+
+    module logical function pair_kernel_refused_mlx( self )
+        class(polarft_calc), intent(in) :: self
+        pair_kernel_refused_mlx = .false.
+    end function pair_kernel_refused_mlx
 
 #endif
 end submodule mlxf_toy_polarft_block_mlx

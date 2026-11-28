@@ -3,21 +3,24 @@
 ! PFTSZ samples (half of the full ring, the other half the conjugate), handed to the calculator through its
 ! setters; the calculator memoizes them. The ring oracle computes every rotation's distance directly on the full
 ! rings, in double precision, with no transform; the draw is checked in double precision on the device's own rows.
-! On the GPU every check runs with both forms of the tail, and the fused form is held to the compiled one.
+! On the GPU every check runs with both forms of the tail where MLX builds the fused one, held to the compiled one.
 module mlxf_toy_polarft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,                  only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
-                                 mlx_synchronize, mlx_clear_cache, MLX_DEVICES
-use mlxf_test_defs,        only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_FIXTURE_ERR_CPU, &
-                                 POLAR_FIXTURE_ROT_CPU, POLAR_ROW_FACTOR, POLAR_FIXTURE_ROT_Q, POLAR_SEED_CALIBRATION, &
-                                 POLAR_SEED_JUDGED, POLARFT_TAILS, POLARFT_TAIL_ROW_TOL, POLARFT_TAIL_ROT_FIX, &
-                                 parameters, polar_table_block, polar_table_entries, polar_row_check
-use mlxf_toy_polarft_calc, only: polarft_calc
-use mlxf_oracle_polar,     only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, polar_first_min, &
-                                 polar_row_weights, polar_compare_rows, polar_draws_off, polar_report_draws
-use mlxf_test_utils,       only: assert_true, assert_false, assert_int, device_name, set_fixed_seed, bits_equal, &
-                                 test_devices, tests_run
-use mlxf_test_reduce,      only: nan_maxval, nan_max
+use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
+                                      mlx_synchronize, mlx_clear_cache, MLX_DEVICES
+use mlxf_test_defs,             only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_FIXTURE_ERR_CPU, &
+                                      POLAR_FIXTURE_ROT_CPU, POLAR_ROW_FACTOR, POLAR_FIXTURE_ROT_Q, &
+                                      POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLARFT_TAILS, POLARFT_TAIL_ROW_TOL, &
+                                      POLARFT_TAIL_ROT_FIX, parameters, polar_table_block, polar_table_entries, &
+                                      polar_row_check
+use mlxf_toy_polarft_calc,      only: polarft_calc
+use mlxf_toy_polarft_workspace, only: tail_kernel_builds
+use mlxf_oracle_polar,          only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
+                                      polar_first_min, polar_row_weights, polar_compare_rows, polar_draws_off, &
+                                      polar_report_draws
+use mlxf_test_utils,            only: assert_true, assert_false, assert_int, device_name, set_fixed_seed, bits_equal, &
+                                      test_devices, tests_run
+use mlxf_test_reduce,           only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_polarft_calc_tests
@@ -64,6 +67,7 @@ type :: fixture
     real(real64),    allocatable :: wsq(:)
     complex(real32), allocatable :: banks(:,:,:)
     integer                      :: tail = POLARFT_TAILS%graph
+    logical                      :: refuse = .false.
 end type fixture
 
 ! the fused tail against the compiled one on the same rows: the rows' largest difference and the distances'
@@ -103,9 +107,15 @@ contains
             if( devs(i) == MLX_DEVICES%cpu ) call report_calibration
             call run_device_tests(devs(i), POLARFT_TAILS%graph)
             if( devs(i) == MLX_DEVICES%gpu )then
-                write(*,'(a)') '  on the gpu, with the fused tail'
-                call run_device_tests(devs(i), POLARFT_TAILS%metal)
-                call test_tail_forms
+                ! the fused form where MLX builds its kernel; the fallback of a refused kernel everywhere
+                if( tail_kernel_builds() )then
+                    write(*,'(a)') '  on the gpu, with the fused tail'
+                    call run_device_tests(devs(i), POLARFT_TAILS%metal)
+                    call test_tail_forms
+                else
+                    write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the fused tail'
+                endif
+                call test_tail_refusal
             endif
         end do
         call mlx_set_default_device(original)
@@ -403,7 +413,7 @@ contains
         nbad = nbad + refused(pftc)
         call pftc%set_tile_plan(sel%tiles(2), sel%tiles(1))
         nbad = nbad + refused(pftc)
-        call pftc%set_tail_form(fx%tail)
+        call pftc%set_tail_form(fx%tail, refuse=fx%refuse)
         nbad = nbad + refused(pftc)
         call pftc%set_block_options(.true., .false.)
         do j = 1, size(sel%ids)
@@ -987,6 +997,31 @@ contains
             call assert_int(0, chk%draws_off, trim(label)//': each form''s draw holds on its own rows')
         end do
     end subroutine test_tail_forms
+
+    ! a refused fused tail is a fallback, not a stop: the fused form asked for with its kernel's spec forced to
+    ! refuse scores the calibration fixture's first half with the compiled tail, bit for bit
+    subroutine test_tail_refusal
+        type(fixture)             :: fx
+        type(selection)           :: sel
+        type(polar_table_block)   :: blk
+        type(polar_table_entries) :: eg, er
+        logical                   :: rows_same
+        write(*,'(a)') 'test_tail_refusal'
+        fx      = make_fixture(POLAR_SEED_CALIBRATION)
+        sel     = selection_of(1, ALL_REFS, half_ptcls(1), [RT, BT])
+        fx%tail = POLARFT_TAILS%graph
+        call score_case(fx, sel, blk, eg)
+        fx%tail   = POLARFT_TAILS%metal
+        fx%refuse = .true.
+        call score_case(fx, sel, blk, er)
+        call assert_true(allocated(er%dists) .and. allocated(eg%dists), 'the fused form whose kernel MLX refuses '//&
+            &'scores the block')
+        if( .not. (allocated(er%dists) .and. allocated(eg%dists)) ) return
+        rows_same = allocated(er%rows) .and. allocated(eg%rows)
+        if( rows_same ) rows_same = all(bits_equal(er%rows, eg%rows))
+        call assert_true(all(bits_equal(er%dists, eg%dists)) .and. all(er%irots == eg%irots) .and. rows_same, &
+            &'a refused fused tail falls back to the compiled one: entries and rows bit for bit')
+    end subroutine test_tail_refusal
 
     ! the two forms of fixture seed's both halves compared (see tail_check)
     function compare_tail_forms( seed ) result(chk)

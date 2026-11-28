@@ -7,23 +7,24 @@
 ! reference (the density), the largest over the voxels with terms; the gates are POLAR_ROW_FACTOR times the errors
 ! frozen on seed 1 (REC_INS_TOLERANCES), and an unfrozen row runs seed 1 only.
 module mlxf_toy_reconstructor_tester
-use, intrinsic :: iso_fortran_env,   only: real32, real64
-use mlxf,                            only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,                  only: POLAR_ROW_FACTOR, REC_INS_TOLERANCES, REC_RHO_FLOOR, REC_DATA_TINY, &
-                                           FIXTURE_COORD_FMA, FIXTURE_COORD_TWO, RH_BOX, RH_NPTCLS, REC_FORMS, &
-                                           REC_PULL_TILE, parameters, probe_case, fplane_type, ori, sym, builder, &
-                                           rec_partial, rec_ins_tolerance
-use mlxf_toy_reconstructor,          only: reconstructor
-use mlxf_toy_matcher_3drec,          only: calc_3Drec
-use mlxf_reconstructor_host_fixture, only: make_reconstructor_host_builder, write_reconstructor_host_table
-use mlxf_oracle_insert_fixture,      only: oracle_case, seeded_case, oracle_insert, symmetric_case, twofold_axis, &
-                                           pack_planes, case_subset, insert_reference, lattice_shape
-use mlxf_oracle_gridding,            only: oracle_grid_plane, oracle_grid_lattice, oracle_grid_correct, &
-                                           oracle_grid_selfcheck
-use mlxf_oracle_projection,          only: oracle_proj_matrix
-use mlxf_test_utils,                 only: assert_true, assert_int, test_devices, device_name, judge_error, &
-                                           family_seeds, set_fixed_seed, bits_equal
-use mlxf_test_reduce,                only: nan_maxval
+use, intrinsic :: iso_fortran_env,    only: real32, real64
+use mlxf,                             only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,                   only: POLAR_ROW_FACTOR, REC_INS_TOLERANCES, REC_RHO_FLOOR, REC_DATA_TINY, &
+                                            FIXTURE_COORD_FMA, FIXTURE_COORD_TWO, RH_BOX, RH_NPTCLS, REC_FORMS, &
+                                            REC_PULL_TILE, parameters, probe_case, fplane_type, ori, sym, builder, &
+                                            rec_partial, rec_ins_tolerance
+use mlxf_toy_reconstructor,           only: reconstructor
+use mlxf_toy_reconstructor_workspace, only: pull_kernels_build
+use mlxf_toy_matcher_3drec,           only: calc_3Drec
+use mlxf_reconstructor_host_fixture,  only: make_reconstructor_host_builder, write_reconstructor_host_table
+use mlxf_oracle_insert_fixture,       only: oracle_case, seeded_case, oracle_insert, symmetric_case, twofold_axis, &
+                                            pack_planes, case_subset, insert_reference, lattice_shape
+use mlxf_oracle_gridding,             only: oracle_grid_plane, oracle_grid_lattice, oracle_grid_correct, &
+                                            oracle_grid_selfcheck
+use mlxf_oracle_projection,           only: oracle_proj_matrix
+use mlxf_test_utils,                  only: assert_true, assert_int, test_devices, device_name, judge_error, &
+                                            family_seeds, set_fixed_seed, bits_equal
+use mlxf_test_reduce,                 only: nan_maxval
 implicit none
 private
 
@@ -56,6 +57,7 @@ type :: ins_setup
     integer                        :: batch = 0
     integer                        :: nthr  = 1
     integer                        :: form  = REC_FORMS%auto
+    logical                        :: refuse = .false.
     integer                        :: tile(3)
     type(sym)                      :: se
     type(ori),         allocatable :: os(:)
@@ -94,6 +96,11 @@ contains
             call test_oracle_planes(fds(i))
             call test_ties(fds(i))
             call test_adjoint(fds(i), N8)
+        end do
+        do i = 1, size(fds)
+            if( fds(i)%dev /= MLX_DEVICES%gpu .or. fds(i)%form /= REC_FORMS%graph ) cycle
+            call mlx_set_default_device(fds(i)%dev)
+            call test_pull_refusal(fds(i)%dev)
         end do
         call mlx_set_default_device(original)
         call test_compress_on_oracle
@@ -154,6 +161,11 @@ contains
         end do
         do i = 1, size(devs)
             if( devs(i) /= MLX_DEVICES%gpu ) cycle
+            ! the pull where MLX builds its kernels
+            if( .not. pull_kernels_build() )then
+                write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the pull'
+                cycle
+            endif
             fds = [fds, form_dev('pull gpu', .true., devs(i), FIXTURE_COORD_FMA, 'graph gpu', REC_FORMS%pull)]
         end do
     end function graph_forms
@@ -242,7 +254,7 @@ contains
         integer,         allocatable :: idx(:)
         integer                      :: i, b0, b1, nb
         call rec%new_accumulator(parameters(box=st%n, nthr=st%nthr, l_mlx=st%l_mlx), expand=.true.)
-        if( st%l_mlx ) call rec%set_insert_form(st%form, tile=st%tile)
+        if( st%l_mlx ) call rec%set_insert_form(st%form, tile=st%tile, refuse=st%refuse)
         idx = pack([(i, i = 1, size(st%os))], st%os(:)%eo == st%half)
         nb  = size(idx)
         if( st%batch <= 0 )then
@@ -488,6 +500,33 @@ contains
             end do
         end do
     end subroutine test_seeded
+
+    ! a refused pull is a fallback, not a stop: the pull asked for with its kernels' specs forced to refuse inserts
+    ! the seeded fixture's half 0 by the graph form, judged by the graph form's frozen rows of the GPU, and makes no
+    ! pre-pass (the kernel objects are at most new_accumulator's pull)
+    subroutine test_pull_refusal( dev )
+        integer, intent(in) :: dev
+        type(form_dev)               :: fd
+        type(ins_setup)              :: st
+        type(probe_case)             :: cc, ch
+        type(reconstructor)          :: rec
+        complex(real32), allocatable :: gnum(:)
+        real(real32),    allocatable :: gdens(:)
+        integer,         allocatable :: seeds(:)
+        write(*,'(a)') 'test_pull_refusal'
+        fd    = form_dev('pull refd', .true., dev, FIXTURE_COORD_TWO, 'graph gpu', REC_FORMS%pull)
+        seeds = family_seeds()
+        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=seeds(1)), fd, .true., st, cc)
+        st%batch  = BATCH16
+        st%half   = 0
+        st%refuse = .true.
+        call run_toy(st, rec, gnum, gdens)
+        call assert_true(len(rec%message()) == 0, 'the pull whose kernels MLX refuses inserts: '//rec%message())
+        call assert_true(rec%kernels_made() <= 1, 'a refused pull falls back to the graph form: no pre-pass is made')
+        ch = half_case(cc, st, 0)
+        call judge_grids(fd, ch, grid_pair(gnum, gdens), 'seeded n=16 half 0', seeds(1))
+        call rec%kill()
+    end subroutine test_pull_refusal
 
     ! the driver on the seeded fixture (seed 1), its form the device's default (the pull on the GPU): each half's
     ! stored numerator and density, in its own slot, against the oracle's within the T5 rows (the halves not exchanged)

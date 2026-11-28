@@ -187,7 +187,8 @@ real(real64), parameter :: PROJ_TIE_MARGIN = 1.e-4_real64
 ! the projection's fixtures against the oracle: a sample's |toy - oracle| over the sum of |w f| of its 27 terms,
 ! the largest over the judged samples of the phantom (its edge and boundary queries included) and the seeded cube,
 ! calibrated on seed 1 on both devices and frozen (the GPU's edge queries, where the phantom's spectrum is
-! smallest beside the transform's rounding); the gate is POLAR_ROW_FACTOR times it
+! smallest beside the transform's rounding); the gate is POLAR_ROW_FACTOR times it. CUDA: measured on a CUDA device when
+! the fused gather's CUDA source first runs there, recorded beside this value
 real(real64), parameter :: PROJ_FIXTURE_ERR = 1.502975125e-06_real64
 ! the chain's dense rows against the oracle chain, per route: a pair's largest distance error over the largest |d|
 ! of its oracle row (family A's measure), calibrated on seed 1 on both devices and both forms and frozen (the GPU's
@@ -273,7 +274,8 @@ type(polarft_tail_forms), parameter :: POLARFT_TAILS = polarft_tail_forms()
 integer, parameter :: POLARFT_TAIL_TG = 64
 ! the fused tail against the compiled one on the same rows, calibrated on seed 1 on the GPU and frozen: the rows'
 ! largest difference relative to the compiled row's largest valid |d|, max(2 x seed 1's, 2^-23); the pairs whose
-! drawn rotation differs, max(2 x seed 1's count, the house floor) on the fixture (floor 1) and the block (5)
+! drawn rotation differs, max(2 x seed 1's count, the house floor) on the fixture (floor 1) and the block (5).
+! CUDA: measured on a CUDA device when the fused tail's CUDA source first runs there, recorded beside these values
 real(real64), parameter :: POLARFT_TAIL_ROW_TOL = 2.3816146966584994e-07_real64
 integer,      parameter :: POLARFT_TAIL_ROT_FIX = 1
 integer,      parameter :: POLARFT_TAIL_ROT_BLK = 5
@@ -560,7 +562,8 @@ integer,      parameter :: POLAR_NEIGH_ROT_CPU = 0
 ! max(factor * n_cpu, POLAR_BLOCK_ROT_Q)
 ! the pair-list kernel against the dense table on the GPU (the compiled tail), calibrated on the fixture's seed 1
 ! and frozen as the tail's are: the entries' largest difference relative to the dense row's largest valid |d|,
-! max(2 x seed 1's, 2^-23); the drawn rotations that differ, max(2 x seed 1's count, the house floor 1)
+! max(2 x seed 1's, 2^-23); the drawn rotations that differ, max(2 x seed 1's count, the house floor 1). CUDA:
+! measured on a CUDA device when the pair-list kernel's CUDA source first runs there, recorded beside these values
 real(real64), parameter :: POLAR_NEIGH_PAIR_ROW_TOL = 3.8269356377353838e-07_real64
 integer,      parameter :: POLAR_NEIGH_PAIR_ROT     = 1
 real(real64), parameter :: POLAR_NEIGH_BLOCK_ERR_CPU = 5.8641977255458778e-07_real64
@@ -878,7 +881,8 @@ integer, parameter :: CARTFT_FUSED_QUANTA(3)   = [32, 64, 128]
 ! the tolerances of the calculator against the pose oracle (an error's measure is in the tester's header): the
 ! largest error on seed 1 over both devices and both objectives at the default partials, frozen; seeds 2 and 3 are
 ! judged at POLAR_ROW_FACTOR times each; the middle fixture's number folds its measures (the prediction's local one
-! included) into one
+! included) into one. CUDA: measured on a CUDA device when the fused form's CUDA source first runs there (it is
+! judged by these numbers), recorded beside them
 real(real64), parameter :: CARTFT_PRED_ERR  = 4.681636174e-06_real64
 real(real64), parameter :: CARTFT_PRED_GLOBAL_ERR = 4.540504890e-07_real64
 real(real64), parameter :: CARTFT_OBJ_ERR   = 2.371977086e-07_real64
@@ -1170,7 +1174,9 @@ end type rec_ins_tolerance
 
 ! the rows of the small fixtures (T1, T2, T5, T6) per form and device, then the bench's (T3, T4); the ceilings of T1,
 ! T2 and T5 as the maintainer ruled them, the small fixtures' rows frozen on seed 1; the adjoint's (T6) at the
-! largest over the forms and devices per accumulator (the GPU's scatter-add order changes from run to run)
+! largest over the forms and devices per accumulator (the GPU's scatter-add order changes from run to run). CUDA:
+! measured on a CUDA device when the pull's CUDA source first runs there (it is judged by the graph rows of the
+! GPU), recorded beside these rows
 type(rec_ins_tolerance), parameter :: REC_INS_TOLERANCES(35) = [&
     &rec_ins_tolerance('T1 graph cpu num', 2.e-5_real64, 6.670835284e-06_real64), &
     &rec_ins_tolerance('T1 graph cpu dens', 2.e-5_real64, 6.673874175e-06_real64), &

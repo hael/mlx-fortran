@@ -13,8 +13,12 @@ use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarf
 use mlxf_toy_device_work, only: device_work
 implicit none
 
-public :: polarft_workspace, tail_spec
+public :: polarft_workspace, tail_spec, pair_spec, tail_kernel_builds, pair_kernel_builds
 private
+
+! the largest index a fused kernel computes in 32-bit unsigned arithmetic: the tail's pair index times nrots, the
+! pair-list kernel's offsets into the particles' terms and the resident tiles
+integer(int64), parameter :: TAIL_INDEX_MAX = 4294967295_int64
 
 ! the slots a caller may have in flight: one scored synchronously, or two overlapped
 integer, parameter :: POLARFT_NSLOTS = 2
@@ -150,7 +154,8 @@ end type tail_outputs
 ! it as. Under the correlation (objfun) the tiles are two of (2nk, 2rt, pftsz+1, ntiles) in place of refs: refs_pow
 ! packs the memos' rows 1..nk (the squared modulus) and refs_cross their rows nk+1..2nk (the ring), conjugated
 ! and packed alike; pair_fn is the compiled pair stage of the classic blocks (scores and in-plane bests), made at
-! the first classic block (l_pair), so that a workspace without one holds what it held before
+! the first classic block (l_pair), so that a workspace without one holds what it held before; refuse_kernels
+! builds its kernels from specs without a source, which MLX refuses (the fallback's test)
 type, extends(device_work) :: polarft_workspace
     private
     logical                      :: prepared   = .false.
@@ -164,6 +169,7 @@ type, extends(device_work) :: polarft_workspace
     integer                      :: tail_form  = POLARFT_TAILS%graph
     integer                      :: objfun     = OBJFUN_EUCLID
     logical                      :: l_tail_rows = .false.
+    logical                      :: refuse_kernels = .false.
     real(real64)                 :: stage_s(5) = 0._real64
     real(real64)                 :: mstage_s(4) = 0._real64
     type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
@@ -220,11 +226,12 @@ end type polarft_workspace
 interface
     ! the resident tiles of one parity's reference memos (2nk, pftsz+1, references) under the tile plan of spec
     ! (validated first; a failure leaves the workspace unprepared): one upload, packed on the device
-    module subroutine polarft_workspace_new( self, spec, ft_ref_terms, status )
+    module subroutine polarft_workspace_new( self, spec, ft_ref_terms, status, refuse )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         complex(real32),          intent(in)    :: ft_ref_terms(:,:,:)
         integer,                  intent(out)   :: status
+        logical,        optional, intent(in)    :: refuse
     end subroutine polarft_workspace_new
 
     ! the device route: the bank of projected sections (pftsz nk, nspace) of the references iref_from .. of a parity
@@ -247,10 +254,11 @@ interface
 
     ! the resident tiles of the device memos under the tile plan of spec, made on the device as new makes them on
     ! the host, with the tail of spec's form; the memos are released
-    module subroutine new_from_memos( self, spec, status )
+    module subroutine new_from_memos( self, spec, status, refuse )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         integer,                  intent(out)   :: status
+        logical,        optional, intent(in)    :: refuse
     end subroutine new_from_memos
 
     ! the device route: the projected section of reference iref, copied to the host (pftsz, nk)
@@ -300,8 +308,12 @@ interface
         type(mlx_custom_kernel_spec) :: spec
     end function tail_spec
 
+    ! whether the fused tail's kernel is built on this MLX (it has the source of MLX's backend)
+    module logical function tail_kernel_builds()
+    end function tail_kernel_builds
+
     ! the fused tail of the tile plan spec: its constants and its kernel, on the GPU only (a refusal sets msg);
-    ! the form becomes metal
+    ! the form becomes metal, or stays graph when MLX refuses the kernel (the compiled tail then runs)
     module subroutine polarft_workspace_new_tail( self, spec, status )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
@@ -415,6 +427,19 @@ interface
     module subroutine polarft_workspace_drop_list( self )
         class(polarft_workspace), intent(inout) :: self
     end subroutine polarft_workspace_drop_list
+
+    ! the pair-list kernel of cap pairs of a plan of pftsz: a SIMD group per (pair, bin), the output (2, pftsz+1, cap)
+    ! zero past the pairs it is given
+    module function pair_spec( pftsz, cap ) result(spec)
+        integer, intent(in) :: pftsz, cap
+        type(mlx_custom_kernel_spec) :: spec
+    end function pair_spec
+
+    ! whether the pair-list kernel is built on this MLX (it has the source of MLX's backend); with refuse its spec
+    ! holds no source, as the workspaces of a calculator that refuses its kernels build it
+    module logical function pair_kernel_builds( refuse )
+        logical, optional, intent(in) :: refuse
+    end function pair_kernel_builds
 
     ! waits for slot's block and copies its entries into dists and irots (references, particles of the block),
     ! which a refusal leaves as they are; the slot is free afterwards

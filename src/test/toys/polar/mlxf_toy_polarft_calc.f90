@@ -116,6 +116,7 @@ type :: polarft_calc
     integer        :: bt               = POLAR_CANON_BT
     integer        :: rt               = POLAR_CANON_RT
     integer        :: tail             = POLARFT_TAILS%graph
+    logical        :: refuse_kernels   = .false.
     integer        :: route            = POLARFT_REF_ROUTES%host
     logical        :: l_rows           = .false.
     logical        :: l_profile        = .false.
@@ -155,6 +156,7 @@ type :: polarft_calc
     procedure :: set_sigma2_weights
     procedure :: set_tile_plan
     procedure :: set_tail_form
+    procedure :: pair_kernel_refused
     procedure :: set_ref_route
     procedure :: message
     procedure :: get_nrefs
@@ -253,12 +255,20 @@ interface
         integer,             intent(in)    :: bt, rt
     end subroutine set_tile_plan
 
-    ! the form of the dense score's tail (POLARFT_TAILS): the compiled graph, or the fused Metal kernel (GPU only);
-    ! the reference tiles follow it at the next memoize_refs
-    module subroutine set_tail_form( self, form )
+    ! the form of the dense score's tail (POLARFT_TAILS): the compiled graph, or the fused kernel (GPU only); the
+    ! reference tiles follow it at the next memoize_refs. With refuse the calculator's kernels (the fused tail, the
+    ! pair-list kernel) are built from specs without a source, which MLX refuses, so that their graph forms run
+    module subroutine set_tail_form( self, form, refuse )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: form
+        logical, optional,   intent(in)    :: refuse
     end subroutine set_tail_form
+
+    ! whether MLX refuses the pair-list kernel where it would run, on the MLX backend's GPU (no source of MLX's
+    ! backend, or a calculator that refuses its kernels); false on the host backend and off the GPU
+    module logical function pair_kernel_refused( self )
+        class(polarft_calc), intent(in) :: self
+    end function pair_kernel_refused
 
     ! the route of the projected references (POLARFT_REF_ROUTES): through set_ref_pft and the host memos, the
     ! reference and the default; or resident on the device from the projected bank to the tiles, where the shift
@@ -761,6 +771,11 @@ interface
     module subroutine memoize_ref_tiles_mlx( self )
         class(polarft_calc), intent(inout) :: self
     end subroutine memoize_ref_tiles_mlx
+
+    ! pair_kernel_refused on the MLX backend
+    module logical function pair_kernel_refused_mlx( self )
+        class(polarft_calc), intent(in) :: self
+    end function pair_kernel_refused_mlx
 
     ! ---- block scoring ----
 

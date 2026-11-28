@@ -12,14 +12,14 @@ module mlxf_toy_projector_workspace
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf,                 only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
                                 mlx_rfftn, mlx_take, mlx_slice, mlx_concatenate, mlx_astype, mlx_sign, mlx_zeros_like, &
-                                mlx_default_device, reshape, conjg, floor, abs, max, merge, sum, MLX_DTYPES, &
-                                MLX_DEVICES
+                                mlx_default_device, mlx_last_error, reshape, conjg, floor, abs, max, merge, sum, &
+                                MLX_DTYPES, MLX_DEVICES
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PROJ_TG_DEFAULT, &
                                 fproject_spec
 use mlxf_toy_device_work, only: device_work
 implicit none
 
-public :: projector_workspace, projector_bank, gather_spec
+public :: projector_workspace, projector_bank, gather_spec, gather_kernel_builds
 private
 
 character(len=1), parameter :: NL = achar(10)
@@ -76,9 +76,61 @@ character(len=*), parameter :: GATHER_SOURCE = &
     &'  }'//NL// &
     &'}'//NL// &
     &'out[p + uint(NPTS) * d] = complex64_t(fr * PADS3, fi * PADS3);'
+! the same gather for MLX's CUDA backend: the point and direction from the thread's block and index, unsigned int
+! for uint, sign written out (0 at 0), floorf, fabsf and fmaxf, and complex64_t's real() and imag(); the
+! threadgroup is one direction deep, so only the points' guard is needed
+character(len=*), parameter :: GATHER_CUDA_SOURCE = &
+    &'typedef unsigned int uint;'//NL// &
+    &'const uint p = blockIdx.x * blockDim.x + threadIdx.x;'//NL// &
+    &'const uint d = blockIdx.y * blockDim.y + threadIdx.y;'//NL// &
+    &'if (p >= uint(NPTS)) return;'//NL// &
+    &'const float px = hk[2 * p];'//NL// &
+    &'const float py = hk[2 * p + 1];'//NL// &
+    &'const float twoow = coef[15];'//NL// &
+    &'const float oneow = coef[16];'//NL// &
+    &'int i0[3];'//NL// &
+    &'float w[3][3];'//NL// &
+    &'for (int a = 0; a < 3; ++a) {'//NL// &
+    &'  const float loc = px * rot[6 * d + 2 * a] + py * rot[6 * d + 2 * a + 1];'//NL// &
+    &'  const float sg = (loc > 0.0f) ? 1.0f : ((loc < 0.0f) ? -1.0f : 0.0f);'//NL// &
+    &'  const float b = sg * floorf(fabsf(loc) + 0.5f);'//NL// &
+    &'  i0[a] = int(b) - 1;'//NL// &
+    &'  const float base = float(i0[a]) - loc;'//NL// &
+    &'  float s = 0.0f;'//NL// &
+    &'  for (int i = 0; i < 3; ++i) {'//NL// &
+    &'    const float x = base + float(i);'//NL// &
+    &'    float r = 0.0f;'//NL// &
+    &'    if (!(fabsf(x) > 1.5f)) {'//NL// &
+    &'      const float q = twoow * x;'//NL// &
+    &'      const float u = fmaxf(0.0f, 1.0f - q * q);'//NL// &
+    &'      float pp = coef[14];'//NL// &
+    &'      for (int c = 13; c >= 0; --c) pp = pp * u + coef[c];'//NL// &
+    &'      r = oneow * pp;'//NL// &
+    &'    }'//NL// &
+    &'    w[a][i] = r;'//NL// &
+    &'    s += r;'//NL// &
+    &'  }'//NL// &
+    &'  for (int i = 0; i < 3; ++i) w[a][i] = w[a][i] / s;'//NL// &
+    &'}'//NL// &
+    &'float fr = 0.0f;'//NL// &
+    &'float fi = 0.0f;'//NL// &
+    &'for (int l = 0; l < 3; ++l) {'//NL// &
+    &'  for (int j = 0; j < 3; ++j) {'//NL// &
+    &'    for (int i = 0; i < 3; ++i) {'//NL// &
+    &'      const float ww = w[0][i] * w[1][j] * w[2][l];'//NL// &
+    &'      const uint pos = uint(i0[0] + i + L) + uint(E) * (uint(i0[1] + j + L) + uint(E) * uint(i0[2] + l + L));'// &
+    &NL// &
+    &'      const complex64_t c = cube[pos];'//NL// &
+    &'      fr += ww * c.real();'//NL// &
+    &'      fi += ww * c.imag();'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'}'//NL// &
+    &'out[p + uint(NPTS) * d] = complex64_t(fr * PADS3, fi * PADS3);'
 
 ! one projector's device state: m the padded box, the gather's form, its directions per tile and the fused
-! kernel's threads per threadgroup; ft the padded transform and cube the expanded cube, with their flags; kern
+! kernel's threads per threadgroup, and refuse_kernels the fallback's test (its kernels built from specs without a
+! source, which MLX refuses); ft the padded transform and cube the expanded cube, with their flags; kern
 ! the fused gather's kernel objects (1 for a full tile, 2 for the last partial one) and kern_conf the launch each
 ! was built for (points, directions, threads per group, the padded box, which fixes the kernel's strides and
 ! origin); stage_s the seconds of the expansions and projections. It extends device_work, the opaque type a
@@ -89,6 +141,7 @@ type, extends(device_work) :: projector_workspace
     integer                 :: form           = PROJ_FORMS%graph
     integer                 :: tile           = PROJ_TILE_DEFAULT
     integer                 :: tg             = PROJ_TG_DEFAULT
+    logical                 :: refuse_kernels = .false.
     logical                 :: l_ft           = .false.
     logical                 :: l_cube         = .false.
     integer                 :: kern_conf(4, 2) = 0
@@ -223,16 +276,24 @@ contains
         self%l_cube = .false.
     end subroutine kill_cube
 
-    ! the gather's form (PROJ_FORMS)
-    subroutine set_form( self, form )
+    ! the gather's form (PROJ_FORMS); with refuse the fused kernels are built from specs without a source, which MLX
+    ! refuses, so that the graph runs (the fallback's test)
+    subroutine set_form( self, form, refuse )
         class(projector_workspace), intent(inout) :: self
         integer,                    intent(in)    :: form
+        logical,          optional, intent(in)    :: refuse
+        logical :: l_refuse
         self%msg = ''
         if( form /= PROJ_FORMS%graph .and. form /= PROJ_FORMS%fused )then
             self%msg = 'projector%set_fproject_form: refused: the form is one of PROJ_FORMS'
             return
         endif
         self%form = form
+        l_refuse  = .false.
+        if( present(refuse) ) l_refuse = refuse
+        ! the kernel objects held were built under the other setting: made again at the next tile
+        if( l_refuse .neqv. self%refuse_kernels ) self%kern_conf = 0
+        self%refuse_kernels = l_refuse
     end subroutine set_form
 
     ! the gather's directions per tile and the fused kernel's threads per threadgroup
@@ -275,9 +336,9 @@ contains
             d0 = (it - 1) * self%tile + 1
             tn = min(self%tile, spec%nspace - d0 + 1)
             rt = mlx_from(spec%rot(:, :, d0:d0+tn-1))
-            if( self%form == PROJ_FORMS%fused )then
-                call fused_tile(self, hkd, rt, parts(it), status)
-            else
+            if( self%form == PROJ_FORMS%fused ) call fused_tile(self, hkd, rt, parts(it), status)
+            ! the graph form, also from the tile whose fused kernel MLX refused (fused_tile left the graph form)
+            if( self%form == PROJ_FORMS%graph )then
                 parts(it) = graph_tile(self, hkd, rt, npts, tn)
                 call mlx_eval(parts(it), status=status)
             endif
@@ -388,15 +449,16 @@ contains
     end function graph_tile
 
     ! one tile's samples (npts, tn) by the fused kernel of its launch, built on the first tile that needs it: the
-    ! points hk (2, npts), the rotation rows rt (2, 3, tn)
+    ! points hk (2, npts), the rotation rows rt (2, 3, tn). A kernel MLX refuses leaves the graph form, val empty
     subroutine fused_tile( self, hkd, rt, val, status )
         class(projector_workspace), intent(inout) :: self
         type(mlx_array),            intent(in)    :: hkd, rt
         type(mlx_array),            intent(out)   :: val
         integer,                    intent(out)   :: status
-        type(mlx_array), allocatable :: outs(:)
-        integer,         allocatable :: hs(:), rs(:)
-        integer                      :: slot, npts, tn
+        type(mlx_array),       allocatable :: outs(:)
+        integer,               allocatable :: hs(:), rs(:)
+        type(mlx_custom_kernel_spec)       :: kspec
+        integer                            :: slot, npts, tn
         hs   = hkd%shape()
         rs   = rt%shape()
         npts = hs(2)
@@ -404,7 +466,18 @@ contains
         slot = 1
         if( tn /= self%tile ) slot = 2
         if( any(self%kern_conf(:, slot) /= [npts, tn, self%tg, self%m]) )then
-            self%kern(slot) = mlx_custom_kernel(gather_spec(self%m, npts, tn, self%tg))
+            kspec = gather_spec(self%m, npts, tn, self%tg)
+            ! the fallback's test: a spec without the source of any backend, which MLX refuses
+            if( self%refuse_kernels ) kspec = mlx_custom_kernel_spec(name=kspec%name)
+            call self%kern(slot)%new(kspec, status=status)
+            if( status /= 0 )then
+                write(*,'(a)') 'projector: the fused gather''s kernel is refused ('//mlx_last_error()//'); the graph '//&
+                    &'gathers'
+                self%kern_conf(:, slot) = 0
+                self%form = PROJ_FORMS%graph
+                status = 0
+                return
+            endif
             self%kern_conf(:, slot) = [npts, tn, self%tg, self%m]
         endif
         call self%kern(slot)%apply([self%cube, hkd, rt, self%coef], outs, status)
@@ -419,6 +492,7 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         spec%name               = 'fproject_polar_batch_opt_kernel'
         spec%source             = GATHER_SOURCE
+        spec%cuda_source        = GATHER_CUDA_SOURCE
         spec%input_names        = [character(len=4) :: 'cube', 'hk', 'rot', 'coef']
         spec%output_names       = [character(len=3) :: 'out']
         spec%grid               = [npts, tn, 1]
@@ -428,6 +502,15 @@ contains
         spec%template_int_names = [character(len=5) :: 'E', 'L', 'NPTS', 'PADS3']
         spec%template_ints      = [m + 5, m / 2 + 2, npts, OSMPL_PAD_FAC**3]
     end function gather_spec
+
+    ! whether the fused gather's kernel is built on this MLX (it has the source of MLX's backend)
+    logical function gather_kernel_builds()
+        type(mlx_custom_kernel) :: k
+        integer                 :: st
+        call k%new(gather_spec(4, 1, 1, 1), status=st)
+        gather_kernel_builds = st == 0
+        call k%kill()
+    end function gather_kernel_builds
 
     ! the window's coefficients in single precision: (beta**2/4)**j / (j!)**2, j = 0 .. NCOEF - 1, the first terms
     ! of I0's power series in beta**2 u / 4, computed in double precision and rounded once (beta SIMPLE's

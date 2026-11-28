@@ -12,22 +12,23 @@
 ! per voxel, the slab tests of a batch, the stored value written) with and without host-made tile lists; and
 ! mlx_argsort of 1.42e8 uint32 keys. A key the suite does not read stops the program.
 module mlxf_bench_reconstructor
-use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_fma
-use mlxf,                       only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
-                                      mlx_synchronize, mlx_set_default_device, mlx_peak_memory, mlx_reset_peak_memory, &
-                                      mlx_zeros, mlx_scatter_add, mlx_argsort, mlx_astype, mlx_last_error, &
-                                      mlx_cache_memory, MLX_DEVICES, MLX_DTYPES
-use mlxf_test_defs,             only: MAXIMGBATCHSZ, POLAR_ROW_FACTOR, REC_INS_TOLERANCES, FIXTURE_COORD_TWO, &
-                                      FIXTURE_COORD_FMA, REC_FORMS, REC_PULL_TILE, probe_case, parameters, builder, &
-                                      ori, rec_partial, fplane_type, rec_ins_tolerance
-use mlxf_oracle_insert_fixture, only: seeded_case, pack_planes, oracle_insert, insert_reference
-use mlxf_toy_reconstructor,     only: reconstructor
-use mlxf_toy_matcher_3drec,     only: init_state_half_rec, update_state_half_rec, write_state_half_partial, &
-                                      kill_state_half_rec
-use mlxf_oracle_projection,     only: oracle_proj_stencil
-use mlxf_test_utils,            only: assert_true, assert_int, gpu_present, set_fixed_seed, bits_equal, digest_bits, &
-                                      wait_for_go_file
+use, intrinsic :: iso_fortran_env,    only: int32, int64, real32, real64
+use, intrinsic :: ieee_arithmetic,    only: ieee_fma
+use mlxf,                             only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, &
+                                            mlx_eval, mlx_synchronize, mlx_set_default_device, mlx_peak_memory, &
+                                            mlx_reset_peak_memory, mlx_zeros, mlx_scatter_add, mlx_argsort, mlx_astype, &
+                                            mlx_last_error, mlx_cache_memory, MLX_DEVICES, MLX_DTYPES
+use mlxf_test_defs,                   only: MAXIMGBATCHSZ, POLAR_ROW_FACTOR, REC_INS_TOLERANCES, FIXTURE_COORD_TWO, &
+                                            FIXTURE_COORD_FMA, REC_FORMS, REC_PULL_TILE, probe_case, parameters, &
+                                            builder, ori, rec_partial, fplane_type, rec_ins_tolerance
+use mlxf_oracle_insert_fixture,       only: seeded_case, pack_planes, oracle_insert, insert_reference
+use mlxf_toy_reconstructor,           only: reconstructor
+use mlxf_toy_reconstructor_workspace, only: pull_kernels_build
+use mlxf_toy_matcher_3drec,           only: init_state_half_rec, update_state_half_rec, write_state_half_partial, &
+                                            kill_state_half_rec
+use mlxf_oracle_projection,           only: oracle_proj_stencil
+use mlxf_test_utils,                  only: assert_true, assert_int, gpu_present, set_fixed_seed, bits_equal, &
+                                            digest_bits, wait_for_go_file
 implicit none
 private
 
@@ -871,6 +872,12 @@ contains
                 form = REC_FORMS%graph
             case( 'pull' )
                 form = REC_FORMS%pull
+                ! a pull MLX refuses would fall back to the graph form and be timed under the wrong name
+                if( .not. pull_kernels_build() )then
+                    write(*,'(a)') 'bench_reconstructor: refused: form=pull: MLX refuses the pull''s kernels here (no '//&
+                        &'source of its backend; form=graph runs)'
+                    error stop 2
+                endif
             case( 'null' )
                 form = REC_FORMS%null
             case default

@@ -8,8 +8,8 @@ module mlxf_toy_cartft_workspace
 use, intrinsic :: iso_fortran_env,   only: int32, int64, real32, real64
 use mlxf,                            only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_rfftn, mlx_take, mlx_slice, &
                                            mlx_concatenate, mlx_stack, mlx_astype, mlx_round, reshape, conjg, cos, sin, &
-                                           cmplx, real, aimag, sum, matmul, mlx_custom_kernel, mlx_default_device, &
-                                           MLX_DTYPES, MLX_DEVICES
+                                           cmplx, real, aimag, sum, matmul, mlx_custom_kernel, mlx_custom_kernel_spec, &
+                                           mlx_default_device, mlx_last_error, MLX_DTYPES, MLX_DEVICES
 use mlxf_test_defs,                  only: CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, CARTFT_PIX_QUANTUM, CARTFT_FORMS, &
                                            CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
                                            CARTFT_FUSED_COMPENSATED, cartft_eval_entries, cartft_fused_launch
@@ -17,7 +17,7 @@ use mlxf_toy_device_work,            only: device_work
 use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec, cartft_fused_evaluate
 implicit none
 
-public :: cartft_workspace
+public :: cartft_workspace, cartft_kernel_builds
 private
 
 real(real64), parameter :: TWOPI = 2._real64 * acos(-1._real64)
@@ -32,7 +32,8 @@ integer, parameter :: TG_MAX = 1024
 ! whether it is set, the bank of the set cubes (flat) with each reference's offset in it; the batch: its pixels,
 ! slots and shells, the slots (observed, transfer: (npix, nslots)), the table (4, npix) and the shells'
 ! membership (nshell, npix); the evaluation's form, the graph's entries per tile and partials per sum, the fused
-! launch's threads per group, entry quantum, partials (1 or 0 for one per SIMD group) and compensation; the fused
+! launch's threads per group, entry quantum, partials (1 or 0 for one per SIMD group) and compensation, and
+! refuse_kernels the fallback's test (the fused kernels built from specs without a source, which MLX refuses); the fused
 ! kernel objects with the launch each was built for (rounded entries, threads, partials, compensation, objective,
 ! pixels), how many were built and the seconds of their first evaluations; the entries evaluated and the launches,
 ! the seconds of the uploads, the evaluations and the copies; the reason of the last refusal or failure
@@ -51,6 +52,7 @@ type, extends(device_work) :: cartft_workspace
     integer                       :: quantum  = CARTFT_FUSED_QUANTUM
     integer                       :: fparts   = CARTFT_PARTIALS_FUSED
     logical                       :: comp     = CARTFT_FUSED_COMPENSATED
+    logical                       :: refuse_kernels = .false.
     integer                       :: nkern    = 0
     integer                       :: nbuilt   = 0
     integer                       :: kconf(6, KMAX) = 0
@@ -276,7 +278,8 @@ contains
         endif
         if( self%form == CARTFT_FORMS%fused .and. .not. ent%shells )then
             call fused_evaluate(self, ent, partials, status)
-            return
+            ! a kernel MLX refuses leaves the graph form, which evaluates the entries below
+            if( self%form == CARTFT_FORMS%fused ) return
         endif
         allocate(partials(nsum, np, n))
         do t0 = 1, n, self%tile
@@ -368,7 +371,8 @@ contains
         type(cartft_fused_launch), intent(in)    :: launch
         integer,                   intent(out)   :: k
         logical,                   intent(out)   :: fresh
-        integer :: conf(6), i, st
+        type(mlx_custom_kernel_spec) :: kspec
+        integer                      :: conf(6), i, st
         conf  = [launch%nq, launch%tg, launch%partials, merge(1, 0, launch%compensated), merge(1, 0, launch%euclid), &
                  &launch%npix]
         fresh = .false.
@@ -383,9 +387,13 @@ contains
             self%msg = 'cartft_calc: refused: the fused form holds its most kernel objects; set_eval_kernel resets them'
             return
         endif
-        call self%kern(self%nkern + 1)%new(cartft_fused_spec(launch), status=st)
+        kspec = cartft_fused_spec(launch)
+        ! the fallback's test: a spec without the source of any backend, which MLX refuses
+        if( self%refuse_kernels ) kspec = mlx_custom_kernel_spec(name=kspec%name)
+        call self%kern(self%nkern + 1)%new(kspec, status=st)
         if( st /= 0 )then
-            self%msg = 'cartft_calc: the fused kernel could not be built'
+            write(*,'(a)') 'cartft_calc: the fused kernel is refused ('//mlx_last_error()//'); the graph form evaluates'
+            self%form = CARTFT_FORMS%graph
             return
         endif
         self%nkern = self%nkern + 1
@@ -395,11 +403,14 @@ contains
         fresh = .true.
     end subroutine kernel_for
 
-    ! the evaluation's form (CARTFT_FORMS): the graph, or the fused kernel (GPU only)
-    subroutine set_form( self, form )
+    ! the evaluation's form (CARTFT_FORMS): the graph, or the fused kernel (GPU only); with refuse the fused kernels are
+    ! built from specs without a source, which MLX refuses, so that the graph evaluates (the fallback's test)
+    subroutine set_form( self, form, refuse )
         class(cartft_workspace), intent(inout) :: self
         integer,                 intent(in)    :: form
+        logical,       optional, intent(in)    :: refuse
         integer :: dev
+        logical :: l_refuse
         self%msg = ''
         dev      = mlx_default_device()
         if( form /= CARTFT_FORMS%graph .and. form /= CARTFT_FORMS%fused )then
@@ -408,8 +419,25 @@ contains
             self%msg = 'cartft_calc%set_eval_form: refused: the fused form runs on the GPU only'
         else
             self%form = form
+            l_refuse  = .false.
+            if( present(refuse) ) l_refuse = refuse
+            ! the kernel objects held were built under the other setting
+            if( l_refuse .neqv. self%refuse_kernels ) call kill_kernels(self)
+            self%refuse_kernels = l_refuse
         endif
     end subroutine set_form
+
+    ! whether the fused kernel is built on this MLX (it has the source of MLX's backend)
+    logical function cartft_kernel_builds()
+        type(cartft_fused_launch) :: launch
+        type(mlx_custom_kernel)   :: k
+        integer                   :: st
+        launch = cartft_fused_launch(npix=1, e=1, off=0, box=1, tg=32, nsg=1, euclid=.true., nsum=NSUM_EUCLID, &
+            &partials=1, compensated=.true., n=1, nq=1)
+        call k%new(cartft_fused_spec(launch), status=st)
+        cartft_kernel_builds = st == 0
+        call k%kill()
+    end function cartft_kernel_builds
 
     ! the fused launch: threads per threadgroup (a multiple of 32), the entry quantum, the partials (1, or 0 for one
     ! per SIMD group) and the compensation of each thread's partial; the kernel objects held are released

@@ -20,6 +20,7 @@ use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEF
 use mlxf_toy_polarft_calc,        only: polarft_calc, vol_pad2ref_pfts_opt
 use mlxf_toy_projector,           only: projector
 use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
+use mlxf_toy_projector_workspace, only: gather_kernel_builds
 use mlxf_oracle_projection,       only: oracle_proj_stencil, oracle_proj_edge_gather, oracle_proj_edge_index
 use mlxf_test_utils,              only: assert_true, set_fixed_seed, digest_bits, wait_for_go_file
 use mlxf_test_reduce,             only: nan_maxval
@@ -193,6 +194,12 @@ contains
                 cfg%form = PROJ_FORMS%graph
             case( 'fused' )
                 cfg%form = PROJ_FORMS%fused
+                ! a fused form MLX refuses would fall back to the graph and be timed under the wrong name
+                if( .not. gather_kernel_builds() )then
+                    write(*,'(a)') 'bench_projector: refused: form=fused: MLX refuses the fused gather''s kernel here '//&
+                        &'(no source of its backend)'
+                    error stop 2
+                endif
             case default
                 write(*,'(a)') 'bench_projector: form= is graph or fused'
                 error stop 2

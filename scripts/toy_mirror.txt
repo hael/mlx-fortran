@@ -54,7 +54,8 @@ mlxf_toy_polarft_calc vol_pad2ref_pfts_opt simple_polarft_calc vol_pad2ref_pfts_
 mlxf_toy_polarft_calc polarft_calc%set_sigma2_weights addition the fixtures have the shell weights k / sigma2 themselves; SIMPLE derives them from the spectra of assign_sigma2_noise in memoize_sigma2_weights
 mlxf_toy_polarft_calc polarft_calc%get_tile_plan addition inquiry: the tile plan, which the neighbourhood driver's occupancy pads the blocks to; SIMPLE has no tiles
 mlxf_toy_polarft_calc polarft_calc%set_tile_plan addition the particles and references of a workspace tile; no SIMPLE procedure or parameter carries the GPU route's layout
-mlxf_toy_polarft_calc polarft_calc%set_tail_form addition the dense score's tail as the compiled graph or the fused Metal kernel; SIMPLE has one CPU kernel
+mlxf_toy_polarft_calc polarft_calc%set_tail_form addition the dense score's tail as the compiled graph or the fused kernel (Metal and CUDA sources); SIMPLE has one CPU kernel
+mlxf_toy_polarft_calc polarft_calc%pair_kernel_refused addition inquiry: whether MLX refuses the pair-list kernel on the GPU (no source of its backend, or the fallback's test), so that the neighbourhood driver fills the cones by the list route; SIMPLE has no device kernels
 mlxf_toy_polarft_calc polarft_calc%set_ref_route addition the projected references through the host memos or resident on the device to the tiles; SIMPLE's bank is a host section of pfts_refs
 mlxf_toy_polarft_calc polarft_calc%kill_ref_tiles addition releases the device's tiles and keeps the host memos, so that a benchmark can change the tile plan or the device (memoize_refs makes them again)
 mlxf_toy_polarft_calc polarft_calc%ref_tiles_current addition inquiry: the reference tiles are those of the memoized references, tile plan and tail, which the driver requires (SIMPLE's kernels read the one memo and stop when it is not memoized)
@@ -179,6 +180,9 @@ mlxf_toy_polarft_workspace polarft_workspace%get_section addition the device rou
 mlxf_toy_polarft_workspace polarft_workspace%has_sections addition inquiry: projected sections wait to be memoized
 mlxf_toy_polarft_workspace polarft_workspace%has_memos addition inquiry: device memos wait to become tiles
 mlxf_toy_polarft_workspace tail_spec addition the fused tail's kernel spec of a tile, public because the kernel-forms bench builds the current form from it
+mlxf_toy_polarft_workspace pair_spec addition the pair-list kernel's spec of a plan and a capacity, public because the CUDA sources' records (kernel_sources) compile it
+mlxf_toy_polarft_workspace tail_kernel_builds addition inquiry: whether MLX builds the fused tail's kernel (it has the source of its backend), which the testers and the benchmark ask before they pick the fused form
+mlxf_toy_polarft_workspace pair_kernel_builds addition inquiry: whether MLX builds the pair-list kernel, asked by the calculator's pair_kernel_refused, the testers and the benchmark
 
 # ---- the projector (src/main/image/simple_projector.f90; new, set_rmat, pad_fft and kill are image's) ----
 mlxf_toy_projector projector simple_projector projector
@@ -191,7 +195,7 @@ mlxf_toy_projector projector%is_expanded simple_projector projector%is_expanded
 mlxf_toy_projector projector%kill_expanded simple_projector projector%kill_expanded
 mlxf_toy_projector projector%kill simple_projector projector%kill
 mlxf_toy_projector projector%set_message addition the batch projector keeps its refusals with the projector's own, so that one message reports either; SIMPLE stops instead
-mlxf_toy_projector projector%set_fproject_form addition the polar gather as the graph or the fused Metal kernel; SIMPLE has one loop nest with an offload directive
+mlxf_toy_projector projector%set_fproject_form addition the polar gather as the graph or the fused kernel (Metal and CUDA sources); SIMPLE has one loop nest with an offload directive
 mlxf_toy_projector projector%set_fproject_tile addition the directions of one tile of the gather and the fused kernel's threads per group; no SIMPLE procedure or parameter carries the GPU route's layout
 mlxf_toy_projector projector%fproject_seconds addition inquiry: the seconds of the stages (pad and transform, expansion, projection), the benchmark's columns
 mlxf_toy_projector projector%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
@@ -217,6 +221,7 @@ mlxf_toy_projector_workspace projector_workspace%kill addition releases the tran
 mlxf_toy_projector_workspace projector_bank addition a bank of projected sections that stays on the device: what the batch projector hands the calculator's device route, opaque to both classes' host files
 mlxf_toy_projector_workspace projector_bank%kill addition releases the sections
 mlxf_toy_projector_workspace gather_spec addition the fused gather's kernel spec, public because the kernel-forms bench builds the current form from it
+mlxf_toy_projector_workspace gather_kernel_builds addition inquiry: whether MLX builds the fused gather's kernel (it has the source of its backend), which the testers and the benchmark ask before they pick the fused form
 
 # ---- the PCG reconstruction (one half's assembly after the reduction) ----
 # mask_mul, apply_normal, apply_normal_kernel, apply_precond and dot_real_volume take and return SIMPLE's host arrays
@@ -330,6 +335,7 @@ mlxf_toy_cartft_workspace cartft_workspace%get_seconds addition inquiry: the sec
 mlxf_toy_cartft_workspace cartft_workspace%get_counts addition inquiry: the entries evaluated and the tiles launched
 mlxf_toy_cartft_workspace cartft_workspace%message addition inquiry: the reason of the last refusal or failure
 mlxf_toy_cartft_workspace cartft_workspace%kill addition releases the cubes, the bank and the batch
+mlxf_toy_cartft_workspace cartft_kernel_builds addition inquiry: whether MLX builds the fused pose evaluation's kernel (it has the source of its backend), which the testers and the benchmark ask before they pick the fused form
 
 # ---- the Cartesian pose optimizer (src/main/cftc/simple_cartft_pose_opt.f90) ----
 mlxf_toy_cartft_pose_opt cartft_pose_opt simple_cartft_pose_opt cartft_pose_opt
@@ -414,3 +420,6 @@ mlxf_toy_reconstructor_workspace reconstructor_workspace%correct addition the st
 mlxf_toy_reconstructor_workspace reconstructor_workspace%set_form addition the form of the insertion and the pull's threadgroup; the pull's kernel object made once (the pre-pass's at its first batch)
 mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_pull addition the pull: a stencil pre-pass, then one thread per voxel adds a batch in SIMPLE's order, each voxel written once
 mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_null addition the null insertion: the batch uploaded, the grids unchanged (the variants' ceiling)
+mlxf_toy_reconstructor_workspace pull_spec addition the pull's kernel spec of a box and a tile, public because the CUDA sources' records (kernel_sources) compile it
+mlxf_toy_reconstructor_workspace prepass_spec addition the stencil pre-pass's kernel spec of a box and a capacity, public for the CUDA sources' records
+mlxf_toy_reconstructor_workspace pull_kernels_build addition inquiry: whether MLX builds the pull's and the pre-pass's kernels (it has their backend's sources), which the testers and the benchmark ask before they pick the pull

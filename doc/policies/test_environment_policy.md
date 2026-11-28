@@ -332,7 +332,12 @@ pixel-evaluation). A key a suite does not read stops it.
   `memory_size` keys (a CUDA GPU checks its `total_memory`, `free_memory` and `sm_XY` architecture instead), and
   the kernel wrapper's threadgroup above the device's limit (CUDA clips the block to the grid): with
   a GPU they run on Metal and skip by name on CUDA, without one they skip as the GPU-only checks do, and a
-  session's counts stay those of its backend. The
+  session's counts stay those of its backend. A toy's fused form (a kept custom kernel: the polar tail, the
+  pair-list kernel, the projector's gather, the pose evaluation, the reconstructor's pull) is picked by its
+  testers only where MLX builds its kernel (the kernel has the source of MLX's backend); elsewhere they skip it with
+  `SKIP: MLX refuses the fused form's kernel here: <the kernel>`. A kernel MLX refuses is a fallback, never a stop:
+  the toy prints the refusal and runs the graph form, and one GPU test per kernel shows it with the kernel's spec
+  forced to refuse (a spec without a source of either backend). The
   headless gate is reproduced on a Mac with `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"` around a
   build configured with `-DMLXF_REQUIRE_GPU=OFF`; the CPU-only gate with `scripts/ci_cpu_job.sh`, and on Linux with
   `scripts/ci_linux_job.sh` (the same job, then the embedding and off-state checks).
@@ -361,7 +366,8 @@ pixel-evaluation). A key a suite does not read stops it.
   plan names the points where the named-only form runs (a new machine, a phase exit);
   `check_test_registry.py` holds every `NAMED_ONLY` name to a `run_suite` row. Today: `unit_core
   suite=recovery_half` (and the toys' larger fixtures, e.g. `unit_kernels suite=cartft_calc_n64`). `unit_fast suite=kernel_sources` is named-only for another reason: every kernel of the
-  wrapper's tests carries a CUDA source, and a spec without its backend's source is refused through `status`;
+  wrapper's tests and every kept kernel of the toys carries a CUDA source, and a spec without its backend's source
+  is refused through `status`;
   with `records=<dir>` it writes one record per kernel application for `scripts/check_cuda_sources.sh`, which
   wraps each CUDA source as MLX does and compiles it with NVRTC for `sm_100a` and `sm_120a` on a machine without a
   GPU (compiled, not run). Its checks stay out of the fast gate so that the gate's counts are those of the base.

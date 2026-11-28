@@ -39,10 +39,11 @@ contains
         end select
     end subroutine wait_exp_mlx
 
-    ! auto: the pull on the GPU, the graph form on the CPU (the pull is a Metal kernel)
-    module subroutine set_insert_form_mlx( self, form, tile )
+    ! auto: the pull on the GPU, the graph form on the CPU (the pull is a GPU kernel)
+    module subroutine set_insert_form_mlx( self, form, tile, refuse )
         class(reconstructor), intent(inout) :: self
         integer,              intent(in)    :: form, tile(3)
+        logical, optional,    intent(in)    :: refuse
         integer :: f
         logical :: on_gpu
         on_gpu = mlx_default_device() == MLX_DEVICES%gpu
@@ -57,7 +58,7 @@ contains
         endif
         select type( ws => self%ws )
             type is( reconstructor_workspace )
-                call ws%set_form(f, tile)
+                call ws%set_form(f, tile, refuse=refuse)
                 self%nkernels = ws%nkernels
                 if( len(ws%message()) > 0 ) self%msg = ws%message()
             class default
@@ -175,9 +176,10 @@ contains
         self%msg = NO_MLX
     end subroutine wait_exp_mlx
 
-    module subroutine set_insert_form_mlx( self, form, tile )
+    module subroutine set_insert_form_mlx( self, form, tile, refuse )
         class(reconstructor), intent(inout) :: self
         integer,              intent(in)    :: form, tile(3)
+        logical, optional,    intent(in)    :: refuse
         self%msg = NO_MLX
     end subroutine set_insert_form_mlx
 

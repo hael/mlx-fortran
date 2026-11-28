@@ -340,7 +340,9 @@ roadmap, the history, the index. Exit: acceptance 3.
 | `src/core/fast/` | the kernel type and its tests | 3, 21 |
 | `src/defs/mlxf_defs.f90` | the kernel spec | 3 |
 | `src/test/framework/mlxf_test_utils.f90` | the fourth session | 2, 21 |
-| `src/test/framework/mlxf_test_defs.f90` | CUDA tolerances beside the Metal ones | 21 |
+| `src/test/framework/mlxf_test_defs.f90` | the kept kernels' tolerance notes, "CUDA: measured in Part C" (Phase 11); CUDA tolerances beside the Metal ones | 11, 21 |
+| `src/core/fast/mlxf_fast_tester.f90` | the kept kernels' lines in the named-only sub-suite `kernel_sources`, the list of the tree's CUDA sources that `check_cuda_sources.sh` compiles (decision 9) | 11 |
+| `scripts/toy_mirror.txt` | the mirror ledger's lines of decision 18's probes and the calculator's pair-kernel query | 11 |
 | `src/test/framework/mlxf_test_registry.f90` | a guard's device tag, if needed; the kernel guards renamed (decision 6) and the named-only sub-suite of the CUDA sources (decision 9) | 2, 3, 21 |
 | `src/test/framework/mlxf_abi_probe.c` | the CUDA handles | 3 |
 | `src/test/bench/mlxf_bench_polar_table.f90` | the memory budget on CUDA | 4 |
@@ -352,6 +354,7 @@ roadmap, the history, the index. Exit: acceptance 3.
 | `doc/quickstart.md` | the sessions row and its example, a verbatim run of `mlxf_example_errors.f90` (decision 5) | 2 |
 | `doc/api_reference.md` | regenerated (`scripts/generate_api_reference.py`): the public names of decisions 4 and 6 | 2, 3 |
 | `doc/policies/binding_contract_policy.md`, `doc/policies/test_environment_policy.md` | sections 4, 8, 10, 12, 17; the fourth session | 2, 3, 5, 26 |
+| `doc/policies/test_environment_policy.md` | decision 18's skip line (a fused form whose kernel is not built here) | 11 |
 | `doc/how2s/how2set_up_dev.md`, `README.md` | CUDA | 5, 26 |
 | `doc/collaboration/apple_questions.md` | an MLX question from E1; one found by the CUDA source check (decision 9) | 3, 21 |
 | `doc/code_base_map.md` | regenerated | 2, 3, 4, 5, 11, 26 |
@@ -1221,3 +1224,465 @@ What it means, in short:
   decision 18. K3's half without a listed pair was fixed in K3's result. Sound by the review: the backend selection,
   the kernel object's lifetime, the CUDA test kernels' guards, `check_cuda_sources.sh`'s wrapping, CMake and
   `build_mlx_deps.sh`.
+
+### Phase 10, the base: done (2026-11-28, 07:58 to 08:17 EST, dell2)
+
+Run `mlxf_cuda_twins`, first session, on dell2 (Ubuntu 26.04, kernel 7.0.0-44, Intel Core Ultra 7 366H, 16 cores,
+61 GB, no GPU, no driver). **Base `0e9ad43`** (K7 committed; K3, K5, K6 and K8 before it). Rulings: the standing
+ruling (decision 19), the plan's rulings of 2026-11-27 and the standing delegation, all already written into this
+plan; Phase 10 applied none (no stop, no file outside the table). Evidence:
+`/home/hael/agent_runs/mlxf_cuda_twins/scratch/keep/phase10/` (`keep/phase10/` below). About 19 minutes (*measured*)
+of the 30-minute box. Files changed: this note only, so nothing to format and macOS unaffected. The working tree
+started with four files modified by the maintainer (`CLAUDE.md`, the register, K8's report, rule `humandocs` in
+`check_rules.py`). They are not this run's and were left as they are; the static gate passes with them.
+
+Builds were configured by hand as Part A's were, against Part A's prefixes, read-only:
+`~/agent_runs/mlxf_cuda_prep/scratch/keep/deps/install-cpu` and `install-cuda-final` (with its `cuda-stub`). GNU
+Fortran 15.2 was used, with `TMPDIR` in the run's scratch. Script: `keep/phase10/base_builds.sh`; transcript:
+`base_builds.out`.
+
+**Finding: the base does not build with `MLXF_WERROR=ON` on GCC 15.2** (*measured*,
+`keep/phase10/werror_on_*.log`). The CPU-only Debug, the CPU-only Release and the CUDA Release builds all stop on
+`-Werror=uninitialized` at `src/test/toys/cartft/mlxf_toy_cartft_pose_opt.f90:148`
+(`batch%iptcl = [iptcl]`; the offset and bounds of a fresh local's allocatable component).
+
+Built again with `-DMLXF_WERROR=OFF` and every other option the same, the warnings are:
+- **Debug:** that site's three warnings, nothing else.
+- **Release (CPU-only and CUDA):** seven warnings at three sites. Besides `:148` (3), there are
+  `src/test/toys/cartft/mlxf_cartft_fixture.f90:124` (3: the result `fx` of `cartft_noisy_fixture`, its `obs`
+  component's offset and strides) and `:110` (1: the result of `cartft_recovery_fixture`).
+- **Elsewhere:** no other warning, the library's included. No C warning.
+
+All three sites are K5's (`913f560`). K5 postdates the base Part A measured here (`1426c10`), and the Mac builds with
+GNU Fortran 16.2, which does not warn. The sites look like GCC 15.2 false positives on the reallocation of an
+allocatable component: each component is assigned before it is read.
+
+This is not a stop. It is a measurement phase, no test failed, the cause is diagnosed, and the exit is the list. So
+the base was measured with `MLXF_WERROR=OFF`, and every warning is listed from the logs.
+
+**For Phase 11:** zero warnings is a gate no ruling waives (section 7), and dell2's CPU-only and CUDA builds fail it
+until these three sites build cleanly. They lie under `src/test/toys/cartft/`, the directory of K5's kept kernel. A
+form that assigns the same values (for example an explicit `allocate` before the element assignment) leaves macOS
+behaviour unchanged.
+
+| Build | Wall (load at start) | Warnings | Fast gate (wall) | CTest wall (longest entry) | Log |
+| --- | --- | --- | --- | --- | --- |
+| CPU-only Debug, from scratch | 5.1 s (0.59) | 3, one site | 13 of 13, `check_tree: passed` (37.9 s) | 29.9 s (`unit_kernels` 29.8 s) | `cpu_build_debug.log`, `fast_gate_debug.log` |
+| CPU-only Release, from scratch | 17.4 s (0.91) | 7, three sites | 13 of 13, `check_tree: passed` (17.3 s) | 9.1 s (`unit_kernels` 9.0 s) | `cpu_build_release.log`, `fast_gate_release.log` |
+| CUDA Release (`install-cuda-final`, `MLXF_CUDA_STUB_DIR`) | 18.0 s (3.22, after the Release gate) | the same 7 | linked, not run; only the driver's `libcuda.so.1` unresolved | - | `cuda_build_release.log`, `base_builds.out` |
+
+Both CPU-only trees were installed (`cpu_install_*.log`). All times are *measured*. Nothing else ran on the machine.
+
+**Every unit area on the CPU device** (`area_counts_cpu.md`, from `LastTest_cpu_{debug,release}.log` by Part A's
+`area_counts.py`, *exact*). Debug and Release are identical:
+
+| Entry | Groups | Assertions evaluated = passed | Skips | Against Part A's base (`1426c10`) |
+| --- | --- | --- | --- | --- |
+| `unit_core` | 7 | 159 | 4 GPU-only (Part A's four) | equal |
+| `unit_array` | 1 | 123 | - | equal |
+| `unit_ops` | 8 | 1,808 | - | +72, quality review `a988ff5` |
+| `unit_linalg` | 5 | 439 | - | +20, `a988ff5` |
+| `unit_fft` | 2 | 101 | - | equal |
+| `unit_compile` | 1 | 32 | - | equal |
+| `unit_transforms` | 2 | 167 | - | +14, `a988ff5` |
+| `unit_fast` | 2 | 47 | - | equal |
+| `unit_random` | 1 | 244 | - | equal |
+| `unit_io` | 1 | 481 | - | +6, `a988ff5` |
+| `unit_distributed` | 1 | 28 | - | equal |
+| `unit_kernels` | 23 | 2,907 | - | +11 groups, +1,941: the testers of K3, K5, K6 and K7 |
+| `object_contracts` | 34 guard members | 33 stopped with the hard-error status | 1, `guard_float64_on_gpu` | equal |
+
+So the base has **6,536 assertions in 54 groups and 34 guard members per build**, none failed. The five skips are
+Part A's, word for word (`GPU-only check on a CPU-only MLX build: ...`). These counts are Phase 11's reference for
+"CPU-only Linux unchanged".
+
+**`check_cuda_sources.sh`** on the CPU-only Release tree's records (`CUDA_HOME=/opt/cuda-12.9`, `MLX_SRC` the tag's
+archive; `keep/phase10/check_cuda_sources.log`):
+- `kernel_sources` 22 of 22 and 10 records;
+- 10 records times `sm_100a` and `sm_120a`, compiled with NVRTC and not run, every one as expected: the
+  negative-template record is MLX's (question 40) and the broken kernel is refused. That is Part A's result
+  (`gate5_cuda_sources.log`).
+- 9 s (*measured*).
+The records are the wrapper's test kernels only: no toy kernel has a CUDA source yet.
+
+**The kept kernels.** These were read from the K reports' verdicts and "For a CUDA twin" sections, and from every
+`mlx_custom_kernel_spec` built in `src/test/toys/`, `src/test/bench/` and `src/test/oracles/` (none in the oracles).
+A subagent swept the tree; the decisive lines were re-read here.
+
+| # | Kept by | Kernel (`name`) | File: builder | Built now | Default; selector |
+| --- | --- | --- | --- | --- | --- |
+| 1 | K1 (ruling R2; K7's decision 27 left it unchanged) | `draw_posterior_rvec`, `draw_posterior_rvec_rows` | `src/test/toys/polar/mlxf_toy_polarft_workspace_tail.f90`: `tail_spec(spec, rows)` | function form: `_tail.f90:124`, the rows variant at its first use `:139`; the pair tail (`rt = 1`, `bt` = the pair capacity) `mlxf_toy_polarft_workspace_lists.f90:135` | `graph`; `set_tail_form(POLARFT_TAILS%metal)`, refused off the GPU |
+| 2 | K2 | `fproject_polar_batch_opt_kernel` | `src/test/toys/projector/mlxf_toy_projector_workspace.f90`: `gather_spec` | function form, `fused_tile` (`:407`) | `graph`; `set_fproject_form(PROJ_FORMS%fused)`, refused off the GPU in `check_projection` |
+| 3 | K3 | `polar_pair_products` (the pair-list kernel) | `src/test/toys/polar/mlxf_toy_polarft_workspace_lists.f90`: `pair_spec` | function form, `:134`, again when the list outgrows the capacity | off; `set_neigh_cover('pairs')`, GPU and geometry mode only (`pair_refusal`) |
+| 4 | K5 | `cartft_pose_normal_terms_kernel` | `src/test/toys/cartft/mlxf_toy_cartft_workspace_fused.f90`: `cartft_fused_spec` | `%new(..., status=st)` in `kernel_for` (`mlxf_toy_cartft_workspace.f90:386`), at most 64 objects | `graph`; `set_eval_form(CARTFT_FORMS%fused)`, refused off the GPU |
+| 5 | K6 | `rec_insert_pull` | `src/test/toys/recon/mlxf_toy_reconstructor_workspace_pull.f90`: `set_form` (spec inline) | `%new(..., status=st)`, `:171` | **the default on any GPU**: `new_accumulator_mlx` sets `REC_FORMS%auto`, which is the pull on the GPU (`mlxf_toy_reconstructor_mlx.f90:27, 50-53`) |
+| 6 | K6 | `rec_stencil_prepass` | the same file: `make_prepass` (spec inline) | `%new(..., status=st)`, `:229`, at the first batch above the capacity | with 5 |
+
+None sets `cuda_source`, `header` or `shared_memory`.
+
+Not kept by any report, and not found in the tree as a toy form:
+- K4: its fused map reductions were deleted in K4's Phase 6.
+- K7 and K8: no kernel; their forms are MLX operations.
+
+**The report and the tree agree on every kernel.** Section 2, item 4 (written at `bb52e8f`) lists only 1 and 2; K3,
+K5 and K6 have kept 3 to 6 since.
+
+**The bench kernels, none kept as a form.** Each is a measurement instrument its run's report records:
+- `bench_insert_probe`: K2's protected-update probe, `insert_plane_atomic` and `_plain` (`probe_spec`).
+- `bench_reconstructor suite=probe`: K6's Phase 0, `rec_probe_coords`, `_inputs`, `_walk`, `_walk_lists` and
+  `_walk_count`.
+- `bench_kernel_forms`: rank 2f's suites, built in `mlxf_bench_kernel_forms_src.f90`:
+  - `forms_probe_group_sum`, `_simd`, `_tgmem`;
+  - `forms_tail_simd` (T1) and `forms_tail_plain` (T2);
+  - `forms_reduce_serial`, `_kahan`, `_tree`;
+  - the `_sizes` variants;
+  - `forms_select_thread`, `_simd`;
+  - `forms_insert_pull`, `_staged`.
+  Its report says no toy source, launch or default changed.
+
+So the tree holds no fused form that no report keeps. No stop.
+
+**Which tests and benches pick each fused form.** Every one chooses it by "the device is the GPU"
+(`devs(i) == MLX_DEVICES%gpu`, `mlx_default_device()`, `gpu_present()`), which a CUDA GPU also satisfies. None asks
+whether the kernel object was built.
+
+- **1:** the testers `polarft_calc` (`mlxf_toy_polarft_calc_tester.f90:104-108`), `eul_prob_tab`
+  (`mlxf_toy_eul_prob_tab_tester.f90:63-66`), `eul_prob_tab_neigh` (`CFG_METAL` on the GPU) and `polarft_tail` (its
+  GPU tests; on the CPU, its refusal test). The benches `bench_polar_table tail=metal` (suites `accuracy`, GPU only,
+  then `time`, `profile` and `neigh`) and `bench_kernel_forms suite=tail` (T0 and the rows variant).
+- **2:** the testers `projector` (fixtures, controls, repeatability, lifecycle, `test_forms_agree` and
+  `test_workspace_resize` on the GPU; `test_fused_refusals` on every device) and `projector_chain`. The benches
+  `bench_projector form=fused` (`time`, `chain`, `accuracy`) and `bench_kernel_forms suite=sizes` (`g0`).
+- **3:** the tester `eul_prob_tab_neigh`, `run_driver` (`mlxf_toy_eul_prob_tab_neigh_tester.f90:641-651`: cover
+  `pairs` under both tails on the GPU, the zero cone, the refusals). The bench `bench_polar_table suite=neigh
+  lists=pairs`.
+- **4:** the testers `cartft_calc` and `cartft_pose_opt` (the loop `merge(2, 1, devs(i) == MLX_DEVICES%gpu)`), the
+  named-only `cartft_calc_n64` and the seam's `test_cartft`. The bench `bench_cartft form=fused` (`time`, `sweep`,
+  `stages`).
+- **5 and 6, through the default:** the testers `reconstructor` and `reconstructor_n16` (the form `pull gpu`, the
+  batch splits, the tile shapes), their `test_driver`, and the seam's `test_reconstructor`. The toy driver
+  `calc_3Drec` (`init_state_half_rec`). The bench `bench_reconstructor` suites `accuracy`, `repeat` and `driver`,
+  whose `form=` defaults to `pull` on the GPU (`mlxf_bench_reconstructor.f90:864`).
+
+**Metal features of each kept source, and what a CUDA twin needs.** The reports' "For a CUDA twin" sections were
+checked against the sources, and MLX 0.32.4's CUDA headers were read (*exact*).
+
+Common to every kernel:
+- **Thread indices.** `thread_position_in_grid` becomes `blockIdx * blockDim + threadIdx`. CUDA launches whole
+  blocks, so every grid dimension needs its guard.
+- **The complex type.** `complex64_t` is `cuda::std::complex<float>` on CUDA (`mlx/backend/cuda/device/complex.cuh`;
+  not `float2`, as K5's report has it). It reads through `.real()` and `.imag()`, where Metal's type has the fields
+  `.real` and `.imag`.
+- **The shape arrays.** MLX passes the `<name>_shape` arrays on both backends.
+
+By kernel:
+1. **The tail.**
+   - Metal: `thread_position_in_grid.x`; `raw_shape`; a 32-bit `uint` row index `e * nrots` with the guard
+     `e >= raw_shape[0] * rt`; plain `fma`, `metal::precise::exp`, `metal::max`; a compensated sum; an `int32`
+     output. No threadgroup memory, SIMD-group function, atomic or complex value.
+   - CUDA: `fmaf`, `expf` (not `__expf`), `fmaxf`.
+   - Host guard: `TAIL_INDEX_MAX` (`2^32 - 1` on `rt * bt * 2 pftsz`, `_tail.f90:15, 113`). The pair tail bypasses
+     that check, but `PAIR_GRID_MAX` bounds its rows below `2^27` (*derived*).
+2. **The gather.**
+   - Metal: `thread_position_in_grid.x` and `.y`; `metal::sign`, `floor`, `fabs`, `max`; complex input and output;
+     `uint` positions; the guard `p >= NPTS` on x only; templates `E`, `L`, `NPTS`, `PADS3`. No threadgroup memory,
+     SIMD-group function or atomic.
+   - CUDA: `floorf`, `fabsf`, `fmaxf`. CUDA has no `sign`, so it is written out. The y dimension needs a guard as
+     well.
+   - Host guard: every tap is checked inside the cube.
+3. **The pair-list kernel** (K3's section).
+   - Metal: a SIMD group per (pair, bin) through `thread_index_in_simdgroup` and `/ 32`; `simd_sum` twice; `fma`;
+     `init_value = 0`; the guard `g >= np * n1`; only lane 0 writes.
+   - CUDA: a warp (`threadIdx.x % 32`). The sum is a `__shfl_down_sync` tree or `cg::reduce` over a 32-thread tile;
+     `__reduce_add_sync` does not apply, being integer-only. A sum left in lane 0 suffices.
+   - **Decision 18's index guard is missing.** The `uint` offsets `ia = (p n1 + k) gk` into the particle terms and
+     `ib = ((t n1 + k) 2 rt + c) gk`, `ic = ib + rt gk` into the resident bank are not checked on the host.
+     `PAIR_GRID_MAX` (`_lists.f90:17`, checked at `:129`) bounds the grid only. Confirmed in the source.
+4. **The fused pose evaluation** (K5's section).
+   - Metal: `threadgroup float shm[NSG * NS]` with `threadgroup_barrier`; `simd_sum`, `thread_index_in_simdgroup`,
+     `simdgroup_index_in_threadgroup`; `metal::rint` and `metal::precise::cos` and `sin`; complex `bank` and `obs`;
+     `uint` positions; a guard `e >= cnt[0]` that is uniform per threadgroup; templates `NPIX`, `EE`, `OFF`, `TG`,
+     `NSG`, `NS`, `EUCLID`, `PART`, `COMP`.
+   - CUDA: `__shared__` and `__syncthreads()` (the early return is uniform per block, as on Metal); warp sums;
+     `rintf`, `cosf`, `sinf`.
+   - Host limits: the threadgroup is a multiple of 32 and at most 1,024, CUDA's block limit too; positions past
+     32 bits are refused (`huge(1_int32)`).
+5. **The pull** (K6's section).
+   - Metal: `uint3` `thread_position_in_grid` and `thread_position_in_threadgroup`, the tile's origin as their
+     difference (K6's edge-group trap); `metal::fma`, `sqrt`, `fabs`, `floor`; complex `num`, `cpl` and `onum`; a
+     three-dimensional guard; the template `N`; the threadgroup is the tile (8 x 8 x 8 = 512).
+   - CUDA: `blockIdx * blockDim`, the threadgroup being whole blocks; `fmaf`, `sqrtf`, `fabsf`, `floorf`.
+   - Acceptance: the host route's bits are the twin's test.
+6. **The pre-pass.**
+   - Metal: `uint3` `thread_position_in_grid`; `metal::fma`, `round`, `max`, `precise::divide`; `int32` and `float`
+     outputs; the grid `[2 nyq + 1, 2 nyq, cap]` in threadgroups of `[32, 8, 1]`.
+   - CUDA: `fmaf`, `roundf` (half away from zero on both), `fmaxf`, `__fdiv_rn`; a guard on all three dimensions.
+
+**What decision 18 meets in the tree, for Phase 11** (read here, nothing changed):
+- **(a)** Kernels 1 to 3 are built by the function form, which stops on a refusal. Kernels 4 to 6 take `status=`,
+  but none runs the graph form after a refusal:
+  - 4 fails the evaluation with status 1 and a message.
+  - 5 leaves the form at `pull` with a message. The first insertion then builds the pre-pass, which is refused too,
+    and applies the empty kernel, which stops (`require_kernel`, `src/core/fast/mlxf_fast.f90:397-402`).
+  - Since `auto` chooses the pull on any GPU, a CUDA GPU without these twins stops every reconstructor test and
+    the `calc_3Drec` driver, not only a fused form someone asked for.
+- **(b)** No tester asks whether the kernel object was built (above).
+- **(c)** No test shows a refusal falling back.
+- **Bench forms derived from kept specs.** `tail_simd_spec` and `tail_plain_spec` copy `tail_spec`'s spec, and
+  `sizes_in_input` copies `gather_spec`'s (`mlxf_bench_kernel_forms_src.f90`). Each replaces only the Metal source,
+  name, launch or templates, so once 1 and 2 carry a CUDA source these forms would carry a source that is not
+  theirs. Metal is unaffected.
+- **The source check reaches no toy kernel.** `check_cuda_sources.sh` compiles the records that `record_kernel`
+  writes in the sub-suite `unit_fast suite=kernel_sources`. Both are in `src/core/fast/mlxf_fast_tester.f90`,
+  whose rows are Phases 3 and 21, and the sub-suite is registered in `mlxf_test_registry.f90` (Phases 2, 3, 21).
+  The kept kernels' records, their specs with their inputs' dtypes and ranks, need a writer that Phase 11's rows
+  (`check_cuda_sources.sh`, `src/test/toys/`, `src/test/bench/`) do not hold yet. The file is added to Phase 11's
+  row before its edit, with its reason, or it is the controller's to rule.
+
+Decisions taken under delegation:
+
+- **The base measured with `MLXF_WERROR=OFF`**, every warning listed, after the `-Werror` builds were kept as
+  evidence. The reasons are above. Zero warnings is left for Phase 11 to meet, not waived.
+- **The pair tail and the rows variant count as K1's kernel**: the same builder and source.
+- **The bench kernels are listed, not kept**: each is its run's recorded measurement, outside every toy's forms.
+- **The named-only sub-suites were not run**, since the phase asks for the fast gate and every unit area's counts.
+  On a CPU-only MLX no tester picks a fused form, so none of them reaches a kernel here.
+
+Exit:
+
+- The base is pinned: `0e9ad43`, K7 committed. Met.
+- The base is measured on dell2: met, apart from `-Werror`. The CPU-only Debug and Release builds pass the fast gate
+  at 13 of 13, with identical counts. The CUDA Release links. `check_cuda_sources.sh` passes on Part A's records.
+  The `-Werror` failure is recorded and handed to Phase 11.
+- The list: met. Six kept kernels from five K runs, every one in agreement with its report, each with its file,
+  builder, testers, benches, Metal features and CUDA needs.
+- The static gate passes (`keep/phase10/check_tree_end.log`).
+
+What it means, in short:
+
+- Phase 11 owes six CUDA sources, not the two section 2 named: K1's tail, K2's gather, K3's pair-list kernel, K5's
+  pose evaluation and K6's pull with its pre-pass.
+- K6's pull is the GPU default, so decision 18's fallback is not optional for it. Without a twin or the fallback, a
+  CUDA GPU stops the reconstructor at its first insertion.
+- On dell2 the base builds and passes, but not warning-free. Three K5 lines meet a GCC 15.2 false positive that the
+  Mac's GCC 16.2 does not raise, and Phase 11 must clear them to keep its zero-warning gate.
+
+### Phase 11, the CUDA sources: done (2026-11-28, 08:15 to 09:20 EST, dell2)
+
+Same session's run, second phase; base `0e9ad43`. Rulings: none new; the standing ruling's "a kernel's Metal source,
+CUDA source, launch spec and graph form kept together" is what each kernel's file now holds. Evidence:
+`/home/hael/agent_runs/mlxf_cuda_twins/scratch/keep/phase11/` (`keep/phase11/` below). About 65 minutes
+(*measured*) of the 150-minute box. Nothing ran on a GPU: every CUDA source is compiled by `check_cuda_sources.sh`
+(NVRTC, MLX's wrapping and options), never run, and every GPU branch of the testers is compiled here and run first on
+the M5 (Metal) and in Part C (CUDA). Files changed: the 40 Fortran files under `src/test/toys/`, `src/test/bench/`,
+`src/core/fast/mlxf_fast_tester.f90` and `src/test/framework/mlxf_test_defs.f90` that `git status` lists, the
+mirror ledger, the test policy, the code map and this note; no new file.
+
+**Rows added to the file table** before their files were edited (each the phase's own scope):
+- `src/test/framework/mlxf_test_defs.f90` gains Phase 11: the kept kernels' tolerance notes, which this phase's text
+  names.
+- `src/core/fast/mlxf_fast_tester.f90`, Phase 11: `kernel_sources` is decision 9's list of the tree's CUDA sources
+  ("a kernel added adds its line here"); without the kept kernels' lines `check_cuda_sources.sh` cannot compile them,
+  and acceptance 2 could not be shown.
+- `scripts/toy_mirror.txt`, Phase 11: the mirror ledger's lines of the new public probes, spec builders and the
+  calculator's query (rule `mirror`).
+- `doc/policies/test_environment_policy.md`, Phase 11: decision 18's skip line and fallback.
+
+**The CUDA sources** (each beside its Metal source in the same file, set as `spec%cuda_source` by the same builder):
+
+| Kernel | File | What the CUDA source changes from the Metal one |
+| --- | --- | --- |
+| K1 tail and its rows variant | `mlxf_toy_polarft_workspace_tail.f90` | the pair from `blockIdx * blockDim + threadIdx`; `unsigned int` for `uint` (a local `typedef`: CUDA has no `uint`); `fmaf`, `expf` (MLX compiles without fast math), `fmaxf`; assembled as `tail_source` is, the backend-neutral pieces shared |
+| K3 pair-list kernel | `mlxf_toy_polarft_workspace_lists.f90` | a warp per (pair, bin), `threadIdx.x % 32` for the lane, `simd_sum` as a `__shfl_down_sync` tree to lane 0 (all 32 lanes of a warp share the pair, so whole warps return past the pairs); `fmaf`; `init_value` as before |
+| K2 gather | `mlxf_toy_projector_workspace.f90` | point and direction from block and thread; `sign` written out (0 at 0), `floorf`, `fabsf`, `fmaxf`; `complex64_t`'s `real()` and `imag()` (MLX's CUDA type is `cuda::std::complex<float>`) |
+| K5 pose evaluation | `mlxf_toy_cartft_workspace_fused.f90` | a block per entry; `__shared__` and `__syncthreads()` for the threadgroup array and barrier; lanes and SIMD groups as warps (the threadgroup is a multiple of 32); `simd_sum` as a shuffle tree; `rintf`, `cosf`, `sinf`; `real()`/`imag()`. The pixel loop was derived from the Metal one by seven token replacements, shown by a diff |
+| K6 pull and pre-pass | `mlxf_toy_reconstructor_workspace_pull.f90` | the thread's place from block and thread, the tile's origin `blockIdx * blockDim` (MLX launches whole blocks; the grid guards return the rest); `sqrtf`, `fabsf`, `floorf`, `fmaf`, `roundf`, `fmaxf`, `__fdiv_rn` (IEEE division for `precise::divide`); `real()`/`imag()`; the backend-neutral pieces shared. Spec builders `pull_spec` and `prepass_spec` replace the inline specs (same fields) |
+
+Every Metal source is unchanged byte for byte: 23 Metal string constants evaluated from HEAD and from the tree are
+identical (`keep/phase11/metal_sources_unchanged.py`, `.log`, *exact*), and the Metal assembly lines are untouched.
+
+**Decision 18:**
+- **(a) Built with a status, a refusal a fallback.** Each build site calls `%new(spec, status=st)`. On a refusal the
+  toy prints one line (the record: the toy, the kernel and MLX's message) and runs its graph form: the tail's
+  workspace compiles the graph tail (`finish_tiles` compiles it whenever the form is not the fused one); the
+  projector gathers by the graph from that tile on; the pose evaluation evaluates the graph; the reconstructor's
+  pull or pre-pass leaves the graph form. K3's graph form is the list route: the neighbourhood driver asks the
+  calculator `pair_kernel_refused()` (true only on the MLX backend's GPU when MLX refuses the kernel) and fills the
+  cones by the route, so that the CPU device keeps its "GPU only" refusal. The rows variant and the listed rows'
+  tail share the entries-only tail's sources, so MLX refuses them only where it refused that one: their build is
+  checked and a refusal fails the block with a message, never a stop.
+- **(b) The testers.** Each picks a fused form only where its probe is true (`tail_kernel_builds`,
+  `pair_kernel_builds`, `gather_kernel_builds`, `cartft_kernel_builds`, `pull_kernels_build`: the kernel's spec built
+  and killed with a status), and prints `SKIP: MLX refuses the fused form's kernel here: <kernel>` otherwise:
+  `polarft_calc`, `eul_prob_tab`, `eul_prob_tab_neigh` (the tail and the pairs), `polarft_tail`, `projector` and
+  `projector_chain`, `cartft_calc` and `cartft_calc_n64`, `cartft_pose_opt`, the seam's `test_cartft`, and the
+  reconstructor's `graph_forms`. On Metal and with the twins on CUDA every probe is true.
+- **(c) One test per kernel, on the GPU:** `test_tail_refusal` (`polarft_calc`: entries and rows bit for bit those of
+  the compiled tail), `test_pairs_refusal` (`eul_prob_tab_neigh`: the pair cover's listed entries bit for bit the
+  route's), `test_gather_refusal` (`projector`: the sections bit for bit the graph's), `test_fused_refusal`
+  (`cartft_calc`: the terms bit for bit the graph's), `test_pull_refusal` (reconstructor: inserted without a stop, no
+  pre-pass made, judged by the graph form's frozen GPU rows; the GPU's scatter-add is not bit-repeatable). The
+  refusal is forced by the optional `refuse` argument of the form selectors (`set_tail_form`, `set_fproject_form`,
+  `set_eval_form`, `set_insert_form`; the host fixture's `fill_polarft_neigh_table`), which builds each kernel from
+  a spec holding only its name: no source of either backend, so MLX refuses it on every backend without a platform
+  branch.
+- **The pair-list kernel's index guard:** `pair_refusal` refuses a block whose resident tiles or particle terms
+  exceed `TAIL_INDEX_MAX` floats (the `uint` offsets `ia`, `ib`, `ic`); the constant moved to the parent module so
+  that both submodules read it.
+
+**The benches:** `bench_polar_table` (`tail=metal`, `lists=pairs`), `bench_projector` and `bench_cartft`
+(`form=fused`) and `bench_reconstructor` (`form=pull`, its GPU default) refuse with a line where the probe is false,
+so that a fallback is never timed under the fused form's name (Part C's E6). The kernel-forms bench's derived specs
+(`tail_simd_spec`, `tail_plain_spec`, `sizes_in_input`) drop the CUDA source they inherit from the kept spec: it is not
+theirs.
+
+**The records:** `kernel_sources` (named-only) records eight more applications, the six kept kernels at small sizes
+with their inputs' dtypes and ranks (the tail and its rows variant, the pair-list kernel, the gather, the pose
+evaluation in its Euclidean compensated and correlation plain launches, the pull, the pre-pass): 38 checks (*exact*).
+
+**The base's warnings:** the three GCC 15.2 `-Wuninitialized` sites of Phase 10 are gone, the values the same:
+`refine_pose` allocates its batch of one before the element assignments; the fixture's last step (the recovery
+fixture's starts, the noisy fixture's noise) runs at the end of `build` through `spec(6)`, the same calls in the
+same order on the same random sequence. Three other forms were tried first and left warnings (`intent(out)`, a local
+copy, explicit allocations of `vol` and `ctf`).
+
+**Tolerance notes:** the notes on `PROJ_FIXTURE_ERR`, `POLARFT_TAIL_ROW_TOL` and its rotation counts,
+`POLAR_NEIGH_PAIR_ROW_TOL`, the cartft tolerances and `REC_INS_TOLERANCES` read "CUDA: measured on a CUDA device when
+the ... CUDA source first runs there, recorded beside this value".
+
+**Evidence** (*measured*; nothing on a GPU):
+
+| Check | Result | Log |
+| --- | --- | --- |
+| CPU-only Debug, from scratch, `MLXF_WERROR=ON` | 5.1 s (load 0.16), 0 warnings; fast gate 13 of 13, `check_tree: passed`, 30.9 s (CTest 22.8 s); installed | `cpu_build_debug.log`, `fast_gate_debug.log` |
+| CPU-only Release, from scratch, `MLXF_WERROR=ON` | 17.8 s (load 0.66), 0 warnings; fast gate 13 of 13, 17.2 s (CTest 9.0 s); installed | `cpu_build_release.log`, `fast_gate_release.log` |
+| Counts against Phase 10 | identical in both builds (*exact*): 6,536 assertions in 54 groups, 34 guard members, the same five skips; no fallback line | `area_counts_cpu.md` |
+| CUDA Release / Debug (`install-cuda-final`, `MLXF_CUDA_STUB_DIR`), `MLXF_WERROR=ON` | 17.4 s (load 2.29) / 5.2 s, 0 warnings, `mlxf_test_exec` linked, only the driver's `libcuda.so.1` unresolved; not run | `cuda_build_{release,debug}.log`, `builds.out` |
+| `check_cuda_sources.sh` (CPU-only Release's records) | 18 records x `sm_100a`, `sm_120a`: the ten of the wrapper's tests as in Phase 10, and the eight kept-kernel applications compiled, every one as expected; 18 s | `check_cuda_sources.log` |
+| its plant (`--plant`) | 19 records, the planted one fails on both architectures: exit 1 | `check_cuda_sources_plant.log` |
+| `unit_kernels suite=cartft_calc_n64` (Release, CPU) | 44 of 44, 12 s | `named_cartft_calc_n64_release.log` |
+| Metal sources | 23 constants identical to HEAD | `metal_sources_unchanged.log` |
+| Static gate | passed (every rule, the mirror ledger with its nine new lines) | `check_tree_end.log` |
+
+All of the table is the final tree's (`builds.out`); the first run, before the review's fixes, had the same results
+(`builds_first.out`).
+
+**Review.** A subagent read the diff against decisions 6, 9 and 18, MLX's CUDA launch and the house rules, without my
+conclusions. It found no bug on Metal and none on CUDA: the CUDA sources translate the built-ins correctly, every
+guard holds under MLX's launch, the shuffles run on whole converged warps, no fallback path still stops, and every
+existing test runs unchanged on Metal. Fixed after it:
+- a change of `refuse` now releases the pose evaluation's cached kernel objects and makes the gather's again (a
+  fused run of the same shape before it would have used the built kernel), and `polarft_calc%new` forgets it;
+- `pair_grown` counts a growth only once its kernels are built;
+- `test_pairs_refusal` also asserts the route's occupancy (the pair cover's would differ), and `test_gather_refusal`
+  projects in tiles of two directions, so that the refusal falls on the first tile and the graph form serves the
+  next;
+- `bench_kernel_forms` refuses up front where MLX refuses its Metal-only forms (a CUDA build), instead of stopping at
+  its first form;
+- nits: file headers kept at HEAD's length, two ledger lines and a tester's header no longer say "Metal kernel",
+  the polar workspace's type comment names `refuse_kernels`.
+Left as they are, with their reasons:
+- **The pre-pass's own fallback is never run by a test.** It shares the pull's sources, so MLX refuses it only with
+  the pull, which falls back first; its branch (the graph form inserts the batch) is checked by the compiler and by
+  reading.
+- **`mlxf_fast_tester.f90` imports the toys' spec builders:** `kernel_sources` is the tree-wide list decision 9 names.
+
+**For Part C** (found here, not measurable here):
+- MLX passes no `--fmad=false` to NVRTC, so `a*b + c` contracts to FMA where the source does not pin it (the pose
+  evaluation's sums, the gather's coordinate, the pull's culls and candidate window). It is rounding-level and falls
+  under decision 12; the pull's terms and the pre-pass pin every multiply-add with `fmaf`, so its identity with the
+  host route should hold.
+- CUDA caps `gridDim.y` and `z` at 65,535: the gather's directions per tile and the pre-pass's plane copies per batch
+  must stay below it (Metal has no such cap). A launch above it fails with a status (a message, not a stop).
+
+**Why macOS is unaffected, change by change:**
+- **The CUDA sources** are read only on a CUDA build (`backend_source`): on Metal the spec's `source`, unchanged, is
+  what MLX compiles.
+- **The status builds:** on Metal every kept spec has its source, so `%new(..., status=)` builds exactly the object
+  the function form built, and the code after it runs as before. The fallback branches run only on a refusal; the
+  only refusal on Metal is the forced one of the (c) tests.
+- **The probes** build and kill a kernel object without compiling it (MLX compiles at the first evaluation) and are
+  true on Metal, so every tester runs every fused-form test it ran before, and no SKIP line appears.
+- **The `refuse` arguments** are optional and absent everywhere but in the (c) tests; the reconstructor's
+  `set_form` keeps its early return, now also asking that `refuse` is unchanged (false both times on Metal).
+- **The pair-list guard** refuses only blocks past 2^32 floats, which the `uint` offsets of the Metal source read
+  wrongly before.
+- **The benches** refuse only where a probe is false; the derived kernel-forms specs drop a CUDA source Metal never
+  reads.
+- **The fixture and pose-batch edits** assign the same values in the same order (the warnings' fix).
+- **Metal's counts:** `unit_kernels` gains exactly the five (c) tests' assertions on a GPU (the projector's 3, the
+  pairs' 3, the pose evaluation's 2 plus its fixture's, the tail's 6 with its scoring, the pull's 2 plus its
+  `judge_grids`); no other entry, test group or digest line changes. The identity set prints no line from them.
+
+Decisions taken under delegation:
+
+- **The fallback test's switch is an optional `refuse` on the existing form selectors**, not a new setter: no new
+  public procedure, and the forced refusal is a spec without any source, refused by MLX on every backend, so no
+  platform branch enters a toy.
+- **K3's fallback is the driver's** (`pair_kernel_refused`, the GPU only): the list route is the pair-list kernel's
+  graph form, and the CPU device keeps the refusal `test_refusals` asserts.
+- **The (c) tests run in the regular testers' GPU branches**, not in a named-only sub-suite: they are cheap, decision 18
+  keeps them, and they run wherever a GPU does (the M5's gate and Part C's E1). Metal's `unit_kernels` count grows by
+  them alone; CPU-only counts are unchanged.
+- **The records of the kept kernels in `kernel_sources`**, the existing decision-9 list, rather than a second
+  sub-suite: one record writer, no new registry entry, and Part C's E1 runs it already.
+- **Explicit CUDA sources**, not a Metal-emulating prelude: the plan asks for renamed built-ins, and a reviewer reads
+  each difference; long pieces were derived by named token replacements and diffed.
+- **The tolerance notes' wording** names the measurement without citing the plan (the skill's comment rule); the plan's
+  "CUDA: measured in Part C" is what it means.
+- **The benches refuse rather than fall back:** a timed fallback would be reported under the fused form's name.
+- **The warnings' fix** moves the fixture's last step into `build` (`spec(6)`), the one form that cleared GCC 15.2.
+
+Exit:
+
+- Acceptance 2's first half: every kept kernel's CUDA source compiles for `sm_100a` and `sm_120a`
+  (`check_cuda_sources.sh`, 8 kept-kernel records of 18, compiled, not run), and the plant fails. Met.
+- "A refused kernel runs its graph form (decision 18 (c)) in every suite that picks a fused form": the fallback is in
+  every toy that builds a kept kernel and the gates in every tester and bench that picks a fused form; the (c) tests
+  are compiled here and run on a GPU only (M5, Part C).
+- The CPU-only builds at Phase 10's counts, the CUDA builds linking, zero warnings in all four: met.
+- The macOS identity set unchanged: the Metal sources are identical and no new test prints a digest line; the
+  controller's M5 run is the check.
+
+What it means, in short:
+
+- Each kept kernel now carries both sources in one spec, and MLX's CUDA backend will compile every one of them as
+  NVRTC compiled them here. Nothing has run on a GPU.
+- A CUDA build without a twin, or after decision 13 deletes one, no longer stops: the toy prints the refusal and
+  runs its graph form, the testers skip the fused form by name, and the benches refuse to time it.
+- dell2's builds are warning-free again with warnings as errors.
+
+### Phase 12, the record: done (2026-11-28, 09:16 to 09:22 EST, dell2)
+
+Same run, last phase of Part B; base `0e9ad43`. Rulings: none new. Evidence:
+`/home/hael/agent_runs/mlxf_cuda_twins/scratch/keep/phase12/` (the static gate's log). About 6 minutes (*measured*)
+of the 45-minute box. Documents only, so nothing was built and macOS is unaffected (no script, build file or source
+changed in this phase).
+
+Files changed:
+- `doc/implementation_notes/completed/mlxf_cuda_report.md`: Part B as a part of its own after Part A. Part A's
+  sections move one heading level down under a title for both parts; their text is unchanged. Part B holds what was
+  learned first, each kernel's CUDA source and what Part C must measure, the phases with their diffs, the decisions
+  taken under delegation, the deviations, the evidence against the base, what is left open, and the commit message.
+- `doc/implementation_notes/planned/mlxf_roadmap.md`: rank 5b's row, beside rank 5a's.
+- `doc/implementation_notes/README.md`: the index's CUDA line names Part B's delivery.
+- `doc/history/2026-11.md`: the delivery, 2026-11-28.
+- this note: this entry.
+
+Decisions taken under delegation:
+- **One report, a part per run:** Part B is appended to Part A's report, as the file table's row ("a part per run")
+  says, with Part A's headings one level down so that the two parts nest.
+- **Rank 5b as a row of its own**, as rank 5a has one.
+- **The commit message names no new file:** Part B added none (`git status` lists modified files only).
+
+Exit:
+- The report's section: met (Part B of `completed/mlxf_cuda_report.md`).
+- Progress: met (Phases 10 to 12).
+- A commit message: met, in the report, without attribution or co-author line, "New files: none."
+- The static gate passes (`keep/phase12/check_tree_end.log`).
+
+What it means, in short:
+- Part B is delivered in the working tree: the six kept kernels carry CUDA sources that compile as MLX will compile
+  them, and a CUDA build without a twin falls back to the graph forms instead of stopping.
+- What waits: the controller's macOS gates on the M5, then Part C at work, which must add the pair-list kernel, the
+  pose evaluation and the pull to the session's E6 before it can judge them by the 30 % rule.

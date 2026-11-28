@@ -48,6 +48,8 @@ integer,      parameter :: NOISY_SEED_OFFSET    = 200
 integer,      parameter :: BENCH_BOX         = 160
 integer,      parameter :: BENCH_KFROMTO(2)  = [2, 62]
 integer,      parameter :: BENCH_SEED_OFFSET = 300
+! the fixture's last step (spec(6) of build): none, the recovery fixture's starts, the noisy fixture's noise
+integer, parameter :: FINISH_NONE = 0, FINISH_STARTS = 1, FINISH_NOISE = 2
 ! the middle fixture: box 64, shells 2 to 25, eight particles of alternating multiples, two poses each
 integer,      parameter :: MIDDLE_BOX       = 64
 integer,      parameter :: MIDDLE_KFROMTO(2) = [2, 25]
@@ -73,7 +75,8 @@ contains
         real(real64)         :: mults(size(SMALL_MULTS_EUCLID))
         mults = SMALL_MULTS_EUCLID
         if( objfun == OBJFUN_CC ) mults = SMALL_MULT_CC
-        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed], mults, SMALL_NPOSE)
+        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed, FINISH_NONE], mults, &
+            &SMALL_NPOSE)
     end function cartft_terms_fixture
 
     ! the middle fixture for objfun, seed seed: box 64, eight particles, two poses each
@@ -86,7 +89,8 @@ contains
         do i = 1, MIDDLE_NPTCLS
             mults(i) = MIDDLE_MULTS(1 + modulo(i - 1, size(MIDDLE_MULTS)))
         end do
-        call build(fx, prob, [MIDDLE_KFROMTO(1), MIDDLE_KFROMTO(2), objfun, MIDDLE_BOX, seed], mults, MIDDLE_NPOSE)
+        call build(fx, prob, [MIDDLE_KFROMTO(1), MIDDLE_KFROMTO(2), objfun, MIDDLE_BOX, seed, FINISH_NONE], mults, &
+            &MIDDLE_NPOSE)
     end function cartft_middle_fixture
 
     ! the bench's accuracy fixture for objfun, seed seed: box 160, shells 2 to 62, eight particles, two poses each (the
@@ -100,8 +104,8 @@ contains
         do i = 1, MIDDLE_NPTCLS
             mults(i) = MIDDLE_MULTS(1 + modulo(i - 1, size(MIDDLE_MULTS)))
         end do
-        call build(fx, prob, [BENCH_KFROMTO(1), BENCH_KFROMTO(2), objfun, BENCH_BOX, seed + BENCH_SEED_OFFSET], mults, &
-            &MIDDLE_NPOSE)
+        call build(fx, prob, [BENCH_KFROMTO(1), BENCH_KFROMTO(2), objfun, BENCH_BOX, seed + BENCH_SEED_OFFSET, &
+            &FINISH_NONE], mults, MIDDLE_NPOSE)
     end function cartft_bench_fixture
 
     ! the small recovery fixture for objfun, seed seed: eight noise-free particles (the model, times 2.5 for the
@@ -114,9 +118,8 @@ contains
         real(real64)         :: mults(RECOVERY_NPTCLS)
         mults = 1._real64
         if( objfun == OBJFUN_CC ) mults = SMALL_MULT_CC
-        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed + RECOVERY_SEED_OFFSET], &
-            &mults, 2)
-        call select_starts(fx, prob)
+        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed + RECOVERY_SEED_OFFSET, &
+            &FINISH_STARTS], mults, 2)
     end function cartft_recovery_fixture
 
     ! the small noisy fixture for objfun, seed seed: four particles as the recovery fixture's plus seeded noise of
@@ -128,9 +131,8 @@ contains
         real(real64)         :: mults(NOISY_NPTCLS)
         mults = 1._real64
         if( objfun == OBJFUN_CC ) mults = SMALL_MULT_CC
-        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed + NOISY_SEED_OFFSET], &
-            &mults, 2)
-        call add_noise(fx)
+        call build(fx, prob, [merge(0, 1, objfun == OBJFUN_CC), SMALL_KTO, objfun, SMALL_BOX, seed + NOISY_SEED_OFFSET, &
+            &FINISH_NOISE], mults, 2)
     end function cartft_noisy_fixture
 
     ! seeded complex Gaussian noise of NOISE_SHARE times each particle's power over the band, drawn on the half plane
@@ -178,12 +180,12 @@ contains
         in_band = sh >= fx%kfromto(1) .and. sh <= fx%kfromto(2)
     end function in_band
 
-    ! the fixture of kfromto(1:2), the objective, the box and the seed in spec(5), one particle per multiple, npose
-    ! poses per particle; prob is the oracle problem of its volume and band
+    ! the fixture of kfromto(1:2), the objective, the box, the seed and the last step (FINISH_*) in spec(6), one
+    ! particle per multiple, npose poses per particle; prob is the oracle problem of its volume and band
     subroutine build( fx, prob, spec, mults, npose )
         type(cartft_fixture),      intent(inout) :: fx
         type(oracle_pose_problem), intent(inout) :: prob
-        integer,                   intent(in)    :: spec(5)
+        integer,                   intent(in)    :: spec(6)
         real(real64),              intent(in)    :: mults(:)
         integer,                   intent(in)    :: npose
         real(real64),    allocatable :: vol(:,:,:), ctf(:,:)
@@ -262,6 +264,8 @@ contains
                 call draw_pose(fx, i, p)
             end do
         end do
+        if( spec(6) == FINISH_STARTS ) call select_starts(fx, prob)
+        if( spec(6) == FINISH_NOISE ) call add_noise(fx)
     end subroutine build
 
     ! evaluation pose p of particle i drawn about its planted pose: a rotation vector of seeded direction and a

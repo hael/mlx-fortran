@@ -75,12 +75,13 @@ contains
         end select
     end subroutine kill_expanded_mlx
 
-    module subroutine set_fproject_form_mlx( self, form )
-        class(projector), intent(inout) :: self
-        integer,          intent(in)    :: form
+    module subroutine set_fproject_form_mlx( self, form, refuse )
+        class(projector),  intent(inout) :: self
+        integer,           intent(in)    :: form
+        logical, optional, intent(in)    :: refuse
         select type( ws => self%ws )
             type is( projector_workspace )
-                call ws%set_form(form)
+                call ws%set_form(form, refuse=refuse)
                 self%msg = ws%message()
             class default
                 self%msg = WRONG_WORK
@@ -154,9 +155,10 @@ contains
         self%msg = NO_MLX
     end subroutine kill_expanded_mlx
 
-    module subroutine set_fproject_form_mlx( self, form )
-        class(projector), intent(inout) :: self
-        integer,          intent(in)    :: form
+    module subroutine set_fproject_form_mlx( self, form, refuse )
+        class(projector),  intent(inout) :: self
+        integer,           intent(in)    :: form
+        logical, optional, intent(in)    :: refuse
         self%msg = NO_MLX
     end subroutine set_fproject_form_mlx
 

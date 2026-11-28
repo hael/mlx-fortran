@@ -119,12 +119,13 @@ contains
         end select
     end function eval_seconds_mlx
 
-    module subroutine set_eval_form_mlx( self, form )
+    module subroutine set_eval_form_mlx( self, form, refuse )
         class(cartft_calc), intent(inout) :: self
         integer,            intent(in)    :: form
+        logical, optional,  intent(in)    :: refuse
         select type( ws => self%ws )
             type is( cartft_workspace )
-                call ws%set_form(form)
+                call ws%set_form(form, refuse=refuse)
                 self%msg = ws%message()
             class default
                 self%msg = WRONG_WORK
@@ -224,9 +225,10 @@ contains
         t = 0._real64
     end function eval_seconds_mlx
 
-    module subroutine set_eval_form_mlx( self, form )
+    module subroutine set_eval_form_mlx( self, form, refuse )
         class(cartft_calc), intent(inout) :: self
         integer,            intent(in)    :: form
+        logical, optional,  intent(in)    :: refuse
         self%msg = NO_MLX
     end subroutine set_eval_form_mlx
 

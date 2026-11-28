@@ -6,14 +6,15 @@
 ! evaluated on the grid SIMPLE's rule gives, in real64, with no Bessel table and no transform.
 module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                  only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,        only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, SHIFTMAP_WINDOW, POLARFT_TAILS, parameters, &
-                                 polar_map_results
-use mlxf_toy_polarft_calc, only: polarft_calc
-use mlxf_toy_eul_prob_tab, only: eul_prob_tab
-use mlxf_oracle_polar,     only: polar_full_ring, polar_keyed_u
-use mlxf_test_utils,       only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run
-use mlxf_test_reduce,      only: nan_max, nan_maxval
+use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, SHIFTMAP_WINDOW, POLARFT_TAILS, &
+                                      parameters, polar_map_results
+use mlxf_toy_polarft_calc,      only: polarft_calc
+use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
+use mlxf_toy_polarft_workspace, only: tail_kernel_builds
+use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
+use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run
+use mlxf_test_reduce,           only: nan_max, nan_maxval
 implicit none
 private
 public :: run_all_eul_prob_tab_tests
@@ -62,8 +63,13 @@ contains
             write(*,'(a)') '  on the '//device_name(devs(i))
             call run_device_tests(devs(i), POLARFT_TAILS%graph)
             if( devs(i) == MLX_DEVICES%gpu )then
-                write(*,'(a)') '  on the gpu, with the fused tail'
-                call run_device_tests(devs(i), POLARFT_TAILS%metal)
+                ! the fused form where MLX builds its kernel
+                if( tail_kernel_builds() )then
+                    write(*,'(a)') '  on the gpu, with the fused tail'
+                    call run_device_tests(devs(i), POLARFT_TAILS%metal)
+                else
+                    write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the fused tail'
+                endif
             endif
         end do
         call mlx_set_default_device(original)

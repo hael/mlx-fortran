@@ -30,6 +30,7 @@ use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
 use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
 use mlxf_toy_srchspace_map,      only: srchspace_map
 use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
+use mlxf_toy_polarft_workspace,  only: tail_kernel_builds, pair_kernel_builds
 use mlxf_oracle_polar,           only: polar_dft_matrix, polar_keyed_u, polar_compare_rows, polar_draws_off, &
                                        polar_report_draws, polar_memo_rows, polar_draw_row
 use mlxf_test_utils,             only: assert_true, assert_int, test_devices, device_name, set_fixed_seed, bits_equal, &
@@ -367,6 +368,12 @@ contains
                 arg_tail = POLARFT_TAILS%graph
             case( 'metal' )
                 arg_tail = POLARFT_TAILS%metal
+                ! a fused form MLX refuses would fall back to the compiled one and be timed under the wrong name
+                if( .not. tail_kernel_builds() )then
+                    write(*,'(a)') 'bench_polar_table: refused: tail=metal: MLX refuses the fused tail''s kernel here '//&
+                        &'(no source of its backend)'
+                    error stop 2
+                endif
             case default
                 write(*,'(a)') 'bench_polar_table: tail= is graph or metal'
                 error stop 2
@@ -2426,6 +2433,13 @@ contains
         orders  = word_list(arg_str('order', 'simple'))
         orients = word_list(arg_str('orient', 'uniform'))
         lists   = word_list(arg_str('lists', 'route'))
+        if( any(lists == 'pairs') )then
+            if( .not. pair_kernel_builds() )then
+                write(*,'(a)') 'bench_polar_table: refused: lists=pairs: MLX refuses the pair-list kernel here (no '//&
+                    &'source of its backend)'
+                error stop 2
+            endif
+        endif
         call wait_for_go
         do ib = 1, size(bs)
             do ir = 1, size(rs)

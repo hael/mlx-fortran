@@ -7,7 +7,7 @@
 ! from the pre-pass; the register starts from the stored value and adds with one rounding a term. Registers and
 ! device memory only. The null insertion uploads a batch and leaves the grids.
 submodule (mlxf_toy_reconstructor_workspace) mlxf_toy_reconstructor_workspace_pull
-use mlxf,           only: mlx_custom_kernel_spec
+use mlxf,           only: mlx_last_error
 use mlxf_test_defs, only: REC_FORMS
 implicit none
 
@@ -143,40 +143,189 @@ character(len=*), parameter :: PRE_SRC = &
 character(len=*), parameter :: PULL_WRITE = &
     &'onum[v] = complex64_t(ar, ai);'//NL// &
     &'odens[v] = ad;'
+! the pull and the pre-pass for MLX's CUDA backend: the Metal pieces' statements with the thread's place from its
+! block and index (the tile's origin the block's first thread: MLX launches whole blocks, and the grid guards
+! return the threads past the grids), unsigned int for uint, sqrtf, fabsf, floorf, fmaf, roundf (half away from
+! zero), fmaxf, __fdiv_rn (the IEEE division) and complex64_t's real() and imag(); the other pieces serve both
+character(len=*), parameter :: PULL_CUDA_HEAD = &
+    &'typedef unsigned int uint;'//NL// &
+    &'const int NYQ = N / 2;'//NL// &
+    &'const int NH = NYQ + 6;'//NL// &
+    &'const int NK = N + 5;'//NL// &
+    &'const int HK = NYQ + 2;'//NL// &
+    &'const int PS = (2 * NYQ + 1) * (NYQ + 1);'//NL// &
+    &'const int NC = par[0];'//NL// &
+    &'const int NS = par[1];'//NL// &
+    &'const uint3 gid = make_uint3(blockIdx.x * blockDim.x + threadIdx.x, blockIdx.y * blockDim.y + threadIdx.y, '// &
+    &'blockIdx.z * blockDim.z + threadIdx.z);'//NL// &
+    &'if (gid.x >= uint(NH) || gid.y >= uint(NK) || gid.z >= uint(NK)) return;'//NL// &
+    &'const int vxyz[3] = {int(gid.x) - 3, int(gid.y) - HK, int(gid.z) - HK};'//NL// &
+    &'const float fx = float(vxyz[0]);'//NL// &
+    &'const float fy = float(vxyz[1]);'//NL// &
+    &'const float fz = float(vxyz[2]);'//NL// &
+    &'const int TX = par[2];'//NL// &
+    &'const int TY = par[3];'//NL// &
+    &'const int TZ = par[4];'//NL// &
+    &'const uint3 org = make_uint3(blockIdx.x * blockDim.x, blockIdx.y * blockDim.y, blockIdx.z * blockDim.z);'//NL// &
+    &'const float cx = float(int(org.x) - 3) + 0.5f * float(TX - 1);'//NL// &
+    &'const float cy = float(int(org.y) - HK) + 0.5f * float(TY - 1);'//NL// &
+    &'const float cz = float(int(org.z) - HK) + 0.5f * float(TZ - 1);'//NL// &
+    &'const float reach = 0.5f * sqrtf(float((TX - 1) * (TX - 1) + (TY - 1) * (TY - 1) + (TZ - 1) * '// &
+    &'(TZ - 1))) + 2.6f;'//NL// &
+    &'const uint v = gid.x + uint(NH) * (gid.y + uint(NK) * gid.z);'//NL// &
+    &'float ar = num[v].real();'//NL// &
+    &'float ai = num[v].imag();'//NL// &
+    &'float ad = dens[v];'//NL// &
+    &'const float twoow = coef[15];'//NL// &
+    &'const float oneow = coef[16];'//NL
+character(len=*), parameter :: PULL_CUDA_TILE_TEST = &
+    &'  if (fabsf(cx * n0 + cy * n1 + cz * n2) > reach) continue;'//NL
+character(len=*), parameter :: PULL_CUDA_COPY_REST = &
+    &'  if (fabsf(fx * n0 + fy * n1 + fz * n2) > 2.599f) continue;'//NL// &
+    &'  const float hv = fx * r1[0] + fy * r1[1] + fz * r1[2];'//NL// &
+    &'  const float kv = fx * r2[0] + fy * r2[1] + fz * r2[2];'//NL// &
+    &'  const int h0 = int(floorf(hv)) - 2;'//NL// &
+    &'  const int k0 = int(floorf(kv)) - 2;'//NL// &
+    &'  const uint pofs = uint(PS) * uint(c / NS);'//NL// &
+    &'  const float scl = 4.0f * wts[c];'//NL// &
+    &'  const float dw = wts[c];'//NL
+character(len=*), parameter :: PULL_CUDA_SCAN = &
+    &'  for (int l = 0; l < 6; ++l) {'//NL// &
+    &'    const int h = h0 + (((l - h0 - NYQ) % 6) + 6) % 6;'//NL// &
+    &'    if (h < -NYQ || h > NYQ) continue;'//NL// &
+    &'    for (int k = k0; k < k0 + 6; ++k) {'//NL// &
+    &'      if (k < -NYQ || k > NYQ - 1 || h * h + k * k > NYQ * (NYQ + 1)) continue;'//NL// &
+    &'      const int hs = (k <= 0) ? h : -h;'//NL// &
+    &'      const int ks = (k <= 0) ? k : -k;'//NL// &
+    &'      const uint ip = pofs + uint((hs + NYQ) + (2 * NYQ + 1) * (ks + NYQ));'//NL// &
+    &'      const complex64_t cz0 = cpl[ip];'//NL// &
+    &'      const float cre = cz0.real();'//NL// &
+    &'      const float cim = (k <= 0) ? cz0.imag() : -cz0.imag();'//NL// &
+    &'      const float qv = qpl[ip];'//NL// &
+    &'      if (fabsf(cre) + fabsf(cim) <= 1.0e-10f && qv <= 1.0e-10f) continue;'//NL
+character(len=*), parameter :: PULL_CUDA_TERMS = &
+    &'      if (!reach_v || t0[0] + 2 < 0) continue;'//NL// &
+    &'      const float ww = wsel[0] * (wsel[1] * wsel[2]);'//NL// &
+    &'      ar = fmaf(cre * scl, ww, ar);'//NL// &
+    &'      ai = fmaf(cim * scl, ww, ai);'//NL// &
+    &'      ad = fmaf(qv * dw, ww, ad);'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'}'//NL
+character(len=*), parameter :: PRE_CUDA_SRC = &
+    &'typedef unsigned int uint;'//NL// &
+    &'const int NYQ = N / 2;'//NL// &
+    &'const int NC = par[0];'//NL// &
+    &'const uint3 gid = make_uint3(blockIdx.x * blockDim.x + threadIdx.x, blockIdx.y * blockDim.y + threadIdx.y, '// &
+    &'blockIdx.z * blockDim.z + threadIdx.z);'//NL// &
+    &'if (gid.x >= uint(2 * NYQ + 1) || gid.y >= uint(2 * NYQ) || gid.z >= uint(NC)) return;'//NL// &
+    &'const int h = int(gid.x) - NYQ;'//NL// &
+    &'const int k = int(gid.y) - NYQ;'//NL// &
+    &'if (h * h + k * k > NYQ * (NYQ + 1)) return;'//NL// &
+    &'const uint o = 6u * gid.z;'//NL// &
+    &'const uint pq = gid.x + uint(2 * NYQ + 1) * gid.y + uint((2 * NYQ + 1) * (2 * NYQ)) * gid.z;'//NL// &
+    &'const float twoow = coef[15];'//NL// &
+    &'const float oneow = coef[16];'//NL// &
+    &'for (int a = 0; a < 3; ++a) {'//NL// &
+    &'  const float r1a = rows[o + 2u * uint(a)];'//NL// &
+    &'  const float r2a = rows[o + 2u * uint(a) + 1u];'//NL// &
+    &'  const float loc = fmaf(float(k), r2a, float(h) * r1a);'//NL// &
+    &'  const int t = int(roundf(loc)) - 1;'//NL// &
+    &'  tz[3u * pq + uint(a)] = t;'//NL// &
+    &'  float w[3];'//NL// &
+    &'  for (int j = 0; j < 3; ++j) {'//NL// &
+    &'    const float x = float(t + j) - loc;'//NL// &
+    &'    const float q = twoow * x;'//NL// &
+    &'    const float u = fmaxf(0.0f, fmaf(-q, q, 1.0f));'//NL// &
+    &'    float p = coef[14];'//NL// &
+    &'    for (int cc = 13; cc >= 0; --cc) p = fmaf(p, u, coef[cc]);'//NL// &
+    &'    w[j] = oneow * p;'//NL// &
+    &'  }'//NL// &
+    &'  const float rs = __fdiv_rn(1.0f, (w[0] + w[1]) + w[2]);'//NL// &
+    &'  for (int j = 0; j < 3; ++j) w9[9u * pq + uint(3 * a + j)] = w[j] * rs;'//NL// &
+    &'}'
 
 contains
 
-    module subroutine set_form( self, form, tile )
+    module subroutine set_form( self, form, tile, refuse )
         class(reconstructor_workspace), intent(inout) :: self
         integer,                        intent(in)    :: form, tile(3)
+        logical,              optional, intent(in)    :: refuse
         type(mlx_custom_kernel_spec) :: spec
         integer                      :: st
+        logical                      :: l_refuse
+        l_refuse = .false.
+        if( present(refuse) ) l_refuse = refuse
         self%form = form
         if( form /= REC_FORMS%pull ) return
-        if( all(tile == self%tile) .and. form == self%kform ) return
-        self%tile  = tile
-        self%kform = form
-        spec%name               = 'rec_insert_pull'
-        spec%source             = PULL_HEAD//PULL_LOOP_ALL//PULL_COPY//PULL_TILE_TEST//PULL_COPY_REST//PULL_SCAN// &
-            &PULL_STENCIL_HEAD//PULL_STENCIL_READ//PULL_TERMS//PULL_WRITE
-        spec%input_names        = [character(len=4) :: 'num', 'dens', 'cpl', 'qpl', 'rows', 'wts', 'coef', 'par', 'tz', &
-            &'w9']
-        spec%output_names       = [character(len=5) :: 'onum', 'odens']
-        spec%grid               = [self%nh, self%nk, self%nk]
-        spec%threadgroup        = tile
-        spec%output_shapes      = [self%nvox, self%nvox]
-        spec%output_dtypes      = [MLX_DTYPES%complex64, MLX_DTYPES%float32]
-        spec%template_int_names = [character(len=1) :: 'N']
-        spec%template_ints      = [self%n]
+        if( all(tile == self%tile) .and. form == self%kform .and. (l_refuse .eqv. self%refuse_kernels) ) return
+        self%tile           = tile
+        self%kform          = form
+        self%refuse_kernels = l_refuse
+        spec = pull_spec(self%n, tile)
+        ! the fallback's test: a spec without the source of any backend, which MLX refuses
+        if( self%refuse_kernels ) spec = mlx_custom_kernel_spec(name=spec%name)
         call self%pull_kern%new(spec, status=st)
         if( st /= 0 )then
-            self%msg = 'reconstructor: refused: the pull''s kernel could not be made'
+            write(*,'(a)') 'reconstructor: the pull''s kernel is refused ('//mlx_last_error()//'); the graph form inserts'
+            self%form  = REC_FORMS%graph
+            self%kform = -1
             return
         endif
         self%nkernels = self%nkernels + 1
         self%coefd    = mlx_from(self%coef)
         self%pre_cap  = 0
     end subroutine set_form
+
+    module function pull_spec( n, tile ) result(spec)
+        integer, intent(in) :: n, tile(3)
+        type(mlx_custom_kernel_spec) :: spec
+        integer                      :: nh, nk
+        nh = n / 2 + HALO_LOW + HALO + 1
+        nk = n + 2 * HALO + 1
+        spec%name               = 'rec_insert_pull'
+        spec%source             = PULL_HEAD//PULL_LOOP_ALL//PULL_COPY//PULL_TILE_TEST//PULL_COPY_REST//PULL_SCAN// &
+            &PULL_STENCIL_HEAD//PULL_STENCIL_READ//PULL_TERMS//PULL_WRITE
+        spec%cuda_source        = PULL_CUDA_HEAD//PULL_LOOP_ALL//PULL_COPY//PULL_CUDA_TILE_TEST//PULL_CUDA_COPY_REST// &
+            &PULL_CUDA_SCAN//PULL_STENCIL_HEAD//PULL_STENCIL_READ//PULL_CUDA_TERMS//PULL_WRITE
+        spec%input_names        = [character(len=4) :: 'num', 'dens', 'cpl', 'qpl', 'rows', 'wts', 'coef', 'par', 'tz', &
+            &'w9']
+        spec%output_names       = [character(len=5) :: 'onum', 'odens']
+        spec%grid               = [nh, nk, nk]
+        spec%threadgroup        = tile
+        spec%output_shapes      = [nh * nk * nk, nh * nk * nk]
+        spec%output_dtypes      = [MLX_DTYPES%complex64, MLX_DTYPES%float32]
+        spec%template_int_names = [character(len=1) :: 'N']
+        spec%template_ints      = [n]
+    end function pull_spec
+
+    module function prepass_spec( n, cap ) result(spec)
+        integer, intent(in) :: n, cap
+        type(mlx_custom_kernel_spec) :: spec
+        integer                      :: nyq, pp
+        nyq = n / 2
+        pp  = (2 * nyq + 1) * (2 * nyq)
+        spec%name               = 'rec_stencil_prepass'
+        spec%source             = PRE_SRC
+        spec%cuda_source        = PRE_CUDA_SRC
+        spec%input_names        = [character(len=4) :: 'rows', 'coef', 'par']
+        spec%output_names       = [character(len=2) :: 'tz', 'w9']
+        spec%grid               = [2 * nyq + 1, 2 * nyq, cap]
+        spec%threadgroup        = [32, 8, 1]
+        spec%output_shapes      = [3 * pp * cap, 9 * pp * cap]
+        spec%output_dtypes      = [MLX_DTYPES%int32, MLX_DTYPES%float32]
+        spec%template_int_names = [character(len=1) :: 'N']
+        spec%template_ints      = [n]
+    end function prepass_spec
+
+    module logical function pull_kernels_build()
+        type(mlx_custom_kernel) :: k
+        integer                 :: st1, st2
+        call k%new(pull_spec(8, [8, 8, 8]), status=st1)
+        call k%new(prepass_spec(8, 1), status=st2)
+        pull_kernels_build = st1 == 0 .and. st2 == 0
+        call k%kill()
+    end function pull_kernels_build
 
     module subroutine insert_pull( self, cpl, qpl, rows, wts )
         class(reconstructor_workspace), intent(inout) :: self
@@ -193,6 +342,11 @@ contains
         wtd  = mlx_from(wts)
         pard = mlx_from([nc, nc / size(cpl, 3), self%tile])
         if( nc > self%pre_cap ) call make_prepass(self, nc)
+        if( self%form /= REC_FORMS%pull )then
+            ! MLX refused the pre-pass: the graph form inserts this batch and the following ones
+            call self%insert_graph(cpl, qpl, rows, wts)
+            return
+        endif
         call self%pre_kern%apply([rowd, self%coefd, pard], pre, st)
         if( st == 0 ) call self%pull_kern%apply([self%num, self%dens, cpd, qpd, rowd, wtd, self%coefd, pard, pre(1), &
             &pre(2)], outs, st)
@@ -208,26 +362,20 @@ contains
     end subroutine insert_pull
 
     ! the pre-pass's kernel object for batches of up to cap copies: its outputs hold every pixel of the padded
-    ! (2 nyq + 1, 2 nyq) square for cap copies, the threads beyond a batch's copies return
+    ! (2 nyq + 1, 2 nyq) square for cap copies, the threads beyond a batch's copies return. MLX refuses it only where
+    ! it refuses the pull, whose backends' sources it shares; a refusal leaves the graph form
     subroutine make_prepass( self, cap )
         class(reconstructor_workspace), intent(inout) :: self
         integer,                        intent(in)    :: cap
-        type(mlx_custom_kernel_spec) :: spec
-        integer                      :: nyq, pp, st
-        nyq = self%n / 2
-        pp  = (2 * nyq + 1) * (2 * nyq)
-        spec%name               = 'rec_stencil_prepass'
-        spec%source             = PRE_SRC
-        spec%input_names        = [character(len=4) :: 'rows', 'coef', 'par']
-        spec%output_names       = [character(len=2) :: 'tz', 'w9']
-        spec%grid               = [2 * nyq + 1, 2 * nyq, cap]
-        spec%threadgroup        = [32, 8, 1]
-        spec%output_shapes      = [3 * pp * cap, 9 * pp * cap]
-        spec%output_dtypes      = [MLX_DTYPES%int32, MLX_DTYPES%float32]
-        spec%template_int_names = [character(len=1) :: 'N']
-        spec%template_ints      = [self%n]
-        call self%pre_kern%new(spec, status=st)
-        if( st /= 0 ) self%msg = 'reconstructor: refused: the pre-pass''s kernel could not be made'
+        integer :: st
+        call self%pre_kern%new(prepass_spec(self%n, cap), status=st)
+        if( st /= 0 )then
+            write(*,'(a)') 'reconstructor: the pre-pass''s kernel is refused ('//mlx_last_error()//'); the graph form '//&
+                &'inserts'
+            self%form  = REC_FORMS%graph
+            self%kform = -1
+            return
+        endif
         self%pre_cap  = cap
         self%nkernels = self%nkernels + 1
     end subroutine make_prepass

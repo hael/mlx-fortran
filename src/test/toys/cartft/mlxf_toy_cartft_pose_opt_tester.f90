@@ -7,22 +7,23 @@
 ! particle's result depends neither on its batch nor on the team.
 module mlxf_toy_cartft_pose_opt_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use omp_lib,                  only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                     only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,           only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_ACCEPTED, &
-                                    CARTFT_INVALID_PREPARATION, CARTFT_REC_ROT, CARTFT_REC_SHIFT, CARTFT_NOISY_ROT, &
-                                    CARTFT_NOISY_SHIFT, CARTFT_CEIL_REC, CARTFT_CEIL_NOISY, CARTFT_CEIL_REC_CC, &
-                                    CARTFT_POSE_FLOOR_FACTOR, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_SOLVE_TOL, &
-                                    CARTFT_OBJ_ERR, POLAR_ROW_FACTOR, LM_REQUEST_NONE, ELEM_SEED_CALIBRATION, &
-                                    ELEM_SEEDS_JUDGED, cartft_fixture, cartft_pose_batch, lm_options
-use mlxf_toy_lm_solver,       only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
-use mlxf_toy_cartft_calc,     only: cartft_calc
-use mlxf_toy_cartft_pose_opt, only: cartft_pose_opt, right_increment_rotation
-use mlxf_cartft_fixture,      only: cartft_recovery_fixture, cartft_noisy_fixture, cartft_oracle_particle, &
-                                    cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_rotation_error
-use mlxf_oracle_pose,         only: oracle_pose_problem, oracle_pose_fixture, oracle_pose_fixture_pose
-use mlxf_test_reduce,         only: nan_max, nan_maxval
-use mlxf_test_utils,          only: assert_true, assert_int, device_name, test_devices, bits_equal, digest_bits
+use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                      only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_ACCEPTED, &
+                                     CARTFT_INVALID_PREPARATION, CARTFT_REC_ROT, CARTFT_REC_SHIFT, CARTFT_NOISY_ROT, &
+                                     CARTFT_NOISY_SHIFT, CARTFT_CEIL_REC, CARTFT_CEIL_NOISY, CARTFT_CEIL_REC_CC, &
+                                     CARTFT_POSE_FLOOR_FACTOR, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_SOLVE_TOL, &
+                                     CARTFT_OBJ_ERR, POLAR_ROW_FACTOR, LM_REQUEST_NONE, ELEM_SEED_CALIBRATION, &
+                                     ELEM_SEEDS_JUDGED, cartft_fixture, cartft_pose_batch, lm_options
+use mlxf_toy_lm_solver,        only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
+use mlxf_toy_cartft_calc,      only: cartft_calc
+use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
+use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_cartft_fixture,       only: cartft_recovery_fixture, cartft_noisy_fixture, cartft_oracle_particle, &
+                                     cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_rotation_error
+use mlxf_oracle_pose,          only: oracle_pose_problem, oracle_pose_fixture, oracle_pose_fixture_pose
+use mlxf_test_reduce,          only: nan_max, nan_maxval
+use mlxf_test_utils,           only: assert_true, assert_int, device_name, test_devices, bits_equal, digest_bits
 implicit none
 private
 public :: run_all_cartft_pose_opt_tests
@@ -61,17 +62,22 @@ contains
     subroutine run_all_cartft_pose_opt_tests
         integer, allocatable :: devs(:)
         integer              :: i, original, j, k, form
+        logical              :: l_fused
         write(*,'(a)') '**** running all cartft_pose_opt tests ****'
         call test_solve_alone('euclid')
         call test_solve_alone('cc')
         call test_devices(devs)
         original = mlx_default_device()
+        l_fused  = cartft_kernel_builds()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call test_refusals()
-            ! the graph form on every device, the fused form on the GPU, with the same frozen numbers
-            do k = 1, merge(2, 1, devs(i) == MLX_DEVICES%gpu)
+            ! the graph form on every device, the fused form on the GPU where MLX builds its kernel, with the same
+            ! frozen numbers
+            if( devs(i) == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused '//&
+                &'form''s kernel here: the fused pose evaluation'
+            do k = 1, merge(2, 1, devs(i) == MLX_DEVICES%gpu .and. l_fused)
                 form = merge(CARTFT_FORMS%graph, CARTFT_FORMS%fused, k == 1)
                 call test_recovery(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, form)
                 call test_recovery(OBJFUN_CC, ELEM_SEED_CALIBRATION, form)
