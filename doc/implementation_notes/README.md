@@ -54,6 +54,7 @@ and unfinished work; `completed/` contains delivered records and reviews. A comp
 | [Laptop preparation](completed/mlxf_m5_preparation.md), [report](completed/mlxf_m5_preparation_report.md) | Stronger tests, consumer packaging, host references and local launch preparation |
 | [Parity Phases 0–1](completed/mlxf_mlxc_parity_phase1.md) | Ledger/probes, elementwise wrappers, calibration and continuing-run rulings |
 | [Scientific preparation](completed/mlxf_scientific_examples_preparation.md), [review](completed/mlxf_scientific_examples_review.md) | Design review, example-1 design record and independent host-reference evidence |
+| [The CPU and GPU workflows](planned/mlxf_cpu_gpu_workflows.md) | Planned and ruled as recommended 2026-11-28 (roadmap rank 2i; Hans: "Make a plan", then "Rule as recommended"): one command per toy runs its workflow at a given `nparts` × `nthr` on the toy's own OpenMP host route and then with the GPU, and reports the stages in SIMPLE's BENCH layout; no dependency on SIMPLE, FFTW optional for the test executable only; two runs on the M5 Ultra, `mlxf_workflows_a` (the framework, `insert`, `match`) and `mlxf_workflows_b` (the host routes and workflows `reproject`, `pose`, `pcg`) |
 
 The active paths and numbered decisions remain stable for run tooling. The parity plan retains the
 completion headings consumed by its static ledger check; detailed evidence is in the completed record.
