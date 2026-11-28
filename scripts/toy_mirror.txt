@@ -14,7 +14,8 @@
 # simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures reconstructor_pcg inherits,
 # and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
 # simple_cartft_pose_opt_system.f90, and src/utils/math/simple_lm_solver.f90 and simple_linalg.f90; for the gridding reconstructor src/main/volume/simple_reconstructor.f90,
-# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90). The polar calculator's memos are those of its one memo layout
+# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90; for the classic strategies src/main/strategies/search/simple_strategy3D_srch.f90, simple_strategy3D_greedy.f90, simple_strategy3D_shc.f90,
+# simple_strategy3D_utils.f90 and, for their batch, simple_strategy3D_matcher.f90). The polar calculator's memos are those of its one memo layout
 # (ft_ref_terms, ft_ptcl_wterms), which the pin holds since 23eb95cc2; the earlier pin was d354efee2.
 
 # ---- the opaque device state of a toy class ----
@@ -68,6 +69,10 @@ mlxf_toy_polarft_calc polarft_calc%submit_block addition queues a block on the d
 mlxf_toy_polarft_calc polarft_calc%collect_block addition waits for a queued block and copies its entries out: the one place the host waits for the device
 mlxf_toy_polarft_calc polarft_calc%block_rows addition hands over the full rows of the last collected block, which the testers hold to the oracle
 mlxf_toy_polarft_calc polarft_calc%stage_seconds addition inquiry: the profiled stages' seconds of the benchmark's profile suite
+mlxf_toy_polarft_calc polarft_calc%gen_objfun_vals simple_polarft_calc polarft_calc%gen_objfun_vals
+mlxf_toy_polarft_calc polarft_calc%set_block_reduction addition the classic reduction (best pair, best k, hill climb) of the blocks queued on the MLX backend, decided on the device; SIMPLE's strategies reduce on the host, particle by particle
+mlxf_toy_polarft_calc polarft_calc%set_prev_refs addition the next block's previous references and the ranks of its particles' visiting orders, which the device's hill climb reads; SIMPLE's search object holds its own
+mlxf_toy_polarft_calc polarft_calc%collect_block_peaks addition a classic block's reduced results (a few entries per particle) and, under the rows option, its table; SIMPLE has no device blocks
 mlxf_toy_polarft_calc polarft_calc%set_shiftmap_options addition the particles of one device graph, and the outputs SIMPLE's test hooks give: every map, the log evidence, the profiled stages
 mlxf_toy_polarft_calc polarft_calc%shiftmap_evidence addition hands over the log evidence of the last modes, which the testers hold to the oracle
 mlxf_toy_polarft_calc polarft_calc%shiftmap_maps addition hands over the maps of the last modes, which the testers hold to the oracle (SIMPLE: the private shiftmap_objfun_grid)
@@ -76,6 +81,39 @@ mlxf_toy_polarft_calc polarft_calc%shiftmap_kstop addition inquiry: the last she
 mlxf_toy_polarft_calc polarft_calc%shiftmap_order addition inquiry: the Bessel orders a map keeps, which the folding test and the benchmark's rows read
 mlxf_toy_polarft_calc polarft_calc%shiftmap_term_counts addition inquiry: the radius-order terms kept and executed, a column of the benchmark's rows
 mlxf_toy_polarft_calc polarft_calc%shiftmap_seconds addition inquiry: the profiled map stages' seconds of the benchmark's rows
+
+# ---- the classic strategies' search object, peaks and strategies (src/main/strategies/search) ----
+mlxf_toy_strategy3D_srch strategy3D_srch simple_strategy3D_srch strategy3D_srch
+mlxf_toy_strategy3D_srch strategy3D_srch%new simple_strategy3D_srch strategy3D_srch%new
+mlxf_toy_strategy3D_srch strategy3D_srch%prep4srch simple_strategy3D_srch strategy3D_srch%prep4srch
+mlxf_toy_strategy3D_srch strategy3D_srch%store_solution simple_strategy3D_srch strategy3D_srch%store_solution
+mlxf_toy_strategy3D_srch strategy3D_srch%kill simple_strategy3D_srch strategy3D_srch%kill
+mlxf_toy_strategy3D_srch strategy3D_srch%set_order_keys addition the keys of the visiting order (a seed and each reference's full index), so that both backends and every team visit alike; SIMPLE draws the order from the thread's ran_tabu stream
+mlxf_toy_strategy3D_srch strategy3D_srch%set_column addition a particle's in-plane bests given instead of scored: the tests' handmade columns; SIMPLE always scores through the calculator
+mlxf_toy_strategy3D_srch strategy3D_srch%ref_inpl_best addition one reference's in-plane best for the particle, scored or read from the column; SIMPLE writes gen_objfun_vals and maxloc inline in each strategy's loop
+mlxf_toy_strategy3D_srch strategy3D_srch%make_order addition the keyed visiting order alone, for the ranks the device's hill climb reads; SIMPLE's prep4srch draws it inline
+mlxf_toy_strategy3D_srch strategy3D_srch%take_solution addition a particle's solution reduced on the device stored as the search's own before oris_assign; SIMPLE always searches on the host
+mlxf_toy_strategy3D_srch inpl_best addition the first maximum of a row over its rotations that are not NaN; SIMPLE's maxloc, whose rows have no NaN
+mlxf_toy_strategy3D_utils extract_peak_ori simple_strategy3D_utils extract_peak_ori
+mlxf_toy_strategy3D_utils extract_peak_oris simple_strategy3D_utils extract_peak_oris
+mlxf_toy_strategy3D_greedy strategy3D_greedy simple_strategy3D_greedy strategy3D_greedy
+mlxf_toy_strategy3D_greedy strategy3D_greedy%new simple_strategy3D_greedy strategy3D_greedy%new
+mlxf_toy_strategy3D_greedy strategy3D_greedy%srch simple_strategy3D_greedy strategy3D_greedy%srch
+mlxf_toy_strategy3D_greedy strategy3D_greedy%oris_assign simple_strategy3D_greedy strategy3D_greedy%oris_assign
+mlxf_toy_strategy3D_greedy strategy3D_greedy%kill simple_strategy3D_greedy strategy3D_greedy%kill
+mlxf_toy_strategy3D_shc strategy3D_shc simple_strategy3D_shc strategy3D_shc
+mlxf_toy_strategy3D_shc strategy3D_shc%new simple_strategy3D_shc strategy3D_shc%new
+mlxf_toy_strategy3D_shc strategy3D_shc%srch simple_strategy3D_shc strategy3D_shc%srch
+mlxf_toy_strategy3D_shc strategy3D_shc%oris_assign simple_strategy3D_shc strategy3D_shc%oris_assign
+mlxf_toy_strategy3D_shc strategy3D_shc%kill simple_strategy3D_shc strategy3D_shc%kill
+mlxf_toy_strategy3D_matcher strategy3D_batch addition the miniature of refine3D_exec's particle loop, which takes the builder, the command line and the iteration's controls the toy does not model
+mlxf_toy_strategy3D_matcher strategy3D_batch%new addition the batch of a calculator's particles under one reduction (best pair, best peaks, first improvement)
+mlxf_toy_strategy3D_matcher strategy3D_batch%kill addition idempotent teardown of the batch
+mlxf_toy_strategy3D_matcher strategy3D_batch%set_draw_keys addition the seed and each reference's full index of the keyed visiting order, also the calculator's draw keys
+mlxf_toy_strategy3D_matcher strategy3D_batch%srch_batch addition the particles searched, a team on the host backend under a dynamic schedule as refine3D_exec runs them
+mlxf_toy_strategy3D_matcher strategy3D_batch%set_fill_options addition the MLX branch's blocks: particles per block, blocks in flight, the device's tables kept for the tests
+mlxf_toy_strategy3D_matcher strategy3D_batch%batch_table addition the device's tables of the last search, handed over to the tests
+mlxf_toy_strategy3D_matcher strategy3D_batch%message addition the reason the last call was refused
 
 # ---- the table driver (src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90) ----
 mlxf_toy_eul_prob_tab eul_prob_tab simple_eul_prob_tab eul_prob_tab
@@ -123,6 +161,8 @@ mlxf_toy_polarft_workspace polarft_workspace%kill addition releases the tiles an
 mlxf_toy_polarft_workspace polarft_workspace%submit addition validates a block against the tiles and queues its graph in a slot
 mlxf_toy_polarft_workspace polarft_workspace%collect addition waits for a slot's block and copies its entries to the host
 mlxf_toy_polarft_workspace polarft_workspace%take_rows addition hands over the full rows of the last block collected with them
+mlxf_toy_polarft_workspace polarft_workspace%collect_peaks addition waits for a classic block and copies its reduction, and its table with rows
+mlxf_toy_polarft_workspace polarft_workspace%reduce_table addition the device's reduction of a host table, for the tests' handmade tables
 mlxf_toy_polarft_workspace polarft_workspace%message addition inquiry: the reason of the last refusal or failure
 mlxf_toy_polarft_workspace polarft_workspace%stage_seconds addition inquiry: the profiled stages' accumulated seconds
 mlxf_toy_polarft_workspace polarft_workspace%prepare_maps addition one map's grid and resident data from one parity's reference memos

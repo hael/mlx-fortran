@@ -1,9 +1,12 @@
 !@descr: the toy polar calculator's block scoring on MLX (glue): a block queued in its parity's workspace and collected from it
 ! The synchronous scorer is a submission to the first slot and its collection. A block's reference list crosses
-! here: every reference in order is the dense block, any other list the workspace's list form. The body stands
+! here: every reference in order is the dense block, any other list the workspace's list form. A block queued
+! under a classic reduction carries the objective, the reduction, the particles' powers and, for the hill climb,
+! the previous references and ranks; it is dense, and its results come back reduced. The body stands
 ! under USE_MLX; a build without MLX compiles the stubs, which refuse.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block_mlx
 #ifdef USE_MLX
+use mlxf_test_defs,             only: OBJFUN_CC
 use mlxf_toy_polarft_workspace, only: polarft_workspace
 implicit none
 
@@ -28,6 +31,10 @@ contains
             self%msg = 'polarft_calc%score_block_posterior: refused: banks and l_bank go together'
             return
         endif
+        if( self%block_reduce /= 0 )then
+            self%msg = 'polarft_calc%score_block_posterior: refused: a classic reduction is set (set_block_reduction)'
+            return
+        endif
         blk%slot  = 1
         blk%irefs = irefs
         blk%temps = temps
@@ -49,7 +56,11 @@ contains
         if( len(self%msg) > 0 ) return
         select type( ws => self%ws )
             type is( polarft_workspace )
-                call ws(ieo)%submit(blk, self%ft_ptcl_wterms, st)
+                if( self%cc_objfun == OBJFUN_CC )then
+                    call ws(ieo)%submit(blk, self%ft_ptcl_terms, st)
+                else
+                    call ws(ieo)%submit(blk, self%ft_ptcl_wterms, st)
+                endif
                 if( st /= 0 )then
                     self%msg = ws(ieo)%message()
                     return
@@ -77,6 +88,20 @@ contains
         end select
     end subroutine collect_block_mlx
 
+    module subroutine collect_block_peaks_mlx( self, slot, ieo, peaks )
+        class(polarft_calc),     intent(inout) :: self
+        integer,                 intent(in)    :: slot, ieo
+        type(polar_block_peaks), intent(inout) :: peaks
+        integer :: st
+        select type( ws => self%ws )
+            type is( polarft_workspace )
+                call ws(ieo)%collect_peaks(slot, peaks, st)
+                if( st /= 0 ) self%msg = ws(ieo)%message()
+            class default
+                self%msg = WRONG_WORK
+        end select
+    end subroutine collect_block_peaks_mlx
+
     pure module function stage_seconds_mlx( self ) result(t)
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(5)
@@ -102,6 +127,11 @@ contains
         integer :: i
         ieo = 0
         if( allocated(self%u_next) ) call move_alloc(self%u_next, blk%u)
+        if( allocated(self%prev_next) ) call move_alloc(self%prev_next, blk%prev_refs)
+        if( allocated(self%ranks_next) ) call move_alloc(self%ranks_next, blk%ranks)
+        blk%objfun = self%cc_objfun
+        blk%reduce = self%block_reduce
+        blk%npeaks = self%block_npeaks
         ! a pending pair list makes the block a pair-list block
         if( allocated(self%pair_ptr_next) )then
             call move_alloc(self%pair_ptr_next, blk%pair_ptr)
@@ -131,14 +161,18 @@ contains
                 &'tile plan (memoize_refs)'
         else if( self%ptcl_gen_memo /= self%ptcl_gen )then
             self%msg = 'polarft_calc: refused: the particle memos are not those of the particles set (memoize_ptcls)'
-        else if( .not. self%l_weights )then
+        else if( .not. self%l_weights .and. self%cc_objfun /= OBJFUN_CC )then
             self%msg = 'polarft_calc: refused: no shell weights (set_sigma2_weights)'
         else if( size(iptcls) < 1 )then
             self%msg = 'polarft_calc: refused: an empty block'
         else if( any(iptcls < self%pfromto(1) .or. iptcls > self%pfromto(2)) )then
             self%msg = 'polarft_calc: refused: a particle index is outside the calculator''s range'
-        else if( .not. allocated(blk%u) )then
+        else if( blk%reduce == 0 .and. self%cc_objfun == OBJFUN_CC )then
+            self%msg = 'polarft_calc: refused: the posterior draw requires the Euclidean objective (set_block_reduction)'
+        else if( blk%reduce == 0 .and. .not. allocated(blk%u) )then
             self%msg = 'polarft_calc: refused: no variates for the block (set_block_variates)'
+        else if( blk%reduce /= 0 .and. (allocated(blk%pair_ptr) .or. allocated(blk%banks)) )then
+            self%msg = 'polarft_calc: refused: a classic reduction scores a dense block of every reference, unshifted'
         endif
         if( len(self%msg) > 0 ) return
         if( allocated(blk%pair_ptr) )then
@@ -152,6 +186,10 @@ contains
             if( size(blk%irefs) == self%nrefs )then
                 if( all(blk%irefs == [(i, i = 1, self%nrefs)]) ) deallocate(blk%irefs)
             endif
+            if( blk%reduce /= 0 .and. allocated(blk%irefs) )then
+                self%msg = 'polarft_calc: refused: a classic reduction scores a dense block of every reference, unshifted'
+                return
+            endif
         endif
         blk%islots = self%pinds(iptcls)
         if( any(blk%islots < 1) )then
@@ -164,6 +202,12 @@ contains
         endif
         ieo         = merge(REF_EVEN, REF_ODD, self%iseven(blk%islots(1)))
         blk%wsq     = self%wsqsums_ptcls(blk%islots)
+        if( self%cc_objfun == OBJFUN_CC )then
+            allocate(blk%sqsum(size(blk%islots)))
+            do i = 1, size(blk%islots)
+                blk%sqsum(i) = sum(self%kshell_sqsums_ptcls(:, blk%islots(i)))
+            end do
+        endif
         blk%rows    = self%l_rows
         blk%profile = self%l_profile
     end subroutine prepare_block
@@ -203,6 +247,13 @@ contains
         integer,             intent(inout) :: irots(:,:)
         self%msg = NO_MLX
     end subroutine collect_block_mlx
+
+    module subroutine collect_block_peaks_mlx( self, slot, ieo, peaks )
+        class(polarft_calc),     intent(inout) :: self
+        integer,                 intent(in)    :: slot, ieo
+        type(polar_block_peaks), intent(inout) :: peaks
+        self%msg = NO_MLX
+    end subroutine collect_block_peaks_mlx
 
     pure module function stage_seconds_mlx( self ) result(t)
         class(polarft_calc), intent(in) :: self

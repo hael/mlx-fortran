@@ -146,7 +146,9 @@ reconstruction (`reconstructor_pcg` with its engine) that assembles and solves o
 with compiled reductions: a shift lattice and fused reductions were built, measured and not kept
 ([K4](doc/implementation_notes/completed/mlxf_kernel_k4_report.md)). The polar toy also scores arbitrary reference
 lists, with a neighbourhood driver after SIMPLE's (cones and the two-stage state fill) and a pair-list kernel for
-sparse lists ([K3](doc/implementation_notes/completed/mlxf_kernel_k3_report.md)). For NVIDIA's GPUs the build, a
+sparse lists ([K3](doc/implementation_notes/completed/mlxf_kernel_k3_report.md)), and runs SIMPLE's classic
+strategies (the best pair, the best peaks, the hill climb) under the correlation or the Euclidean objective on the
+host and on the GPU in graph form ([K7](doc/implementation_notes/completed/mlxf_kernel_k7_report.md)). For NVIDIA's GPUs the build, a
 backend query, one kernel type for Metal and CUDA sources and a measurement session are prepared on Linux without a
 GPU ([report](doc/implementation_notes/completed/mlxf_cuda_report.md)); the measurements on a Blackwell card come
 next. The three models have the file layout an

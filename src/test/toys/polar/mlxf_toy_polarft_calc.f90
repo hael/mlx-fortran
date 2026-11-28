@@ -10,8 +10,9 @@
 module mlxf_toy_polarft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf_test_defs,       only: POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, NSHIFTMAPS, POLARFT_TAILS, &
-                                POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, parameters, polarft_block_spec, &
-                                polarft_map_spec, polarft_map_block, polar_map_results
+                                POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, parameters, &
+                                polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
+                                polar_block_peaks
 use mlxf_toy_device_work, only: device_work
 use mlxf_toy_projector,   only: projector
 implicit none
@@ -57,6 +58,11 @@ end type polarft_block_work
 ! taken at new; ws the device state, allocated on the MLX backend only, whose reference tiles memoize_refs makes
 ! (ref_gen_tiles: the generation they are of). The host backend's: bwork, the block kernel's work of a team of
 ! nthr; idft_e, the inverse transform's factors; the keys of the draws (rnd_seed and each reference's full index).
+! cc_objfun is the objective of the scores, SIMPLE's parameter, taken at new for the calculator's life; under the
+! correlation ft_ptcl_terms holds SIMPLE's particle terms of it (rows 1..nk FT(CTF2), rows nk+1..2nk FT(X.CTF),
+! unweighted). The classic reduction of the blocks queued (block_reduce, 0 for the posterior draw, and
+! block_npeaks), and the next block's previous references and ranks (prev_next, ranks_next) serve the device's
+! classic strategies.
 type :: polarft_calc
     private
     integer        :: nptcls     = 1
@@ -69,6 +75,7 @@ type :: polarft_calc
     integer        :: ldim(3)    = 0
     integer        :: nspace     = 0
     integer        :: nstates    = 1
+    integer        :: cc_objfun  = OBJFUN_EUCLID
     integer,                  allocatable :: pinds(:)
     logical,                  allocatable :: iseven(:)
     real(real64),             allocatable :: wsqsums_ptcls(:)
@@ -82,6 +89,7 @@ type :: polarft_calc
     complex(real32),          allocatable :: ft_ptcl_ctf(:,:,:)
     complex(real32),          allocatable :: ft_ctf2(:,:,:)
     complex(real32),          allocatable :: ft_ptcl_wterms(:,:,:)
+    complex(real32),          allocatable :: ft_ptcl_terms(:,:,:)
     complex(real32),          allocatable :: ft_ref_terms(:,:,:,:)
     integer(int64) :: ref_gen       = 0_int64
     integer(int64) :: ref_gen_tiles = -1_int64
@@ -114,6 +122,10 @@ type :: polarft_calc
     integer        :: slot_ieo(NSLOTS) = 0
     real(real32),             allocatable :: u_next(:,:)
     integer,                  allocatable :: refs_next(:)
+    integer        :: block_reduce     = 0
+    integer        :: block_npeaks     = 1
+    integer,                  allocatable :: prev_next(:)
+    integer,                  allocatable :: ranks_next(:,:)
     integer,                  allocatable :: pair_ptr_next(:)
     complex(real32),          allocatable :: banks_next(:,:,:)
     logical,                  allocatable :: l_bank_next(:)
@@ -169,6 +181,9 @@ type :: polarft_calc
     procedure :: set_block_banks
     procedure :: shifted_ptcl_terms
     procedure :: set_block_options
+    procedure :: set_block_reduction
+    procedure :: set_prev_refs
+    procedure :: collect_block_peaks
     procedure :: submit_block
     procedure :: collect_block
     procedure :: block_rows
@@ -176,6 +191,8 @@ type :: polarft_calc
     procedure :: set_draw_keys
     procedure :: check_block_work
     procedure :: stage_seconds
+    ! correlations
+    procedure :: gen_objfun_vals
     ! shift maps
     procedure :: new_shiftmap
     procedure :: setup_shiftmaps
@@ -497,6 +514,30 @@ interface
         integer,             intent(inout) :: irots(:,:)
     end subroutine collect_block
 
+    ! the classic reduction of the blocks queued by submit_block from here, on the MLX backend: a code of
+    ! STRATEGY3D_REDUCE with npeaks peaks for the best k, or 0 for the posterior draw; a classic block's results
+    ! come back through collect_block_peaks, with its table under the rows option
+    module subroutine set_block_reduction( self, reduce, npeaks )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: reduce, npeaks
+    end subroutine set_block_reduction
+
+    ! the previous reference of each particle of the next block queued and every reference's place in each one's
+    ! visiting order (references, particles of the block), which the hill climb reads; copied, and consumed by
+    ! that block
+    module subroutine set_prev_refs( self, prev_refs, ranks )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: prev_refs(:), ranks(:,:)
+    end subroutine set_prev_refs
+
+    ! waits for slot's classic block and copies its reduction into peaks (with its table under the rows option);
+    ! the slot is free afterwards
+    module subroutine collect_block_peaks( self, slot, peaks )
+        class(polarft_calc),     intent(inout) :: self
+        integer,                 intent(in)    :: slot
+        type(polar_block_peaks), intent(inout) :: peaks
+    end subroutine collect_block_peaks
+
     ! the reference list of the next block queued by submit_block, references of 1..nrefs without a repeat in any
     ! order: its entries and variates are (list, particles); without one, or with every reference in order, the
     ! block is scored against all the references. A refused list (message) is not kept
@@ -534,6 +575,35 @@ interface
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(5)
     end function stage_seconds
+
+    ! the nrots samples of the inverse real transform of a pair's pftsz+1 bins c, unscaled, by the host kernel's
+    ! direct sum with the factors e (idft_e)
+    pure module subroutine ring_inverse( e, c, r )
+        complex(real32), intent(in)  :: e(:,:), c(:)
+        real(real32),    intent(out) :: r(:)
+    end subroutine ring_inverse
+
+    ! SIMPLE's euclid_dists_from_crvec: the rotations' distances 1 + r / norm of a pair's inverse transform r, the
+    ! invalid marker above the invalid distance
+    pure module subroutine euclid_dists_from_crvec( r, norm, dists )
+        real(real32), intent(in)  :: r(:)
+        real(real64), intent(in)  :: norm
+        real(real32), intent(out) :: dists(:)
+    end subroutine euclid_dists_from_crvec
+
+    ! ---- correlations ----
+
+    ! SIMPLE's gen_objfun_vals on the host memos: the score of reference iref against particle iptcl (project
+    ! index) at every rotation, in single precision, under the calculator's objective: the correlation of
+    ! gen_corrs, NaN where the particle's or the rotated reference's power is not positive, or exp(-max(0, d)) of the
+    ! distance, NaN where the particle's weighted power is not positive. Zero shift only. Thread-safe on the host
+    ! backend (the calling thread's work); a refusal leaves vals at NaN, with a message outside a parallel region
+    module subroutine gen_objfun_vals( self, iref, iptcl, shift, vals )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: iref, iptcl
+        real(real32),        intent(in)    :: shift(2)
+        real(real32),        intent(out)   :: vals(:)
+    end subroutine gen_objfun_vals
 
     ! ---- shift maps ----
 
@@ -712,6 +782,13 @@ interface
         type(polarft_block_spec), intent(inout) :: blk
         integer,                  intent(in)    :: iptcls(:)
     end subroutine submit_block_mlx
+
+    ! the classic block of slot in the workspace of parity ieo, waited for and its reduction copied out
+    module subroutine collect_block_peaks_mlx( self, slot, ieo, peaks )
+        class(polarft_calc),     intent(inout) :: self
+        integer,                 intent(in)    :: slot, ieo
+        type(polar_block_peaks), intent(inout) :: peaks
+    end subroutine collect_block_peaks_mlx
 
     ! the block of slot in the workspace of parity ieo, waited for and copied out, with its rows when kept
     module subroutine collect_block_mlx( self, slot, ieo, dists, irots )

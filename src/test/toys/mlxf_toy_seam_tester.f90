@@ -8,18 +8,22 @@
 ! neighbourhood driver: 1,000 cycles of new_neigh_pipeline and kill around list fills leave the count, and its
 ! refusals. The gridding reconstructor: 100 cycles of new_accumulator and kill per backend leave the count and the
 ! active memory, and its refusals (a batch before new_accumulator, an odd box, rows that are not a rotation's, a
-! plane of another box).
+! plane of another box). The classic reductions: 100 cycles of a classic block on both objectives, a calculator
+! made again under the other objective, a block killed in flight, all leave the count; their refusals.
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
                                        mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
                                        sum, MLX_DEVICES
-use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, NEIGH_ORDERS, parameters, &
-                                       polarft_host_fixture, cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym
+use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, NEIGH_ORDERS, &
+                                       OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
+                                       polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
+                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
-use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_calc
+use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_calc, polarft_host_half
+use mlxf_toy_polarft_workspace,  only: polarft_workspace
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
 use mlxf_toy_cartft_calc,        only: cartft_calc
@@ -91,6 +95,7 @@ contains
             call test_opaque_lifecycle(devs(i))
             call test_wrong_type(devs(i))
             call test_polarft_calc(devs(i))
+            call test_classic(devs(i))
             call test_polarft_maps(devs(i))
             call test_neigh_driver(devs(i))
             call test_projector(devs(i))
@@ -370,6 +375,97 @@ contains
         call assert_int(live0, mlx_live_count(), device_name(dev)//': polarft_calc on the host backend left no '// &
             &'device object')
     end subroutine test_polarft_calc
+
+    ! the classic reductions on the fixture of the polar host route: cycles of new, a classic block of either
+    ! objective in turn, collection and kill; a calculator made again under the other objective; a block killed in
+    ! flight; then the refusals: no peaks, the hill climb without its ranks, a reference list, the posterior draw
+    ! under the correlation, the device's reductions on the host backend, the correlation on tiles made for the
+    ! Euclidean objective, a shifted score
+    subroutine test_classic( dev )
+        integer, intent(in) :: dev
+        integer,          parameter   :: NCLASSIC = 100
+        type(polarft_host_fixture)    :: fx
+        type(polarft_calc)            :: pftc
+        type(polarft_workspace)       :: ws
+        type(polarft_block_spec)      :: blk
+        type(polar_block_peaks)       :: peaks
+        type(polarft_tile_spec)       :: spec
+        character(len=:), allocatable :: msg
+        complex(real32),  allocatable :: terms(:,:,:), memo(:,:,:)
+        integer,          allocatable :: iptcls(:)
+        real(real32)                  :: vals(2 * PH_PFTSZ)
+        integer                       :: live0, i, b, nbad, obj
+        write(*,'(a)') 'test_classic'
+        fx     = make_polarft_host_fixture(1)
+        iptcls = pack([(b, b = 1, PH_NPTCLS)], [(polarft_host_half(b) == 1, b = 1, PH_NPTCLS)])
+        live0  = mlx_live_count()
+        nbad   = 0
+        do i = 1, NCLASSIC
+            obj = merge(OBJFUN_CC, OBJFUN_EUCLID, mod(i, 2) == 0)
+            call polarft_host_calc(fx, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.true., cc_objfun=obj), &
+                &pftc, msg)
+            if( len(msg) > 0 ) nbad = nbad + 1
+            call pftc%set_block_reduction(STRATEGY3D_REDUCE%peaks, 3)
+            call pftc%submit_block(1, size(iptcls), iptcls, [(0._real32, b = 1, size(iptcls))])
+            if( mod(i, 10) == 0 )then
+                ! killed in flight
+                call pftc%kill()
+                cycle
+            endif
+            call pftc%collect_block_peaks(1, peaks)
+            if( len(pftc%message()) > 0 .or. size(peaks%refs, 1) /= 3 ) nbad = nbad + 1
+            call pftc%kill()
+        end do
+        call mlx_synchronize()
+        call assert_int(0, nbad, device_name(dev)//': the classic blocks of both objectives were carried out')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': 100 cycles of a classic block on either '// &
+            &'objective, a calculator made again under the other, a block killed in flight, leave the live handles')
+        ! the refusals
+        call polarft_host_calc(fx, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.true., cc_objfun=OBJFUN_CC), &
+            &pftc, msg)
+        call pftc%set_block_reduction(STRATEGY3D_REDUCE%peaks, 0)
+        call assert_true(index(pftc%message(), 'npeaks is at least 1') > 0, device_name(dev)//': no peaks are '// &
+            &'refused: '//pftc%message())
+        call pftc%set_block_reduction(STRATEGY3D_REDUCE%shc, 1)
+        call pftc%submit_block(1, size(iptcls), iptcls, [(0._real32, b = 1, size(iptcls))])
+        call assert_true(index(pftc%message(), 'ranks and the previous references') > 0, device_name(dev)//': the '// &
+            &'hill climb without its ranks is refused: '//pftc%message())
+        call pftc%set_block_reduction(STRATEGY3D_REDUCE%greedy, 1)
+        call pftc%set_block_refs([2, 1])
+        call pftc%submit_block(1, size(iptcls), iptcls, [(0._real32, b = 1, size(iptcls))])
+        call assert_true(index(pftc%message(), 'dense block') > 0, device_name(dev)//': a classic block of a '// &
+            &'reference list is refused: '//pftc%message())
+        call pftc%set_block_reduction(0, 1)
+        call pftc%submit_block(1, size(iptcls), iptcls, [(0._real32, b = 1, size(iptcls))])
+        call assert_true(index(pftc%message(), 'requires the Euclidean objective') > 0, device_name(dev)//': the '// &
+            &'posterior draw is refused under the correlation: '//pftc%message())
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'host backend') > 0, device_name(dev)//': gen_objfun_vals is refused '// &
+            &'on the MLX backend: '//pftc%message())
+        call pftc%kill()
+        call polarft_host_calc(fx, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.false., cc_objfun=OBJFUN_CC), &
+            &pftc, msg)
+        call pftc%set_block_reduction(STRATEGY3D_REDUCE%greedy, 1)
+        call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': the device''s reductions are '// &
+            &'refused on the host backend: '//pftc%message())
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 1._real32], vals)
+        call assert_true(index(pftc%message(), 'zero shift only') > 0, device_name(dev)//': a shifted score is '// &
+            &'refused: '//pftc%message())
+        call pftc%kill()
+        ! the correlation's block on tiles made for the Euclidean objective, at the workspace
+        allocate(memo(2 * C_NK, PH_PFTSZ + 1, 4), terms(2 * C_NK, PH_PFTSZ + 1, 2))
+        memo  = cmplx(1._real32, 0._real32, real32)
+        terms = cmplx(1._real32, 0._real32, real32)
+        spec  = polarft_tile_spec(pftsz=PH_PFTSZ, nk=C_NK, rt=4, bt=2)
+        call ws%new(spec, memo, i)
+        blk = polarft_block_spec(objfun=OBJFUN_CC, reduce=STRATEGY3D_REDUCE%greedy, npeaks=1, islots=[1, 2], &
+            &wsq=[1._real64, 1._real64], sqsum=[1._real64, 1._real64])
+        call ws%submit(blk, terms, i)
+        call assert_true(i /= 0 .and. index(ws%message(), 'tiles were made') > 0, device_name(dev)//': the '// &
+            &'correlation on tiles made for the Euclidean objective is refused: '//ws%message())
+        call ws%kill()
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': the refusals leave the live handles')
+    end subroutine test_classic
 
     ! the neighbourhood driver on the fixture of the polar host route: 1,000 cycles of new_neigh_pipeline and kill,
     ! a list fill every FULL_EVERY of them, leave the registry's count once the calculator is killed; its refusals:

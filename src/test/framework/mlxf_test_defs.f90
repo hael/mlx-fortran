@@ -119,12 +119,23 @@ integer, parameter :: SHIFTMAP_SCREEN = 2
 integer, parameter :: SHIFTMAP_WINDOW = 3
 integer, parameter :: NSHIFTMAPS      = 3
 
+! SIMPLE's objectives (simple_type_defs' OBJFUN_CC and OBJFUN_EUCLID) under SIMPLE's names; the values are the
+! test tree's own, 0 meaning a slot without an objective
+integer, parameter :: OBJFUN_CC     = 1
+integer, parameter :: OBJFUN_EUCLID = 2
+! SIMPLE's peaks of the classic strategies (simple_defs: NPEAKS_DEFAULT, NPEAKS_INPL_DEFAULT) and the squared shift
+! below which a score is unshifted (simple_polarft_calc: SHERRSQ), restated
+integer,      parameter :: NPEAKS_DEFAULT      = 3
+integer,      parameter :: NPEAKS_INPL_DEFAULT = 10
+real(real32), parameter :: SHERRSQ             = 1.e-5_real32
+
 ! the members of SIMPLE's parameters object that the polar toy reads, under SIMPLE's names: the polar section's
 ! half ring, the box whose pixels the shifts are in, the host team, the tempering factor of the shift maps, and
 ! what sets up the two coarse maps: the shift prior's width and the window's radius (Angstrom and pixels) and
 ! the sampling distance; for the reprojection, the directions and states of the reference bank and the cropped
-! box the projected volumes have. l_mlx is the toy's own: the backend a toy class takes at new, MLX (the default
-! here) or the host's; a build without MLX refuses the first
+! box the projected volumes have; the objective of the scores and the peaks of the classic strategies. l_mlx is the
+! toy's own: the backend a toy class takes at new, MLX (the default here) or the host's; a build without MLX refuses
+! the first
 type :: parameters
     integer      :: pftsz       = 0
     integer      :: box         = 0
@@ -136,6 +147,9 @@ type :: parameters
     integer      :: nspace      = 0
     integer      :: nstates     = 1
     integer      :: box_crop    = 0
+    integer      :: cc_objfun   = OBJFUN_EUCLID
+    integer      :: npeaks      = NPEAKS_DEFAULT
+    integer      :: npeaks_inpl = NPEAKS_INPL_DEFAULT
     logical      :: l_mlx       = .true.
 end type parameters
 
@@ -279,6 +293,8 @@ integer, parameter :: PH_KFROM  = 2
 integer, parameter :: PH_NK     = 6
 integer, parameter :: PH_NREFS  = 40
 integer, parameter :: PH_NPTCLS = 44
+! the fixture's rotations, twice its half ring
+integer, parameter :: PH_NROTS  = 2 * PH_PFTSZ
 ! the fixture's references read as states of directions (reference (state - 1) nspace + i has direction i), and
 ! the largest angle of a particle's previous orientation from its direction (degrees), so that no cone is empty
 integer,      parameter :: PH_NSPACE    = 20
@@ -365,17 +381,99 @@ type :: polarft_host_table
     character(len=:), allocatable :: msg
 end type polarft_host_table
 
+! the score of a pair without a finite rotation: below every score of either objective, chosen by no reduction
+real(real32), parameter :: POLAR_SCORE_INVALID = -huge(1._real32)
+
+! the reductions of a block of particles across the references by SIMPLE's classic strategies: the best pair
+! (strategy3D_greedy), the best npeaks pairs (extract_peak_oris after it), the first improvement (strategy3D_shc)
+type :: strategy3D_reductions
+    integer :: greedy = 1
+    integer :: peaks  = 2
+    integer :: shc    = 3
+end type strategy3D_reductions
+type(strategy3D_reductions), parameter :: STRATEGY3D_REDUCE = strategy3D_reductions()
+
+! what a strategy is told of its particle (SIMPLE's strategy3D_spec, the members the toy has)
+type :: strategy3D_spec
+    integer :: iptcl     = 0
+    integer :: iptcl_map = 0
+end type strategy3D_spec
+
+! the particles' orientations as far as the toy has them (SIMPLE's oris), by particle index: the reference (a
+! search reads the previous one there and writes its solution), the in-plane rotation, the score and the references
+! evaluated; with peaks, the npeaks best (peaks, particles), reference 0 beyond the valid ones
+type :: oris
+    integer,      allocatable :: ref(:)
+    integer,      allocatable :: inpl(:)
+    real(real32), allocatable :: corr(:)
+    integer,      allocatable :: nevals(:)
+    integer,      allocatable :: peak_ref(:,:)
+    integer,      allocatable :: peak_inpl(:,:)
+    real(real32), allocatable :: peak_corr(:,:)
+end type oris
+
+! gate S of the host route's scores, the absolute error of a pair's in-plane best against the oracle's score at its
+! rotation: POLAR_ROW_FACTOR times the largest error on seed 1 of the strategy fixture (Debug and Release alike),
+! frozen before seeds 2 and 3 ran, for the correlation and the Euclidean score exp(-max(0, d)); and gate D's
+! admitted near-ties a seed may hold, the counts of seed 1, for the best pair and peaks and for the hill climb
+real(real64), parameter :: POLAR_CC_TOL    = 2._real64 * 2.48906612e-07_real64
+real(real64), parameter :: POLAR_SCORE_TOL = 2._real64 * 2.38418579e-07_real64
+integer,      parameter :: POLAR_PEAK_NEAR = 0
+integer,      parameter :: POLAR_SHC_NEAR  = 0
+! the same on the MLX backend's graph forms, on both devices: the largest error on seed 1 over both devices and both
+! builds (the GPU's in both) times POLAR_ROW_FACTOR, and the admitted near-ties of seed 1, frozen before seeds 2 and
+! 3 ran
+real(real64), parameter :: POLAR_CC_TOL_DEV    = 2._real64 * 2.27274758e-07_real64
+real(real64), parameter :: POLAR_SCORE_TOL_DEV = 2._real64 * 3.45393007e-07_real64
+integer,      parameter :: POLAR_PEAK_NEAR_DEV = 0
+integer,      parameter :: POLAR_SHC_NEAR_DEV  = 0
+
+! the fixture of the classic strategies on the polar host fixture's sizes: the second of two references a copy of the
+! first in both halves, one particle of zero power, and every STRATEGY3D_FALLBACK_EVERY-th particle a copy of its
+! source reference without noise whose previous reference is that source (no other reference beats it)
+integer, parameter :: STRATEGY3D_DUP_REFS(2)     = [1, 2]
+integer, parameter :: STRATEGY3D_ZERO_PTCL       = 9
+integer, parameter :: STRATEGY3D_FALLBACK_EVERY  = 4
+
+! the fixture of the classic strategies: the polar host fixture with each particle's previous reference
+type, extends(polarft_host_fixture) :: strategy3D_fixture
+    integer, allocatable :: prev_refs(:)
+end type strategy3D_fixture
+
+! one run of the classic strategies on that fixture: the backend, host team, objective, reduction and peaks asked
+! for, and on the MLX backend the blocks in flight and whether the device's table is kept; the orientations found,
+! the table (references, particles: score and rotation, rotation 0 for an invalid pair) when kept, and the reason
+! of a refusal
+type :: strategy3D_table
+    logical                       :: l_mlx     = .false.
+    integer                       :: nthr      = 1
+    integer                       :: cc_objfun = OBJFUN_EUCLID
+    integer                       :: reduce    = STRATEGY3D_REDUCE%greedy
+    integer                       :: npeaks    = NPEAKS_DEFAULT
+    integer                       :: nslots    = 2
+    logical                       :: l_rows    = .false.
+    type(oris)                    :: os
+    real(real32),     allocatable :: tab_scores(:,:)
+    integer,          allocatable :: tab_irots(:,:)
+    character(len=:), allocatable :: msg
+end type strategy3D_table
+
 ! the tile plan a workspace's reference tiles are prepared under: the polar geometry (pftsz, nk shells), the
-! references and particles per tile, every tile padded to them, and the form of the tail
+! references and particles per tile, every tile padded to them, the form of the tail, and the objective the tiles
+! are laid out for (the correlation's two tiles, or the Euclidean one)
 type :: polarft_tile_spec
-    integer :: pftsz = 0
-    integer :: nk    = 0
-    integer :: rt    = 0
-    integer :: bt    = 0
-    integer :: tail  = POLARFT_TAILS%graph
+    integer :: pftsz  = 0
+    integer :: nk     = 0
+    integer :: rt     = 0
+    integer :: bt     = 0
+    integer :: tail   = POLARFT_TAILS%graph
+    integer :: objfun = OBJFUN_EUCLID
 end type polarft_tile_spec
 
-! one block for a workspace: the slot it is queued in, the batch slots of its particles in the calculator's
+! one block for a workspace (objfun the objective, reduce a code of STRATEGY3D_REDUCE or 0 for the posterior
+! draw, npeaks the peaks of the best-k reduction, sqsum each particle's unweighted power under the correlation,
+! ranks each reference's place in a particle's visiting order and prev_refs its previous reference for the hill
+! climb): the slot it is queued in, the batch slots of its particles in the calculator's
 ! memos, their weighted square sums and inverse temperatures, the block's reference list when it is not every
 ! reference in order (the entries and variates then follow the list), or with pair_ptr its pair list (particle b's
 ! references irefs(pair_ptr(b):pair_ptr(b+1)-1), its entries and variates (1, pairs)), each pair's variate
@@ -394,7 +492,26 @@ type :: polarft_block_spec
     real(real32),    allocatable :: u(:,:)
     complex(real32), allocatable :: banks(:,:,:)
     logical,         allocatable :: l_bank(:)
+    integer                      :: objfun  = OBJFUN_EUCLID
+    integer                      :: reduce  = 0
+    integer                      :: npeaks  = 0
+    real(real64),    allocatable :: sqsum(:)
+    integer,         allocatable :: ranks(:,:)
+    integer,         allocatable :: prev_refs(:)
 end type polarft_block_spec
+
+! a block's classic reduction on the device, as collected: per particle of the block the npeaks references
+! picked (peaks, particles; one for the best pair and the hill climb), reference 0 beyond the valid ones, their
+! in-plane rotations and scores, and the references evaluated; with the rows option the block's table of in-plane
+! bests (references, particles: score and rotation, rotation 0 for an invalid pair)
+type :: polar_block_peaks
+    integer,      allocatable :: refs(:,:)
+    integer,      allocatable :: inpls(:,:)
+    real(real32), allocatable :: corrs(:,:)
+    integer,      allocatable :: nevals(:)
+    real(real32), allocatable :: table_scores(:,:)
+    integer,      allocatable :: table_irots(:,:)
+end type polar_block_peaks
 
 ! the comparison of a block's device rows and entries with an oracle
 type :: polar_row_check
@@ -738,9 +855,6 @@ type :: cartft_eval_forms
     integer :: fused = 2
 end type cartft_eval_forms
 type(cartft_eval_forms), parameter :: CARTFT_FORMS = cartft_eval_forms()
-! SIMPLE's objectives of a particle slot (simple_defs' OBJFUN_CC and OBJFUN_EUCLID), restated
-integer, parameter :: OBJFUN_CC     = 1
-integer, parameter :: OBJFUN_EUCLID = 2
 ! the pixel table of a batch is padded with pixels of zero weight to a multiple of this; the partials per sum an
 ! evaluation may be split into divide it
 integer, parameter :: CARTFT_PIX_QUANTUM = 128

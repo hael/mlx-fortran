@@ -102,7 +102,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_insert_probe.f90` — the protected-update probe: SIMPLE's gridding insertion as one Metal kernel with atomic float32 deposits, against the oracle
       - `mlxf_bench_kernel_forms.f90` — the kernel-forms benchmark: ways of writing a Metal kernel, set beside the toys' current kernels on the GPU
       - `mlxf_bench_kernel_forms_src.f90` — the kernel-forms benchmark's Metal sources and their specs: the probe's kernels and the alternative forms
-      - `mlxf_bench_polar_table.f90` — benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists
+      - `mlxf_bench_polar_table.f90` — benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists, classic strategies
       - `mlxf_bench_projector.f90` — benchmark of the toy projector at SIMPLE's sizes: the reprojection of one state timed, chained to family A, and judged
       - `mlxf_bench_recon_pcg.f90` — benchmark of the toy reconstructor_pcg at SIMPLE's boxes: transforms, timing, profile, probe, accuracy
       - `mlxf_bench_reconstructor.f90` — the gridding reconstructor's benchmark: the design's probes, the accuracy, repeatability and driver of its forms at n = 160
@@ -142,8 +142,9 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_cartft_workspace.f90` — the Cartesian calculator's device state (test only): the expanded references, the batch's slots and the pose evaluation's graph
         - `mlxf_toy_cartft_workspace_fused.f90` — the Cartesian calculator's fused pose evaluation (test only): one custom kernel per launch, its source, spec and launch
         - `mlxf_toy_lm_solver.f90` — the toy Levenberg-Marquardt engine (test only): SIMPLE's damped Gauss-Newton solve in a resumable form
-      - **polar/** — the polar toy: polarft_calc with its GPU workspace and its reference lists, the table drivers eul_prob_tab and eul_prob_tab_neigh with their helpers, the fixture of the polar host route, and their testers
+      - **polar/** — the polar toy: polarft_calc with its GPU workspace (with the classic strategies' reductions on the device), its reference lists and its objectives (gen_objfun_vals), the table drivers eul_prob_tab and eul_prob_tab_neigh with their helpers, the classic strategies (strategy3D_srch, greedy, shc, their peaks and their batch owner strategy3D_batch), the fixture of the polar host route and its test support, and their testers
         - `mlxf_polarft_host_fixture.f90` — the fixture of the polar host route: seeded rings, a table filled through the toy driver on either backend, the table's lines
+        - `mlxf_strategy3D_tables.f90` — test support of the classic strategies: the route's and the oracle's score tables of the strategy fixture, the expected visiting order, the oracle's reductions over valid entries
         - `mlxf_toy_eul_prob_tab.f90` — the toy table driver (test only): a miniature of SIMPLE's eul_prob_tab that fills the dense table through the polar calculator
         - `mlxf_toy_eul_prob_tab_neigh.f90` — the toy neighbourhood driver (test only): a miniature of SIMPLE's eul_prob_tab_neigh that scores each particle's reference list through the polar calculator
         - `mlxf_toy_eul_prob_tab_neigh_tester.f90` — tests of the polar toy's reference lists: the calculator's list route against the memo oracle and the dense route, its repeatability and refusals
@@ -155,9 +156,11 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_calc_tester.f90` — tests of the toy polar calculator's dense route: the fixture, the ring oracle, the draw, the contract, schedule identity, the tail's forms
         - `mlxf_toy_polarft_core.f90` — the toy polar calculator's core: new, kill, the particles' halves, the shell weights, the tile plan and tail, the message
         - `mlxf_toy_polarft_core_mlx.f90` — the toy polar calculator's core on MLX (glue): the device state of a new calculator, the device route's projected bank
+        - `mlxf_toy_polarft_corr.f90` — the toy polar calculator's correlations: gen_objfun_vals, SIMPLE's scores of one pair at every rotation on the host memos
         - `mlxf_toy_polarft_host_tester.f90` — tests of the polar toy's host route: SIMPLE's block kernel against the ring oracle, the team's table, the fill's two branches
         - `mlxf_toy_polarft_memo.f90` — the toy polar calculator's memoization: the setters' staging, the ring transforms of references and particles, the reference tiles
         - `mlxf_toy_polarft_memo_mlx.f90` — the toy polar calculator's memoization on MLX (glue): the device route's sections and memos, the resident reference tiles
+        - `mlxf_toy_polarft_objfun_tester.f90` — tests of the polar toy's objectives: gen_objfun_vals and its in-plane table against the double-precision oracle, its kinds, its refusals
         - `mlxf_toy_polarft_shiftmap.f90` — the toy polar calculator's shift maps: new_shiftmap, setup_shiftmaps, gen_shiftmap, shiftmap_mode and their inquiries
         - `mlxf_toy_polarft_shiftmap_mlx.f90` — the toy polar calculator's shift maps on MLX (glue): a map's resident data on both parities, the maps of a block, the inquiries
         - `mlxf_toy_polarft_shiftmap_tester.f90` — tests of the toy polar calculator's shift maps: analytic ring fixtures, the direct residual oracle, mode, width, evidence
@@ -166,10 +169,17 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_workspace_lifecycle.f90` — the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
         - `mlxf_toy_polarft_workspace_lists.f90` — the polar workspace's list tiles: a block's reference list gathered from the resident tiles into tiles of the same plan
         - `mlxf_toy_polarft_workspace_mapreduce.f90` — the polar workspace's shift-map reductions: a tile's mode, widths and evidence from its maps, and their compiled callbacks
+        - `mlxf_toy_polarft_workspace_reduce.f90` — the polar workspace's classic reductions: the best pair, the best k and the hill climb of a block's table, as MLX graphs, and their collection
         - `mlxf_toy_polarft_workspace_score.f90` — the polar workspace's scoring: block validation, the per-tile graph, the draw, copy-out
         - `mlxf_toy_polarft_workspace_shiftmap.f90` — the polar workspace's shift maps: the particle-reusing contraction, the direction transform and requested posterior outputs
         - `mlxf_toy_polarft_workspace_tail.f90` — the polar workspace's fused tail: a Metal kernel per tile for the distances and the posterior draw of every pair
         - `mlxf_toy_srchspace_map.f90` — the toy search-space map (test only): SIMPLE's srchspace_map, a full space of directions mapped to the cells of a subspace
+        - `mlxf_toy_strategy3D_greedy.f90` — the toy greedy strategy (test only): a miniature of SIMPLE's strategy3D_greedy, the best pair of a particle over every reference
+        - `mlxf_toy_strategy3D_matcher.f90` — the toy batch owner of the classic strategies (test only): strategy3D_batch, the miniature of the particle loop of SIMPLE's refine3D_exec
+        - `mlxf_toy_strategy3D_shc.f90` — the toy hill climb (test only): a miniature of SIMPLE's strategy3D_shc, the first reference that improves on a particle's previous score
+        - `mlxf_toy_strategy3D_srch.f90` — the toy search object of the classic strategies (test only): a miniature of SIMPLE's strategy3D_srch, one particle's search over the references
+        - `mlxf_toy_strategy3D_tester.f90` — tests of the toy's classic strategies: the best pair, the best peaks and the hill climb against the oracle's reductions, on the fixture and on handmade columns
+        - `mlxf_toy_strategy3D_utils.f90` — the toy strategies' peak extraction (test only): miniatures of SIMPLE's extract_peak_ori and extract_peak_oris over a search object's stored solution
       - **projector/** — the projector toy: projector with its GPU workspace and the batch projector, and their tester
         - `mlxf_toy_projector.f90` — the toy projector (test only): a miniature of SIMPLE's projector with the image procedures the reprojection calls
         - `mlxf_toy_projector_mlx.f90` — the toy projector on MLX (glue): its device state, the padded transform, the expanded cube and the gather's settings
@@ -204,7 +214,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - `mlxf_example_errors.f90` — failures and ownership a caller handles: a status with mlx_last_error(), the named owner of mlx_view, the session's devices
     - `mlxf_example_first.f90` — the README's first program: two arrays, exp(-matmul(a, b)) on MLX's default device, copied back with a status
     - `mlxf_example_user_safety.f90` — the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms
-  - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program
+  - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program (the polar host route's tables, the neighbourhood tables, the reconstructor's host table and the classic strategies' orientations)
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
   - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=
 - **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state and release checks

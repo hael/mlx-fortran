@@ -121,8 +121,10 @@ procedures (`fproject_polar_batch_opt`, `vol_pad2ref_pfts_opt`) brought public p
   `arity` reads the ledger for the exemption; that change enters with rule `mirror` (section 4).
 - **A driver per strategy, under the strategy's name** (`eul_prob_tab` with `fill_tab_range` for the dense
   table; `eul_prob_tab_neigh`, which extends it as SIMPLE's does, for the neighbourhood fill; `cartft_pose_opt`
-  with `refine_pose` and its lockstep `refine_pose_batch` for continuous refinement), trimmed like the
-  calculators. An extension in another module reads its parent's components, so a driver that is extended
+  with `refine_pose` and its lockstep `refine_pose_batch` for continuous refinement; SIMPLE's classic strategies
+  `strategy3D_greedy` and `strategy3D_shc` with their search object `strategy3D_srch` and `extract_peak_ori(s)`
+  for the best pair, the best peaks and the hill climb, run per particle by `strategy3D_batch`, an addition standing
+  for `refine3D_exec`'s loop), trimmed like the calculators. An extension in another module reads its parent's components, so a driver that is extended
   keeps them public and its callers use the bindings.
 
 ## 8. The integration shape (Hans, 2026-11-25: "implement the toy examples in mlx-fortran in the same way so that we can model safely over here and make the integration easier downstream")

@@ -4,14 +4,19 @@
 ! gives the rows, and the tail (the distances and the posterior draw: compiled, or the fused kernel) picks each
 ! pair's rotation on the device. Tiles are always full (padded), so a pair's entry depends on its tile position
 ! only, never on the outer batch or slot. A block with a reference list is scored by the same graph on its list
-! tiles, gathered from the resident ones.
+! tiles, gathered from the resident ones. A classic block (a reduction asked for) scores every tile through the pair
+! stage of its objective instead of the tail: under the correlation two products and two inverse transforms
+! (the rotated reference's power and the cross term), cross / sqrt(power x twice the particle's power); under the
+! Euclidean objective the one product and transform, exp(-max(0, d)); then each pair's first maximum over its
+! finite rotations. The tiles' entries form the block's table, which the reduction reads on the device.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_score
-use, intrinsic :: iso_fortran_env, only: int64
+use, intrinsic :: iso_fortran_env, only: int32, int64
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_async_eval, mlx_slice, mlx_permute, mlx_concatenate, reshape, &
-                          matmul, mlx_irfft, merge, minval, minloc, sum, max, exp, real, aimag, cmplx, mlx_cumsum, &
-                          mlx_take_along_dim
+                          matmul, mlx_irfft, merge, minval, minloc, maxloc, sum, max, exp, sqrt, real, aimag, cmplx, &
+                          mlx_cumsum, mlx_take_along_dim, mlx_isnan, mlx_compile
 use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, POLAR_DRAW_FLOOR, &
-                          POLARFT_TAILS
+                          POLARFT_TAILS, POLAR_SCORE_INVALID, OBJFUN_CC
 implicit none
 
 ! the inputs of one tile's sums: particle terms (bt, 2nk, pftsz+1) complex, or packed (bt, 4nk, pftsz+1) real;
@@ -38,6 +43,19 @@ contains
         real(real64)                 :: t0
         integer                      :: nb, n1, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, gk, gr, slot, nr, ntl
         status = 1
+        if( blk%objfun /= self%objfun .and. self%prepared )then
+            self%msg = 'polarft_workspace%submit: refused: the block''s objective is not the one its tiles were made '// &
+                &'for (memoize_refs under the calculator''s objective)'
+            return
+        endif
+        if( blk%reduce /= 0 )then
+            call polarft_workspace_submit_classic(self, blk, ft_ptcl_wterms, status)
+            return
+        endif
+        if( self%objfun == OBJFUN_CC )then
+            self%msg = 'polarft_workspace%submit: refused: the posterior draw scores the Euclidean objective only'
+            return
+        endif
         if( allocated(blk%pair_ptr) )then
             call polarft_workspace_submit_pairs(self, blk, ft_ptcl_wterms, status)
             return
@@ -341,6 +359,203 @@ contains
         endif
     end subroutine check_block
 
+    module subroutine polarft_workspace_submit_classic( self, blk, terms, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polarft_block_spec), intent(in)    :: blk
+        complex(real32),          intent(in)    :: terms(:,:,:)
+        integer,                  intent(out)   :: status
+        complex(real32), allocatable :: tm(:,:,:)
+        real(real32),    allocatable :: pw(:), rmask(:)
+        type(mlx_array), allocatable :: scol(:), icol(:), srow(:), irow(:), outs(:)
+        type(mlx_array)              :: pt, ptj, pwa, rma, pwj, rmt, p1, p2, g1, g2, rp, cr
+        type(classic_table)          :: tab
+        type(classic_peaks)          :: pk
+        type(mlx_function)           :: f
+        real(real32)                 :: nan
+        integer                      :: nb, n1, nk, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, slot, nr, ntl, gk, gr
+        status = 1
+        call check_classic(self, blk, shape(terms), self%msg)
+        if( len(self%msg) > 0 ) return
+        nan  = ieee_value(nan, ieee_quiet_nan)
+        if( .not. self%l_pair )then
+            f            = mlx_function(polar_pair_callback)
+            self%pair_fn = mlx_compile(f, shapeless=.false.)
+            self%l_pair  = .true.
+        endif
+        slot = blk%slot
+        n1   = self%pftsz + 1
+        nk   = self%nk
+        nb   = size(blk%islots)
+        nr   = self%nrefs
+        ntl  = self%ntiles
+        nbt  = (nb + self%bt - 1) / self%bt
+        bpad = nbt * self%bt
+        rpad = ntl * self%rt
+        allocate(tm(2 * nk, n1, bpad), pw(bpad), rmask(rpad), stat=ierr)
+        if( ierr /= 0 )then
+            self%msg = 'polarft_workspace%submit: the host staging of the classic block could not be allocated'
+            return
+        endif
+        ! the particles' terms of the objective, padded; each particle's factor: under the correlation the cross terms
+        ! (rows nk+1..2nk) come divided by the root of twice the particle's power, so that every pair's cross rows have
+        ! one scale (the GPU's inverse transform errs relative to the largest rows of its batch), and the factor is 1,
+        ! or 0 without a positive power and for padding, which the stage reads as no power; under the Euclidean
+        ! objective 1/(2 wsq) (NaN without a positive power and for padding); the references' mask, 0 for padding
+        tm = cmplx(0._real32, 0._real32, real32)
+        pw = 0._real32
+        if( self%objfun /= OBJFUN_CC ) pw = nan
+        do b = 1, nb
+            tm(:,:, b) = terms(:,:, blk%islots(b))
+            if( self%objfun == OBJFUN_CC )then
+                if( blk%sqsum(b) > 0._real64 )then
+                    tm(nk+1:2*nk, :, b) = cmplx(cmplx(tm(nk+1:2*nk, :, b), kind=real64) / &
+                        &sqrt(2._real64 * blk%sqsum(b)), kind=real32)
+                    pw(b) = 1._real32
+                endif
+            else if( blk%wsq(b) > 0._real64 )then
+                pw(b) = real(1._real64 / (2._real64 * blk%wsq(b)), real32)
+            endif
+        end do
+        rmask       = 0._real32
+        rmask(1:nr) = 1._real32
+        pt  = mlx_from(tm)
+        pwa = mlx_from(reshape(pw, [1, 1, bpad]))
+        rma = mlx_from(reshape(rmask, [1, rpad, 1]))
+        gk  = 4 * nk
+        gr  = 2 * self%rt
+        allocate(scol(ntl), icol(ntl), srow(nbt), irow(nbt))
+        do j = 1, nbt
+            b0  = (j - 1) * self%bt + 1
+            b1  = j * self%bt
+            ptj = mlx_permute(mlx_slice(pt, [1, 1, b0], [2 * nk, n1, b1]), [3, 1, 2])
+            pwj = mlx_slice(pwa, [1, 1, b0], [1, 1, b1])
+            if( self%objfun == OBJFUN_CC )then
+                p1 = packed_terms(mlx_slice(ptj, [1, 1, 1], [self%bt, nk, n1]))
+                p2 = packed_terms(mlx_slice(ptj, [1, nk + 1, 1], [self%bt, 2 * nk, n1]))
+            else
+                p1 = packed_terms(ptj)
+            endif
+            do t = 1, ntl
+                r0  = (t - 1) * self%rt + 1
+                rmt = mlx_slice(rma, [1, r0, 1], [1, r0 + self%rt - 1, 1])
+                if( self%objfun == OBJFUN_CC )then
+                    g1 = reshape(mlx_slice(self%refs_pow, [1, 1, 1, t], [2 * nk, gr, n1, t]), [2 * nk, gr, n1])
+                    g2 = reshape(mlx_slice(self%refs_cross, [1, 1, 1, t], [2 * nk, gr, n1, t]), [2 * nk, gr, n1])
+                    rp = inverse_transform(self, matmul(p1, g1))
+                    cr = inverse_transform(self, matmul(p2, g2))
+                    call self%pair_fn%apply([rp, cr, pwj, rmt], outs, ierr)
+                else
+                    g1 = reshape(mlx_slice(self%refs, [1, 1, 1, t], [gk, gr, n1, t]), [gk, gr, n1])
+                    rp = inverse_transform(self, matmul(p1, g1))
+                    call self%pair_fn%apply([rp, pwj, rmt], outs, ierr)
+                endif
+                if( ierr /= 0 )then
+                    self%msg = 'polarft_workspace%submit: the compiled pair stage failed'
+                    return
+                endif
+                scol(t) = outs(1)
+                icol(t) = outs(2)
+                call mlx_async_eval([scol(t), icol(t)])
+            end do
+            srow(j) = mlx_concatenate(scol, 1)
+            irow(j) = mlx_concatenate(icol, 1)
+        end do
+        tab%scores = mlx_concatenate(srow, 2)
+        tab%irots  = mlx_concatenate(irow, 2)
+        tab%nrefs  = nr
+        tab%nptcls = nb
+        call reduce_graph(blk, tab, pk, ierr)
+        if( ierr /= 0 )then
+            self%msg = 'polarft_workspace%submit: the reduction''s graph failed'
+            return
+        endif
+        call mlx_async_eval([tab%scores, tab%irots, pk%refs, pk%inpls, pk%corrs, pk%nevals])
+        associate( s => self%slots(slot) )
+            s%tab    = tab
+            s%pk     = pk
+            s%busy   = .true.
+            s%l_rows = blk%rows
+            s%reduce = blk%reduce
+            s%nrefs  = nr
+            s%nptcls = nb
+            s%nrots  = self%nrots
+            s%rpad   = rpad
+            s%bpad   = bpad
+        end associate
+        status = 0
+    end subroutine polarft_workspace_submit_classic
+
+    ! the reason a classic block cannot be scored, or an empty string; shpt is the shape of the particles' terms
+    subroutine check_classic( self, blk, shpt, msg )
+        class(polarft_workspace),      intent(in)  :: self
+        type(polarft_block_spec),      intent(in)  :: blk
+        integer,                       intent(in)  :: shpt(3)
+        character(len=:), allocatable, intent(out) :: msg
+        integer :: nb
+        msg = ''
+        if( blk%slot < 1 .or. blk%slot > POLARFT_NSLOTS )then
+            msg = 'polarft_workspace%submit: no such slot'
+        else if( self%slots(blk%slot)%busy )then
+            msg = 'polarft_workspace%submit: the slot holds a block not yet collected'
+        else if( .not. self%prepared )then
+            msg = 'polarft_workspace%submit: refused: no prepared reference tiles'
+        else if( allocated(blk%irefs) .or. allocated(blk%pair_ptr) .or. allocated(blk%banks) )then
+            msg = 'polarft_workspace%submit: refused: a classic block scores every reference in order, unshifted'
+        else if( .not. allocated(blk%islots) .or. .not. allocated(blk%wsq) )then
+            msg = 'polarft_workspace%submit: refused: the block lacks an input'
+        endif
+        if( len(msg) > 0 ) return
+        nb = size(blk%islots)
+        if( nb < 1 .or. any(shpt /= [2 * self%nk, self%pftsz + 1, shpt(3)]) .or. size(blk%wsq) /= nb )then
+            msg = 'polarft_workspace%submit: refused: the block''s shapes do not match the prepared references'
+        else if( any(blk%islots < 1 .or. blk%islots > shpt(3)) )then
+            msg = 'polarft_workspace%submit: refused: a particle of the block is outside the batch'
+        else if( self%objfun == OBJFUN_CC .and. .not. allocated(blk%sqsum) )then
+            msg = 'polarft_workspace%submit: refused: the correlation needs the particles'' powers'
+        endif
+        if( len(msg) > 0 ) return
+        msg = classic_refusal(blk, self%nrefs, nb)
+    end subroutine check_classic
+
+    ! the compiled pair stage: four inputs, the correlation (the cross rows already scaled by the particle's power,
+    ! the factor 1 or 0); three, the Euclidean score. A rotation without a
+    ! finite score (a power not positive, a padded reference or particle) is below every score; a pair with none
+    ! has POLAR_SCORE_INVALID and rotation 0
+    module subroutine polar_pair_callback( inputs, outputs, status )
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,                      intent(out) :: status
+        type(mlx_array) :: inv, zero, izero, ok, sc, d, valid, irot0, best
+        integer         :: shp(3), rt, bt
+        status = 1
+        if( size(inputs) /= 3 .and. size(inputs) /= 4 ) return
+        shp   = inputs(1)%shape()
+        rt    = shp(2)
+        bt    = shp(3)
+        inv   = mlx_from(POLAR_SCORE_INVALID)
+        zero  = mlx_from(0._real32)
+        izero = mlx_from(0_int32)
+        if( size(inputs) == 4 )then
+            ! cross / sqrt(power x the particle's factor), where both are positive and the reference is real
+            ok = ((inputs(1) > 0._real32) .and. (inputs(3) > 0._real32)) .and. (inputs(4) > 0.5_real32)
+            sc = merge(inputs(2) / sqrt(merge(inputs(1), mlx_from(1._real32), ok) * inputs(3)), inv, ok)
+        else
+            ! exp(-max(0, d)) of the distance with the invalid marker's rule; a particle without power is NaN
+            d     = inputs(1) * inputs(2) + 1._real32
+            valid = d <= real(POLAR_DIST_MAX, real32)
+            sc    = merge(exp(-max(d, zero)), zero, valid)
+            ok    = (.not. mlx_isnan(d)) .and. (inputs(3) > 0.5_real32)
+            sc    = merge(sc, inv, ok)
+        endif
+        irot0 = maxloc(sc, 1)
+        best  = reshape(mlx_take_along_dim(sc, reshape(irot0, [1, rt, bt]), 1), [rt, bt])
+        ok    = best > 0.5_real32 * POLAR_SCORE_INVALID
+        allocate(outputs(2))
+        outputs(1) = best
+        outputs(2) = merge(irot0, izero, ok)
+        status = 0
+    end subroutine polar_pair_callback
+
     module subroutine polarft_workspace_collect( self, slot, dists, irots, status )
         class(polarft_workspace), intent(inout) :: self
         integer,                  intent(in)    :: slot
@@ -357,6 +572,10 @@ contains
         endif
         if( .not. self%slots(slot)%busy )then
             self%msg = 'polarft_workspace%collect: the slot holds no block'
+            return
+        endif
+        if( self%slots(slot)%reduce /= 0 )then
+            self%msg = 'polarft_workspace%collect: the slot holds a classic block (collect_peaks)'
             return
         endif
         if( allocated(self%rows_host) ) deallocate(self%rows_host)

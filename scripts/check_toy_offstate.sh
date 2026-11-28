@@ -8,10 +8,11 @@
 # TMPDIR, in Debug and Release with MLXF_WERROR, builds it and runs its program mlxf_offstate_exec, which fails
 # when a refusal of the MLX backend is missing. The program's lines `polarft_host ...` are the table of the polar
 # host route in hexadecimal, its lines `neigh_host ...` the neighbourhood tables of the same fixture, its lines
-# `reconstructor_host ...` the gridding reconstructor's stored halves on its host route. With --exec, a Release
-# mlxf_test_exec of this checkout, the same lines of its sub-suites `unit_kernels suite=polarft_host`,
-# `suite=eul_prob_tab_neigh` and `suite=reconstructor_host` (the host backend, one thread) must equal the Release
-# program's byte for byte. --fc
+# `reconstructor_host ...` the gridding reconstructor's stored halves on its host route, its lines `strategy3D_host
+# ...` the classic strategies' orientations on the strategy fixture. With --exec, a Release mlxf_test_exec of this
+# checkout, the same lines of its sub-suites `unit_kernels suite=polarft_host`, `suite=eul_prob_tab_neigh`,
+# `suite=reconstructor_host` and `suite=strategy3D` (the host backend, one thread) must equal the Release program's
+# byte for byte. --fc
 # names another GNU Fortran (the gate is the default one); --keep keeps the builds and logs in DIR. A relative path
 # of an option is the caller's: it is made absolute when the option is read.
 # No binary of the build may refer to an MLX symbol. Run by scripts/release_gate.sh; not a CTest entry.
@@ -85,6 +86,7 @@ for build_type in Debug Release; do
     grep '^polarft_host ' "$WORK/$build_type.run.log" > "$WORK/$build_type.table.txt"
     grep '^neigh_host ' "$WORK/$build_type.run.log" > "$WORK/$build_type.neigh.txt"
     grep '^reconstructor_host ' "$WORK/$build_type.run.log" > "$WORK/$build_type.recon.txt"
+    grep '^strategy3D_host ' "$WORK/$build_type.run.log" > "$WORK/$build_type.strategy.txt"
     echo "check_toy_offstate: $build_type built without the library in $((SECONDS - t0)) s and ran" \
         "($(grep -c . "$WORK/$build_type.table.txt") table lines)"
 done
@@ -111,8 +113,16 @@ if [[ -n "$EXEC" ]]; then
     [[ -s "$WORK/exec.recon.txt" ]] || fail "$EXEC wrote no table of the gridding reconstructor's host route"
     cmp "$WORK/Release.recon.txt" "$WORK/exec.recon.txt" ||
         fail "the gridding reconstructor's host table differs between the build without MLX and $EXEC"
+    ( cd "$WORK/exec" && OMP_NUM_THREADS=1 OMP_THREAD_LIMIT=4 MLX_ENABLE_TF32=0 "$EXEC" test=unit_kernels \
+        suite=strategy3D ) > "$WORK/exec.strategy.log" 2>&1 ||
+        { tail -n 30 "$WORK/exec.strategy.log"; fail "$EXEC: the sub-suite strategy3D failed"; }
+    grep '^strategy3D_host ' "$WORK/exec.strategy.log" > "$WORK/exec.strategy.txt"
+    [[ -s "$WORK/exec.strategy.txt" ]] || fail "$EXEC wrote no orientations of the classic strategies"
+    cmp "$WORK/Release.strategy.txt" "$WORK/exec.strategy.txt" ||
+        fail "the classic strategies' orientations differ between the build without MLX and $EXEC"
     compared="the host route's table equals mlxf_test_exec's byte for byte ($(grep -c . "$WORK/exec.table.txt") lines),"
-    compared="$compared its neighbourhood tables ($(grep -c . "$WORK/exec.neigh.txt") lines)"
-    compared="$compared and the gridding reconstructor's host table ($(grep -c . "$WORK/exec.recon.txt") lines)"
+    compared="$compared its neighbourhood tables ($(grep -c . "$WORK/exec.neigh.txt") lines),"
+    compared="$compared the gridding reconstructor's host table ($(grep -c . "$WORK/exec.recon.txt") lines)"
+    compared="$compared and the classic strategies' orientations ($(grep -c . "$WORK/exec.strategy.txt") lines)"
 fi
 echo "check_toy_offstate: passed (Debug and Release without USE_MLX and without the library; $compared)"

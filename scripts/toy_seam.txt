@@ -29,6 +29,7 @@ mlxf_toy_polarft_block_mlx glue
 mlxf_toy_polarft_calc host
 mlxf_toy_polarft_core host
 mlxf_toy_polarft_core_mlx glue
+mlxf_toy_polarft_corr host
 mlxf_toy_polarft_memo host
 mlxf_toy_polarft_memo_mlx glue
 mlxf_toy_polarft_shiftmap host
@@ -37,6 +38,7 @@ mlxf_toy_polarft_workspace device
 mlxf_toy_polarft_workspace_lifecycle device
 mlxf_toy_polarft_workspace_lists device
 mlxf_toy_polarft_workspace_mapreduce device
+mlxf_toy_polarft_workspace_reduce device
 mlxf_toy_polarft_workspace_score device
 mlxf_toy_polarft_workspace_shiftmap device
 mlxf_toy_polarft_workspace_tail device
@@ -49,6 +51,11 @@ mlxf_toy_reconstructor_pcg host
 mlxf_toy_reconstructor_pcg_mlx glue
 mlxf_toy_reconstructor_pcg_workspace device
 mlxf_toy_srchspace_map host
+mlxf_toy_strategy3D_greedy host
+mlxf_toy_strategy3D_matcher host
+mlxf_toy_strategy3D_shc host
+mlxf_toy_strategy3D_srch host
+mlxf_toy_strategy3D_utils host
 mlxf_toy_matcher_3drec host
 mlxf_toy_reconstructor host
 mlxf_toy_reconstructor_mlx glue

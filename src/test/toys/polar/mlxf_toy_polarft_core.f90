@@ -1,5 +1,6 @@
 !@descr: the toy polar calculator's core: new, kill, the particles' halves, the shell weights, the tile plan and tail, the message
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_core
+use mlxf_test_defs,               only: OBJFUN_CC
 use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
 implicit none
 
@@ -23,6 +24,8 @@ contains
             self%msg = 'polarft_calc%new: refused: kfromto must be an ascending range of positive shells'
         else if( .not. params%l_mlx .and. params%nthr < 1 )then
             self%msg = 'polarft_calc%new: refused: the host backend''s team has at least one thread'
+        else if( params%cc_objfun /= OBJFUN_CC .and. params%cc_objfun /= OBJFUN_EUCLID )then
+            self%msg = 'polarft_calc%new: refused: cc_objfun is OBJFUN_CC or OBJFUN_EUCLID'
         endif
         if( len(self%msg) > 0 ) return
         ! the backend is chosen here: the MLX one makes the device state, and a build without MLX refuses it
@@ -53,6 +56,7 @@ contains
         self%nspace     = params%nspace
         self%nstates    = params%nstates
         self%nthr       = params%nthr
+        self%cc_objfun  = params%cc_objfun
         ! the host backend's block kernel works in its team's own arrays, as SIMPLE's
         if( .not. self%l_mlx ) call new_block_work(self, self%nthr)
         ! SIMPLE's polar coordinates in single precision: h = sin(a) k, k = -cos(a) k
@@ -95,6 +99,8 @@ contains
         if( allocated(self%banks_next) ) deallocate(self%banks_next)
         if( allocated(self%l_bank_next) ) deallocate(self%l_bank_next)
         if( allocated(self%refs_next) ) deallocate(self%refs_next)
+        if( allocated(self%prev_next) ) deallocate(self%prev_next)
+        if( allocated(self%ranks_next) ) deallocate(self%ranks_next)
         if( allocated(self%pair_ptr_next) ) deallocate(self%pair_ptr_next)
         if( allocated(self%rows) ) deallocate(self%rows)
         if( allocated(self%ref_full) ) deallocate(self%ref_full)
@@ -115,6 +121,9 @@ contains
         self%ldim          = 0
         self%nspace        = 0
         self%nstates       = 1
+        self%cc_objfun     = OBJFUN_EUCLID
+        self%block_reduce  = 0
+        self%block_npeaks  = 1
         self%wk_gen        = 0_int64
         self%map_ref_gen   = -1_int64
         self%map_wk_gen    = -1_int64
@@ -172,6 +181,7 @@ contains
         if( allocated(self%wsqsums_ptcls) ) deallocate(self%wsqsums_ptcls)
         if( allocated(self%kshell_sqsums_ptcls) ) deallocate(self%kshell_sqsums_ptcls)
         if( allocated(self%ft_ptcl_ctf) ) deallocate(self%ft_ptcl_ctf)
+        if( allocated(self%ft_ptcl_terms) ) deallocate(self%ft_ptcl_terms)
         if( allocated(self%ft_ctf2) ) deallocate(self%ft_ctf2)
         if( allocated(self%ft_ptcl_wterms) ) deallocate(self%ft_ptcl_wterms)
         if( allocated(self%pfts_ptcls) ) deallocate(self%pfts_ptcls)

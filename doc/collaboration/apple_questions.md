@@ -602,6 +602,25 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
     - Meanwhile: the reconstruction's insertion is a pull kernel (question 12's amendment); scatter-add stays the
       graph form's, a reference on the GPU only.
 
+## S. Accuracy of the inverse real FFT on the GPU
+
+42. **Does the GPU's `irfft` err relative to the largest signal of its batch?** Status: open, not sent; found
+    2026-11-28 with MLX 0.32.4 on an M5 Ultra (run `mlxf_kernel_k7`).
+    - Ask: `mlx_irfft` of a batch of eight complex half spectra of n = 32 (17 bins, along the first axis), one of
+      them a thousandth of the others, gives that one a relative error of 2.1e-4 on the GPU against a sum in double
+      precision, and 7.5e-8 on the CPU device; the other seven are within 1.6e-7 on the GPU. The error of the
+      small signal is about float32's rounding of the batch's largest values, as if two real signals shared one
+      complex transform, or the batch shared a scale. `matmul` of the same shapes is within 1.5e-7 on both devices.
+      Is this the expected accuracy of the GPU's real transforms, and could the documentation say so?
+    - Where: MLX `mlx/backend/metal/fft.cpp` and its kernels (the real-transform path).
+    - Reproducer: a batch (17, 8) complex64 with column 3 scaled by 1e-3, `mlx_irfft(c, 1, n=32)` on each device,
+      against the direct sum (`scratch/keep/phase2/weak/irfft_probe.f90` of the run).
+    - Meanwhile: the toy's correlation divides each particle's cross terms by the root of its power before the
+      transforms (the score does not depend on the particle's scale), which brings a particle of a thousandth of
+      the power from an error of 3.7e-5 to 2.3e-7 on the GPU. The Euclidean rows are not rescaled: the fixtures'
+      weak particle has every distance far above the invalid one (score 0), so they cannot show the effect there,
+      and the Euclidean errors measured stay within 4.2e-7; a production particle of low power would meet it.
+
 ## For information (not Apple's to fix)
 
 - gfortran mis-finalizes derived types in four patterns (allocatable components with defined assignment,

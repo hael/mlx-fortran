@@ -60,6 +60,8 @@ use mlxf_toy_reconstructor_pcg_tester,  only: run_all_reconstructor_pcg_tests, r
 use mlxf_toy_pcg_solver_tester,         only: run_all_pcg_solver_tests
 use mlxf_toy_seam_tester,               only: run_all_seam_tests
 use mlxf_toy_polarft_host_tester,       only: run_all_polarft_host_tests
+use mlxf_toy_polarft_objfun_tester,     only: run_all_polarft_objfun_tests
+use mlxf_toy_strategy3D_tester,         only: run_all_strategy3D_tests
 use mlxf_abi_tester,                    only: run_all_abi_tests
 use mlxf_bench_polar_table,             only: run_bench_polar_table
 use mlxf_bench_recon_pcg,               only: run_bench_recon_pcg
@@ -225,6 +227,12 @@ contains
                 ! form, the oracle's references, and the adjoint's explicit rows at n = 16
                 call run_suite('reconstructor_n16', run_all_reconstructor_n16_tests, suite, ran)
                 call run_suite('reconstructor_host', run_all_reconstructor_host_tests, suite, ran)
+                ! polarft_objfun: above 0.5 s in Release: the oracle's direct sums in double precision of every rotation
+                ! of 1,760 pairs for three seeds and two objectives
+                call run_suite('polarft_objfun', run_all_polarft_objfun_tests, suite, ran)
+                ! strategy3D: above 0.5 s in Release: the same oracle tables for gate D, and every reduction, peak
+                ! count and team of the classic strategies on three seeds and two objectives
+                call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
             case default
                 found = .false.
                 return

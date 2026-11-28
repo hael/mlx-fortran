@@ -169,6 +169,20 @@ program writes byte for byte). The graph form on both devices and the pull on th
 `REC_INS_TOLERANCES` of `mlxf_test_defs.f90`, frozen on seed 1 (as rulings R1 to R4 of run `mlxf_kernel_k6` set
 them) and judged on seeds 2 and 3 at twice.
 
+Its sub-suites `polarft_objfun` and `strategy3D` check the cc objective and SIMPLE's classic strategies (the best
+pair, the best peaks, the hill climb) on the strategy fixture (the polar host fixture with two identical
+references, a particle of zero power and noise-free copies): the host route's `gen_objfun_vals` and the MLX
+backend's graph pair stage on both devices against `mlxf_oracle_polar_objfun` (gate S, the tolerances
+`POLAR_CC_TOL`, `POLAR_SCORE_TOL` and their `_DEV` forms, frozen on seed 1), the strategies and the device's
+reductions against the oracle's reductions of their own tables exactly (gate L, on the fixture and on handmade
+tables) and of the oracle's tables (gate D, the near-tie bounds `POLAR_PEAK_NEAR`, `POLAR_SHC_NEAR` and their
+`_DEV` forms), a team against one thread, a batch of other places, the two backends against each other, and the
+device's repeatability (its digest lines are compared over two invocations); `strategy3D` writes the lines
+`strategy3D_host ...` that `scripts/check_toy_offstate.sh` compares. Both are above 0.5 s in Release (about 0.9 s
+and 1.5 s): the oracle's direct sums in double precision of every rotation of 1,760 pairs, for three seeds and two
+objectives in each, which no sub-suite may share with another (no module state); together they take the Release
+fast gate from 11.23 s to 13.41 s, 0.18 s above the 2.0 s their plan allowed (run `mlxf_kernel_k7`).
+
 **Benchmarks** are `mlxf_test_exec test=bench_<x> suite=<mode> [key=value ...]`, listed in the registry's
 `BENCHES` table and reached through `run_bench` (`check_test_registry.py` holds the two to each other). They
 run by hand, never in CTest, and append rows to `./bench_<x>*.tsv` in the working directory. A mode that
@@ -205,7 +219,10 @@ to the 30 that `scripts/run_parts.sh` reads; `check=1` holds the list route on t
 bounds (`POLAR_NEIGH_BLOCK_*`). `suite=maps` times one map's maps (`maps=window|screen`, one `ptiles=`) of one part
 (`nparts=`, `part=`, `go=`) with `passes=` timed passes and writes one row of `bench_polar_table.tsv` in the time
 suite's column order, so that `scripts/run_parts.sh` (`RUN_PARTS_SUITE=maps RUN_PARTS_UNIT=maps`) times the maps at
-one or more processes; `nthr=` sizes the host team only. `widths=quarter|none` selects synthetic
+one or more processes; `nthr=` sizes the host team only. `suite=classic` times the classic strategies of one part
+on the MLX backend (`objfun=cc|euclid`, `reduce=greedy|peaks|shc`, `npeaks=`, the graph forms `tail=graph`,
+`form=graph`): a warm-up search, then `passes=` searches by `strategy3D_batch`, one row in the time suite's columns
+and a digest line of the orientations found (`RUN_PARTS_SUITE=classic`). `widths=quarter|none` selects synthetic
 cutoff survivors; `widths=all evidence=0` is the matched baseline. Cutoff/evidence rows do not claim an
 all-width CPU speedup. Grid files must carry fresh `simple_commit`, `fftw_plans` and full-team rates before
 ratios are used; `revision=` identifies the measured mlx-fortran tree. Performance runs are currently deferred

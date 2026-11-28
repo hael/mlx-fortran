@@ -1,7 +1,8 @@
 !@descr: the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_lifecycle
-use mlxf, only: mlx_from, mlx_to, mlx_eval, mlx_compile, mlx_zeros, mlx_slice, mlx_slice_update, mlx_concatenate, &
-                mlx_fft, mlx_rfft, mlx_permute, reshape, conjg, real, aimag, MLX_DTYPES
+use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_compile, mlx_zeros, mlx_slice, mlx_slice_update, &
+                          mlx_concatenate, mlx_fft, mlx_rfft, mlx_permute, reshape, conjg, real, aimag, MLX_DTYPES
+use mlxf_test_defs, only: OBJFUN_CC
 implicit none
 
 contains
@@ -24,6 +25,10 @@ contains
         ntiles = (nrefs + spec%rt - 1) / spec%rt
         ! packed on the host straight from the memos, with no complex staging: a packing on the device would leave
         ! its intermediates in MLX's cache beside the tiles
+        if( spec%objfun == OBJFUN_CC )then
+            call new_cc_tiles(self, spec, ft_ref_terms, status)
+            return
+        endif
         allocate(rtiles(2*nk2, 2*spec%rt, n1, ntiles), g(nk2), stat=ierr)
         if( ierr /= 0 )then
             self%msg = 'polarft_workspace%new: the host staging of the packed reference tiles could not be allocated'
@@ -52,6 +57,53 @@ contains
         call finish_tiles(self, spec, nrefs, status)
     end subroutine polarft_workspace_new
 
+    ! the correlation's two resident tiles of one parity's memos (2nk, pftsz+1, references), packed on the host as
+    ! the Euclidean tile is but apart: refs_pow from the conjugated rows 1..nk (FT(REF2)), refs_cross from the
+    ! conjugated rows nk+1..2nk (conj FT(REF)), each a real (2nk, 2rt, pftsz+1, ntiles)
+    subroutine new_cc_tiles( self, spec, ft_ref_terms, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polarft_tile_spec),  intent(in)    :: spec
+        complex(real32),          intent(in)    :: ft_ref_terms(:,:,:)
+        integer,                  intent(out)   :: status
+        real(real32),    allocatable :: tpow(:,:,:,:), tcross(:,:,:,:)
+        complex(real32), allocatable :: g(:)
+        integer                      :: n1, nk, nrefs, ntiles, t, c, r, p, ierr
+        status = 1
+        n1     = spec%pftsz + 1
+        nk     = spec%nk
+        nrefs  = size(ft_ref_terms, 3)
+        ntiles = (nrefs + spec%rt - 1) / spec%rt
+        allocate(tpow(2*nk, 2*spec%rt, n1, ntiles), tcross(2*nk, 2*spec%rt, n1, ntiles), g(2*nk), stat=ierr)
+        if( ierr /= 0 )then
+            self%msg = 'polarft_workspace%new: the host staging of the correlation''s tiles could not be allocated'
+            return
+        endif
+        do t = 1, ntiles
+            do p = 1, n1
+                do c = 1, spec%rt
+                    r = (t - 1) * spec%rt + c
+                    if( r <= nrefs )then
+                        g = conjg(ft_ref_terms(:, p, r))
+                    else
+                        g = cmplx(0._real32, 0._real32, real32)
+                    endif
+                    tpow(1:nk, c, p, t)                 = real(g(1:nk))
+                    tpow(1:nk, spec%rt+c, p, t)         = aimag(g(1:nk))
+                    tpow(nk+1:2*nk, c, p, t)            = -aimag(g(1:nk))
+                    tpow(nk+1:2*nk, spec%rt+c, p, t)    = real(g(1:nk))
+                    tcross(1:nk, c, p, t)               = real(g(nk+1:2*nk))
+                    tcross(1:nk, spec%rt+c, p, t)       = aimag(g(nk+1:2*nk))
+                    tcross(nk+1:2*nk, c, p, t)          = -aimag(g(nk+1:2*nk))
+                    tcross(nk+1:2*nk, spec%rt+c, p, t)  = real(g(nk+1:2*nk))
+                end do
+            end do
+        end do
+        self%refs_pow   = mlx_from(tpow)
+        self%refs_cross = mlx_from(tcross)
+        deallocate(tpow, tcross)
+        call finish_tiles(self, spec, nrefs, status)
+    end subroutine new_cc_tiles
+
     ! the tail of spec's form beside the tiles in self%refs, the tiles evaluated and the preparation recorded; a
     ! failure drops the tiles (status /= 0, message)
     subroutine finish_tiles( self, spec, nrefs, status )
@@ -73,7 +125,11 @@ contains
             f         = mlx_function(polar_tail_callback)
             self%tail = mlx_compile(f, shapeless=.false.)
         endif
-        call mlx_eval(self%refs, status=ierr)
+        if( spec%objfun == OBJFUN_CC )then
+            call mlx_eval([self%refs_pow, self%refs_cross], status=ierr)
+        else
+            call mlx_eval(self%refs, status=ierr)
+        endif
         if( ierr /= 0 )then
             self%msg = 'polarft_workspace%new: the reference tiles could not be evaluated'
             call drop_tiles(self)
@@ -86,6 +142,7 @@ contains
         self%bt       = spec%bt
         self%nrefs    = nrefs
         self%ntiles   = (nrefs + spec%rt - 1) / spec%rt
+        self%objfun   = spec%objfun
         self%prepared = .true.
         status        = 0
     end subroutine finish_tiles
@@ -176,6 +233,10 @@ contains
         status = 1
         if( .not. self%l_memos )then
             self%msg = 'polarft_workspace%new_from_memos: refused: no device memos (memoize_refs on the device route)'
+            return
+        endif
+        if( spec%objfun == OBJFUN_CC )then
+            self%msg = 'polarft_workspace%new_from_memos: refused: the correlation''s tiles are made from the host memos'
             return
         endif
         if( spec%pftsz < 2 .or. mod(spec%pftsz, 2) /= 0 .or. spec%nk < 1 .or. spec%rt < 1 .or. spec%bt < 1 )then
@@ -279,6 +340,10 @@ contains
         integer :: i
         call polarft_workspace_drop_list(self)
         call self%refs%kill()
+        call self%refs_pow%kill()
+        call self%refs_cross%kill()
+        call self%pair_fn%kill()
+        self%l_pair = .false.
         call self%tail%kill()
         call self%tail_kernel%kill()
         call self%tail_kernel_rows%kill()
@@ -289,6 +354,7 @@ contains
             call self%slots(i)%dists%kill()
             call self%slots(i)%irots%kill()
             call self%slots(i)%rows%kill()
+            call drop_classic(self%slots(i))
             self%slots(i)%busy = .false.
         end do
         if( allocated(self%rows_host) ) deallocate(self%rows_host)
@@ -300,7 +366,20 @@ contains
         self%bt       = 0
         self%nrefs    = 0
         self%ntiles   = 0
+        self%objfun   = OBJFUN_EUCLID
     end subroutine drop_tiles
+
+    ! a slot's classic table and reduction released
+    subroutine drop_classic( s )
+        type(polarft_workspace_slot), intent(inout) :: s
+        call s%tab%scores%kill()
+        call s%tab%irots%kill()
+        call s%pk%refs%kill()
+        call s%pk%inpls%kill()
+        call s%pk%corrs%kill()
+        call s%pk%nevals%kill()
+        s%reduce = 0
+    end subroutine drop_classic
 
     module subroutine polarft_workspace_final( self )
         type(polarft_workspace), intent(inout) :: self

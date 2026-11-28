@@ -1,0 +1,316 @@
+!@descr: tests of the polar toy's objectives: gen_objfun_vals and its in-plane table against the double-precision oracle, its kinds, its refusals
+! The fixture is the strategy fixture (the polar host fixture with a duplicated reference, a particle of zero power
+! and noise-free copies). Gate S: every finite table entry (a pair's first maximum over its finite rotations) is
+! within the frozen tolerance of the oracle's score at the same rotation, for the correlation and the Euclidean
+! score; NaN rotations and pairs without a finite rotation agree with the oracle's in kind; the rotation is the
+! oracle's unless the oracle's scores at the two differ by at most twice the tolerance. The host route is judged on
+! its rows, and the MLX backend's graph pair stage on every device on the table a classic block keeps under the
+! rows option, each at its own tolerances, measured on seed 1 and frozen before seeds 2 and 3 ran.
+module mlxf_toy_polarft_objfun_tester
+use, intrinsic :: iso_fortran_env, only: real32, real64
+use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
+use mlxf,                      only: mlx_set_default_device, mlx_default_device
+use mlxf_test_defs,            only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, OBJFUN_CC, OBJFUN_EUCLID, &
+                                     POLAR_CC_TOL, POLAR_SCORE_TOL, POLAR_CC_TOL_DEV, POLAR_SCORE_TOL_DEV, &
+                                     POLAR_ROW_FACTOR, POLAR_DIST_VALID, STRATEGY3D_DUP_REFS, STRATEGY3D_ZERO_PTCL, &
+                                     STRATEGY3D_REDUCE, parameters, strategy3D_fixture, polar_block_peaks
+use mlxf_toy_polarft_calc,     only: polarft_calc
+use mlxf_polarft_host_fixture, only: make_strategy3D_fixture, polarft_host_half, polarft_host_calc
+use mlxf_strategy3D_tables,    only: route_rows, oracle_rows, table_of_rows
+use mlxf_test_reduce,          only: nan_max
+use mlxf_test_utils,           only: assert_true, assert_int, bits_equal, test_devices, device_name
+implicit none
+private
+public :: run_all_polarft_objfun_tests
+
+! the fixture's seeds: the calibration's, then the judged ones
+integer, parameter :: SEEDS(3) = [1, 2, 3]
+! the ceiling of a score tolerance
+real(real64), parameter :: SCORE_CEILING = 1.e-5_real64
+
+contains
+
+    subroutine run_all_polarft_objfun_tests
+        type(strategy3D_fixture) :: fx
+        integer                  :: is
+        write(*,'(a)') '**** running all polarft_objfun tests ****'
+        call assert_true(POLAR_CC_TOL <= SCORE_CEILING .and. POLAR_SCORE_TOL <= SCORE_CEILING, 'polarft_objfun: '// &
+            &'the frozen score tolerances are within their ceiling 1e-5')
+        call assert_true(POLAR_CC_TOL_DEV <= SCORE_CEILING .and. POLAR_SCORE_TOL_DEV <= SCORE_CEILING, 'polarft_objfun: '// &
+            &'the frozen device score tolerances are within their ceiling 1e-5')
+        do is = 1, size(SEEDS)
+            fx = make_strategy3D_fixture(SEEDS(is))
+            call test_gate_s(fx, OBJFUN_CC)
+            call test_gate_s(fx, OBJFUN_EUCLID)
+        end do
+        fx = make_strategy3D_fixture(SEEDS(1))
+        call test_block_rows(fx)
+        call test_refusals(fx)
+    end subroutine run_all_polarft_objfun_tests
+
+    ! gate S on one seed and objective, with the kinds of NaN rotations and invalid pairs, the duplicate's bits and
+    ! the zero particle's NaN rows
+    subroutine test_gate_s( fx, objfun )
+        type(strategy3D_fixture), intent(in) :: fx
+        integer,                  intent(in) :: objfun
+        real(real32),     allocatable :: rr(:,:,:)
+        real(real64),     allocatable :: orow(:,:,:), rs(:,:), os(:,:)
+        integer,          allocatable :: ri(:,:), oi(:,:)
+        character(len=:), allocatable :: msg
+        character(len=24)             :: label
+        real(real64)                  :: tol, err, row_err
+        integer                       :: i, r, m, nkind, nnan, nrot, ndup, id, original
+        integer,          allocatable :: devs(:)
+        real(real32)                  :: ds(PH_NREFS, PH_NPTCLS)
+        integer                       :: di(PH_NREFS, PH_NPTCLS)
+        character(len=48)             :: dlabel
+        write(label,'(a,a,i0)') trim(merge('cc     ', 'euclid ', objfun == OBJFUN_CC)), ' seed=', fx%seed
+        write(*,'(a)') 'test_gate_s '//trim(label)
+        tol = merge(POLAR_CC_TOL, POLAR_SCORE_TOL, objfun == OBJFUN_CC)
+        allocate(rr(PH_NROTS, PH_NREFS, PH_NPTCLS), orow(PH_NROTS, PH_NREFS, PH_NPTCLS))
+        call route_rows(fx, objfun, rr, msg)
+        call assert_int(0, len(msg), 'polarft_objfun '//trim(label)//': the host route scores every pair: '//msg)
+        if( len(msg) > 0 ) return
+        call oracle_rows(fx, objfun, orow)
+        allocate(rs(PH_NREFS, PH_NPTCLS), os(PH_NREFS, PH_NPTCLS), ri(PH_NREFS, PH_NPTCLS), oi(PH_NREFS, PH_NPTCLS))
+        call table_of_rows(real(rr, real64), rs, ri)
+        call table_of_rows(orow, os, oi)
+        err     = 0._real64
+        row_err = 0._real64
+        nkind   = 0
+        nnan    = 0
+        nrot    = 0
+        do i = 1, PH_NPTCLS
+            do r = 1, PH_NREFS
+                do m = 1, PH_NROTS
+                    if( ieee_is_nan(rr(m, r, i)) .neqv. ieee_is_nan(orow(m, r, i)) )then
+                        nnan = nnan + 1
+                    else if( .not. ieee_is_nan(rr(m, r, i)) )then
+                        row_err = nan_max(row_err, abs(real(rr(m, r, i), real64) - orow(m, r, i)))
+                    endif
+                end do
+                if( (ri(r, i) == 0) .neqv. (oi(r, i) == 0) )then
+                    nkind = nkind + 1
+                    cycle
+                endif
+                if( ri(r, i) == 0 ) cycle
+                err = nan_max(err, abs(rs(r, i) - orow(ri(r, i), r, i)))
+                if( ri(r, i) /= oi(r, i) )then
+                    if( abs(orow(ri(r, i), r, i) - orow(oi(r, i), r, i)) > POLAR_ROW_FACTOR * tol ) nrot = nrot + 1
+                endif
+            end do
+        end do
+        write(*,'(a,es15.8,a,es10.3,a,es10.3)') '    '//trim(label)//': measured table error ', err, &
+            &', row error ', row_err, ', tolerance ', tol
+        call assert_int(0, nnan, 'polarft_objfun '//trim(label)//': a rotation is NaN exactly where the oracle''s is')
+        call assert_int(0, nkind, 'polarft_objfun '//trim(label)//': a pair has no finite rotation exactly where the '// &
+            &'oracle''s has none')
+        call assert_true(err <= tol, 'polarft_objfun '//trim(label)//': every finite table entry is within the frozen '// &
+            &'tolerance of the oracle''s score at its rotation')
+        call assert_int(0, nrot, 'polarft_objfun '//trim(label)//': the rotation is the oracle''s first maximum unless '// &
+            &'the oracle''s scores at the two differ by at most twice the tolerance')
+        call assert_true(all(ri(:, STRATEGY3D_ZERO_PTCL) == 0), 'polarft_objfun '//trim(label)//': the particle of '// &
+            &'zero power has no finite rotation against any reference')
+        ndup = 0
+        do i = 1, PH_NPTCLS
+            if( .not. all(bits_equal(rr(:, STRATEGY3D_DUP_REFS(1), i), rr(:, STRATEGY3D_DUP_REFS(2), i))) ) ndup = ndup + 1
+        end do
+        call assert_int(0, ndup, 'polarft_objfun '//trim(label)//': two identical references give every particle the '// &
+            &'same bits on the host route')
+        call test_devices(devs)
+        original = mlx_default_device()
+        do id = 1, size(devs)
+            call mlx_set_default_device(devs(id))
+            dlabel = trim(label)//' '//device_name(devs(id))
+            call device_table(fx, objfun, ds, di, msg)
+            call assert_int(0, len(msg), 'polarft_objfun '//trim(dlabel)//': the MLX backend keeps every block''s '// &
+                &'table: '//msg)
+            if( len(msg) > 0 ) cycle
+            call judge_device(dlabel, objfun, ds, di, orow)
+        end do
+        call mlx_set_default_device(original)
+    end subroutine test_gate_s
+
+    ! the MLX backend's table of the fixture on the current device: each half one classic block of the best pair,
+    ! its table kept (references, particles)
+    subroutine device_table( fx, objfun, ds, di, msg )
+        type(strategy3D_fixture),      intent(in)  :: fx
+        integer,                       intent(in)  :: objfun
+        real(real32),                  intent(out) :: ds(PH_NREFS, PH_NPTCLS)
+        integer,                       intent(out) :: di(PH_NREFS, PH_NPTCLS)
+        character(len=:), allocatable, intent(out) :: msg
+        type(polarft_calc)        :: pftc
+        type(polar_block_peaks)   :: peaks
+        real(real32), allocatable :: temps(:)
+        integer,      allocatable :: iptcls(:)
+        integer                   :: h, b
+        ds = 0._real32
+        di = 0
+        call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
+            &l_mlx=.true., cc_objfun=objfun), pftc, msg)
+        if( len(msg) > 0 ) return
+        call pftc%set_block_reduction(STRATEGY3D_REDUCE%greedy, 1)
+        call pftc%set_block_options(.true., .false.)
+        do h = 1, 2
+            iptcls = pack([(b, b = 1, PH_NPTCLS)], [(polarft_host_half(b) == h, b = 1, PH_NPTCLS)])
+            temps  = [(0._real32, b = 1, size(iptcls))]
+            call pftc%submit_block(1, size(iptcls), iptcls, temps)
+            msg = pftc%message()
+            if( len(msg) > 0 ) return
+            call pftc%collect_block_peaks(1, peaks)
+            msg = pftc%message()
+            if( len(msg) > 0 ) return
+            ds(:, iptcls) = peaks%table_scores
+            di(:, iptcls) = peaks%table_irots
+        end do
+        call pftc%kill()
+    end subroutine device_table
+
+    ! gate S of a device's table against the oracle's rows at the device's tolerances; the duplicate references'
+    ! bits reported
+    subroutine judge_device( label, objfun, ds, di, orow )
+        character(len=*), intent(in) :: label
+        integer,          intent(in) :: objfun
+        real(real32),     intent(in) :: ds(:,:)
+        integer,          intent(in) :: di(:,:)
+        real(real64),     intent(in) :: orow(:,:,:)
+        real(real64) :: os(PH_NREFS, PH_NPTCLS)
+        integer      :: oi(PH_NREFS, PH_NPTCLS)
+        real(real64) :: tol, err
+        integer      :: i, r, nkind, nrot, ndup, iw, rw
+        call table_of_rows(orow, os, oi)
+        iw    = 0
+        rw    = 0
+        tol   = merge(POLAR_CC_TOL_DEV, POLAR_SCORE_TOL_DEV, objfun == OBJFUN_CC)
+        err   = 0._real64
+        nkind = 0
+        nrot  = 0
+        do i = 1, PH_NPTCLS
+            do r = 1, PH_NREFS
+                if( (di(r, i) == 0) .neqv. (oi(r, i) == 0) )then
+                    nkind = nkind + 1
+                    cycle
+                endif
+                if( di(r, i) == 0 ) cycle
+                if( abs(real(ds(r, i), real64) - orow(di(r, i), r, i)) > err )then
+                    iw = i
+                    rw = r
+                endif
+                err = nan_max(err, abs(real(ds(r, i), real64) - orow(di(r, i), r, i)))
+                if( di(r, i) /= oi(r, i) )then
+                    if( abs(orow(di(r, i), r, i) - orow(oi(r, i), r, i)) > POLAR_ROW_FACTOR * tol ) nrot = nrot + 1
+                endif
+            end do
+        end do
+        ndup = 0
+        do i = 1, PH_NPTCLS
+            if( .not. bits_equal(ds(STRATEGY3D_DUP_REFS(1), i), ds(STRATEGY3D_DUP_REFS(2), i)) ) ndup = ndup + 1
+        end do
+        write(*,'(a,es15.8,a,es10.3,a,i0,a,i0,a,i0,a)') '    '//trim(label)//': measured table error ', err, &
+            &', tolerance ', tol, ', identical references with other bits for ', ndup, ' particles (largest at '// &
+            &'particle ', iw, ', reference ', rw, ')'
+        call assert_int(0, nkind, 'polarft_objfun '//trim(label)//': a pair has no finite rotation exactly where the '// &
+            &'oracle''s has none')
+        call assert_true(err <= tol, 'polarft_objfun '//trim(label)//': every finite table entry is within the frozen '// &
+            &'device tolerance of the oracle''s score at its rotation')
+        call assert_int(0, nrot, 'polarft_objfun '//trim(label)//': the rotation is the oracle''s first maximum unless '// &
+            &'the oracle''s scores at the two differ by at most twice the tolerance')
+        call assert_true(all(di(:, STRATEGY3D_ZERO_PTCL) == 0), 'polarft_objfun '//trim(label)//': the particle of '// &
+            &'zero power is invalid against every reference')
+    end subroutine judge_device
+
+    ! the Euclidean scores are exp(-max(0, d)) of the host block kernel's own rows, bit for bit, and the block
+    ! posterior refuses the correlation
+    subroutine test_block_rows( fx )
+        type(strategy3D_fixture), intent(in) :: fx
+        type(polarft_calc)            :: pftc
+        character(len=:), allocatable :: msg
+        real(real32),     allocatable :: rows(:,:,:), dists(:,:)
+        real(real32)                  :: vals(PH_NROTS), expect(PH_NROTS)
+        integer,          allocatable :: irots(:,:), iptcls(:)
+        integer                       :: b, r, m, nbad
+        write(*,'(a)') 'test_block_rows'
+        call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
+            &l_mlx=.false.), pftc, msg)
+        call assert_int(0, len(msg), 'polarft_objfun: the Euclidean calculator is made: '//msg)
+        if( len(msg) > 0 ) return
+        iptcls = pack([(b, b = 1, PH_NPTCLS)], [(polarft_host_half(b) == 1, b = 1, PH_NPTCLS)])
+        iptcls = iptcls(1:min(PFTC_BLOCK_NB, size(iptcls)))
+        allocate(dists(PH_NREFS, size(iptcls)), irots(PH_NREFS, size(iptcls)))
+        call pftc%set_draw_keys(fx%seed, fx%ref_full)
+        call pftc%set_block_options(.true., .false.)
+        call pftc%score_block_posterior(size(iptcls), iptcls, PH_NREFS, [(r, r = 1, PH_NREFS)], &
+            &fx%temps(iptcls), dists, irots)
+        call pftc%block_rows(rows)
+        call assert_true(allocated(rows), 'polarft_objfun: the block kernel keeps its rows')
+        if( .not. allocated(rows) ) return
+        nbad = 0
+        do b = 1, size(iptcls)
+            do r = 1, PH_NREFS
+                call pftc%gen_objfun_vals(r, iptcls(b), [0._real32, 0._real32], vals)
+                ! a particle without power has NaN scores where the kernel marks its distances invalid
+                if( iptcls(b) == STRATEGY3D_ZERO_PTCL )then
+                    if( .not. all(ieee_is_nan(vals)) ) nbad = nbad + 1
+                    cycle
+                endif
+                do m = 1, PH_NROTS
+                    expect(m) = 0._real32
+                    if( rows(m, r, b) < POLAR_DIST_VALID ) expect(m) = exp(-max(0._real32, rows(m, r, b)))
+                end do
+                if( .not. all(bits_equal(vals, expect)) ) nbad = nbad + 1
+            end do
+        end do
+        call assert_int(0, nbad, 'polarft_objfun: every Euclidean score row is exp(-max(0, d)) of the block kernel''s '// &
+            &'row, bit for bit, and NaN for the particle without power')
+        call pftc%kill()
+        call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
+            &l_mlx=.false., cc_objfun=OBJFUN_CC), pftc, msg)
+        call pftc%set_draw_keys(fx%seed, fx%ref_full)
+        call pftc%score_block_posterior(size(iptcls), iptcls, PH_NREFS, [(r, r = 1, PH_NREFS)], &
+            &fx%temps(iptcls), dists, irots)
+        call assert_true(index(pftc%message(), 'requires the Euclidean objective') > 0, 'polarft_objfun: the block '// &
+            &'posterior refuses the correlation, as SIMPLE''s does: '//pftc%message())
+        call pftc%kill()
+    end subroutine test_block_rows
+
+    ! gen_objfun_vals refuses a shift, a reference or a particle it does not hold, a row of another length, an
+    ! unknown objective at new and a calculator not ready; a refusal leaves NaN
+    subroutine test_refusals( fx )
+        type(strategy3D_fixture), intent(in) :: fx
+        type(polarft_calc)            :: pftc
+        character(len=:), allocatable :: msg
+        real(real32)                  :: vals(PH_NROTS), short(PH_NROTS - 1)
+        write(*,'(a)') 'test_refusals'
+        call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
+            &l_mlx=.false., cc_objfun=OBJFUN_CC), pftc, msg)
+        call assert_int(0, len(msg), 'polarft_objfun: the correlation''s calculator is made: '//msg)
+        if( len(msg) > 0 ) return
+        call pftc%gen_objfun_vals(1, 1, [0.5_real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'zero shift only') > 0 .and. all(ieee_is_nan(vals)), &
+            &'polarft_objfun: a shift is refused and leaves NaN: '//pftc%message())
+        call pftc%gen_objfun_vals(PH_NREFS + 1, 1, [0._real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'outside 1..nrefs') > 0, 'polarft_objfun: a reference outside the '// &
+            &'calculator is refused: '//pftc%message())
+        call pftc%gen_objfun_vals(1, PH_NPTCLS + 1, [0._real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'not in the batch') > 0, 'polarft_objfun: a particle outside the '// &
+            &'batch is refused: '//pftc%message())
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 0._real32], short)
+        call assert_true(index(pftc%message(), 'vals holds nrots') > 0, 'polarft_objfun: a row of another length is '// &
+            &'refused: '//pftc%message())
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 0._real32], vals)
+        call assert_int(0, len(pftc%message()), 'polarft_objfun: an unshifted pair is scored: '//pftc%message())
+        call pftc%kill()
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'no calculator') > 0, 'polarft_objfun: a killed calculator is '// &
+            &'refused: '//pftc%message())
+        call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.false., cc_objfun=0), 2, [1, 2], [1, 2])
+        call assert_true(index(pftc%message(), 'cc_objfun is OBJFUN_CC or OBJFUN_EUCLID') > 0, 'polarft_objfun: an '// &
+            &'unknown objective is refused at new: '//pftc%message())
+        call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.false., cc_objfun=OBJFUN_CC), 2, [1, 2], [1, 2])
+        call pftc%gen_objfun_vals(1, 1, [0._real32, 0._real32], vals)
+        call assert_true(index(pftc%message(), 'not memoized') > 0, 'polarft_objfun: a calculator without memoized '// &
+            &'references is refused: '//pftc%message())
+        call pftc%kill()
+    end subroutine test_refusals
+
+end module mlxf_toy_polarft_objfun_tester

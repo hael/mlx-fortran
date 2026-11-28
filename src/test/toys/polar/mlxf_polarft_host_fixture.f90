@@ -10,17 +10,21 @@
 module mlxf_polarft_host_fixture
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf_test_defs,              only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PH_NSPACE, PH_PREV_SPAN, &
-                                       PH_NCELLS, PFTC_BLOCK_NB, POLARFT_TAILS, parameters, polarft_host_fixture, &
-                                       polarft_host_table, polarft_neigh_table
+                                       PH_NCELLS, PFTC_BLOCK_NB, POLARFT_TAILS, STRATEGY3D_DUP_REFS, &
+                                       STRATEGY3D_ZERO_PTCL, STRATEGY3D_FALLBACK_EVERY, STRATEGY3D_REDUCE, parameters, &
+                                       polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
+                                       strategy3D_fixture, strategy3D_table, oris
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
 use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
 use mlxf_toy_srchspace_map,      only: srchspace_map
+use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
 implicit none
 
 public :: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, fill_polarft_host_table
 public :: write_polarft_host_table, polarft_host_centres, fill_polarft_neigh_table, write_polarft_neigh_table
+public :: make_strategy3D_fixture, fill_strategy3D_table, write_strategy3D_table
 private
 
 integer, parameter :: NROTS = 2 * PH_PFTSZ
@@ -39,6 +43,17 @@ contains
         integer, intent(in) :: i
         polarft_host_half = 2 - mod(i, 2)
     end function polarft_host_half
+
+    ! the reference of its half a particle is made from, and the rotation steps it is turned by
+    pure integer function ptcl_source( i )
+        integer, intent(in) :: i
+        ptcl_source = 1 + mod(3 * i, PH_NREFS)
+    end function ptcl_source
+
+    pure integer function ptcl_turn( i )
+        integer, intent(in) :: i
+        ptcl_turn = mod(7 * i, NROTS)
+    end function ptcl_turn
 
     ! a value in [0, 1) from the seed and three indices: a Lehmer generator over an integer key, exact
     pure real(real64) function unit_of( seed, a, b, c )
@@ -87,8 +102,8 @@ contains
         ! particle i: its CTF times reference src of its half rotated by shift samples, plus noise
         do i = 1, PH_NPTCLS
             h     = polarft_host_half(i)
-            src   = 1 + mod(3 * i, PH_NREFS)
-            shift = mod(7 * i, NROTS)
+            src   = ptcl_source(i)
+            shift = ptcl_turn(i)
             do k = 1, PH_NK
                 full(1:PH_PFTSZ)  = fx%rref(:, k, src, h)
                 full(PH_PFTSZ+1:) = conjg(fx%rref(:, k, src, h))
@@ -361,5 +376,102 @@ contains
             write(*,'(a)') ''
         end do
     end subroutine write_polarft_host_table
+
+    ! the fixture of the classic strategies of one seed, on the polar host fixture of that seed: the second
+    ! duplicate reference made a copy of the first in both halves, the zero particle's rings zero, every
+    ! STRATEGY3D_FALLBACK_EVERY-th particle its CTF times its source turned, without noise, with that source as its
+    ! previous reference; the others' previous references from the seed
+    function make_strategy3D_fixture( seed ) result(fx)
+        integer, intent(in) :: seed
+        type(strategy3D_fixture) :: fx
+        complex(real64)          :: full(NROTS)
+        integer                  :: i, h, k, j, src, shift
+        fx%polarft_host_fixture = make_polarft_host_fixture(seed)
+        fx%rref(:, :, STRATEGY3D_DUP_REFS(2), :) = fx%rref(:, :, STRATEGY3D_DUP_REFS(1), :)
+        allocate(fx%prev_refs(PH_NPTCLS))
+        do i = 1, PH_NPTCLS
+            fx%prev_refs(i) = 1 + mod(7 * i + seed, PH_NREFS)
+            if( mod(i, STRATEGY3D_FALLBACK_EVERY) /= 0 ) cycle
+            h     = polarft_host_half(i)
+            src   = ptcl_source(i)
+            shift = ptcl_turn(i)
+            do k = 1, PH_NK
+                full(1:PH_PFTSZ)  = fx%rref(:, k, src, h)
+                full(PH_PFTSZ+1:) = conjg(fx%rref(:, k, src, h))
+                do j = 1, PH_PFTSZ
+                    fx%x(j, k, i) = cmplx(real(fx%ctf(j, k, i), real64) * full(1 + mod(j - 1 - shift + 2 * NROTS, &
+                        &NROTS)), kind=real32)
+                end do
+            end do
+            fx%prev_refs(i) = src
+        end do
+        fx%x(:, :, STRATEGY3D_ZERO_PTCL) = cmplx(0._real32, 0._real32, real32)
+    end function make_strategy3D_fixture
+
+    ! one run of the classic strategies on the fixture: the calculator of the host fixture under the table's
+    ! backend, team and objective, the batch of every particle under its reduction and peaks, each particle's
+    ! previous reference the fixture's; the orientations found, and the first refusal in tab%msg
+    subroutine fill_strategy3D_table( fx, tab )
+        type(strategy3D_fixture), intent(in)    :: fx
+        type(strategy3D_table),   intent(inout) :: tab
+        type(polarft_calc), target :: pftc
+        type(strategy3D_batch)     :: bat
+        type(parameters)           :: params
+        integer                    :: i
+        params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx, &
+            &cc_objfun=tab%cc_objfun, npeaks=tab%npeaks)
+        tab%os = strategy3D_table_oris(fx)
+        call polarft_host_calc(fx%polarft_host_fixture, params, pftc, tab%msg)
+        ! a refused calculator is still handed to the batch, which reports the refusal as its own
+        tab%msg = ''
+        call bat%new(params, pftc, [(i, i = 1, PH_NPTCLS)], tab%reduce)
+        call note(bat%message())
+        if( len(tab%msg) == 0 ) call bat%set_draw_keys(fx%seed, fx%ref_full)
+        call note(bat%message())
+        if( len(tab%msg) == 0 .and. tab%l_mlx ) call bat%set_fill_options(PH_BT, tab%nslots, tab%l_rows)
+        call note(bat%message())
+        if( len(tab%msg) == 0 ) call bat%srch_batch(tab%os)
+        call note(bat%message())
+        if( len(tab%msg) == 0 .and. tab%l_rows ) call bat%batch_table(tab%tab_scores, tab%tab_irots)
+        call bat%kill()
+        call pftc%kill()
+
+      contains
+
+        subroutine note( m )
+            character(len=*), intent(in) :: m
+            if( len(tab%msg) == 0 .and. len(m) > 0 ) tab%msg = m
+        end subroutine note
+
+    end subroutine fill_strategy3D_table
+
+    ! the orientations a run starts from: each particle's previous reference
+    function strategy3D_table_oris( fx ) result(os)
+        type(strategy3D_fixture), intent(in) :: fx
+        type(oris) :: os
+        os%ref = fx%prev_refs
+    end function strategy3D_table_oris
+
+    ! a run's orientations as lines of standard output, every score's bit pattern in hexadecimal: a header, then per
+    ! particle its index, reference, rotation, score and references evaluated, and with peaks each peak's reference,
+    ! rotation and score. Two builds that write the same lines found the same orientations, byte for byte.
+    subroutine write_strategy3D_table( fx, tab )
+        type(strategy3D_fixture), intent(in) :: fx
+        type(strategy3D_table),   intent(in) :: tab
+        integer :: i, j
+        write(*,'(a,i0,a,i0,a,i0,a,i0)') 'strategy3D_host table seed=', fx%seed, ' objfun=', tab%cc_objfun, &
+            &' reduce=', tab%reduce, ' npeaks=', tab%npeaks
+        do i = 1, size(tab%os%ref)
+            write(*,'(a,i0,1x,i0,1x,i0,1x,z8.8,1x,i0)', advance='no') 'strategy3D_host ', i, tab%os%ref(i), &
+                &tab%os%inpl(i), transfer(tab%os%corr(i), 0_int32), tab%os%nevals(i)
+            if( tab%reduce == STRATEGY3D_REDUCE%peaks )then
+                do j = 1, size(tab%os%peak_ref, 1)
+                    write(*,'(1x,i0,1x,i0,1x,z8.8)', advance='no') tab%os%peak_ref(j, i), tab%os%peak_inpl(j, i), &
+                        &transfer(tab%os%peak_corr(j, i), 0_int32)
+                end do
+            endif
+            write(*,'(a)') ''
+        end do
+    end subroutine write_strategy3D_table
 
 end module mlxf_polarft_host_fixture

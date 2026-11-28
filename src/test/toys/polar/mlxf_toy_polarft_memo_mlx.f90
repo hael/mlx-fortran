@@ -52,7 +52,8 @@ contains
         spec%nk    = self%nk
         spec%rt    = self%rt
         spec%bt    = self%bt
-        spec%tail  = self%tail
+        spec%tail   = self%tail
+        spec%objfun = self%cc_objfun
         select type( ws => self%ws )
             type is( polarft_workspace )
                 do ieo = 1, N_REF_PARITIES

@@ -1,11 +1,12 @@
-!@descr: benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists
-! mlxf_test_exec test=bench_polar_table suite=<accuracy|time|profile|overlap|stream|shiftmap|maps|neigh> [key=value ...]. The
+!@descr: benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists, classic strategies
+! mlxf_test_exec test=bench_polar_table suite=<accuracy|time|profile|overlap|stream|shiftmap|maps|neigh|classic> [key=value ...]. The
 ! case geometry comes from a key = value file of SIMPLE's measured cases (cases=, case=), the shift maps' grid from
 ! another (grid=, maps=); the data are synthetic. Every suite hands the rings to the toy calculator and fills
 ! its tables through the toy driver; a key the suite does not read stops the program. The accuracy mode holds the 64,000-pair block to its oracle and the frozen bounds; the others append
 ! measure-only rows to ./bench_polar_table*.tsv. suite=time scores one part (nparts=, part=) after a go file (go=),
 ! and so does suite=maps, one map's maps of one part, in the same row layout; suite=neigh the neighbourhood fill's
-! passes (the list route or the dense fill with selection) of one part, its list columns appended.
+! passes (the list route or the dense fill with selection) of one part, its list columns appended; suite=classic the
+! classic strategies' passes of one part on the MLX backend (an objective, a reduction, its peaks), in the time row.
 module mlxf_bench_polar_table
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -21,12 +22,14 @@ use mlxf_test_defs,              only: POLAR_ROW_FACTOR, POLAR_BLOCK_ERR_CPU, PO
                                        polar_table_entries, polar_map_results, polar_row_check, parameters, &
                                        SHIFTMAP_SCREEN, SHIFTMAP_WINDOW, NEIGH_ORDERS, POLAR_NEIGH_BLOCK_ERR_CPU, &
                                        POLAR_NEIGH_BLOCK_ROT_CPU, POLAR_DIST_INVALID, POLAR_DIST_MAX, &
-                                       POLAR_VALID_MARGIN, polar_list_entries
+                                       POLAR_VALID_MARGIN, polar_list_entries, OBJFUN_CC, OBJFUN_EUCLID, &
+                                       STRATEGY3D_REDUCE, NPEAKS_DEFAULT, oris
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
 use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
 use mlxf_toy_srchspace_map,      only: srchspace_map
+use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
 use mlxf_oracle_polar,           only: polar_dft_matrix, polar_keyed_u, polar_compare_rows, polar_draws_off, &
                                        polar_report_draws, polar_memo_rows, polar_draw_row
 use mlxf_test_utils,             only: assert_true, assert_int, test_devices, device_name, set_fixed_seed, bits_equal, &
@@ -69,7 +72,7 @@ type :: bench_case
 end type bench_case
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(8) = [character(len=128) :: &
+character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
     &'accuracy cases case bt rt device tail', &
     &'time cases case cases_list bt rt device nthr nparts part go passes tail', &
     &'profile cases case bt rt device nthr tail', &
@@ -77,7 +80,8 @@ character(len=*), parameter :: SUITE_KEYS(8) = [character(len=128) :: &
     &'stream seconds nthr', &
     &'shiftmap cases case grid maps ptiles device evidence widths revision nthr', &
     &'maps cases case grid maps ptiles device nthr nparts part go passes revision', &
-    &'neigh cases case bt rt device nthr nparts part go passes tail mode cone order orient lists check npeaks cells seed']
+    &'neigh cases case bt rt device nthr nparts part go passes tail mode cone order orient lists check npeaks cells seed', &
+    &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form']
 
 ! one shift map of SIMPLE's measured grid (blocks [map name]) and SIMPLE's full-team rate on it (two invocations)
 type :: bench_map
@@ -168,9 +172,10 @@ end type half_table
 
 ! a tile plan of a workspace, and the form of its tail
 type :: bench_config
-    integer :: bt   = POLAR_BLOCK_BT
-    integer :: rt   = POLAR_BLOCK_RT
-    integer :: tail = POLARFT_TAILS%graph
+    integer           :: bt    = POLAR_BLOCK_BT
+    integer           :: rt    = POLAR_BLOCK_RT
+    integer           :: tail  = POLARFT_TAILS%graph
+    character(len=64) :: label = ''
 end type bench_config
 
 ! the fused tail against the compiled one on the block (see the calculator's tester): the rows' largest
@@ -269,6 +274,8 @@ contains
                 call bench_maps
             case( 'neigh' )
                 call bench_neigh
+            case( 'classic' )
+                call bench_classic
             case default
                 found = .false.
         end select
@@ -372,7 +379,21 @@ contains
         character(len=:), allocatable :: f
         f = FORMULATION
         if( cfg%tail == POLARFT_TAILS%metal ) f = FORMULATION_FUSED
+        if( len_trim(cfg%label) > 0 ) f = trim(cfg%label)
     end function formulation_of
+
+    ! the objective of objfun= (euclid by default; only suite=classic reads the key)
+    integer function arg_objfun()
+        select case( arg_str('objfun', 'euclid') )
+            case( 'euclid' )
+                arg_objfun = OBJFUN_EUCLID
+            case( 'cc' )
+                arg_objfun = OBJFUN_CC
+            case default
+                write(*,'(a)') 'bench_polar_table: objfun= is cc or euclid'
+                error stop 2
+        end select
+    end function arg_objfun
 
     ! a case of the key = value file (blocks [case name]); stops when absent, a benchmark's usage error
     function read_case( path, name ) result(cs)
@@ -708,7 +729,8 @@ contains
         type(polarft_calc), intent(inout) :: pftc
         type(bench_data),   intent(in)    :: d
         integer :: h, nbad
-        call pftc%new(parameters(pftsz=d%cs%pftsz, box=d%cs%box), d%cs%nrefs, [1, d%cs%nptcls], [d%cs%kfrom, d%cs%kto])
+        call pftc%new(parameters(pftsz=d%cs%pftsz, box=d%cs%box, cc_objfun=arg_objfun()), d%cs%nrefs, [1, d%cs%nptcls], &
+            &[d%cs%kfrom, d%cs%kto])
         nbad = refused(pftc)
         call pftc%set_sigma2_weights(real(d%w, real64))
         call assert_int(0, nbad + refused(pftc), 'bench_polar_table: the calculator is made: '//pftc%message())
@@ -1514,6 +1536,135 @@ contains
         write(*,'(a,i0,a,f9.4,a,es11.4,a)') '    passes ', arg_int('passes', 3), ', median wall=', wmed, ' s, ', &
             &merge(pairs / wmed, -1._real64, wmed > 0._real64), ' pairs/s'
     end subroutine write_time_row
+
+    ! ---- classic strategies ----------------------------------------------------------------------------------
+
+    ! the classic strategies' passes of one part (cases=, case=, nparts=, part=, go=) on the MLX backend at the tile
+    ! plan bt=, rt= (the canonical one by default): objfun=cc|euclid, reduce=greedy|peaks|shc, npeaks=, the pair
+    ! stage's form tail= and the reduction's form= (graph); one row in the time row's columns, and a digest line of
+    ! the reduced results
+    subroutine bench_classic
+        type(bench_case)              :: cs
+        type(bench_data)              :: d
+        type(polarft_calc)            :: pftc
+        type(bench_config)            :: cfg
+        character(len=:), allocatable :: forms
+        write(*,'(a)') '**** bench_polar_table suite=classic ****'
+        write(*,'(a,f0.1,a)') '    memory budget ', budget_bytes() / 1.e9_real64, ' GB (a share of the GPU''s '//budget_key()//')'
+        call mlx_set_default_device(device_of_arg())
+        forms = arg_str('tail', 'graph')//' '//arg_str('form', 'graph')
+        if( forms /= 'graph graph' )then
+            write(*,'(a)') 'bench_polar_table: suite=classic has the graph forms (tail=graph, form=graph)'
+            error stop 2
+        endif
+        cs = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
+        call make_data(d, cs, POLAR_SEED_JUDGED, .false., pftc=pftc)
+        d%pfromto = part_range(cs%nptcls)
+        call wait_for_go
+        cfg    = arg_config(bench_config(bt=POLAR_CANON_BT, rt=POLAR_CANON_RT))
+        call classic_config(pftc, d, cfg)
+        call pftc%kill
+    end subroutine bench_classic
+
+    ! the reduction of reduce=
+    integer function arg_reduce()
+        select case( arg_str('reduce', 'greedy') )
+            case( 'greedy' )
+                arg_reduce = STRATEGY3D_REDUCE%greedy
+            case( 'peaks' )
+                arg_reduce = STRATEGY3D_REDUCE%peaks
+            case( 'shc' )
+                arg_reduce = STRATEGY3D_REDUCE%shc
+            case default
+                write(*,'(a)') 'bench_polar_table: reduce= is greedy, peaks or shc'
+                error stop 2
+        end select
+    end function arg_reduce
+
+    ! one classic configuration: a warm-up pass, then passes= passes of the batch over the part's particles, each
+    ! particle's previous reference keyed by the seed; one time row, and the digest of the orientations found
+    subroutine classic_config( pftc, d, cfg )
+        type(polarft_calc), target, intent(inout) :: pftc
+        type(bench_data),           intent(in)    :: d
+        type(bench_config),         intent(inout) :: cfg
+        type(strategy3D_batch)        :: bat
+        type(oris)                    :: os
+        type(parameters)              :: params
+        character(len=:), allocatable :: status
+        integer,          allocatable :: pids(:), prev(:)
+        real(real64),     allocatable :: walls(:)
+        real(real64)                  :: t0, prep, est, peak, cache
+        integer(int64)                :: h
+        real                          :: load1
+        character(len=16)             :: kbuf
+        integer                       :: i, rep, nh, npasses, red, np
+        red = arg_reduce()
+        np  = arg_int('npeaks', NPEAKS_DEFAULT)
+        write(kbuf, '(i0)') np
+        cfg%label = 'classic '//arg_str('objfun', 'euclid')//' '//arg_str('reduce', 'greedy')//' k='//trim(kbuf)// &
+            &' graph/graph'
+        nh     = max(size(part_ptcls(d, 1)), size(part_ptcls(d, 2)))
+        est    = estimate_bytes(d%cs, cfg, 1)
+        status = 'timed'
+        if( cfg%bt > nh ) status = 'pruned: B above the particles per half'
+        if( cfg%rt > d%cs%nrefs ) status = 'pruned: R_t above the references'
+        if( status == 'timed' )then
+            if( est > budget_bytes() ) status = budget_status()
+        endif
+        npasses = arg_int('passes', 3)
+        if( npasses < 1 )then
+            write(*,'(a)') 'bench_polar_table: passes= needs at least one pass'
+            error stop 2
+        endif
+        allocate(walls(npasses))
+        walls = -1._real64
+        prep  = -1._real64
+        peak  = -1._real64
+        cache = -1._real64
+        load1 = load_average()
+        if( status == 'timed' )then
+            pids = [(i, i = d%pfromto(1), d%pfromto(2))]
+            prev = [(1 + mod(7 * i + d%seed, d%cs%nrefs), i = 1, d%cs%nptcls)]
+            params = parameters(pftsz=d%cs%pftsz, box=d%cs%box, nthr=arg_int('nthr', 24), l_mlx=.true., &
+                &cc_objfun=arg_objfun(), npeaks=np)
+            t0 = clock_s()
+            call prepare(pftc, cfg)
+            call bat%new(params, pftc, pids, red)
+            call bat%set_draw_keys(d%seed, d%ids)
+            call bat%set_fill_options(nh, 1, .false.)
+            call assert_int(0, len(bat%message()), 'bench_polar_table: the classic batch is made: '//bat%message())
+            os%ref = prev
+            call bat%srch_batch(os)
+            call assert_int(0, len(bat%message()), 'bench_polar_table: the classic batch searches: '//bat%message())
+            call mlx_synchronize()
+            prep = clock_s() - t0
+            call mlx_reset_peak_memory()
+            do rep = 1, npasses
+                os%ref = prev
+                t0 = clock_s()
+                call bat%srch_batch(os)
+                walls(rep) = clock_s() - t0
+            end do
+            peak  = real(mlx_peak_memory(), real64)
+            cache = real(mlx_cache_memory(), real64)
+            h = DIGEST_START
+            call digest_bits(h, int(os%ref(pids), int32))
+            call digest_bits(h, int(os%inpl(pids), int32))
+            call digest_bits(h, int(os%nevals(pids), int32))
+            call digest_bits(h, transfer(os%corr(pids), [0_int32]))
+            if( allocated(os%peak_ref) )then
+                call digest_bits(h, int(reshape(os%peak_ref(:, pids), [np * size(pids)]), int32))
+                call digest_bits(h, transfer(os%peak_corr(:, pids), [0_int32]))
+            endif
+            call report_digest('classic', trim(d%cs%name)//' '//trim(cfg%label)//' '//plan_label(cfg, &
+                &score_plan(outer=nh)), h)
+            call bat%kill
+            call pftc%kill_ref_tiles
+            call mlx_clear_cache()
+        endif
+        call write_time_row(d, cfg, [walls(1:min(3, npasses)), [(-1._real64, i = npasses + 1, 3)], prep, est, peak, &
+            &cache, 0._real64, minval(walls), median_of(walls)], load1, status)
+    end subroutine classic_config
 
     ! ---- profile ---------------------------------------------------------------------------------------------
 

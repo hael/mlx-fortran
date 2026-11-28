@@ -4,7 +4,8 @@
 ! a few sections at a time; a full staging is turned into memos at once, by the whole team, and memoize_refs
 ! and memoize_ptcls finish what is staged.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_memo
-!$ use omp_lib, only: omp_get_thread_num, omp_get_max_threads
+!$ use omp_lib,     only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs, only: OBJFUN_CC
 implicit none
 
 contains
@@ -362,6 +363,23 @@ contains
             end do
         end do
         !$omp end parallel do
+        ! under the correlation SIMPLE's unweighted terms in the same layout: rows 1..nk FT(CTF2), rows nk+1..2nk
+        ! FT(X.CTF); the Euclidean objective does not make them
+        if( self%cc_objfun == OBJFUN_CC )then
+            if( allocated(self%ft_ptcl_terms) ) deallocate(self%ft_ptcl_terms)
+            allocate(self%ft_ptcl_terms(2 * self%nk, self%pftsz + 1, self%nptcls))
+            !$omp parallel do default(shared) private(i, j, kk, k) schedule(static) proc_bind(close)
+            do i = 1, self%nptcls
+                do j = 1, self%pftsz + 1
+                    do kk = 1, self%nk
+                        k = self%kfromto(1) + kk - 1
+                        self%ft_ptcl_terms(kk, j, i)           = self%ft_ctf2(j, k, i)
+                        self%ft_ptcl_terms(self%nk + kk, j, i) = self%ft_ptcl_ctf(j, k, i)
+                    end do
+                end do
+            end do
+            !$omp end parallel do
+        endif
         self%ptcl_gen_memo = self%ptcl_gen
     end subroutine memoize_ptcls
 

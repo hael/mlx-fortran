@@ -8,8 +8,8 @@
 module mlxf_toy_polarft_workspace
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                 only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
-use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, polarft_tile_spec, polarft_block_spec, polarft_map_spec, &
-                                polarft_map_block, polar_map_results
+use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, polarft_block_spec, &
+                                polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks
 use mlxf_toy_device_work, only: device_work
 implicit none
 
@@ -19,18 +19,40 @@ private
 ! the slots a caller may have in flight: one scored synchronously, or two overlapped
 integer, parameter :: POLARFT_NSLOTS = 2
 
-! the graph of one submitted block, until it is collected: its entries padded to (rpad, bpad)
-type :: polarft_workspace_slot
-    logical         :: busy   = .false.
-    logical         :: l_rows = .false.
+! a classic block's table of in-plane bests (rpad, bpad): the score (float32, POLAR_SCORE_INVALID for a pair without
+! a finite rotation and for padding) and the rotation (int32, 0 there); nrefs and nptcls the block's real ones
+type :: classic_table
     integer         :: nrefs  = 0
     integer         :: nptcls = 0
-    integer         :: nrots  = 0
-    integer         :: rpad   = 0
-    integer         :: bpad   = 0
-    type(mlx_array) :: dists
+    type(mlx_array) :: scores
     type(mlx_array) :: irots
-    type(mlx_array) :: rows
+end type classic_table
+
+! a classic block's reduction (npeaks, bpad): the references picked (int32, 1-based, 0 for none), their rotations
+! and scores, and the references evaluated (1, bpad)
+type :: classic_peaks
+    type(mlx_array) :: refs
+    type(mlx_array) :: inpls
+    type(mlx_array) :: corrs
+    type(mlx_array) :: nevals
+end type classic_peaks
+
+! the graph of one submitted block, until it is collected: its entries padded to (rpad, bpad); a classic block
+! (reduce /= 0) holds its table and its reduction instead
+type :: polarft_workspace_slot
+    logical             :: busy   = .false.
+    logical             :: l_rows = .false.
+    integer             :: nrefs  = 0
+    integer             :: nptcls = 0
+    integer             :: nrots  = 0
+    integer             :: rpad   = 0
+    integer             :: bpad   = 0
+    integer             :: reduce = 0
+    type(mlx_array)     :: dists
+    type(mlx_array)     :: irots
+    type(mlx_array)     :: rows
+    type(classic_table) :: tab
+    type(classic_peaks) :: pk
 end type polarft_workspace_slot
 
 ! one shift map's grid and resident data: the references' full-ring spectra over the band in rfull (nkb, nrots,
@@ -125,7 +147,10 @@ end type tail_outputs
 ! and pair_tail the pair-list kernel and the fused tail of pair_cap pairs (the kernels are made again when a pair
 ! list outgrows the capacity, counted in pair_grown); maps the shift maps, and mstage_s their
 ! profiled seconds: construction, mode, width, copy-out. It extends device_work, the opaque type a calculator holds
-! it as
+! it as. Under the correlation (objfun) the tiles are two of (2nk, 2rt, pftsz+1, ntiles) in place of refs: refs_pow
+! packs the memos' rows 1..nk (the squared modulus) and refs_cross their rows nk+1..2nk (the ring), conjugated
+! and packed alike; pair_fn is the compiled pair stage of the classic blocks (scores and in-plane bests), made at
+! the first classic block (l_pair), so that a workspace without one holds what it held before
 type, extends(device_work) :: polarft_workspace
     private
     logical                      :: prepared   = .false.
@@ -137,12 +162,17 @@ type, extends(device_work) :: polarft_workspace
     integer                      :: nrefs      = 0
     integer                      :: ntiles     = 0
     integer                      :: tail_form  = POLARFT_TAILS%graph
+    integer                      :: objfun     = OBJFUN_EUCLID
     logical                      :: l_tail_rows = .false.
     real(real64)                 :: stage_s(5) = 0._real64
     real(real64)                 :: mstage_s(4) = 0._real64
     type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
     real(real32),     allocatable :: rows_host(:,:,:)
     type(mlx_array)              :: refs
+    type(mlx_array)              :: refs_pow
+    type(mlx_array)              :: refs_cross
+    type(mlx_function)           :: pair_fn
+    logical                      :: l_pair     = .false.
     integer,          allocatable :: list_refs(:)
     type(mlx_array)              :: list_tiles
     integer                      :: pair_cap   = 0
@@ -173,6 +203,8 @@ type, extends(device_work) :: polarft_workspace
     procedure :: submit        => polarft_workspace_submit
     procedure :: collect       => polarft_workspace_collect
     procedure :: take_rows
+    procedure :: collect_peaks => polarft_workspace_collect_peaks
+    procedure :: reduce_table  => polarft_workspace_reduce_table
     procedure :: message
     procedure :: stage_seconds
     procedure :: prepare_maps  => polarft_workspace_prepare_maps
@@ -284,6 +316,64 @@ interface
         type(tail_outputs),       intent(out)   :: tout
         integer,                  intent(out)   :: status
     end subroutine polarft_workspace_metal_tail
+
+    ! the compiled pair stage's callback: under the correlation (reference power rows, cross rows (nrots, rt, bt),
+    ! twice the particles' powers (1, 1, bt), the references' mask (1, rt, 1)), or the Euclidean objective (raw
+    ! rows, 1/(2 wsq) (1, 1, bt), the mask), to the tile's in-plane best scores and rotations (rt, bt)
+    module subroutine polar_pair_callback( inputs, outputs, status )
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,                      intent(out) :: status
+    end subroutine polar_pair_callback
+
+    ! a classic block (blk%reduce /= 0) queued in its slot: the pair stage of its objective on every tile, the
+    ! block's table, and its reduction; terms are the particles' terms of the objective (2nk, pftsz+1, batch)
+    module subroutine polarft_workspace_submit_classic( self, blk, terms, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polarft_block_spec), intent(in)    :: blk
+        complex(real32),          intent(in)    :: terms(:,:,:)
+        integer,                  intent(out)   :: status
+    end subroutine polarft_workspace_submit_classic
+
+    ! the graph of a classic block's reduction from its table: the best pair, the best npeaks or the hill climb
+    ! (blk%reduce, blk%npeaks, blk%ranks, blk%prev_refs), padded to the table's columns
+    module subroutine reduce_graph( blk, tab, pk, status )
+        type(polarft_block_spec), intent(in)  :: blk
+        type(classic_table),      intent(in)  :: tab
+        type(classic_peaks),      intent(out) :: pk
+        integer,                  intent(out) :: status
+    end subroutine reduce_graph
+
+    ! the reason blk's reduction cannot run on a table of nr references and nb particles, or an empty string
+    pure module function classic_refusal( blk, nr, nb ) result(msg)
+        type(polarft_block_spec), intent(in) :: blk
+        integer,                  intent(in) :: nr, nb
+        character(len=:), allocatable :: msg
+    end function classic_refusal
+
+    ! the rows of a classic block's reduction: npeaks for the best k, one for the best pair and the hill climb
+    pure module integer function classic_rows( blk )
+        type(polarft_block_spec), intent(in) :: blk
+    end function classic_rows
+
+    ! waits for slot's classic block and copies its reduction (and its table with rows) into peaks; the slot is
+    ! free afterwards
+    module subroutine polarft_workspace_collect_peaks( self, slot, peaks, status )
+        class(polarft_workspace), intent(inout) :: self
+        integer,                  intent(in)    :: slot
+        type(polar_block_peaks),  intent(inout) :: peaks
+        integer,                  intent(out)   :: status
+    end subroutine polarft_workspace_collect_peaks
+
+    ! the reduction of blk's kind applied on the device to a host table (references, particles: scores, rotations
+    ! with 0 for an invalid pair), as a classic block's table is reduced; for the tests' handmade tables
+    module subroutine polarft_workspace_reduce_table( self, blk, scores, irots, peaks )
+        class(polarft_workspace), intent(inout) :: self
+        type(polarft_block_spec), intent(in)    :: blk
+        real(real32),             intent(in)    :: scores(:,:)
+        integer,                  intent(in)    :: irots(:,:)
+        type(polar_block_peaks),  intent(inout) :: peaks
+    end subroutine polarft_workspace_reduce_table
 
     ! the profiled stages' accumulated seconds (see stage_s)
     pure module function stage_seconds( self ) result(t)

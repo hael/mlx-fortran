@@ -33,7 +33,7 @@ endif()
 # every file the seam ledger classes as host or glue
 set(_ledger "${MLXF_OFFSTATE_ROOT}/scripts/toy_seam.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ledger}")
-file(STRINGS "${_ledger}" _lines REGEX "^mlxf_toy_[a-z0-9_]+ +(host|glue)$")
+file(STRINGS "${_ledger}" _lines REGEX "^mlxf_toy_[A-Za-z0-9_]+ +(host|glue)$")
 # a toy's file sits in src/test/toys/ or in the folder of its toy below it
 file(GLOB_RECURSE _toy_files "${MLXF_OFFSTATE_ROOT}/src/test/toys/mlxf_toy_*.f90")
 set(_sources "")

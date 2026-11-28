@@ -7,7 +7,7 @@
 ! queues the block in the parity's workspace and the entries come back at collection.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
 !$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
-use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF
+use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID
 implicit none
 
 ! why the host kernel cannot score a block (block_refusal's codes)
@@ -43,6 +43,16 @@ contains
         real(real64)    :: u
         integer         :: ithr, why, i, i1, ieo, b, j, kk, n1, r0, nt, ir, iref, irot
         logical         :: l_serial, l_banks, l_b
+        ! SIMPLE's block kernel scores the Euclidean objective only
+        if( self%cc_objfun /= OBJFUN_EUCLID )then
+            dists = huge(dists)
+            irots = 1
+            l_serial = .true.
+            !$ l_serial = .not. omp_in_parallel()
+            if( l_serial ) self%msg = 'polarft_calc%score_block_posterior: refused: the block posterior requires '// &
+                &'the Euclidean objective (cc_objfun)'
+            return
+        endif
         if( self%l_mlx )then
             call score_block_posterior_mlx(self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank)
             return
@@ -197,10 +207,9 @@ contains
         endif
     end function block_list_refusal
 
-    ! the nrots samples of the inverse real transform of a pair's pftsz+1 bins, unscaled, as a direct sum: the
-    ! first and the last bin once (their imaginary parts are ignored, as an inverse real transform ignores them),
-    ! the others twice
-    pure subroutine ring_inverse( e, c, r )
+    ! the direct sum: the first and the last bin once (their imaginary parts are ignored, as an inverse real
+    ! transform ignores them), the others twice
+    pure module subroutine ring_inverse( e, c, r )
         complex(real32), intent(in)  :: e(:,:), c(:)
         real(real32),    intent(out) :: r(:)
         real(real32) :: acc
@@ -215,9 +224,7 @@ contains
         end do
     end subroutine ring_inverse
 
-    ! SIMPLE's euclid_dists_from_crvec: the distances of the rotations from a pair's inverse transform, the invalid
-    ! marker above the invalid distance
-    pure subroutine euclid_dists_from_crvec( r, norm, dists )
+    pure module subroutine euclid_dists_from_crvec( r, norm, dists )
         real(real32), intent(in)  :: r(:)
         real(real64), intent(in)  :: norm
         real(real32), intent(out) :: dists(:)
@@ -443,6 +450,50 @@ contains
             self%bwork(ithr)%last = 0
         end do
     end subroutine set_block_options
+
+    module subroutine set_block_reduction( self, reduce, npeaks )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: reduce, npeaks
+        self%msg = ''
+        if( .not. self%l_mlx )then
+            self%msg = 'polarft_calc%set_block_reduction: refused: the device''s reductions run on the MLX backend '// &
+                &'(the host''s are the strategies'')'
+        else if( reduce < 0 .or. reduce > 3 )then
+            self%msg = 'polarft_calc%set_block_reduction: refused: the reduction is 0 or a code of STRATEGY3D_REDUCE'
+        else if( npeaks < 1 )then
+            self%msg = 'polarft_calc%set_block_reduction: refused: npeaks is at least 1'
+        endif
+        if( len(self%msg) > 0 ) return
+        self%block_reduce = reduce
+        self%block_npeaks = npeaks
+    end subroutine set_block_reduction
+
+    module subroutine set_prev_refs( self, prev_refs, ranks )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: prev_refs(:), ranks(:,:)
+        self%msg        = ''
+        self%prev_next  = prev_refs
+        self%ranks_next = ranks
+    end subroutine set_prev_refs
+
+    module subroutine collect_block_peaks( self, slot, peaks )
+        class(polarft_calc),     intent(inout) :: self
+        integer,                 intent(in)    :: slot
+        type(polar_block_peaks), intent(inout) :: peaks
+        integer :: ieo
+        self%msg = ''
+        if( slot < 1 .or. slot > NSLOTS )then
+            self%msg = 'polarft_calc%collect_block_peaks: refused: no such slot'
+            return
+        endif
+        ieo = self%slot_ieo(slot)
+        if( ieo == 0 .or. .not. self%existence )then
+            self%msg = 'polarft_calc%collect_block_peaks: refused: the slot holds no block'
+            return
+        endif
+        self%slot_ieo(slot) = 0
+        if( self%l_mlx ) call collect_block_peaks_mlx(self, slot, ieo, peaks)
+    end subroutine collect_block_peaks
 
     module subroutine submit_block( self, slot, nb, iptcls, temps )
         class(polarft_calc), intent(inout) :: self

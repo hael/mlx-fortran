@@ -7,12 +7,16 @@
 ! calculator for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports
 ! the refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The
 ! gridding reconstructor refuses the MLX backend and writes the table of its host route (calc_3Drec on the host
-! fixture), which a team of four fills with the same bytes. Exit status 1 when a check fails.
+! fixture), which a team of four fills with the same bytes. The classic strategies run on the host route for both
+! objectives and every reduction, write their lines, find a team's bytes, and the MLX backend's batch reports its
+! calculator's refusal. Exit status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
-use mlxf_test_defs,                  only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, parameters, &
-                                           polarft_host_fixture, polarft_host_table, polarft_neigh_table, lm_options, &
-                                           cartft_pose_batch, RH_BOX, RH_NPTCLS, builder, rec_partial
+use mlxf_test_defs,                  only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
+                                           OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
+                                           polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
+                                           RH_BOX, RH_NPTCLS, builder, rec_partial, strategy3D_fixture, &
+                                           strategy3D_table
 use mlxf_toy_polarft_calc,           only: polarft_calc
 use mlxf_toy_projector,              only: projector
 use mlxf_toy_reconstructor_pcg,      only: reconstructor_pcg
@@ -25,10 +29,13 @@ use mlxf_toy_matcher_3drec,          only: calc_3Drec
 use mlxf_reconstructor_host_fixture, only: make_reconstructor_host_builder, write_reconstructor_host_table
 use mlxf_polarft_host_fixture,       only: make_polarft_host_fixture, fill_polarft_host_table, &
                                            write_polarft_host_table, fill_polarft_neigh_table, &
-                                           write_polarft_neigh_table
+                                           write_polarft_neigh_table, make_strategy3D_fixture, fill_strategy3D_table, &
+                                           write_strategy3D_table
 implicit none
 integer, parameter         :: SEEDS(3) = [1, 2, 3]
 integer, parameter         :: NTEAM    = 4
+! the reductions of the classic strategies whose lines are written, in their order
+integer, parameter :: REDS(3)  = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
 ! the quadratic of the resumable solve: its minimum and its diagonally dominant matrix's diagonal and coupling
 real(real64), parameter    :: QMIN(5)  = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
 real(real64), parameter    :: QDIAG(5) = [4._real64, 3._real64, 5._real64, 2._real64, 1._real64]
@@ -53,6 +60,9 @@ integer                    :: is, nfailed, req, i
 type(reconstructor)        :: grec
 type(builder)              :: gbuild
 type(rec_partial)          :: gone, gteam
+type(strategy3D_fixture)   :: sfx
+type(strategy3D_table)     :: sone, steam
+integer                    :: io, ired
 nfailed = 0
 write(*,'(a)') 'mlxf_offstate_exec: built without USE_MLX and without the library'
 ! the polar host route: the table of one thread, written, and that of a team
@@ -85,6 +95,29 @@ do is = 1, size(SEEDS)
     call check(len(nt%msg) == 0, 'the host route fills the state table: '//nt%msg)
     if( len(nt%msg) == 0 ) call write_polarft_neigh_table(fx, nt)
 end do
+! the classic strategies on the host route: one thread's lines, and a team's bytes
+do is = 1, size(SEEDS)
+    sfx = make_strategy3D_fixture(SEEDS(is))
+    do io = 1, 2
+        do ired = 1, size(REDS)
+            sone  = strategy3D_table(nthr=1, cc_objfun=merge(OBJFUN_CC, OBJFUN_EUCLID, io == 1), reduce=REDS(ired))
+            steam = strategy3D_table(nthr=NTEAM, cc_objfun=sone%cc_objfun, reduce=REDS(ired))
+            call fill_strategy3D_table(sfx, sone)
+            call fill_strategy3D_table(sfx, steam)
+            call check(len(sone%msg) == 0 .and. len(steam%msg) == 0, 'the classic strategies run on the host route: '// &
+                &sone%msg//steam%msg)
+            if( len(sone%msg) > 0 .or. len(steam%msg) > 0 ) cycle
+            call write_strategy3D_table(sfx, sone)
+            call check(all(sone%os%ref == steam%os%ref) .and. all(sone%os%inpl == steam%os%inpl) .and. &
+                &all(sone%os%nevals == steam%os%nevals) .and. all(transfer(sone%os%corr, [0_int32]) == &
+                &transfer(steam%os%corr, [0_int32])), 'a team of four finds the orientations of one thread, byte for byte')
+        end do
+    end do
+end do
+sone = strategy3D_table(l_mlx=.true.)
+call fill_strategy3D_table(sfx, sone)
+call check(index(sone%msg, 'built without MLX') > 0, 'strategy3D_batch on the MLX backend reports the calculator''s '// &
+    &'refusal: '//sone%msg)
 ! a neighbourhood fill on the MLX backend reports its calculator's refusal
 nt       = polarft_neigh_table()
 nt%l_mlx = .true.
