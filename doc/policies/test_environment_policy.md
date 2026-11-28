@@ -150,6 +150,16 @@ and within the tail's tolerance on the GPU; the driver `eul_prob_tab_neigh` (con
 block orders, the covers route, dense and pairs) against the oracle of the lists `mlxf_oracle_neigh` (sub-suite
 `oracle_neigh`, its self-checks), exactly for the lists, pools and occupancy; repeatability over repeats, slots,
 teams and invocations; and the pair-list kernel's frozen tolerance on the GPU and its refusal elsewhere.
+Its sub-suites `oracle_pose` (the pose oracle's 32 self-checks asserted), `cartft_calc` and `cartft_pose_opt` check
+the Cartesian calculator and its optimizer against `mlxf_oracle_pose` on seeded fixtures built through the
+oracle's public interface (`mlxf_cartft_fixture`): the prediction (local and global measures), the objective,
+gradient, scaled matrix and scale of both objectives, the shift terms, the clamp, a near tie, the shell residual,
+the resumable solve against the oracle's steps, recovery of planted poses (starts the reference solve recovers),
+noisy agreement with the oracle's solve, independence of batch and team and repeatability, in the graph form on
+both devices and the fused form on the GPU; the numbers are frozen on seed 1 (`CARTFT_*` in `mlxf_test_defs.f90`)
+and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4 set it.
+`unit_kernels suite=cartft_calc_n64` is named-only: the middle fixture (box 64, shells 2 to 25) and the
+accumulation tables of both forms.
 
 **Benchmarks** are `mlxf_test_exec test=bench_<x> suite=<mode> [key=value ...]`, listed in the registry's
 `BENCHES` table and reached through `run_bench` (`check_test_registry.py` holds the two to each other). They
@@ -204,6 +214,14 @@ the arithmetic is the same, else within `FORMS_REDUCE_TOL` or `FORMS_INSERT_TOL`
 of five and prints decision 3's verdict of the kernel-forms plan; `suite=tail mode=part` is one process of
 `scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_kernel_forms RUN_PARTS_SUITE=tail`) and `suite=sizes mode=compile`
 the first evaluations of new sizes in a fresh process. A key a suite does not read stops it.
+
+`bench_cartft` is one part's share of a pass of continuous refinement at box 160 (shells 2 to 62): per batch of
+50 nthr particles the slots staged by the team and the lockstep to every status. `suite=time` is the canonical
+driver for `scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_cartft RUN_PARTS_UNIT=evals`; `form=graph|fused`,
+`tile=`, `blocks=`, `tg=`, `quantum=`, `plain=`), `suite=sweep` times one batch per graph tile and partials count or
+per fused threadgroup and quantum, `suite=stages` splits a pass, `suite=accuracy` holds the calculator to the oracle
+at box 160 (`CARTFT_BENCH_*`); the rows add SIMPLE's units (transactions per second, passes per solve, ns per
+pixel-evaluation). A key a suite does not read stops it.
 
 ## 2. What a test is
 
@@ -310,7 +328,7 @@ the first evaluations of new sizes in a fresh process. A key a suite does not re
   it, and `test=list` lists it. The fast gate keeps a form that tests the same guarantee at a fixed cost. A
   plan names the points where the named-only form runs (a new machine, a phase exit);
   `check_test_registry.py` holds every `NAMED_ONLY` name to a `run_suite` row. Today: `unit_core
-  suite=recovery_half`. `unit_fast suite=kernel_sources` is named-only for another reason: every kernel of the
+  suite=recovery_half` (and the toys' larger fixtures, e.g. `unit_kernels suite=cartft_calc_n64`). `unit_fast suite=kernel_sources` is named-only for another reason: every kernel of the
   wrapper's tests carries a CUDA source, and a spec without its backend's source is refused through `status`;
   with `records=<dir>` it writes one record per kernel application for `scripts/check_cuda_sources.sh`, which
   wraps each CUDA source as MLX does and compiles it with NVRTC for `sm_100a` and `sm_120a` on a machine without a

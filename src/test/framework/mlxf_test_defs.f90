@@ -731,4 +731,244 @@ type :: probe_case
     real(real64),    allocatable :: oq(:,:,:)
 end type probe_case
 
+! the forms of the pose evaluation of the Cartesian calculator: the graph of library operations, the reference,
+! the CPU path and the default; and the fused Metal kernel, GPU only
+type :: cartft_eval_forms
+    integer :: graph = 1
+    integer :: fused = 2
+end type cartft_eval_forms
+type(cartft_eval_forms), parameter :: CARTFT_FORMS = cartft_eval_forms()
+! SIMPLE's objectives of a particle slot (simple_defs' OBJFUN_CC and OBJFUN_EUCLID), restated
+integer, parameter :: OBJFUN_CC     = 1
+integer, parameter :: OBJFUN_EUCLID = 2
+! the pixel table of a batch is padded with pixels of zero weight to a multiple of this; the partials per sum an
+! evaluation may be split into divide it
+integer, parameter :: CARTFT_PIX_QUANTUM = 128
+! the graph form's entries per tile by default (the bench's sweep: the fastest median pass of one batch of 1,500 at
+! box 160), and the partials per sum of an entry the accumulation table chose for it (the smallest P of
+! CARTFT_PARTIALS_GRID within 1.5 times the best error on the middle fixture)
+integer, parameter :: CARTFT_TILE_DEFAULT    = 32
+integer, parameter :: CARTFT_PARTIALS_GRID(4) = [1, 8, 32, 128]
+integer, parameter :: CARTFT_PARTIALS         = 32
+! the fused form's launch by default: threads per threadgroup (one threadgroup per entry), the entry quantum the
+! active count is rounded up to (one kernel object per rounded count), the partials per sum it writes (1: one
+! thread adds the SIMD groups' sums; 0: one partial per SIMD group), compensated per-thread partials; the sweep's
+! grids of threadgroups and quanta. The threads and the quantum are the bench sweep's fastest median pass, the
+! partials the fused accumulation table's, the compensation kept (the plain partials were not 5 % faster)
+integer, parameter :: CARTFT_FUSED_TG          = 512
+integer, parameter :: CARTFT_FUSED_QUANTUM     = 32
+integer, parameter :: CARTFT_PARTIALS_FUSED    = 1
+logical, parameter :: CARTFT_FUSED_COMPENSATED = .true.
+integer, parameter :: CARTFT_FUSED_TG_GRID(3)  = [128, 256, 512]
+integer, parameter :: CARTFT_FUSED_QUANTA(3)   = [32, 64, 128]
+! the tolerances of the calculator against the pose oracle (an error's measure is in the tester's header): the
+! largest error on seed 1 over both devices and both objectives at the default partials, frozen; seeds 2 and 3 are
+! judged at POLAR_ROW_FACTOR times each; the middle fixture's number folds its measures (the prediction's local one
+! included) into one
+real(real64), parameter :: CARTFT_PRED_ERR  = 4.681636174e-06_real64
+real(real64), parameter :: CARTFT_PRED_GLOBAL_ERR = 4.540504890e-07_real64
+real(real64), parameter :: CARTFT_OBJ_ERR   = 2.371977086e-07_real64
+real(real64), parameter :: CARTFT_GRAD_ERR  = 1.264699382e-07_real64
+real(real64), parameter :: CARTFT_MAT_ERR   = 1.004261184e-06_real64
+real(real64), parameter :: CARTFT_SCALE_ERR = 8.670418551e-07_real64
+real(real64), parameter :: CARTFT_N64_ERR   = 8.797353025e-06_real64
+real(real64), parameter :: CARTFT_N64_GLOBAL_ERR = 7.884616913e-07_real64
+! the prediction is judged two ways: locally (a pixel's error over the gather of |f| of its 27 terms) on the pixels
+! whose gather is at least this share of the reference's largest |f|, where the float32 transform's rounding is
+! small beside the local magnitude; and globally (the largest error over the largest gather on the whole disk).
+! The share is chosen (the owner's ruling), after the judged seeds were seen
+real(real64), parameter :: CARTFT_PRED_CUT = 1.e-2_real64
+! the bench's accuracy (box 160, shells 2 to 62, both objectives): the prediction's local measure folded with the
+! terms' measures, and its global measure; frozen on seed 1 over both devices, seeds 2 and 3 judged at
+! POLAR_ROW_FACTOR times each
+real(real64), parameter :: CARTFT_BENCH_ERR        = 2.378467586e-05_real64
+real(real64), parameter :: CARTFT_BENCH_GLOBAL_ERR = 1.777179487e-06_real64
+! the bench's canonical driver: the particles made once (the toy's prediction at seeded poses times the CTF's
+! modulus plus seeded noise of CARTFT_BENCH_NOISE times the model's power per pixel), the starts displaced by up to
+! CARTFT_BENCH_START_DEG degrees and CARTFT_BENCH_START_PX pixels, the batches a part refines in a pass (SIMPLE's
+! batch rule: 50 nthr particles a batch); the device bytes one process may plan for, and the sweep's tiles
+integer,      parameter :: CARTFT_BENCH_POOL      = 1500
+real(real64), parameter :: CARTFT_BENCH_NOISE     = 10._real64
+real(real64), parameter :: CARTFT_BENCH_START_DEG = 3._real64
+real(real64), parameter :: CARTFT_BENCH_START_PX  = 2._real64
+integer,      parameter :: CARTFT_BENCH_NBATCH    = 20
+real(real64), parameter :: CARTFT_BUDGET_B        = 8.e9_real64
+integer,      parameter :: CARTFT_SWEEP_TILES(7)  = [16, 32, 64, 128, 256, 512, 1500]
+! the ceilings a frozen tolerance may not pass: the small fixtures, the middle and the bench sizes
+real(real64), parameter :: CARTFT_CEIL_SMALL = 1.e-5_real64
+real(real64), parameter :: CARTFT_CEIL_SIZES = 1.e-4_real64
+
+! a batch of pose evaluations or transactions: per entry the particle slot, the state, the half, the rotation
+! (3, 3, n) and the shift (2, n) in pixels of the box; what a transaction returns: its status, the seed's and the
+! final objective, the passes it cost, and the residual's power by shell (band, n) at the returned pose
+type :: cartft_pose_batch
+    integer,      allocatable :: iptcl(:)
+    integer,      allocatable :: state(:)
+    logical,      allocatable :: iseven(:)
+    real(real64), allocatable :: rotmat(:,:,:)
+    real(real64), allocatable :: shift(:,:)
+    integer,      allocatable :: status(:)
+    real(real64), allocatable :: objective0(:)
+    real(real64), allocatable :: objective(:)
+    integer,      allocatable :: passes(:)
+    real(real64), allocatable :: shell_residual(:,:)
+end type cartft_pose_batch
+
+! the normal terms of a batch of pose evaluations: per entry the objective, the gradient (5, n), the scaled
+! Gauss-Newton matrix (5, 5, n) and its curvature scale; the residual's power by shell (kfrom:kto, n) when asked
+type :: cartft_pose_terms
+    real(real64), allocatable :: objective(:)
+    real(real64), allocatable :: gradient(:,:)
+    real(real64), allocatable :: hessian(:,:,:)
+    real(real64), allocatable :: scale(:)
+    real(real64), allocatable :: shell_residual(:,:)
+end type cartft_pose_terms
+
+! what the calculator's glue hands its device state for one evaluation: per entry the slot and the reference
+! (1-based), the rows rows(8, n) (the padded rotation's two rows, then the shift), the objective, and whether the
+! residual's power by shell is asked instead of the sums
+type :: cartft_eval_entries
+    integer,      allocatable :: slot(:)
+    integer,      allocatable :: ref(:)
+    real(real32), allocatable :: rows(:,:)
+    logical                   :: euclid = .true.
+    logical                   :: shells = .false.
+end type cartft_eval_entries
+
+! the largest errors of one run of the Cartesian calculator against the pose oracle, by measure: the prediction's
+! local and global measures, the objective, the gradient, the matrix and the scale
+type :: cartft_term_errors
+    real(real64) :: pred  = 0._real64
+    real(real64) :: predg = 0._real64
+    real(real64) :: obj   = 0._real64
+    real(real64) :: grad  = 0._real64
+    real(real64) :: mat   = 0._real64
+    real(real64) :: scale = 0._real64
+end type cartft_term_errors
+
+! one launch of the fused pose evaluation: the pixel table's length, the expanded cube's side and the index of the
+! tap below the centre, the box, the threads per threadgroup and its SIMD groups, the sums of an entry, whether the
+! objective is the Euclidean one, the partials per sum written (1, or one per SIMD group), whether each thread's
+! partial is compensated, the entries and their count rounded up to the entry quantum
+type :: cartft_fused_launch
+    integer :: npix        = 0
+    integer :: e           = 0
+    integer :: off         = 0
+    integer :: box         = 0
+    integer :: tg          = 256
+    integer :: nsg         = 8
+    integer :: nsum        = 23
+    logical :: euclid      = .true.
+    integer :: partials    = 1
+    logical :: compensated = .true.
+    integer :: n           = 0
+    integer :: nq          = 0
+end type cartft_fused_launch
+
+! a fixture of the Cartesian calculator, built through the pose oracle's public interface: the box and band, the
+! objective, the volume, the CTF on the pixels (box + 1, box + 1), the noise variances by shell and half
+! (0:box/2, 2); per particle its half, its multiple of the model, its planted pose and its observation; per
+! particle npose evaluation poses (the planted one first); for a recovery fixture, the starts the reference solve's
+! guard trapped and how far (radians) each such solve ended from the planted pose
+type :: cartft_fixture
+    integer                      :: box        = 0
+    integer                      :: kfromto(2) = 0
+    integer                      :: objfun     = OBJFUN_EUCLID
+    integer                      :: nptcls     = 0
+    integer                      :: npose      = 0
+    integer                      :: seed       = 0
+    real(real32),    allocatable :: vol(:,:,:)
+    real(real32),    allocatable :: ctf(:,:)
+    real(real32),    allocatable :: sigma2(:,:)
+    integer,         allocatable :: half(:)
+    real(real64),    allocatable :: mult(:)
+    real(real64),    allocatable :: rot0(:,:,:)
+    real(real64),    allocatable :: shift0(:,:)
+    complex(real32), allocatable :: obs(:,:,:)
+    real(real64),    allocatable :: rot(:,:,:,:)
+    real(real64),    allocatable :: shift(:,:,:)
+    integer                      :: ntrapped = 0
+    real(real64),    allocatable :: trapped_err(:)
+end type cartft_fixture
+
+! SIMPLE's outcomes of its Levenberg-Marquardt engine (simple_lm_solver), restated: an objective-reducing point
+! accepted; finite, no reduction (start kept); the observability test vetoed the solve; every proposal capped or
+! infeasible (start kept); non-finite terms with no accepted step; the iteration cap without a decision
+integer, parameter :: LM_ACCEPTED           = 1
+integer, parameter :: LM_NO_IMPROVEMENT     = 2
+integer, parameter :: LM_NO_RELIABLE_UPDATE = 3
+integer, parameter :: LM_BOUND_REJECTED     = 4
+integer, parameter :: LM_INVALID_NUMERICS   = 5
+integer, parameter :: LM_ITERATION_LIMIT    = 6
+! what the resumable solve asks of its caller after an advance: nothing (the solve has ended), the terms at the
+! proposed trial point, or the terms at the current point again (after an accept that changed it)
+integer, parameter :: LM_REQUEST_NONE    = 0
+integer, parameter :: LM_REQUEST_TRIAL   = 1
+integer, parameter :: LM_REQUEST_CURRENT = 2
+! SIMPLE's per-particle outcomes of a Cartesian pose transaction (simple_cartft_pose_opt): the engine's, one to
+! one, and the transaction's own two
+integer, parameter :: CARTFT_NOT_ATTEMPTED       = 0
+integer, parameter :: CARTFT_INVALID_PREPARATION = -1
+integer, parameter :: CARTFT_ACCEPTED            = LM_ACCEPTED
+integer, parameter :: CARTFT_NO_IMPROVEMENT      = LM_NO_IMPROVEMENT
+integer, parameter :: CARTFT_NO_RELIABLE_UPDATE  = LM_NO_RELIABLE_UPDATE
+integer, parameter :: CARTFT_BOUND_REJECTED      = LM_BOUND_REJECTED
+integer, parameter :: CARTFT_INVALID_NUMERICS    = LM_INVALID_NUMERICS
+integer, parameter :: CARTFT_ITERATION_LIMIT     = LM_ITERATION_LIMIT
+! the recovery of planted poses (rotation error 2 asin(|R - R_true|_F / (2 sqrt 2)) in radians, shift error in
+! pixels): noise-free, the lockstep against the planted pose; noisy, the lockstep against the oracle's solve from
+! the same start. The largest on seed 1 over both devices and objectives, frozen; seeds 2 and 3 are judged at
+! CARTFT_POSE_FLOOR_FACTOR times each: float32 floors whose seeds spread up to three times. The factor is chosen
+! (the owner's ruling), after seeds 2 and 3 were seen at 2.95 and 2.13 times the seed-1 numbers
+real(real64), parameter :: CARTFT_POSE_FLOOR_FACTOR = 4._real64
+real(real64), parameter :: CARTFT_REC_ROT     = 1.526873134e-07_real64
+real(real64), parameter :: CARTFT_REC_SHIFT   = 2.637782925e-07_real64
+real(real64), parameter :: CARTFT_NOISY_ROT   = 1.102257080e-07_real64
+real(real64), parameter :: CARTFT_NOISY_SHIFT = 2.673065556e-07_real64
+real(real64), parameter :: CARTFT_CEIL_REC    = 1.e-5_real64
+! the correlation's noise-free recovery: a fixed ceiling, not frozen (the owner's ruling): one minus a correlation
+! near 1 cancels, and its float32 floor varies over seeds and devices; the noisy agreement does the fine judging
+real(real64), parameter :: CARTFT_CEIL_REC_CC = 1.e-3_real64
+! SIMPLE's default policy of a pose transaction (simple_cartft_pose_opt): iterations, radians per proposal (the
+! rotation's scale and cap) and native pixels per proposal; the bounds the testers give it: trs in pixels and the
+! rotation bound in degrees (SIMPLE's default athres_cont)
+integer,      parameter :: CARTFT_DEFAULT_MAXITS            = 40
+real(real64), parameter :: CARTFT_DEFAULT_ROTATION_SCALE    = 0.1_real64
+real(real64), parameter :: CARTFT_DEFAULT_SHIFT_STEP_NATIVE = 1._real64
+real(real32), parameter :: CARTFT_TRS                       = 5._real32
+real(real32), parameter :: CARTFT_ROTATION_BOUND            = 10._real32
+! a noise-free recovery start is kept when the reference solve (SIMPLE's rules and guard fed the oracle's double
+! terms) ends this close to the planted pose (radians and pixels); else it is drawn again, at most this often
+real(real64), parameter :: CARTFT_START_TOL       = 1.e-6_real64
+integer,      parameter :: CARTFT_START_MAX_DRAWS = 50
+real(real64), parameter :: CARTFT_CEIL_NOISY  = 1.e-3_real64
+! the resumable solve fed the oracle's terms against the oracle's own solve: final poses within this (radians and
+! pixels; both are double precision, guessed)
+real(real64), parameter :: CARTFT_SOLVE_TOL = 1.e-10_real64
+
+! SIMPLE's options of the engine: maxits, the stops, and per coordinate the scale of the damped system and whether
+! the solve may move it
+type :: lm_options
+    integer                   :: maxits         = 40
+    real(real64)              :: predicted_tol  = 1.e-6_real64
+    real(real64)              :: accepted_tol   = 1.e-6_real64
+    real(real64)              :: stationary_tol = 1.e-8_real64
+    real(real64), allocatable :: scale(:)
+    logical,      allocatable :: active(:)
+end type lm_options
+
+! SIMPLE's outcome of the engine: the status (LM_*), whether a stopping test ended the solve, the counters and the
+! objective at the returned current point
+type :: lm_outcome
+    integer      :: status      = LM_ITERATION_LIMIT
+    logical      :: converged   = .false.
+    integer      :: niter       = 0
+    integer      :: nevals      = 0
+    integer      :: nattempted  = 0
+    integer      :: ntrials     = 0
+    integer      :: naccepted   = 0
+    integer      :: nbound_hits = 0
+    real(real64) :: f           = 0._real64
+end type lm_outcome
+
 end module mlxf_test_defs

@@ -120,7 +120,8 @@ procedures (`fproject_polar_batch_opt`, `vol_pad2ref_pfts_opt`) brought public p
   as mirrored keeps SIMPLE's dummy list, as a `bind(c)` procedure keeps C's. Additions obey the rule. Rule
   `arity` reads the ledger for the exemption; that change enters with rule `mirror` (section 4).
 - **A driver per strategy, under the strategy's name** (`eul_prob_tab` with `fill_tab_range` for the dense
-  table; `eul_prob_tab_neigh`, which extends it as SIMPLE's does, for the neighbourhood fill), trimmed like the
+  table; `eul_prob_tab_neigh`, which extends it as SIMPLE's does, for the neighbourhood fill; `cartft_pose_opt`
+  with `refine_pose` and its lockstep `refine_pose_batch` for continuous refinement), trimmed like the
   calculators. An extension in another module reads its parent's components, so a driver that is extended
   keeps them public and its callers use the bindings.
 
@@ -166,6 +167,11 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      "the toy has no host route". The reconstructor's five operator procedures (`mask_mul`, `apply_normal`,
      `apply_normal_kernel`, `apply_precond`, `dot_real_volume`) keep SIMPLE's host arrays: each sends its
      volume to the device, applies the device form and brings the result back.
+   - The Cartesian calculator `cartft_calc` has no host route either (refused with "the toy has no host route";
+     SIMPLE's host kernel is validated by SIMPLE's testers). Its optimizer `cartft_pose_opt` is host code with no
+     device state and no switch: it drives the calculator it is given and reports that calculator's refusal; its
+     resumable engine `mlxf_toy_lm_solver` (SIMPLE's `lm_solve` with the evaluation the caller's) runs without
+     MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
 5. **A device engine beside a host module.** Where SIMPLE's module would gain a device engine beside its host
    one, the toy has two modules: `mlxf_toy_pcg_solver` keeps the host record (`pcg_solver_outcome`), and the
    device module `mlxf_toy_pcg_solver_mlx` has the operator and `pcg_solve` on device vectors. Both stand

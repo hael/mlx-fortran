@@ -1,0 +1,1 @@
+!@descr: the Cartesian calculator toy (continuous refinement's pose objective): cartft_calc with its GPU workspace in two forms (the graph and the fused kernel), the pose optimizer cartft_pose_opt with the resumable Levenberg-Marquardt engine and its off-state quadratic, the seeded fixtures through the pose oracle, and their testers

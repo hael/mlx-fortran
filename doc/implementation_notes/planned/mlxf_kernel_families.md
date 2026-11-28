@@ -293,9 +293,21 @@ reference-side variant must also reproduce the Fourier-Bessel oracle's cells.
     Gauss-Newton matrix.
   - Corrected on 2026-11-24 from a reading of `gather_packed_bspline3_window_grad` and `pose_normal_terms`
     at `d354efee2`: this note first said 64 voxels and a cubic window.
-  - Fused, one threadgroup serves one (particle, pose) and returns 21 numbers.
+  - Fused, one threadgroup serves one (particle, pose) and returns 23 sums for the Euclidean objective, 27 for the
+    correlation (corrected by K5 from 21).
   - The optimizer runs in lockstep across particles, with its small step solved on the host in double
     precision.
+
+**B2 as built (K5, 2026-11-27; [plan](../completed/mlxf_kernel_k5.md), [report](../completed/mlxf_kernel_k5_report.md)).**
+A toy `cartft_calc` (the references expanded to a full cube on the device, the batch's slots, `predict`,
+`pose_normal_terms`, `shift_normal_terms` and a batched evaluation) and a toy `cartft_pose_opt` (SIMPLE's
+transaction, run in lockstep over a batch through a resumable form of SIMPLE's `lm_solve`). The objective, gradient
+and scaled matrix of both objectives agree with the double oracle to about 1e-6 on both devices; planted poses
+are recovered to float32's floor (the correlation to about 1e-4, its cancellation); the lockstep is independent
+of batch and team, bit for bit. Two forms: the graph (the default) and a fused kernel (one threadgroup per entry,
+a `simd_sum` tree), kept: 6.5 times faster at one process and 9 at three on the canonical driver (30,000
+particles a pass at box 160, 10,000 against 69,000 evaluations a second at one process). SIMPLE's 10 degree guard
+about the start trapped one start in eight on seeds 1 and 2 of the recovery fixture.
 
 **B1 as built (K2, 2026-11-25; [plan](mlxf_kernel_k2.md), [report](../completed/mlxf_kernel_k2_report.md)).** A toy
 `projector` with the `image` procedures the reprojection calls, `fproject_polar_batch_opt` and a miniature
@@ -380,16 +392,19 @@ bench size (the small fixture can use a host transform).
   - the padded volume is 132 MB as a Hermitian half at box 160 (the expanded cube SIMPLE reads, and the toy
     keeps, is 274.6 MB: K2);
   - SIMPLE's CPU reaches about 12 ns per sample at the margin (*derived* from a recorded run).
-- **B2:** about 0.5 kflop per pixel, so about 3 Mflop per pose evaluation at 62 shells (about 6,000 pixels
-  of the half plane). This is a rough count for 27 taps, to be redone in K5's plan; it replaces 2.1 kflop and
-  13 Mflop, which assumed 64 taps.
+- **B2:** about 520 flop per pixel (K5's count: about 376 for the coordinates, weights, 27 reads and the
+  contraction, about 142 for the model, the Jacobians and the sums), so about 3.2 Mflop per pose evaluation at
+  6,136 pixels of the half plane (shells 2 to 62, box 160): the earlier 0.5 kflop and 3 Mflop are confirmed.
+  Measured by K5: 8.1 ns (graph) and 1.2 ns (fused) per pixel-evaluation on the M5 Ultra's GPU.
 
 **Open decisions.**
 - Closed by K2: B1 writes a bank of sections (the intermediate array), from which the device route makes the
   memos and the tiles on the device; the chain costs 0.03 s, so a kernel that writes ring transforms or tiles
   directly is not needed.
-- B2's accumulation precision on the GPU: float32 trees, or compensated sums.
-- How the toy's lockstep optimizer treats converged particles.
+- Closed by K5: B2's accumulation is float32 partials added in double on the host, P chosen per form from a
+  measured table (32 blocks for the graph, where MLX's CPU sum is serial; the fused tree's float32 total, with
+  compensated per-thread partials); converged particles leave the launch through an active list (the work a
+  fixed launch would waste: 29 to 38 %).
 
 ## 5. Family C: the 3D Fourier scatter
 
@@ -608,7 +623,7 @@ solution of the near-singular system either way. Reported for SIMPLE, not a K8 g
 | K2 | B1: the polar projection | Metal kernel wrapper; `mlx_rfftn` for the bench | the host matrix oracle and controls pass; the chained test with A passes; timed at 2,500 directions, pftsz 182, 61 shells. **Delivered** (2026-11-25, [report](../completed/mlxf_kernel_k2_report.md)): the fused gather kept (24.6 and 24.4 at one process, 5.27 and 6.30 at three from go to the last exit), the device route kept (32.5 and 35.1); the probe's outcome C by the letter, B by the diagnosis, **ruled B**; the defaults kept (graph form, host route) |
 | K3 | A2: arbitrary reference sets | `mlx_gather_mm` or `mlx_block_masked_mm` | listed pairs equal the dense kernel's; occupancy and rate reported for cone-shaped sets, with and without orientation order. **Delivered 2026-11-27, the list route and the pair-list kernel kept** ([report](../completed/mlxf_kernel_k3_report.md)): neither wrapper is used; the listed references are gathered (`mlx_gather`) into list tiles of the dense graph; on `2500_4` the route is 2.49 times faster than the dense fill with selection at the 10-degree cone and 1.84 times for the `state` fill; the pair-list kernel (a SIMD group per pair and bin) is 3.65 times faster than the route at the cone and is not built for `state`; occupancy 5 to 15 % at the cone, 67 to 80 % for `state` |
 | K4 | A3: the shift lattice and the map reductions | K1's tail | the reference-side variant reproduces the Fourier-Bessel oracle's cells; a particle-side variant passes a decision-level test frozen before timing (roadmap decision 13); the chosen variant passes the map gates; timed against milestone 1's maps at the M5 grids. **Delivered 2026-11-27, nothing kept** ([report](../completed/mlxf_kernel_k4_report.md)): both lattices reproduce the oracle's cells; the particle-side one failed the decision-level test (2 of 12 rows) and the reference-side one its ceiling (0.18); the fused map reductions gave 1.23 (below 1.30, rulings R1 and R2); the Fourier-Bessel maps with the graph reductions stay; the oracles' self-checks and the modes' shifts (`shiftmap_shifts`) were added |
-| K5 | B2: the pose objective with gradient and Gauss-Newton matrix | Metal kernel wrapper | the objective, gradient and matrix match the host oracle; planted poses are recovered; evaluations per second timed |
+| K5 | B2: the pose objective with gradient and Gauss-Newton matrix | Metal kernel wrapper | the objective, gradient and matrix match the host oracle; planted poses are recovered; evaluations per second timed. **Delivered 2026-11-27, the fused form kept** ([report](../completed/mlxf_kernel_k5_report.md); rulings R1 to R4): the terms within about 1e-6 of the double oracle on both devices; planted poses recovered (Euclidean to 4.5e-7, the correlation within 1e-3); the fused kernel 6.53 times the graph at one process, 8.8 to 9.0 at three, 10.3 to 10.6 at six; the graph form stays the default |
 | K6 | C: the insertion, three forms | `mlx_scatter_add`, `mlx_argsort`, the scans, Metal kernel wrapper; K2 | the adjoint identity, numerator and density pass; the repeatability gate is applied to each form, and only a form that passes it is kept (roadmap decision 14); timed. A protected-update probe on a collision-heavy fixture follows K2 directly |
 | K7 | A4: the cc finish and the classic reductions | `mlx_argpartition` or `mlx_topk` | both objectives and each reduction match the oracle |
 | K8 | D: the PCG solve | `mlx_rfftn`, `mlx_irfftn` | the operator matches the explicit matrix; the solution and true residual match host Cholesky; the termination gates pass; judged by the time to the same true residual at N = 160 and 256, with the iteration count and peak memory beside it. **Delivered 2026-11-25** (rulings R1 and R2: judged at SIMPLE's 2 and 5 iterations; [report](../completed/mlxf_kernel_k8_report.md)) |

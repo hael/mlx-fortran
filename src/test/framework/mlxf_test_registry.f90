@@ -52,6 +52,9 @@ use mlxf_toy_polarft_tail_tester,       only: run_all_polarft_tail_tests
 use mlxf_oracle_projection_tester,      only: run_all_oracle_projection_tests
 use mlxf_oracle_polar_tester,           only: run_all_oracle_polar_tests
 use mlxf_oracle_neigh_tester,           only: run_all_oracle_neigh_tests
+use mlxf_oracle_pose_tester,            only: run_all_oracle_pose_tests
+use mlxf_toy_cartft_calc_tester,        only: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
+use mlxf_toy_cartft_pose_opt_tester,    only: run_all_cartft_pose_opt_tests
 use mlxf_toy_projector_tester,          only: run_all_projector_tests, run_all_projector_chain_tests
 use mlxf_toy_reconstructor_pcg_tester,  only: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests
 use mlxf_toy_pcg_solver_tester,         only: run_all_pcg_solver_tests
@@ -65,6 +68,7 @@ use mlxf_bench_insert_probe,            only: run_bench_insert_probe
 use mlxf_bench_blas,                    only: run_bench_blas
 use mlxf_bench_kernel_forms,            only: run_bench_kernel_forms
 use mlxf_bench_user_costs,              only: run_bench_user_costs
+use mlxf_bench_cartft,                  only: run_bench_cartft
 use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
 implicit none
 private
@@ -79,11 +83,11 @@ end interface
 character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(7) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
-    &'insert_probe', 'blas', 'kernel_forms', 'user_costs']
+character(len=*), parameter :: BENCHES(8) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
+    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft']
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(5) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
-    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources']
+character(len=*), parameter :: NAMED_ONLY(6) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64']
 
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips)
@@ -206,6 +210,12 @@ contains
                 call run_suite('seam', run_all_seam_tests, suite, ran)
                 call run_suite('polarft_host', run_all_polarft_host_tests, suite, ran)
                 call run_suite('eul_prob_tab_neigh', run_all_eul_prob_tab_neigh_tests, suite, ran)
+                call run_suite('oracle_pose', run_all_oracle_pose_tests, suite, ran)
+                call run_suite('cartft_calc', run_all_cartft_calc_tests, suite, ran)
+                call run_suite('cartft_calc_n64', run_all_cartft_calc_n64_tests, suite, ran)
+                ! cartft_pose_opt: above 0.5 s in Release: the oracle's references and its double-precision reference
+                ! solves (the recovery starts' selection, the noisy fixture's solves) for three seeds and two objectives
+                call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
             case default
                 found = .false.
                 return
@@ -253,6 +263,8 @@ contains
                 call run_bench_kernel_forms(mode, found)
             case('user_costs')
                 call run_bench_user_costs(mode, found)
+            case('cartft')
+                call run_bench_cartft(mode, found)
         end select
     end subroutine run_bench
 

@@ -4,19 +4,31 @@
 ! a team of four fills the same bytes, writes the neighbourhood tables (the cone and the state fill) of the
 ! same fixture on the host route, asks each toy class for the MLX backend: every one must refuse with "built
 ! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's
-! calculator for a shift map, which it refuses. Exit status 1 when a check fails.
+! calculator for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports
+! the refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. Exit
+! status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-use mlxf_test_defs,             only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, parameters, polarft_host_fixture, &
-                                      polarft_host_table, polarft_neigh_table
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_projector,         only: projector
-use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
-use mlxf_polarft_host_fixture,  only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
-                                      fill_polarft_neigh_table, write_polarft_neigh_table
+use mlxf_test_defs,               only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, parameters, &
+                                        polarft_host_fixture, polarft_host_table, polarft_neigh_table, lm_options, &
+                                        cartft_pose_batch
+use mlxf_toy_polarft_calc,        only: polarft_calc
+use mlxf_toy_projector,           only: projector
+use mlxf_toy_reconstructor_pcg,   only: reconstructor_pcg
+use mlxf_toy_cartft_calc,         only: cartft_calc
+use mlxf_toy_cartft_pose_opt,     only: cartft_pose_opt
+use mlxf_toy_lm_solver,           only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_cartft_lm_quadratic, only: cartft_lm_quadratic
+use mlxf_polarft_host_fixture,    only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
+                                        fill_polarft_neigh_table, write_polarft_neigh_table
 implicit none
 integer, parameter         :: SEEDS(3) = [1, 2, 3]
 integer, parameter         :: NTEAM    = 4
+! the quadratic of the resumable solve: its minimum and its diagonally dominant matrix's diagonal and coupling
+real(real64), parameter    :: QMIN(5)  = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
+real(real64), parameter    :: QDIAG(5) = [4._real64, 3._real64, 5._real64, 2._real64, 1._real64]
+real(real64), parameter    :: QOFF     = 0.3_real64
+real(real64), parameter    :: QTOL     = 1.e-8_real64
 type(polarft_host_fixture) :: fx
 type(polarft_host_table)   :: one, team
 type(polarft_neigh_table)  :: nt
@@ -25,7 +37,14 @@ type(projector)            :: vol
 type(reconstructor_pcg)    :: rec
 real(real32)               :: u(4, 4, 4)
 real(real32), allocatable  :: hu(:,:,:)
-integer                    :: is, nfailed
+type(cartft_calc)          :: cftc
+type(cartft_pose_opt)      :: popt
+type(cartft_pose_batch)    :: pb
+type(cartft_lm_quadratic)  :: quad
+type(lm_state)             :: lst
+type(lm_options)           :: lopt
+real(real64)               :: qa(5, 5), qf, qg(5)
+integer                    :: is, nfailed, req, i
 nfailed = 0
 write(*,'(a)') 'mlxf_offstate_exec: built without USE_MLX and without the library'
 ! the polar host route: the table of one thread, written, and that of a team
@@ -88,6 +107,43 @@ hu = rec%apply_normal(u)
 call check(size(hu) == 0 .and. index(rec%message(), 'apply_normal: refused') > 0, &
     &'reconstructor_pcg applies no operator without a reconstructor: '//rec%message())
 call rec%kill()
+! the Cartesian calculator refuses both backends; its optimizer reports the refusal of a calculator it is given
+call cftc%new(1, 16, 2)
+call check(index(cftc%message(), 'built without MLX') > 0, 'cartft_calc refuses the MLX backend: '//cftc%message())
+call cftc%new(1, 16, 2, params=parameters(l_mlx=.false.))
+call check(index(cftc%message(), 'no host route') > 0, 'cartft_calc has no host route: '//cftc%message())
+call popt%new(16, 16, 5._real32, 10._real32)
+call check(len(popt%message()) == 0, 'cartft_pose_opt is made without MLX: '//popt%message())
+pb%iptcl  = [1]
+pb%state  = [1]
+pb%iseven = [.true.]
+pb%rotmat = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, &
+            &1._real64], [3, 3, 1])
+pb%shift  = reshape([0._real64, 0._real64], [2, 1])
+call popt%refine_pose_batch(cftc, pb)
+call check(pb%passes(1) == 0, 'cartft_pose_opt evaluates nothing on a refused calculator')
+call popt%kill()
+call cftc%kill()
+! the resumable solve on a quadratic 1/2 (x - m)^T A (x - m) evaluated here, from the origin
+qa = QOFF
+do i = 1, 5
+    qa(i, i) = QDIAG(i)
+end do
+lopt%scale  = [1._real64, 1._real64, 1._real64, 1._real64, 1._real64]
+lopt%active = [.true., .true., .true., .true., .true.]
+quad%x      = 0._real64
+qg          = matmul(qa, quad%x - QMIN)
+qf          = 0.5_real64 * dot_product(quad%x - QMIN, qg)
+call check(lm_begin(lst, lopt, qf, qg, qa), 'the resumable solve begins on the quadratic')
+do
+    call lm_advance(lst, quad, req)
+    if( req == LM_REQUEST_NONE ) exit
+    qg = matmul(qa, quad%trial - QMIN)
+    qf = 0.5_real64 * dot_product(quad%trial - QMIN, qg)
+    call lm_answer(lst, quad, qf, qg, qa)
+end do
+call check(lst%outcome%status == LM_ACCEPTED .and. all(abs(quad%x - QMIN) < QTOL), &
+    &'the resumable solve reaches the quadratic''s minimum without MLX')
 if( nfailed > 0 )then
     write(*,'(a,i0,a)') 'mlxf_offstate_exec: FAILED (', nfailed, ' checks)'
     error stop 1

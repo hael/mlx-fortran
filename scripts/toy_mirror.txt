@@ -12,7 +12,8 @@
 # src/main/image/simple_projector.f90, simple_projector_pft_batch.f90 and, for the procedures projector inherits
 # from image, simple_image.f90 and simple_image_fft.f90; for the PCG reconstruction src/main/volume/
 # simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures reconstructor_pcg inherits,
-# and src/main/opt/simple_pcg_solver.f90). The polar calculator's memos are those of its one memo layout
+# and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
+# simple_cartft_pose_opt_system.f90, and src/utils/math/simple_lm_solver.f90 and simple_linalg.f90). The polar calculator's memos are those of its one memo layout
 # (ft_ref_terms, ft_ptcl_wterms), which the pin holds since 23eb95cc2; the earlier pin was d354efee2.
 
 # ---- the opaque device state of a toy class ----
@@ -246,3 +247,89 @@ mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%copy_rhs additi
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%is_final addition inquiry: the spectra and the right-hand side are made
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_message addition records a refusal
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%message addition inquiry: the reason of the last refusal
+
+# ---- the Cartesian calculator (src/main/cftc/simple_cartft_calc.f90) ----
+mlxf_toy_cartft_calc cartft_calc simple_cartft_calc cartft_calc
+mlxf_toy_cartft_calc cartft_calc%new simple_cartft_calc cartft_calc%new
+mlxf_toy_cartft_calc cartft_calc%kill simple_cartft_calc cartft_calc%kill
+mlxf_toy_cartft_calc cartft_calc%set_ref simple_cartft_calc cartft_calc%set_ref
+mlxf_toy_cartft_calc cartft_calc%ref_exists simple_cartft_calc cartft_calc%ref_exists
+mlxf_toy_cartft_calc cartft_calc%set_sigma2 simple_cartft_calc cartft_calc%set_sigma2
+mlxf_toy_cartft_calc cartft_calc%set_ptcl simple_cartft_calc cartft_calc%set_ptcl
+mlxf_toy_cartft_calc cartft_calc%set_ptcl_cc simple_cartft_calc cartft_calc%set_ptcl_cc
+mlxf_toy_cartft_calc cartft_calc%set_ptcl_euclid simple_cartft_calc cartft_calc%set_ptcl_euclid
+mlxf_toy_cartft_calc cartft_calc%ptcl_is_valid simple_cartft_calc cartft_calc%ptcl_is_valid
+mlxf_toy_cartft_calc cartft_calc%get_ptcl_npix simple_cartft_calc cartft_calc%get_ptcl_npix
+mlxf_toy_cartft_calc cartft_calc%get_ptcl_power simple_cartft_calc cartft_calc%get_ptcl_power
+mlxf_toy_cartft_calc cartft_calc%new_ptcls simple_cartft_calc cartft_calc%new_ptcls
+mlxf_toy_cartft_calc cartft_calc%predict simple_cartft_calc cartft_calc%predict
+mlxf_toy_cartft_calc cartft_calc%pose_normal_terms simple_cartft_calc cartft_calc%pose_normal_terms
+mlxf_toy_cartft_calc cartft_calc%shift_normal_terms simple_cartft_calc cartft_calc%shift_normal_terms
+mlxf_toy_cartft_calc cartft_calc%pose_normal_terms_batch addition the normal terms of many (particle, pose) entries in one evaluation, the lockstep's unit; SIMPLE evaluates one pose per call on its thread
+mlxf_toy_cartft_calc cartft_calc%set_eval_form addition the evaluation's form, the graph (the default) or the fused kernel; SIMPLE has one loop nest
+mlxf_toy_cartft_calc cartft_calc%set_eval_kernel addition the fused kernel's launch (threads per group, entry quantum, partials, compensation); no SIMPLE procedure carries the GPU route's layout
+mlxf_toy_cartft_calc cartft_calc%eval_kernels addition inquiry: the fused kernel objects built and the seconds of their first evaluations
+mlxf_toy_cartft_calc cartft_calc%set_eval_tile addition the graph form's entries per tile and partials per sum; no SIMPLE procedure or parameter carries the GPU route's layout
+mlxf_toy_cartft_calc cartft_calc%eval_seconds addition inquiry: the seconds of the device's uploads, evaluations and copies, the benchmark's stages
+mlxf_toy_cartft_calc cartft_calc%eval_counts addition inquiry: the entries evaluated and the launches made, the benchmark's counters
+mlxf_toy_cartft_calc cartft_calc%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
+
+# ---- the Cartesian calculator's device state: everything here is the toy's own (the seam) ----
+mlxf_toy_cartft_workspace cartft_workspace addition the one type that holds a Cartesian calculator's MLX handles: the expanded references and their bank, the batch's slots and pixel table; it extends device_work
+mlxf_toy_cartft_workspace cartft_workspace%new_refs addition the empty reference slots of a box
+mlxf_toy_cartft_workspace cartft_workspace%set_ref addition the padded weighted cube transformed and expanded on the device (set_ref's device half)
+mlxf_toy_cartft_workspace cartft_workspace%upload addition the batch's packed slots and pixel table uploaded at the first evaluation after a set_ptcl
+mlxf_toy_cartft_workspace cartft_workspace%evaluate addition the partials of a batch's sums, tile by tile of entries, in the graph form
+mlxf_toy_cartft_workspace cartft_workspace%predict addition the unweighted prediction of one pose on the given pixels (predict's device half)
+mlxf_toy_cartft_workspace cartft_workspace%set_form addition the evaluation's form, the fused one refused off the GPU
+mlxf_toy_cartft_workspace cartft_workspace%set_kernel addition the fused launch's settings; releases the kernel objects held
+mlxf_toy_cartft_workspace cartft_workspace%get_kernels addition inquiry: the fused kernel objects built and their first evaluations' seconds
+mlxf_toy_cartft_workspace cartft_workspace%set_tile addition the graph form's entries per tile and partials per sum
+mlxf_toy_cartft_workspace cartft_workspace%get_seconds addition inquiry: the seconds of the uploads, the evaluations and the copies
+mlxf_toy_cartft_workspace cartft_workspace%get_counts addition inquiry: the entries evaluated and the tiles launched
+mlxf_toy_cartft_workspace cartft_workspace%message addition inquiry: the reason of the last refusal or failure
+mlxf_toy_cartft_workspace cartft_workspace%kill addition releases the cubes, the bank and the batch
+
+# ---- the Cartesian pose optimizer (src/main/cftc/simple_cartft_pose_opt.f90) ----
+mlxf_toy_cartft_pose_opt cartft_pose_opt simple_cartft_pose_opt cartft_pose_opt
+mlxf_toy_cartft_pose_opt cartft_pose_opt%new simple_cartft_pose_opt cartft_pose_opt%new
+mlxf_toy_cartft_pose_opt cartft_pose_opt%kill simple_cartft_pose_opt cartft_pose_opt%kill
+mlxf_toy_cartft_pose_opt cartft_pose_opt%refine_pose simple_cartft_pose_opt cartft_pose_opt%refine_pose
+mlxf_toy_cartft_pose_opt cartft_pose_opt%get_status simple_cartft_pose_opt cartft_pose_opt%get_status
+mlxf_toy_cartft_pose_opt cartft_pose_opt%get_objectives simple_cartft_pose_opt cartft_pose_opt%get_objectives
+mlxf_toy_cartft_pose_opt cartft_pose_opt%get_shell_residual simple_cartft_pose_opt cartft_pose_opt%get_shell_residual
+mlxf_toy_cartft_pose_opt cartft_pose_opt%refine_pose_batch addition the transactions of a batch in lockstep (one evaluation per round for every proposed trial); SIMPLE runs one transaction per thread
+mlxf_toy_cartft_pose_opt cartft_pose_opt%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
+mlxf_toy_cartft_pose_opt right_increment_rotation simple_cartft_pose_opt right_increment_rotation
+mlxf_toy_cartft_pose_opt cartft_pose_problem simple_cartft_pose_opt cartft_pose_problem
+mlxf_toy_cartft_pose_opt cartft_pose_problem%limit_step simple_cartft_pose_opt cartft_pose_problem%limit_step
+mlxf_toy_cartft_pose_opt cartft_pose_problem%propose simple_cartft_pose_opt cartft_pose_problem%propose
+mlxf_toy_cartft_pose_opt cartft_pose_problem%accept simple_cartft_pose_opt cartft_pose_problem%accept
+mlxf_toy_cartft_pose_opt cartft_pose_problem%observable simple_cartft_pose_opt cartft_pose_problem%observable
+mlxf_toy_cartft_pose_opt cartft_pose_problem%negligible_step simple_cartft_pose_opt cartft_pose_problem%negligible_step
+
+# ---- the Levenberg-Marquardt engine (src/utils/math/simple_lm_solver.f90), in a resumable form ----
+mlxf_toy_lm_solver lm_problem simple_lm_solver lm_problem
+mlxf_toy_lm_solver lm_problem%limit_step simple_lm_solver lm_problem%limit_step
+mlxf_toy_lm_solver lm_problem%propose simple_lm_solver lm_problem%propose
+mlxf_toy_lm_solver lm_problem%accept simple_lm_solver lm_problem%accept
+mlxf_toy_lm_solver lm_problem%penalty simple_lm_solver lm_problem%penalty
+mlxf_toy_lm_solver lm_problem%observable simple_lm_solver lm_problem%observable
+mlxf_toy_lm_solver lm_problem%free simple_lm_solver lm_problem%free
+mlxf_toy_lm_solver lm_problem%negligible_step simple_lm_solver lm_problem%negligible_step
+mlxf_toy_lm_solver lm_scale_system simple_lm_solver lm_scale_system
+mlxf_toy_lm_solver spd_solve_rel addition SIMPLE's simple_linalg routine under its name and with its dummies, held by the engine that uses it; the toy has no linear-algebra module
+mlxf_toy_lm_solver lm_state addition one solve between calls: what lm_solve keeps in its locals, so that a batch of solves can wait for one evaluation together
+mlxf_toy_lm_solver lm_begin addition the solve from its seed terms (lm_solve's set-up)
+mlxf_toy_lm_solver lm_advance addition the host part of the iterations until a trial is proposed or the solve ends (lm_solve's loop up to eval)
+mlxf_toy_lm_solver lm_answer addition the terms of the requested point fed back (lm_solve's loop after eval)
+
+# ---- a quadratic problem of the engine, for the off-state program: everything here is the toy's own ----
+mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic addition a five-parameter quadratic lm_problem its caller evaluates: the off-state build runs the resumable solve on it without MLX
+mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%limit_step addition a step longer than its cap shortened to it
+mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%propose addition the trial point, always feasible
+mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%accept addition the trial made current
+
+# ---- the Cartesian calculator's fused pose evaluation: the toy's own (the seam; kept or deleted by the verdict) ----
+mlxf_toy_cartft_workspace_fused cartft_fused_spec addition the fused kernel of one launch: its Metal source, inputs, outputs, grid and threadgroup
+mlxf_toy_cartft_workspace_fused cartft_fused_evaluate addition one launch of the fused kernel and the copy of its partials

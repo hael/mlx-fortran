@@ -3,7 +3,7 @@
 ! scalar and an array class(device_work), allocatable, as a toy class does, kills every element before it
 ! deallocates and resolves the dynamic type where it needs the device. The checks count the registry's live
 ! handles: an explicit kill releases them whatever the compiler finalizes afterwards. Of each toy class (the
-! calculator, the projector, the reconstructor): 1,000 cycles of new and kill leave the registry's count as it was,
+! calculator, the projector, the reconstructor, the Cartesian calculator): 1,000 cycles of new and kill leave the registry's count as it was,
 ! the host backend makes no device object, and what the host backend cannot do is refused with a message. The
 ! neighbourhood driver: 1,000 cycles of new_neigh_pipeline and kill around list fills leave the count, and its
 ! refusals.
@@ -11,15 +11,17 @@ module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
                                        mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
-                                       sum
+                                       sum, MLX_DEVICES
 use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, NEIGH_ORDERS, parameters, &
-                                       polarft_host_fixture
+                                       polarft_host_fixture, cartft_pose_batch, CARTFT_FORMS
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
 use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_calc
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
+use mlxf_toy_cartft_calc,        only: cartft_calc
+use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 implicit none
 private
@@ -38,6 +40,8 @@ integer, parameter :: C_NREFS = 2
 integer, parameter :: P_N = 4
 ! a reconstructor of a 4-cube on the padded lattice of 8
 integer, parameter :: R_N = 4
+! a Cartesian calculator of an 8-cube padded to 16, one state, two slots
+integer, parameter :: CF_N = 8
 
 ! the double of a workspace: one device array, and how often its kill released one
 type, extends(device_work) :: work_double
@@ -85,6 +89,7 @@ contains
             call test_neigh_driver(devs(i))
             call test_projector(devs(i))
             call test_reconstructor_pcg(devs(i))
+            call test_cartft(devs(i))
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_seam_tests
@@ -650,5 +655,103 @@ contains
             &device_name(dev)//': and says why: '//rec%message())
         call rec%kill()
     end subroutine test_reconstructor_pcg
+
+    ! ---- the Cartesian calculator --------------------------------------------------------------------------------
+
+    ! a Cartesian calculator of the small box; full also sets both references (the device cubes); nbad counts what
+    ! was refused
+    subroutine small_cartft( calc, full, nbad )
+        type(cartft_calc), intent(inout) :: calc
+        logical,           intent(in)    :: full
+        integer,           intent(inout) :: nbad
+        real(real32) :: vol(CF_N, CF_N, CF_N)
+        call calc%new(1, CF_N, 2)
+        if( len(calc%message()) > 0 ) nbad = nbad + 1
+        if( .not. full ) return
+        vol = 1._real32
+        call calc%set_ref(1, .true., vol)
+        call calc%set_ref(1, .false., vol)
+        if( len(calc%message()) > 0 ) nbad = nbad + 1
+    end subroutine small_cartft
+
+    subroutine test_cartft( dev )
+        integer, intent(in) :: dev
+        type(cartft_calc)       :: calc
+        type(cartft_pose_opt)   :: opt
+        type(cartft_pose_batch) :: batch
+        complex(real32)         :: obs(-CF_N/2:CF_N/2, -CF_N/2:CF_N/2)
+        real(real32)            :: ctf(-CF_N/2:CF_N/2, -CF_N/2:CF_N/2)
+        real(real64)            :: f, g(5), h(5, 5), kern(2), eye(3, 3)
+        integer                 :: live0, nbad, i
+        integer(int64)          :: mem0, mem1
+        write(*,'(a)') 'test_cartft'
+        eye = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, 1._real64], &
+              &[3, 3])
+        nbad  = 0
+        live0 = mlx_live_count()
+        call small_cartft(calc, .true., nbad)
+        call assert_true(mlx_live_count() > live0, device_name(dev)//': a Cartesian calculator with references holds '// &
+            &'device arrays')
+        call calc%kill()
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc%kill releases them')
+        call mlx_synchronize()
+        mem0 = mlx_active_memory()
+        do i = 1, NCYCLES
+            call small_cartft(calc, mod(i, FULL_EVERY) == 0, nbad)
+            call calc%kill()
+        end do
+        call mlx_synchronize()
+        mem1 = mlx_active_memory()
+        call assert_int(0, nbad, device_name(dev)//': cartft_calc: every cycle was carried out')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc: 1,000 cycles of new and kill leave '// &
+            &'the live handles as they were')
+        call assert_true(mem1 == mem0, device_name(dev)//': cartft_calc: 1,000 cycles of new and kill leave the active '// &
+            &'memory as it was')
+        ! the toy has no host route: the host backend is refused at new, and no device object is made
+        call calc%new(1, CF_N, 2, params=parameters(l_mlx=.false.))
+        call assert_true(index(calc%message(), 'no host route') > 0, device_name(dev)//': cartft_calc%new on the host '// &
+            &'backend is refused: the toy has no host route')
+        call assert_true(.not. allocated(calc%ws), device_name(dev)//': a refused Cartesian calculator has no device state')
+        ! the optimizer holds no device state: on a refused calculator it evaluates nothing and makes no device object
+        call opt%new(CF_N, CF_N, 1._real32, 10._real32)
+        batch%iptcl  = [1]
+        batch%state  = [1]
+        batch%iseven = [.true.]
+        batch%rotmat = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, &
+                       &1._real64], [3, 3, 1])
+        batch%shift  = reshape([0._real64, 0._real64], [2, 1])
+        call opt%refine_pose_batch(calc, batch)
+        call assert_true(batch%passes(1) == 0, device_name(dev)//': cartft_pose_opt evaluates nothing on a refused '// &
+            &'calculator')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': a refused calculator and its optimizer made no '// &
+            &'device object')
+        ! the fused form's kernel objects are the calculator's too: kill releases them with the rest
+        if( dev == MLX_DEVICES%gpu )then
+            call small_cartft(calc, .true., nbad)
+            call calc%set_eval_form(CARTFT_FORMS%fused)
+            obs = (1._real32, 0._real32)
+            ctf = 1._real32
+            call calc%set_ptcl(1, obs, ctf, [1, CF_N / 2 - 1])
+            call calc%set_ptcl(2, obs, ctf, [1, CF_N / 2 - 1])
+            call calc%pose_normal_terms(1, .true., 1, eye, [0._real64, 0._real64], f, g, h)
+            kern = calc%eval_kernels()
+            call assert_true(len(calc%message()) == 0 .and. kern(1) >= 1._real64, device_name(dev)//': the fused '// &
+                &'form evaluates with a kernel object of its own: '//calc%message())
+            call calc%kill()
+            call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc%kill releases the fused kernel '// &
+                &'objects')
+        endif
+        ! a device state of another type is refused with a message, and kill still releases it
+        call small_cartft(calc, .false., nbad)
+        call calc%ws%kill()
+        deallocate(calc%ws)
+        allocate(work_stranger :: calc%ws)
+        call calc%set_ref(1, .true., reshape([(1._real32, i = 1, CF_N**3)], [CF_N, CF_N, CF_N]))
+        call assert_true(index(calc%message(), 'not a cartft_workspace') > 0, device_name(dev)//': a Cartesian '// &
+            &'calculator whose device state has another type refuses with a message')
+        call calc%kill()
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc%kill releases a device state of any '// &
+            &'type')
+    end subroutine test_cartft
 
 end module mlxf_toy_seam_tester

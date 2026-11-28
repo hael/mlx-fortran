@@ -96,8 +96,9 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
   - **defs/** — the constants and vocabularies shared by more than one module of mlx-fortran (exported = defs, local = stay)
     - `mlxf_defs.f90` — the constants and vocabularies more than one module uses: the hard-error status, the devices, the dtypes
   - **test/** — test-only code compiled into mlxf_test_exec: framework/ (assertions, the suite registry, the ABI probe), toys/ (the toys that mirror SIMPLE, one folder per toy), oracles/ (their independent references), bench/ (the benchmarks)
-    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms and the user-facing costs
+    - **bench/** — the benchmarks run by hand (mlxf_test_exec test=bench_<x>): the polar table, the projector, the reconstruction, the insertion probe, the BLAS products, the kernel forms, the user-facing costs and the Cartesian pose refinement
       - `mlxf_bench_blas.f90` — the crossover of BLAS and MLX matrix products: sgemm and cgemm on the host against matmul on MLX's devices
+      - `mlxf_bench_cartft.f90` — benchmark of the toy Cartesian pose refinement at SIMPLE's sizes: one part's share of a pass of continuous refinement, timed
       - `mlxf_bench_insert_probe.f90` — the protected-update probe: SIMPLE's gridding insertion as one Metal kernel with atomic float32 deposits, against the oracle
       - `mlxf_bench_kernel_forms.f90` — the kernel-forms benchmark: ways of writing a Metal kernel, set beside the toys' current kernels on the GPU
       - `mlxf_bench_kernel_forms_src.f90` — the kernel-forms benchmark's Metal sources and their specs: the probe's kernels and the alternative forms
@@ -111,7 +112,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec
-    - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses, projections, gridding, the reconstruction's fixture and PCG, with their self-checks and the testers that assert them
+    - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses (with the tester of their self-check), projections, gridding, the reconstruction's fixture and PCG, with their self-checks and the testers that assert them
       - `mlxf_oracle_dft.f90` — host oracle: direct discrete Fourier transforms in complex double precision, 1D and 3D, and their self-check
       - `mlxf_oracle_gridding.f90` — host oracle of the gridding insertion on the native grid: accumulators, stored half, density correction, map
       - `mlxf_oracle_neigh.f90` — host oracle of the neighbourhood lists: spiral directions, cones, cells, block orders, SIMPLE's peaks and pool, and the covers' pair counts
@@ -122,11 +123,23 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_oracle_polar_shiftmap.f90` — host oracle of the polar shift map: grid, cell, truncated Bessel form, areas, mode and width
       - `mlxf_oracle_polar_tester.f90` — tests of the polar score's and the shift map's host oracles: the two self-checks asserted
       - `mlxf_oracle_pose.f90` — host oracle of the pose objective: prepared reference, quadratic B-spline gather, objectives, derivatives, solve
+      - `mlxf_oracle_pose_tester.f90` — tests of the pose objective's host oracle: its self-check asserted, each error within its own limit
       - `mlxf_oracle_projection.f90` — host oracle of the Fourier projection and its adjoint: window, explicit matrix, gather, scatter, packed half
       - `mlxf_oracle_projection_tester.f90` — tests of the projection's host oracles: the self-checks of the direct transforms and of the projection asserted
       - `mlxf_oracle_recon_fixture.f90` — the full-coverage fixture of the reconstruction's PCG solve: planes on a golden-angle spiral, two blobs, packed accumulators
       - `mlxf_oracle_recon_pcg.f90` — host oracle of the reconstruction as its conjugate-gradient solver sees it: lattice, kernel, operator, solve
-    - **toys/** — the toys that mirror SIMPLE's classes: the opaque device state they hold, the seam tester, and one folder per toy (polar, projector, recon)
+    - **toys/** — the toys that mirror SIMPLE's classes: the opaque device state they hold, the seam tester, and one folder per toy (polar, projector, recon, cartft)
+      - **cartft/** — the Cartesian calculator toy (continuous refinement's pose objective): cartft_calc with its GPU workspace in two forms (the graph and the fused kernel), the pose optimizer cartft_pose_opt with the resumable Levenberg-Marquardt engine and its off-state quadratic, the seeded fixtures through the pose oracle, and their testers
+        - `mlxf_cartft_fixture.f90` — seeded fixtures of the Cartesian calculator (test only), built through the pose oracle's public interface, and the judging its testers share
+        - `mlxf_toy_cartft_calc.f90` — the toy Cartesian calculator (test only): a miniature of SIMPLE's cartft_calc, its references, particle slots and normal terms
+        - `mlxf_toy_cartft_calc_mlx.f90` — the toy Cartesian calculator on MLX (glue): its device state, the references, the batch's upload and the evaluations
+        - `mlxf_toy_cartft_calc_tester.f90` — tests of the toy Cartesian calculator: prediction and normal terms against the pose oracle, the clamp, a near tie, repeatability
+        - `mlxf_toy_cartft_lm_quadratic.f90` — a quadratic problem of the toy Levenberg-Marquardt engine (test only): five parameters its caller evaluates
+        - `mlxf_toy_cartft_pose_opt.f90` — the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run in lockstep over a batch
+        - `mlxf_toy_cartft_pose_opt_tester.f90` — tests of the toy pose optimizer: the resumable solve against the oracle's, recovery of planted poses, noisy agreement, independence
+        - `mlxf_toy_cartft_workspace.f90` — the Cartesian calculator's device state (test only): the expanded references, the batch's slots and the pose evaluation's graph
+        - `mlxf_toy_cartft_workspace_fused.f90` — the Cartesian calculator's fused pose evaluation (test only): one custom kernel per launch, its source, spec and launch
+        - `mlxf_toy_lm_solver.f90` — the toy Levenberg-Marquardt engine (test only): SIMPLE's damped Gauss-Newton solve in a resumable form
       - **polar/** — the polar toy: polarft_calc with its GPU workspace and its reference lists, the table drivers eul_prob_tab and eul_prob_tab_neigh with their helpers, the fixture of the polar host route, and their testers
         - `mlxf_polarft_host_fixture.f90` — the fixture of the polar host route: seeded rings, a table filled through the toy driver on either backend, the table's lines
         - `mlxf_toy_eul_prob_tab.f90` — the toy table driver (test only): a miniature of SIMPLE's eul_prob_tab that fills the dense table through the polar calculator
