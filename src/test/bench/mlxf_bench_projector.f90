@@ -30,32 +30,33 @@ private
 public :: run_bench_projector
 
 ! the case: the cropped box, its padding, the polar set, the default directions, the sampling distance
-integer,          parameter :: BOX_CROP      = 160
-integer,          parameter :: BOX_PD        = OSMPL_PAD_FAC * BOX_CROP
-integer,          parameter :: PFTSZ         = 182
-integer,          parameter :: KFROM         = 2
-integer,          parameter :: KTO           = 62
-integer,          parameter :: NK            = KTO - KFROM + 1
-integer,          parameter :: NSPACE        = 2500
-real(real32),     parameter :: SMPD          = 2.055_real32 * 180._real32 / 160._real32
+integer,          parameter :: BOX_CROP     = 160
+integer,          parameter :: BOX_PD       = OSMPL_PAD_FAC * BOX_CROP
+integer,          parameter :: PFTSZ        = 182
+integer,          parameter :: KFROM        = 2
+integer,          parameter :: KTO          = 62
+integer,          parameter :: NK           = KTO - KFROM + 1
+integer,          parameter :: NSPACE       = 2500
+real(real32),     parameter :: SMPD         = 2.055_real32 * 180._real32 / 160._real32
 ! the volumes: blobs inside this radius (voxels), their number, widths and amplitudes, the noise of each parity
-real(real64),     parameter :: BLOB_RADIUS   = 58._real64
-integer,          parameter :: NBLOBS        = 48
-real(real64),     parameter :: BLOB_SIG(2)   = [2._real64, 6._real64]
-real(real64),     parameter :: BLOB_AMP(2)   = [0.3_real64, 1._real64]
-real(real64),     parameter :: PARITY_NOISE  = 0.05_real64
+real(real64),     parameter :: BLOB_RADIUS  = 58._real64
+integer,          parameter :: NBLOBS       = 48
+real(real64),     parameter :: BLOB_SIG(2)  = [2._real64, 6._real64]
+real(real64),     parameter :: BLOB_AMP(2)  = [0.3_real64, 1._real64]
+real(real64),     parameter :: PARITY_NOISE = 0.05_real64
 ! the accuracy suite's directions: one in every ACC_STRIDE of the spiral
-integer,          parameter :: NACC          = 16
-integer,          parameter :: ACC_STRIDE    = 156
+integer,          parameter :: NACC         = 16
+integer,          parameter :: ACC_STRIDE   = 156
 ! the chain's dense score: particles per parity
-integer,          parameter :: NPTCL_HALF    = 64
+integer,          parameter :: NPTCL_HALF   = 64
 ! the golden angle in degrees
-real(real64),     parameter :: GOLDEN        = 180._real64 * (3._real64 - sqrt(5._real64))
-real(real64),     parameter :: PI            = acos(-1._real64)
+real(real64),     parameter :: GOLDEN       = 180._real64 * (3._real64 - sqrt(5._real64))
+real(real64),     parameter :: PI           = acos(-1._real64)
 ! the transforms' working memory, guessed, for the estimate of a process's device bytes
-real(real64),     parameter :: FFT_WORK_B    = 0.3e9_real64
+real(real64),     parameter :: FFT_WORK_B   = 0.3e9_real64
 ! the digest's starting state
-integer(int64),   parameter :: DIGEST_START  = 88172645463325252_int64
+integer(int64),   parameter :: DIGEST_START = 88172645463325252_int64
+
 ! the keys each suite reads, blank separated; test and suite belong to the executable
 character(len=*), parameter :: SUITE_KEYS(3) = [character(len=96) :: &
     &'time form tile tg nspace nthr nparts part go seed passes', &

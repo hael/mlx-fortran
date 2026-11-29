@@ -73,12 +73,14 @@ real(real64),             parameter :: SOLVE_FACTOR         = 10._real64
 integer,                  parameter :: NCHECK               = 21
 integer,                  parameter :: ICHECK_RTOL          = 16
 integer,                  parameter :: LABEL_LEN            = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)  = [character(len=LABEL_LEN) :: &
+
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'lattice counts', 'accumulator vs scatter', 'accumulator vs matrix', 'packing', 'packed hermitian', &
     'mask and window', 'kernel spectrum', 'ridge', 'operator vs dense', 'operator symmetry', 'null space', &
     'precond vs dense', 'precond symmetry', 'right-hand side', 'start and ship', 'solve rtol', 'solve to 1e-12', &
     'solve residuals', 'solve reasons', 'stops', 'recomputed residual']
-real(real64),             parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, &
+
+real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, &
     0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, 0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, &
     TOL_MATRIX, 0._real64, TOL_SOLVE, TOL_MATRIX, 0._real64, 0._real64, TOL_MATRIX]
 

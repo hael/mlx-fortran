@@ -34,37 +34,37 @@ private
 
 public :: run_bench_reconstructor
 
-character(len=1), parameter :: NL          = achar(10)
-real(real64),     parameter :: PI          = acos(-1._real64)
+character(len=1), parameter :: NL         = achar(10)
+real(real64),     parameter :: PI         = acos(-1._real64)
 ! the lattice of the accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO
-integer,          parameter :: HALO_LOW    = 3
-integer,          parameter :: HALO        = 2
+integer,          parameter :: HALO_LOW   = 3
+integer,          parameter :: HALO       = 2
 ! the boxes of the probes, the coordinates' triples, the keys of the sort
-integer,          parameter :: N_SMALL     = 16
-integer,          parameter :: N_LARGE     = 160
-integer,          parameter :: NTRIPLE     = 1000000
-integer(int64),   parameter :: NKEYS       = 142000000_int64
+integer,          parameter :: N_SMALL    = 16
+integer,          parameter :: N_LARGE    = 160
+integer,          parameter :: NTRIPLE    = 1000000
+integer(int64),   parameter :: NKEYS      = 142000000_int64
 ! the timed passes: NPASS evaluations, the first NDROP dropped, the median of the rest reported with its spread
-integer,          parameter :: NPASS       = 9
-integer,          parameter :: NDROP       = 3
+integer,          parameter :: NPASS      = 9
+integer,          parameter :: NDROP      = 3
 ! the numerator's scale and the floor under which a pixel's data count as nothing
-real(real32),     parameter :: NUM_SCALE   = 4._real32
-real(real32),     parameter :: DATA_FLOOR  = 1.e-10_real32
+real(real32),     parameter :: NUM_SCALE  = 4._real32
+real(real32),     parameter :: DATA_FLOOR = 1.e-10_real32
 ! the slab tests of the pull: a voxel within SLAB_VOXEL of a plane copy can hear it; a tile of 8 x 8 x 8 voxels can
 ! when its centre is within SLAB_TILE (its half-diagonal 3.5 sqrt 3 plus SLAB_VOXEL, rounded up)
-real(real32),     parameter :: SLAB_VOXEL  = 2.599_real32
-real(real32),     parameter :: SLAB_TILE   = 8.67_real32
-integer,          parameter :: TILE        = 8
-character(len=*), parameter :: ITEMS(6)    = [character(len=8) :: 'all', 'scatter', 'coords', 'inputs', 'walk', 'argsort']
-character(len=*), parameter :: SUITES(4)   = [character(len=8) :: 'probe', 'accuracy', 'repeat', 'driver']
+real(real32),     parameter :: SLAB_VOXEL = 2.599_real32
+real(real32),     parameter :: SLAB_TILE  = 8.67_real32
+integer,          parameter :: TILE       = 8
+character(len=*), parameter :: ITEMS(6)   = [character(len=8) :: 'all', 'scatter', 'coords', 'inputs', 'walk', 'argsort']
+character(len=*), parameter :: SUITES(4)  = [character(len=8) :: 'probe', 'accuracy', 'repeat', 'driver']
 ! the forms' fixture at n = 160: two batches of planes, in one half
-integer,          parameter :: NP_FORMS    = 2 * MAXIMGBATCHSZ
+integer,          parameter :: NP_FORMS   = 2 * MAXIMGBATCHSZ
 ! the host route's team in the bench
-integer,          parameter :: NTHR_HOST   = 30
+integer,          parameter :: NTHR_HOST  = 30
 
 ! the coordinate of decision 6 in a kernel: buffers row-major and 0-based; hk and rr hold (h, k) and (r1, r2) of a
 ! triple as two consecutive floats; locf the explicit fma, locp the plain expression
-character(len=*), parameter :: SRC_COORDS  = &
+character(len=*), parameter :: SRC_COORDS = &
     &'const uint i = thread_position_in_grid.x;'//NL// &
     &'if (i >= uint(par[0])) return;'//NL// &
     &'const float h = hk[2 * i];'//NL// &
@@ -78,7 +78,7 @@ character(len=*), parameter :: SRC_COORDS  = &
 ! v = x + NH (y + NK z)); par = (NH, NK, the plane copies NC); rot holds the copies' rows (2, 3, NC) in the Fortran
 ! order, element (i, a, p) at i + 2 a + 6 p; the outputs: the numerator times NC, the density plus the sum of the
 ! copies' first elements in order
-character(len=*), parameter :: SRC_INPUTS  = &
+character(len=*), parameter :: SRC_INPUTS = &
     &'const int NH = par[0];'//NL// &
     &'const int NK = par[1];'//NL// &
     &'const int NC = par[2];'//NL// &
@@ -95,7 +95,7 @@ character(len=*), parameter :: SRC_INPUTS  = &
 ! coordinates (x - HL, y - HK, z - HK)); par = (NH, NK, NC, HL, HK, the tiles along x and y); the copies' rows as in
 ! SRC_INPUTS, the normal r1 x r2; each copy tested against the tile's centre (a test the group takes alike), then
 ! against the voxel; the stored value written (the test of the count against a value it never takes keeps the walk)
-character(len=*), parameter :: WALK_HEAD   = &
+character(len=*), parameter :: WALK_HEAD = &
     &'const int NH = par[0];'//NL// &
     &'const int NK = par[1];'//NL// &
     &'const int NC = par[2];'//NL// &
@@ -112,32 +112,39 @@ character(len=*), parameter :: WALK_HEAD   = &
     &'const float cz = float(int(grp.z) * 8 - HK) + 3.5f;'//NL// &
     &'int ntile = 0;'//NL// &
     &'int cnt = 0;'//NL
-character(len=*), parameter :: WALK_ALL    = &
+
+character(len=*), parameter :: WALK_ALL = &
     &'for (int p = 0; p < NC; ++p) {'//NL// &
     &'  const uint o = 6 * uint(p);'//NL
-character(len=*), parameter :: WALK_LIST   = &
+
+character(len=*), parameter :: WALK_LIST = &
     &'const uint t = grp.x + uint(par[5]) * (grp.y + uint(par[6]) * grp.z);'//NL// &
     &'const int nt = tcount[t];'//NL// &
     &'for (int j = 0; j < nt; ++j) {'//NL// &
     &'  const uint o = 6 * uint(tlist[uint(j) + uint(NC) * t]);'//NL
+
 character(len=*), parameter :: WALK_NORMAL = &
     &'  const float n0 = rot[o + 2] * rot[o + 5] - rot[o + 4] * rot[o + 3];'//NL// &
     &'  const float n1 = rot[o + 4] * rot[o + 1] - rot[o] * rot[o + 5];'//NL// &
     &'  const float n2 = rot[o] * rot[o + 3] - rot[o + 2] * rot[o + 1];'//NL
-character(len=*), parameter :: WALK_TILE   = &
+
+character(len=*), parameter :: WALK_TILE = &
     &'  if (metal::fabs(cx * n0 + cy * n1 + cz * n2) > 8.67f) continue;'//NL
-character(len=*), parameter :: WALK_VOXEL  = &
+
+character(len=*), parameter :: WALK_VOXEL = &
     &'  ++ntile;'//NL// &
     &'  if (metal::fabs(vx * n0 + vy * n1 + vz * n2) <= 2.599f) ++cnt;'//NL// &
     &'}'//NL// &
     &'if (!act) return;'//NL// &
     &'const uint v = gid.x + uint(NH) * (gid.y + uint(NK) * gid.z);'//NL
-character(len=*), parameter :: WALK_WRITE  = &
+
+character(len=*), parameter :: WALK_WRITE = &
     &'float d = dens[v];'//NL// &
     &'if (cnt == 0x7fffffff) d = -d;'//NL// &
     &'onum[v] = num[v];'//NL// &
     &'odens[v] = d;'
-character(len=*), parameter :: WALK_COUNT  = &
+
+character(len=*), parameter :: WALK_COUNT = &
     &'hits[2 * v] = ntile;'//NL// &
     &'hits[2 * v + 1] = cnt;'
 

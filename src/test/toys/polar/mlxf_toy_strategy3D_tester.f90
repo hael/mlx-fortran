@@ -43,12 +43,14 @@ integer,        parameter :: NTEAM        = 4
 integer,        parameter :: REDS(3)      = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
 ! the near-tie bounds' ceiling: this share of a seed's decisions
 real(real64),   parameter :: NEAR_CEILING = 0.01_real64
+
 ! the device's configurations: the best pair, the peaks of KS, the hill climb
-integer,        parameter :: DEV_REDS(6)  = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%peaks, &
+integer, parameter :: DEV_REDS(6) = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%peaks, &
                                      STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
-integer,        parameter :: DEV_KS(6)    = [NPEAKS_DEFAULT, KS(1), KS(2), KS(3), KS(4), NPEAKS_DEFAULT]
+
+integer,        parameter :: DEV_KS(6) = [NPEAKS_DEFAULT, KS(1), KS(2), KS(3), KS(4), NPEAKS_DEFAULT]
 ! the start of a digest
-integer(int64), parameter :: DIGEST0      = 88172645463325252_int64
+integer(int64), parameter :: DIGEST0   = 88172645463325252_int64
 
 ! a seed's tables: the route's and the oracle's in-plane bests (references, particles) of one objective
 type :: seed_tables

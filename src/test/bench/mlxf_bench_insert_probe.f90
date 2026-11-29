@@ -46,7 +46,7 @@ integer,          parameter :: NTIMED     = 3
 integer,          parameter :: PROBE_SEED = INSERT_PROBE_SEED
 
 ! the deposits of one thread: the source the two kernels share, then the atomic and the plain additions
-character(len=*), parameter :: SRC_HEAD   = &
+character(len=*), parameter :: SRC_HEAD = &
     &'const uint i = thread_position_in_grid.x;'//NL// &
     &'const uint p = thread_position_in_grid.y;'//NL// &
     &'if (i >= uint(NPIX)) return;'//NL// &
@@ -92,11 +92,12 @@ character(len=*), parameter :: SRC_ATOMIC = &
     &'      atomic_fetch_add_explicit(&num[2 * v + 1], fn * cv.imag, memory_order_relaxed);'//NL// &
     &'      atomic_fetch_add_explicit(&dens[v], fd * qv, memory_order_relaxed);'//NL
 
-character(len=*), parameter :: SRC_PLAIN  = &
+character(len=*), parameter :: SRC_PLAIN = &
     &'      num[2 * v] = num[2 * v] + fn * cv.real;'//NL// &
     &'      num[2 * v + 1] = num[2 * v + 1] + fn * cv.imag;'//NL// &
     &'      dens[v] = dens[v] + fd * qv;'//NL
-character(len=*), parameter :: SRC_TAIL   = '    }'//NL//'  }'//NL//'}'
+
+character(len=*), parameter :: SRC_TAIL = '    }'//NL//'  }'//NL//'}'
 
 ! the results of one insertion of a case: the numerator (2, nvox) and the density (nvox), and the batches' seconds
 type :: probe_run

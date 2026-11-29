@@ -16,26 +16,30 @@ public :: oracle_grid_plane, oracle_grid_lattice, oracle_grid_volume, oracle_gri
           oracle_grid_reciprocal, oracle_grid_half_inverse, oracle_grid_correct, oracle_grid_map, oracle_grid_selfcheck
 private
 
-real(real64),             parameter :: TWOPI                   = 2._real64 * acos(-1._real64)
-complex(real64),          parameter :: CZERO                   = (0._real64, 0._real64)
+real(real64),             parameter :: TWOPI          = 2._real64 * acos(-1._real64)
+complex(real64),          parameter :: CZERO          = (0._real64, 0._real64)
 ! the insertion: the numerator's scale; the floors under which a pixel's data, a compressed voxel, a density and
 ! an envelope count as nothing
-real(real64),             parameter :: NUM_SCALE               = 4._real64
-real(real64),             parameter :: DATA_FLOOR              = 1.e-10_real64
-real(real64),             parameter :: COMPRESS_FLOOR          = 1.e-10_real64
-real(real64),             parameter :: RHO_FLOOR               = 1.e-6_real64
-real(real64),             parameter :: ENVELOPE_FLOOR          = 1.e-8_real64
+real(real64),             parameter :: NUM_SCALE      = 4._real64
+real(real64),             parameter :: DATA_FLOOR     = 1.e-10_real64
+real(real64),             parameter :: COMPRESS_FLOOR = 1.e-10_real64
+real(real64),             parameter :: RHO_FLOOR      = 1.e-6_real64
+real(real64),             parameter :: ENVELOPE_FLOOR = 1.e-8_real64
 ! the accumulators' range: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO
-integer,                  parameter :: HALO_LOW                = 3
-integer,                  parameter :: HALO                    = 2
+integer,                  parameter :: HALO_LOW       = 3
+integer,                  parameter :: HALO           = 2
 ! the fixture's planes: the CTF 1 / (1 + (a h**2 + b h k + c k**2) / n**2) by its (a, b, c), the weight, the
 ! shift in pixels; the noise variance of plane i on shell s is 1 + (i + s) / 4
-integer,                  parameter :: NPLANE                  = 3
-real(real64),             parameter :: CTF_FORMS(3, NPLANE)    = reshape([1._real64, 1._real64, 2._real64, 3._real64, -1._real64, &
+integer,                  parameter :: NPLANE         = 3
+
+real(real64), parameter :: CTF_FORMS(3, NPLANE) = reshape([1._real64, 1._real64, 2._real64, 3._real64, -1._real64, &
                                                                1._real64, 2._real64, 2._real64, 4._real64], [3, NPLANE])
-real(real64),             parameter :: PLANE_WEIGHTS(NPLANE)   = [1._real64, 0.75_real64, 1.25_real64]
-real(real64),             parameter :: PLANE_SHIFTS(2, NPLANE) = reshape([0.25_real64, -0.5_real64, -0.75_real64, 0.25_real64, &
+
+real(real64), parameter :: PLANE_WEIGHTS(NPLANE) = [1._real64, 0.75_real64, 1.25_real64]
+
+real(real64), parameter :: PLANE_SHIFTS(2, NPLANE) = reshape([0.25_real64, -0.5_real64, -0.75_real64, 0.25_real64, &
                                                                0.5_real64, 0.375_real64], [2, NPLANE])
+
 ! the self-check: the two boxes; per box, the entries of a plane's given half that carry data, the stored voxels
 ! inside the shell; per box and plane, the accumulator voxels its pixels touch in the stored range, at h < 0
 ! and in the halo; the pixels the identity plane inserts at n = 4, h = -2 .. 2 by k = -2 .. 1
@@ -46,21 +50,25 @@ integer,                  parameter :: IN_SHELL(2)             = [39, 211]
 integer,                  parameter :: TOUCH_STORED(NPLANE, 2) = reshape([36, 36, 39, 120, 120, 144], [NPLANE, 2])
 integer,                  parameter :: TOUCH_BELOW(NPLANE, 2)  = reshape([36, 42, 56, 60, 66, 121], [NPLANE, 2])
 integer,                  parameter :: TOUCH_HALO(NPLANE, 2)   = reshape([33, 27, 53, 39, 33, 75], [NPLANE, 2])
-logical,                  parameter :: INSERTED_4(-2:2, -2:1)  = reshape([.false., .true., .true., .true., .false., .false., &
+
+logical, parameter :: INSERTED_4(-2:2, -2:1) = reshape([.false., .true., .true., .true., .false., .false., &
                                                               .true., .true., .true., .true., .false., .true., .true., &
                                                               .true., .true., .false., .true., .true., .true., .true.], &
                                                              [5, 4])
+
 ! the boxes of the disc's check and the voxels an identity plane with data on every entry touches there
-integer,                  parameter :: DISC_BOX(2)             = [8, 16]
-integer,                  parameter :: DISC_TOUCHED(2)         = [228, 570]
-complex(real64),          parameter :: CONSTANT                = (0.75_real64, -1.25_real64)
-real(real64),             parameter :: TOL_MATRIX              = 1.e-12_real64
-integer,                  parameter :: NCHECK                  = 13
-integer,                  parameter :: LABEL_LEN               = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)     = [character(len=LABEL_LEN) :: &
+integer,                  parameter :: DISC_BOX(2)     = [8, 16]
+integer,                  parameter :: DISC_TOUCHED(2) = [228, 570]
+complex(real64),          parameter :: CONSTANT        = (0.75_real64, -1.25_real64)
+real(real64),             parameter :: TOL_MATRIX      = 1.e-12_real64
+integer,                  parameter :: NCHECK          = 13
+integer,                  parameter :: LABEL_LEN       = 24
+
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'fixture counts', 'fixture transform', 'fixture planes', 'identity plane', 'voxel counts', 'deposits vs matrix', &
     'unit data', 'stored half', 'h0 conjugate rule', 'pixel rules', 'density correction', 'on-grid map', 'guards']
-real(real64),             parameter :: CHECK_LIMITS(NCHECK)    = [0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, 0._real64, &
+
+real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, 0._real64, &
     TOL_MATRIX, TOL_MATRIX, TOL_MATRIX, 0._real64, 0._real64, TOL_MATRIX, TOL_MATRIX, 0._real64]
 
 ! one plane: its box, rotation, weight and shift, and on h, k = -n/2 .. n/2 its transform y, CTF t and noise

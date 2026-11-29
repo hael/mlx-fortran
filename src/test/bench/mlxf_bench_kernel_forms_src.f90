@@ -12,28 +12,33 @@ private
 public :: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, tail_plain_spec, reduce_spec
 public :: sizes_in_input, select_spec, insert_pull_spec
 
-character(len=1), parameter :: NL                = achar(10)
+character(len=1), parameter :: NL            = achar(10)
 ! the forms of the reduction, by index: serial, serial compensated, the threadgroup tree
-integer,          parameter :: REDUCE_SERIAL     = 0
-integer,          parameter :: REDUCE_KAHAN      = 1
-integer,          parameter :: REDUCE_TREE       = 2
+integer,          parameter :: REDUCE_SERIAL = 0
+integer,          parameter :: REDUCE_KAHAN  = 1
+integer,          parameter :: REDUCE_TREE   = 2
+
 ! ---- the probe ----
 ! the group sum: each thread stores its value in the group's array, then a tree halves the active threads with a
 ! barrier after every level; thread 0 writes the group's sum. The array holds the largest group, 1,024 floats
-character(len=*), parameter :: GROUP_LOAD        = &
+character(len=*), parameter :: GROUP_LOAD = &
     &'threadgroup float sh[1024];'//NL// &
     &'const uint t = thread_position_in_threadgroup.x;'//NL// &
     &'const uint n = threads_per_threadgroup.x;'//NL// &
     &'const uint g = threadgroup_position_in_grid.x;'//NL// &
     &'sh[t] = x[g * n + t];'//NL
-character(len=*), parameter :: GROUP_BARRIER     = 'threadgroup_barrier(mem_flags::mem_threadgroup);'//NL
-character(len=*), parameter :: GROUP_LEVEL       = &
+
+character(len=*), parameter :: GROUP_BARRIER = 'threadgroup_barrier(mem_flags::mem_threadgroup);'//NL
+
+character(len=*), parameter :: GROUP_LEVEL = &
     &'for (uint s = n / 2; s > 0; s >>= 1) {'//NL// &
     &'  if (t < s) sh[t] += sh[t + s];'//NL
-character(len=*), parameter :: GROUP_TAIL        = '}'//NL//'if (t == 0) out[g] = sh[0];'
+
+character(len=*), parameter :: GROUP_TAIL = '}'//NL//'if (t == 0) out[g] = sh[0];'
+
 ! the SIMD-group functions: per thread its lane, its SIMD group, the group's width, then the sum, the minimum, the
 ! inclusive prefix sum and the value of the mirrored lane 31 - lane, written as res[7 i + k]
-character(len=*), parameter :: SIMD_SOURCE       = &
+character(len=*), parameter :: SIMD_SOURCE = &
     &'const uint i = thread_position_in_grid.x;'//NL// &
     &'const uint lane = thread_index_in_simdgroup;'//NL// &
     &'const float v = x[i];'//NL// &
@@ -44,17 +49,19 @@ character(len=*), parameter :: SIMD_SOURCE       = &
     &'res[7 * i + 4] = simd_min(v);'//NL// &
     &'res[7 * i + 5] = simd_prefix_inclusive_sum(v);'//NL// &
     &'res[7 * i + 6] = simd_shuffle(v, ushort(31 - lane));'
+
 ! a threadgroup array of NF floats (a template): filled with its indices by the group, then read mirrored
-character(len=*), parameter :: TGMEM_SOURCE      = &
+character(len=*), parameter :: TGMEM_SOURCE = &
     &'threadgroup float sh[NF];'//NL// &
     &'const uint t = thread_position_in_threadgroup.x;'//NL// &
     &'for (uint j = t; j < uint(NF); j += threads_per_threadgroup.x) sh[j] = float(j);'//NL// &
     &'threadgroup_barrier(mem_flags::mem_threadgroup);'//NL// &
     &'out[t] = sh[uint(NF) - 1 - t] + x[t];'
+
 ! ---- the tail: one SIMD group of 32 lanes per pair ----
 ! the pair of the group and its constants, as the current tail reads them (rows (nrots, rt, bt) are MLX's
 ! [bt, rt, nrots]); nr is the rotations every sweep visits
-character(len=*), parameter :: T1_HEAD           = &
+character(len=*), parameter :: T1_HEAD = &
     &'const uint lane = thread_index_in_simdgroup;'//NL// &
     &'const uint e = thread_position_in_grid.x / 32;'//NL// &
     &'const uint nrots = raw_shape[2];'//NL// &
@@ -70,9 +77,10 @@ character(len=*), parameter :: T1_HEAD           = &
     &'const float dvalid = par[2];'//NL// &
     &'const float cut = par[3];'//NL// &
     &'const float flr = par[4];'//NL
+
 ! each lane's first minimum over its rotations lane, lane + 32, ...; the group's minimum, then the least rotation
 ! of the lanes that hold it (the first minimum of the row; none valid: rotation 0)
-character(len=*), parameter :: T1_MIN            = &
+character(len=*), parameter :: T1_MIN = &
     &'float lmin = dbad;'//NL// &
     &'uint limin = 0xFFFFFFFFu;'//NL// &
     &'for (uint i = lane; i < nr; i += 32) {'//NL// &
@@ -83,17 +91,19 @@ character(len=*), parameter :: T1_MIN            = &
     &'const float dmin = simd_min(lmin);'//NL// &
     &'uint imin = simd_min((limin != 0xFFFFFFFFu && lmin == dmin) ? limin : 0xFFFFFFFFu);'//NL// &
     &'if (imin == 0xFFFFFFFFu) imin = 0;'//NL
+
 ! the weight of rotation i into wgt, ok when it counts (valid and below the cutoff), as the current tail's
-character(len=*), parameter :: T1_WEIGHT         = &
+character(len=*), parameter :: T1_WEIGHT = &
     &'    float d = fma(raw[base + i], w, 1.0f);'//NL// &
     &'    if (!(d <= dmax)) d = dbad;'//NL// &
     &'    if (d < dvalid) {'//NL// &
     &'      const float a = (d - dmin) * tmp;'//NL// &
     &'      if (a < cut) { wgt = metal::precise::exp(-a); ok = true; }'//NL// &
     &'    }'//NL
+
 ! W from the lanes' partial sums; the draw over blocks of 32 rotations in order: the block's inclusive prefix
 ! sums on the carry, the least lane whose counted weight reaches the target; lane 0 writes the entry
-character(len=*), parameter :: T1_DRAW           = &
+character(len=*), parameter :: T1_DRAW = &
     &'float ls = 0.0f;'//NL// &
     &'for (uint i = lane; i < nr; i += 32) {'//NL// &
     &'  float wgt = 0.0f;'//NL// &
@@ -120,19 +130,23 @@ character(len=*), parameter :: T1_DRAW           = &
     &'  dists[e] = dp;'//NL// &
     &'  irots[e] = int(pick) + 1;'//NL// &
     &'}'
+
 ! the current tail's compensated step, and the plain sum that replaces it
-character(len=*), parameter :: KAHAN_STEP        = &
+character(len=*), parameter :: KAHAN_STEP = &
     &'  float y = metal::precise::exp(-a) - c;'//NL// &
     &'  float t = s + y;'//NL// &
     &'  c = (t - s) - y;'//NL// &
     &'  s = t;'//NL
-character(len=*), parameter :: PLAIN_STEP        = '  s += metal::precise::exp(-a);'//NL
+
+character(len=*), parameter :: PLAIN_STEP = '  s += metal::precise::exp(-a);'//NL
+
 ! ---- the reduction: NS sums per evaluation e of the terms x[e, j] y[j, k] over j ----
-character(len=*), parameter :: R_HEAD            = &
+character(len=*), parameter :: R_HEAD = &
     &'const uint ne = x_shape[0];'//NL// &
     &'const uint nt = x_shape[1];'//NL
+
 ! one thread per evaluation, the terms in index order, a register accumulator per sum
-character(len=*), parameter :: R0_BODY           = &
+character(len=*), parameter :: R0_BODY = &
     &'const uint e = thread_position_in_grid.x;'//NL// &
     &'if (e >= ne) return;'//NL// &
     &'float acc[NS];'//NL// &
@@ -142,8 +156,9 @@ character(len=*), parameter :: R0_BODY           = &
     &'  for (uint k = 0; k < uint(NS); ++k) acc[k] += xv * y[j * uint(NS) + k];'//NL// &
     &'}'//NL// &
     &'for (uint k = 0; k < uint(NS); ++k) out[e * uint(NS) + k] = acc[k];'
+
 ! the same with a compensated sum per accumulator
-character(len=*), parameter :: R1_BODY           = &
+character(len=*), parameter :: R1_BODY = &
     &'const uint e = thread_position_in_grid.x;'//NL// &
     &'if (e >= ne) return;'//NL// &
     &'float acc[NS];'//NL// &
@@ -159,9 +174,10 @@ character(len=*), parameter :: R1_BODY           = &
     &'  }'//NL// &
     &'}'//NL// &
     &'for (uint k = 0; k < uint(NS); ++k) out[e * uint(NS) + k] = acc[k];'
+
 ! one threadgroup of TG threads per evaluation: each thread's partials over the terms t, t + TG, ...; simd_sum
 ! per SIMD group into the group's array; after the barrier thread 0 adds the NSG SIMD sums in index order
-character(len=*), parameter :: R2_PARTIALS       = &
+character(len=*), parameter :: R2_PARTIALS = &
     &'threadgroup float sh[NSG * NS];'//NL// &
     &'const uint e = threadgroup_position_in_grid.x;'//NL// &
     &'const uint t = thread_position_in_threadgroup.x;'//NL// &
@@ -177,7 +193,8 @@ character(len=*), parameter :: R2_PARTIALS       = &
     &'  const float v = simd_sum(acc[k]);'//NL// &
     &'  if (lane == 0) sh[sg * uint(NS) + k] = v;'//NL// &
     &'}'//NL
-character(len=*), parameter :: R2_TOTAL          = &
+
+character(len=*), parameter :: R2_TOTAL = &
     &'if (t == 0) {'//NL// &
     &'  for (uint k = 0; k < uint(NS); ++k) {'//NL// &
     &'    float s = 0.0f;'//NL// &
@@ -185,32 +202,36 @@ character(len=*), parameter :: R2_TOTAL          = &
     &'    out[e * uint(NS) + k] = s;'//NL// &
     &'  }'//NL// &
     &'}'
+
 ! ---- the selection: the K best (largest) of each particle's column of the table, MLX's [npart, nref] ----
 ! the insertion of value v at reference r into the descending list (bv, bi) of K, by strict comparison: an equal
 ! value never displaces an earlier one, so ties keep the lower index
-character(len=*), parameter :: SEL_INSERT        = &
+character(len=*), parameter :: SEL_INSERT = &
     &'  if (v > bv[K - 1]) {'//NL// &
     &'    int j = K - 1;'//NL// &
     &'    while (j > 0 && v > bv[j - 1]) { bv[j] = bv[j - 1]; bi[j] = bi[j - 1]; --j; }'//NL// &
     &'    bv[j] = v;'//NL// &
     &'    bi[j] = int(r);'//NL// &
     &'  }'//NL
-character(len=*), parameter :: SEL_INIT          = &
+
+character(len=*), parameter :: SEL_INIT = &
     &'const uint nref = t_shape[1];'//NL// &
     &'float bv[K];'//NL// &
     &'int bi[K];'//NL// &
     &'for (int j = 0; j < K; ++j) { bv[j] = -INFINITY; bi[j] = 0; }'//NL
+
 ! one thread per particle: its column in index order, then its list written as (K, npart), 1-based indices
-character(len=*), parameter :: E2_SOURCE         = &
+character(len=*), parameter :: E2_SOURCE = &
     &'const uint p = thread_position_in_grid.x;'//NL// &
     &'if (p >= t_shape[0]) return;'//NL//SEL_INIT// &
     &'for (uint r = 0; r < nref; ++r) {'//NL// &
     &'  const float v = t[p * nref + r];'//NL//SEL_INSERT// &
     &'}'//NL// &
     &'for (int j = 0; j < K; ++j) { val[p * K + j] = bv[j]; idx[p * K + j] = bi[j] + 1; }'
+
 ! one SIMD group per particle: each lane's list over the references lane, lane + 32, ...; then K rounds of the
 ! merge: the largest head, of the lanes holding it the lowest index, whose lane advances; lane 0 writes
-character(len=*), parameter :: E3_SOURCE         = &
+character(len=*), parameter :: E3_SOURCE = &
     &'const uint lane = thread_index_in_simdgroup;'//NL// &
     &'const uint p = thread_position_in_grid.x / 32;'//NL// &
     &'if (p >= t_shape[0]) return;'//NL//SEL_INIT// &
@@ -230,7 +251,7 @@ character(len=*), parameter :: E3_SOURCE         = &
 ! ---- the insertion as a pull: one thread per voxel, 8 x 8 x 8 voxels a threadgroup ----
 ! the sizes from par (the probe's five templates, then the Nyquist index and the planes), the voxel, the tile's
 ! centre (logical coordinates, the same for the whole group) and the window's constants
-character(len=*), parameter :: PULL_HEAD         = &
+character(len=*), parameter :: PULL_HEAD = &
     &'const int NPIX = par[0];'//NL// &
     &'const int HL = par[1];'//NL// &
     &'const int HK = par[2];'//NL// &
@@ -252,16 +273,18 @@ character(len=*), parameter :: PULL_HEAD         = &
     &'float ar = 0.0f;'//NL// &
     &'float ai = 0.0f;'//NL// &
     &'float ad = 0.0f;'//NL
+
 ! each plane in batch order: one test of the plane's distance from the tile's centre that the whole group takes
 ! alike (a tile's half-diagonal 3.5 sqrt 3 plus a voxel's reach 1.5 sqrt 3, rounded up to 9)
-character(len=*), parameter :: PULL_PLANE        = &
+character(len=*), parameter :: PULL_PLANE = &
     &'for (int p = 0; p < NB; ++p) {'//NL// &
     &'  const uint o = 9 * uint(p);'//NL// &
     &'  if (metal::fabs(cx * rot[o + 2] + cy * rot[o + 5] + cz * rot[o + 8]) > 9.0f) continue;'//NL// &
     &'  const float om = omega[p];'//NL
+
 ! the staged form: the patch of pixels that covers the tile's projection (with a margin of 3), loaded by the
 ! group from global memory, zeros where no pixel holds data
-character(len=*), parameter :: PULL_STAGE        = &
+character(len=*), parameter :: PULL_STAGE = &
     &'  const float l1h = metal::fabs(rot[o]) + metal::fabs(rot[o + 3]) + metal::fabs(rot[o + 6]);'//NL// &
     &'  const float l1k = metal::fabs(rot[o + 1]) + metal::fabs(rot[o + 4]) + metal::fabs(rot[o + 7]);'//NL// &
     &'  const int hlo = int(metal::floor(cx * rot[o] + cy * rot[o + 3] + cz * rot[o + 6] - 3.5f * l1h)) - 3;'//NL// &
@@ -284,8 +307,9 @@ character(len=*), parameter :: PULL_STAGE        = &
     &'    pq[id] = qq;'//NL// &
     &'  }'//NL// &
     &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL
+
 ! the voxel's projection on the plane and the 6 x 6 box of pixels whose window can cover it, k then h
-character(len=*), parameter :: PULL_SCAN         = &
+character(len=*), parameter :: PULL_SCAN = &
     &'  if (act) {'//NL// &
     &'    const float hv = float(gx) * rot[o] + float(gy) * rot[o + 3] + float(gz) * rot[o + 6];'//NL// &
     &'    const float kv = float(gx) * rot[o + 1] + float(gy) * rot[o + 4] + float(gz) * rot[o + 7];'//NL// &
@@ -293,6 +317,7 @@ character(len=*), parameter :: PULL_SCAN         = &
     &'    const int k0 = int(metal::floor(kv)) - 2;'//NL// &
     &'    for (int k = k0; k < k0 + 6; ++k) {'//NL// &
     &'      for (int h = h0; h < h0 + 6; ++h) {'//NL
+
 ! the pixel's data from global memory (through the map of the disc's pixels) or from the staged patch
 character(len=*), parameter :: PULL_PIXEL_GLOBAL = &
     &'        if (k < -NYQ || k > NYQ || h < -NYQ || h > NYQ) continue;'//NL// &
@@ -301,16 +326,18 @@ character(len=*), parameter :: PULL_PIXEL_GLOBAL = &
     &'        const complex64_t cz0 = c[uint(i) + uint(NPIX) * uint(p)];'//NL// &
     &'        const float2 cv = float2(cz0.real, cz0.imag);'//NL// &
     &'        const float qv = q[uint(i) + uint(NPIX) * uint(p)];'//NL
-character(len=*), parameter :: PULL_PIXEL_PATCH  = &
+
+character(len=*), parameter :: PULL_PIXEL_PATCH = &
     &'        const int ph = h - hlo;'//NL// &
     &'        const int pk = k - klo;'//NL// &
     &'        if (ph < 0 || ph >= 24 || pk < 0 || pk >= 24) continue;'//NL// &
     &'        const float2 cv = pc[ph + 24 * pk];'//NL// &
     &'        const float qv = pq[ph + 24 * pk];'//NL
+
 ! the probe's rule, its arithmetic written as the probe writes it: a pixel without data is skipped; its window's
 ! base per axis; skipped when its three h taps are negative; kept when its window covers the voxel; the voxel's
 ! weight and the three terms, added in registers
-character(len=*), parameter :: PULL_TERMS        = &
+character(len=*), parameter :: PULL_TERMS = &
     &'        if (metal::fabs(cv.x) + metal::fabs(cv.y) <= 1.0e-10f && qv <= 1.0e-10f) continue;'//NL// &
     &'        const float h1 = float(h);'//NL// &
     &'        const float k1 = float(k);'//NL// &
@@ -347,8 +374,9 @@ character(len=*), parameter :: PULL_TERMS        = &
     &'      }'//NL// &
     &'    }'//NL// &
     &'  }'//NL
+
 ! the voxel written once, as (re, im) of the numerator and the density
-character(len=*), parameter :: PULL_WRITE        = &
+character(len=*), parameter :: PULL_WRITE = &
     &'}'//NL// &
     &'if (act) {'//NL// &
     &'  const uint v = gid.x + uint(NH) * (gid.y + uint(NK) * gid.z);'//NL// &

@@ -59,8 +59,9 @@ real(real64),     parameter :: TILE_B_PER_PIXEL = 1000._real64
 real(real64),     parameter :: FFT_WORK_B       = 2.e9_real64
 ! the digest's starting state
 integer(int64),   parameter :: DIGEST_START     = 88172645463325252_int64
+
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(4)    = [character(len=112) :: &
+character(len=*), parameter :: SUITE_KEYS(4) = [character(len=112) :: &
     &'time form tile blocks tg quantum plain batch nbatch objfun nthr nparts part go seed passes', &
     &'sweep form batch objfun nthr nparts part go seed passes', &
     &'stages form tile blocks tg quantum plain batch objfun nthr nparts part go seed', &

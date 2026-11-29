@@ -27,8 +27,9 @@ What it does, and nothing else:
     `::` already share a column is left as written, and a trailing comment
     keeps its column.
   - a parameter's `=` aligns within its run: a run of parameters only is a table, so its names and `=` align too;
-    a full-line comment or a blank line between parameters keeps the table going; a derived type's header is not
-    a declaration; never two blank lines in a row.
+    a full-line comment between parameters keeps the table going, a blank line ends it; a derived type's header
+    is not a declaration. A module-level parameter continued over lines has a blank line above it (above its
+    comments) and below it where a parameter is its neighbour; never two blank lines in a row.
 It never joins, splits or moves a line (the one addition is the blank line between procedures), and never
 looks inside a string, a
 comment, a `!$` line or a preprocessor line. The one re-indentation is
@@ -375,15 +376,6 @@ def align_declarations(lines):
                     entries.extend(('comment', q) for q in range(k, m))
                     k = m
                     continue
-            if not lines[k].strip() and entries and is_parameter(entries[-1][3]):
-                # a blank line between two parameters (comments may follow it) keeps the table going
-                m = k
-                while m < len(lines) and (not lines[m].strip() or is_full_comment(lines[m])):
-                    m += 1
-                if m < len(lines) and same(m) and is_parameter(statement_head(lines, m)[1]):
-                    entries.extend(('comment', q) for q in range(k, m))
-                    k = m
-                    continue
             break
         if not any(e[0] == 'decl' and is_parameter(e[3]) for e in entries):
             cut = next((e for e in entries if e[0] == 'comment'), None)
@@ -451,6 +443,49 @@ def align_declarations(lines):
             out.append(code)
             out.extend(lines[k + 1:last_k + 1])
         i = end_line
+    return out
+
+
+def parameter_ending_at(lines, k, indent):
+    """whether line k ends a parameter statement at this indent"""
+    s = k
+    while s > 0 and ''.join(t for _, t in split_code(lines[s - 1])[0]).rstrip().endswith('&'):
+        s -= 1
+    h = statement_head(lines, s)
+    return h is not None and h[0] == k and is_parameter(h[1]) and h[1][0] == indent
+
+
+def parameter_starting_at(lines, k, indent):
+    """whether line k, or the first line after the comments that begin at k, starts a parameter statement at this
+    indent"""
+    while k < len(lines) and is_full_comment(lines[k]):
+        k += 1
+    h = statement_head(lines, k) if k < len(lines) else None
+    return h is not None and is_parameter(h[1]) and h[1][0] == indent
+
+
+def separate_continued_parameters(lines):
+    """a module-level parameter continued over lines is set off from a neighbouring parameter by a blank line:
+    above it (above the comments that introduce it) and below it; a procedure's declarations stay dense"""
+    above = set()
+    for k in range(len(lines)):
+        h = statement_head(lines, k)
+        if h is None or h[0] == k or not is_parameter(h[1]) or h[1][0]:
+            continue
+        indent = h[1][0]
+        c = k
+        while c > 0 and is_full_comment(lines[c - 1]):
+            c -= 1
+        if c > 0 and lines[c - 1].strip() and parameter_ending_at(lines, c - 1, indent):
+            above.add(c)
+        e = h[0] + 1
+        if e < len(lines) and lines[e].strip() and parameter_starting_at(lines, e, indent):
+            above.add(e)
+    out = []
+    for k, line in enumerate(lines):
+        if k in above:
+            out.append('')
+        out.append(line)
     return out
 
 
@@ -589,8 +624,8 @@ def restyle(text, ends_only=False, case_indent=False):
     elif ends_only:
         new = name_ends(lines)
     else:
-        new = separate_inner_contains(separate_module_blocks(separate_procedures(align_declarations(space_dummy_lists(
-            name_ends(restyle_spacing(lines)))))))
+        new = separate_inner_contains(separate_module_blocks(separate_procedures(align_declarations(
+            separate_continued_parameters(space_dummy_lists(name_ends(restyle_spacing(lines))))))))
         new = [l if l.strip() else '' for l in new]
         # never two blank lines in a row
         new = [l for k, l in enumerate(new) if l or k == 0 or new[k - 1]]

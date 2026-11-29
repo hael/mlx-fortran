@@ -14,21 +14,23 @@ public :: oracle_dft_1d, oracle_idft_1d, oracle_dft_3d, oracle_idft_3d, oracle_d
           oracle_rel_error, oracle_finite_or_inf, oracle_all_finite
 private
 
-real(real64),             parameter :: TWOPI               = 2._real64 * acos(-1._real64)
-complex(real64),          parameter :: CZERO               = (0._real64, 0._real64)
+real(real64),             parameter :: TWOPI         = 2._real64 * acos(-1._real64)
+complex(real64),          parameter :: CZERO         = (0._real64, 0._real64)
 ! the self-check's limit on every transform error, relative to the reference's largest magnitude
-real(real64),             parameter :: TOL_TRANSFORM       = 1.e-12_real64
-integer,                  parameter :: NCHECK              = 12
-integer,                  parameter :: LABEL_LEN           = 24
+real(real64),             parameter :: TOL_TRANSFORM = 1.e-12_real64
+integer,                  parameter :: NCHECK        = 12
+integer,                  parameter :: LABEL_LEN     = 24
+
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'dft1 impulse', 'dft1 mode', 'dft1 constant', 'dft1 parseval', 'dft1 round trip', 'idft1 impulse', &
     'dft3 impulse', 'dft3 mode', 'dft3 constant', 'dft3 parseval', 'dft3 round trip', 'idft3 impulse']
+
 ! the sizes of the 1D checks, and the shapes of the 3D checks: one with three unequal sizes, then cubes
-integer,                  parameter :: SIZES_1D(6)         = [4, 6, 8, 10, 12, 16]
-integer,                  parameter :: SHAPES_3D(3, 5)     = reshape([6, 8, 10, 4, 4, 4, 8, 8, 8, 12, 12, 12, 16, 16, 16], [3, 5])
+integer,                  parameter :: SIZES_1D(6)     = [4, 6, 8, 10, 12, 16]
+integer,                  parameter :: SHAPES_3D(3, 5) = reshape([6, 8, 10, 4, 4, 4, 8, 8, 8, 12, 12, 12, 16, 16, 16], [3, 5])
 ! the 0-based position of the impulses and the frequency of the modes: distinct per axis, so a swap shows
-integer,                  parameter :: AT(3)               = [1, 2, 3]
-complex(real64),          parameter :: CONSTANT            = (0.75_real64, -1.25_real64)
+integer,                  parameter :: AT(3)           = [1, 2, 3]
+complex(real64),          parameter :: CONSTANT        = (0.75_real64, -1.25_real64)
 
 contains
 

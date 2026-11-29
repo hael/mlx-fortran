@@ -16,43 +16,48 @@ public :: oracle_polar_pair, oracle_polar_fixture, oracle_polar_score, oracle_po
           oracle_polar_store, oracle_polar_greedy, oracle_polar_best_k, oracle_polar_shc, oracle_polar_selfcheck
 private
 
-real(real64),             parameter :: PI                   = acos(-1._real64)
-real(real64),             parameter :: TWOPI                = 2._real64 * PI
-complex(real64),          parameter :: CZERO                = (0._real64, 0._real64)
+real(real64),             parameter :: PI              = acos(-1._real64)
+real(real64),             parameter :: TWOPI           = 2._real64 * PI
+complex(real64),          parameter :: CZERO           = (0._real64, 0._real64)
 ! a distance above this is invalid
-real(real64),             parameter :: DIST_LIMIT           = -log(1.e-10_real64)
+real(real64),             parameter :: DIST_LIMIT      = -log(1.e-10_real64)
 ! the fixture: per size pftsz, first shell, number of shells and box; in the third the box is not twice pftsz
-integer,                  parameter :: NSIZE                = 3
-integer,                  parameter :: SIZES(4, NSIZE)      = reshape([16, 2, 8, 32, 12, 2, 6, 24, 12, 3, 5, 40], [4, NSIZE])
+integer,                  parameter :: NSIZE           = 3
+integer,                  parameter :: SIZES(4, NSIZE) = reshape([16, 2, 8, 32, 12, 2, 6, 24, 12, 3, 5, 40], [4, NSIZE])
+
 ! point sources (x, y, amplitude) by columns: the two references, then a clutter pattern
-real(real64),             parameter :: REF_PTS(3, 3, 2)     = reshape([1.5_real64, -0.5_real64, 1._real64, -2.25_real64, &
+real(real64), parameter :: REF_PTS(3, 3, 2) = reshape([1.5_real64, -0.5_real64, 1._real64, -2.25_real64, &
     1._real64, 0.6_real64, 0.5_real64, 2.75_real64, -0.4_real64, -1._real64, -1.75_real64, 0.8_real64, &
     2.5_real64, 0.75_real64, 0.5_real64, 0.25_real64, -3._real64, 0.7_real64], [3, 3, 2])
-real(real64),             parameter :: CLUTTER_PTS(3, 2)    = reshape([3._real64, 1.25_real64, 0.5_real64, -0.75_real64, &
+
+real(real64), parameter :: CLUTTER_PTS(3, 2) = reshape([3._real64, 1.25_real64, 0.5_real64, -0.75_real64, &
     -2.5_real64, 0.45_real64], [3, 2])
-real(real64),             parameter :: CLUTTER_AMP          = 0.3_real64
+
+real(real64),             parameter :: CLUTTER_AMP      = 0.3_real64
 ! the generic particles: rotation steps and shift of their reference, rotation steps of their clutter
-integer,                  parameter :: PTCL_TURN(2)         = [5, 19]
-real(real64),             parameter :: PTCL_SHIFT(2, 2)     = reshape([0.75_real64, -1.25_real64, -1.5_real64, 0.5_real64], [2, 2])
-integer,                  parameter :: CLUTTER_TURN(2)      = [0, 7]
+integer,                  parameter :: PTCL_TURN(2)     = [5, 19]
+real(real64),             parameter :: PTCL_SHIFT(2, 2) = reshape([0.75_real64, -1.25_real64, -1.5_real64, 0.5_real64], [2, 2])
+integer,                  parameter :: CLUTTER_TURN(2)  = [0, 7]
 ! the planted copies: rotation steps below and above pftsz, a shift in the reference's frame, one in the
 ! particle's frame, and the factors of the copy scaled on even and odd shells
-integer,                  parameter :: PLANT_TURN(2)        = [5, 21]
-real(real64),             parameter :: PLANT_SHIFT(2)       = [1.25_real64, -0.75_real64]
-real(real64),             parameter :: PLANT_UFRAME(2)      = [0.5_real64, -1.5_real64]
-real(real64),             parameter :: SCALE_EVEN           = 1._real64
-real(real64),             parameter :: SCALE_ODD            = -0.5_real64
+integer,                  parameter :: PLANT_TURN(2)    = [5, 21]
+real(real64),             parameter :: PLANT_SHIFT(2)   = [1.25_real64, -0.75_real64]
+real(real64),             parameter :: PLANT_UFRAME(2)  = [0.5_real64, -1.5_real64]
+real(real64),             parameter :: SCALE_EVEN       = 1._real64
+real(real64),             parameter :: SCALE_ODD        = -0.5_real64
 ! the self-check's limits: closed forms and identities between two routes; exact checks have limit 0
-real(real64),             parameter :: TOL_ROUTE            = 1.e-12_real64
-integer,                  parameter :: NCHECK               = 25
-integer,                  parameter :: LABEL_LEN            = 24
-character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK)  = [character(len=LABEL_LEN) :: &
+real(real64),             parameter :: TOL_ROUTE        = 1.e-12_real64
+integer,                  parameter :: NCHECK           = 25
+integer,                  parameter :: LABEL_LEN        = 24
+
+character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'shift phase by hand', 'rotation by hand', 'table vs closed form', 'zero loss copy', &
     'unit correlation', 'planted rotation loss', 'planted rotation index', 'planted shift', &
     'planted rotation shift', 'particle-frame shift', 'scaled shells loss', 'scaled shells cc', &
     'scaled shells weighted', 'direct vs rings', 'cc bound', 'score clamp validity', 'angle and frame', &
     'in-plane best', 'store', 'greedy', 'best k', 'hill climb', 'zero denominators', 'arrays and band']
-real(real64),             parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, &
+
+real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64]
 

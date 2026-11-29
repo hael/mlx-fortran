@@ -28,32 +28,35 @@ implicit none
 private
 public :: run_all_projector_tests, run_all_projector_chain_tests
 
-real(real64), parameter :: PI                     = acos(-1._real64)
+real(real64), parameter :: PI           = acos(-1._real64)
 ! the seeded fixture's draws start from this base plus 1,000 times the seed; the controls' from their own
-integer,      parameter :: SEED_BASE              = 101
-integer,      parameter :: CONTROL_SEED           = 7
+integer,      parameter :: SEED_BASE    = 101
+integer,      parameter :: CONTROL_SEED = 7
+
 ! the edge fixture: the oracle's four edge queries and four boundary queries (padded coordinates, by columns)
-real(real64), parameter :: EDGE_QUERIES(3, 4)     = reshape([6.75_real64, 0.25_real64, -6._real64, -6.75_real64, &
+real(real64), parameter :: EDGE_QUERIES(3, 4) = reshape([6.75_real64, 0.25_real64, -6._real64, -6.75_real64, &
     &5.5_real64, 1.25_real64, 7.25_real64, -2.5_real64, 3.75_real64, -7.25_real64, 6._real64, -0.5_real64], [3, 4])
+
 real(real64), parameter :: BOUNDARY_QUERIES(3, 4) = reshape([0.5_real64, -0.5_real64, 1.5_real64, -1.5_real64, &
     &2.5_real64, -2.5_real64, 5.5_real64, -5.5_real64, 6._real64, -5.5_real64, 0._real64, -6._real64], [3, 4])
+
 ! the plane wave of the index control: its frequency on the 12-grid
-integer,      parameter :: WAVE(3)                = [2, -3, 1]
+integer,      parameter :: WAVE(3)   = [2, -3, 1]
 ! the lifecycle's cycles
-integer,      parameter :: NCYCLES                = 100
+integer,      parameter :: NCYCLES   = 100
 ! the chain: two seeded 16-cubes (the even and the odd volume), pftsz 16, shells 2 to 7, six directions, four
 ! particles per parity; the calculator's tile plan (references and particles per tile, partial tiles both ways)
-integer,      parameter :: CH_N                   = 16
-integer,      parameter :: CH_PFTSZ               = 16
-integer,      parameter :: CH_NROTS               = 2 * CH_PFTSZ
-integer,      parameter :: CH_KFROM               = 2
-integer,      parameter :: CH_KTO                 = 7
-integer,      parameter :: CH_NK                  = CH_KTO - CH_KFROM + 1
-integer,      parameter :: CH_NSPACE              = 6
-integer,      parameter :: CH_NPTCLS              = 8
-integer,      parameter :: CH_RT                  = 4
-integer,      parameter :: CH_BT                  = 3
-integer,      parameter :: CH_SEED                = 301
+integer,      parameter :: CH_N      = 16
+integer,      parameter :: CH_PFTSZ  = 16
+integer,      parameter :: CH_NROTS  = 2 * CH_PFTSZ
+integer,      parameter :: CH_KFROM  = 2
+integer,      parameter :: CH_KTO    = 7
+integer,      parameter :: CH_NK     = CH_KTO - CH_KFROM + 1
+integer,      parameter :: CH_NSPACE = 6
+integer,      parameter :: CH_NPTCLS = 8
+integer,      parameter :: CH_RT     = 4
+integer,      parameter :: CH_BT     = 3
+integer,      parameter :: CH_SEED   = 301
 
 ! a fixture: the volume (n, n, n) and its padded box m, the polar set (pftsz, shells kfromto), the directions'
 ! matrices (3, 3, ndir) in single precision; the gather's form, directions per tile and threads per group

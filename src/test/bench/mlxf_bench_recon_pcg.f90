@@ -28,9 +28,10 @@ private
 public :: run_bench_recon_pcg
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(5)   = [character(len=96) :: 'transform n device repeats revision', &
+character(len=*), parameter :: SUITE_KEYS(5) = [character(len=96) :: 'transform n device repeats revision', &
     &'time n system rules device seed repeats out revision', 'profile n system rules device seed revision', &
     &'probe n device seed revision', 'accuracy n device seed revision']
+
 ! the rows' file and the seed of the transformed volume
 character(len=*), parameter :: ROWS_FILE       = 'bench_recon_pcg.tsv'
 integer,          parameter :: VOLUME_SEED     = 1

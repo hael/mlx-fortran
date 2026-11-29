@@ -23,7 +23,7 @@ private
 ! the fill's statistics (fill_occupancy): listed pairs, computed pairs, blocks, the host step's seconds, the
 ! representatives' listed and computed pairs, the largest and the mean list of a block (the members' or the cones'),
 ! the pooled cells per particle and the poolers per cell (of a half)
-integer,          parameter :: NSTATS     = 10
+integer, parameter :: NSTATS = 10
 
 ! the modes the toy models, SIMPLE's prob_neigh_mode values
 character(len=*), parameter :: MODE_GEOM  = 'geom'

@@ -30,9 +30,10 @@ private
 public :: run_bench_kernel_forms
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(7)  = [character(len=96) :: 'probe form', &
+character(len=*), parameter :: SUITE_KEYS(7) = [character(len=96) :: 'probe form', &
     &'tail mode seed tiles form passes nparts part nthr go', 'reduce mode seed', 'sizes mode seed form set', &
     &'select mode seed', 'insert mode seed n', 'waits mode seed']
+
 character(len=*), parameter :: PROBE_FORMS(5) = [character(len=3) :: 'all', 'a', 'b', 'c', 'd']
 character(len=*), parameter :: MODES(3)       = [character(len=5) :: 'agree', 'time', 'part']
 character(len=*), parameter :: TAIL_FORMS(3)  = [character(len=2) :: 't0', 't1', 't2']
