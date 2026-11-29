@@ -7,6 +7,9 @@ Depends on: rank 2h's Linux build and its CUDA inventory (validated: yes, `compl
 A to F); MLX `v0.32.4` with CUDA 12.9 building on dell2 for `100a;120a` (validated: yes, built
 and linked under mlx-fortran in the compile-only probe of 2026-11-27, `~/cuda_probe/logs/` on dell2, section 2,
 item 5); the roadmap's decisions 19 and 20.
+Part C superseded, 2026-11-29, by [`mlxf_cuda_blackwell.md`](mlxf_cuda_blackwell.md), the document the session at
+work carries out: its phases replace Phases 20 to 26, its order replaces decision 11's, and decision 13's deletion
+is made there on Hans's yes, else on the M5. Parts A and B and every other decision stand as written here.
 
 ## 1. Why
 
@@ -290,6 +293,8 @@ Exit: acceptance 2; a refused kernel runs its graph form (decision 18 (c)) in ev
 Exit: the report's section, Progress, a commit message.
 
 ### Part C, run `mlxf_cuda_blackwell` (one Blackwell machine at work)
+
+As written 2026-11-27; superseded by [`mlxf_cuda_blackwell.md`](mlxf_cuda_blackwell.md) (the banner).
 
 #### Phase 20, the machine (box: 60 min)
 
