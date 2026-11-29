@@ -166,7 +166,8 @@ Quantities are in the text; numbers are never reused.
       SIMPLE's commit message, on an M2 Ultra), `reproject` 36 thread-nanoseconds per sample (three times
       the *derived* 12), `insert` 9 thread-milliseconds per plane copy at box 160 (three times 5.7 Mflop at
       the *derived* 1.9 GFLOP/s). `pose` and `pcg` have no reference and say so.
-12. **The timing protocol.** The machine idle (the one-minute load at most 2.0 before each go, recorded; ruling R2); per
+12. **The timing protocol.** The user controls the machine's state; launchers start immediately and record load,
+    without waiting for low load or refusing/discarding runs because other jobs exist (owner override, 2026-11-28); per
     mode a warm pass, then `passes=9` timed passes, the median of the 6 that remain after the 3 slowest are
     dropped (the house convention); two invocations per mode, interleaved CPU, GPU, CPU, GPU. A workflow whose
     pass exceeds 60 s runs 3 passes and reports all three. The spread allowed between a mode's two invocations
@@ -255,13 +256,14 @@ own trees, by the recipe of its prompt), zero warnings; the fast gate; `scripts/
   with more than five dummies takes a spec type; a mirrored procedure and its `_mlx` twin keep SIMPLE's list.
 - No bound, tolerance or assertion is relaxed. A failing bound is a diagnosis.
 - Fix as you go, with a row in the file table first, recorded in Progress.
-- Nothing else builds or runs on the M5 while a pass is timed. Timed passes are never run in Debug.
+- The operator controls the machine's state; the launcher records load without enforcing idleness. Timed
+  passes are never run in Debug.
 - Unattended runs never commit; git is read-only.
 - Each phase's Progress entry is written before the next phase starts.
 
 **Stop and report** when: a file outside the table must change; a decision of section 3 contradicts the code;
 a bound of decision 9 cannot be met; the identity set or the off-state check differs from Phase 0's; FFTW in
-single precision is not found on the M5 in Phase 1; the machine cannot be made idle within 30 minutes; a GPU
+single precision is not found on the M5 in Phase 1; a GPU
 rate of Phase 0 cannot be reproduced within the frozen spread; the fast gate would grow by more than decision
 17 allows and the check cannot move; `MLXF_CTEST_BUDGET` would have to change.
 
@@ -790,3 +792,45 @@ and what is left open.
   the GPU against a CPU route that scales and is cheaper per pair than the reference; the insertion gains 7.4 times
   against a CPU route that does not scale at all, which the flags say. Part B adds the three workflows whose toys
   have no CPU route yet.
+
+
+### Owner override: start when invoked (2026-11-28)
+
+Hans: "It should not be waiting for a quiet machine. It should just run when executed. It is the users
+responsibility to ensure machine status." This supersedes R2's automatic load/quiet enforcement, including
+refusal before launch, discarding measurements when unrelated build/test processes appear, and the workflow's
+minute-long retries. Recorded load remains information for the user. Earlier measurements and their conditions
+above remain historical facts.
+
+Implementation base: `dff8010` with the separate FFTW/M2 repair diff already in the worktree; preserve that diff.
+The observed first seed had waited silently for more than five minutes at load 4.64 against the threshold 2.0.
+
+Decisions: remove quiet-machine gating rather than add another switch; retain load and memory measurements,
+the memory-capacity guard, the parts' ready/go synchronization, and failure propagation. Print each workflow
+invocation's start and log path before launching. No numerical code or tolerance changes.
+
+File table for this repair: `scripts/run_parts.sh` (launch and recording), `scripts/run_workflow.sh` (one attempt,
+progress), `README.md`, `doc/algorithms/13_cpu_and_gpu.md`, `doc/policies/test_environment_policy.md` (user controls
+measurement conditions), this plan and `doc/history/2026-11.md` (override and validation).
+
+Validation completed on the M2 Ultra:
+
+- `bash -n` for both launchers, `scripts/check_tree.sh`, and `git diff --check` pass.
+- Controlled load 99: the old launcher did not start before the probe's four-second watchdog; the new launcher
+  starts and exits 0, recording load 99 before and after. With simulated unrelated jobs the old launcher exits 4
+  without starting; the new launcher starts, records `ok`, and exits 0. It no longer inspects unrelated jobs.
+- The real Release command `scripts/run_workflow.sh all nparts=2 nthr=12 size=small passes=1` exits 0 with
+  `MLXF_TEST_EXEC` pointing to the freshly validated FFTW/M2 repair build. Both `insert` and `match` run on CPU
+  and Metal GPU; all 12 invocation rows (including seeds and spread-triggered third GPU runs) record `ok`.
+  Measured loads before launch range from 2.79 to 15.90. Each invocation prints its start and log path.
+  The generated summary retains timing spreads as information; they do not fail the run.
+- Probe setup corrections, not launcher regressions: the initial mock omitted optional keys and hit the
+  existing empty-array `set -u` issue; it now supplies `passes=1`, as the workflow does. Native `/usr/bin/time -l`
+  needs permission to query the macOS clock outside the sandbox. A four-second full-completion deadline was
+  too short under the concurrent workflow load even after the mock benchmark exited 0; it was raised to
+  30 seconds. The before-launch reproduction retains its four-second watchdog.
+
+Evidence: `/tmp/mlxf_workflow_immediate_2026-11-28/` (`baseline-final-results.json`,
+`fixed-verified-results.json`, `static.log`, `real.log`, and `real/BENCH/WORKFLOW_SUMMARY.md`). The real executable
+is `/tmp/mlxf_repair_2026-11-28/release/test/mlxf_test_exec`. Timing values never determine the verdict.
+Status: this override delivered; Part B of the parent plan remains open.

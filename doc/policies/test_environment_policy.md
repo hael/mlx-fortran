@@ -208,9 +208,10 @@ to Fortran arrays, and prints the first size at which MLX wins (`doc/how2s/how2r
 starts any of them (`RUN_PARTS_BENCH`, `RUN_PARTS_SUITE`, `RUN_PARTS_UNIT`).
 `tail=graph` or `tail=metal` selects the tail's form in `accuracy`, `time` and `profile`; `suite=time` reads
 `passes=` (default 3) and writes the passes and their median; `scripts/run_parts.sh` sums its parts' median
-rates. Timed runs
-follow the plan's rules: Release, an idle machine with the load recorded, best of 3 after a warm-up, two
-invocations, and the precision mode in every row. `suite=shiftmap` refuses `nthr=`: the maps run on the
+rates. Timed runs follow the plan's sampling rules: Release, best of 3 after a warm-up, two invocations, and
+the precision mode in every row. Launchers start immediately and record load; the user is responsible for
+the machine's state. They neither wait for low load nor refuse or discard runs because another build or test
+process exists. `suite=shiftmap` refuses `nthr=`: the maps run on the
 device with one submitting thread. A key a suite does not read stops the benchmark (exit status 2), as in the
 other benchmarks. `suite=neigh` times the neighbourhood fill of one part (`lists=route|dense|pairs`: the list
 route, the dense fill with selection, the pair-list kernel; comma lists of `bt rt mode cone order orient`;

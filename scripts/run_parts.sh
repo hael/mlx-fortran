@@ -30,11 +30,9 @@
 #               GPU's) the card is guarded too: the parts' share of its memory, predicted the same way from the
 #               earlier splits' shares (each split's share over its processes), above RUN_PARTS_MEM_SHARE of the
 #               card's free memory now (nvidia-smi's total less used) is not run.
-#   quiet       another mlxf_test_exec, cmake or gfortran process on the machine: nothing is started,
-#               exit 4. One that appears during the run gives the row the status discarded: repeat it.
-#   the load    waits until the one-minute load is at most RUN_PARTS_LOAD (default 2), for at most
-#               RUN_PARTS_LOAD_WAIT seconds (default 1800); then it runs and records the load.
-# Exit status: 0 measured, 1 a process failed, 2 usage, 3 not run by the guard, 4 not quiet or discarded.
+# Machine load is recorded, never gated. The user controls other work on the machine; an unrelated process
+# does not delay a launch or invalidate its measurements.
+# Exit status: 0 measured, 1 a process failed, 2 usage, 3 not run by the guard.
 # Processes that are not this script's are never touched. macOS and Linux.
 set -u
 usage() { sed -n '2,5p' "$0" >&2; exit 2; }
@@ -62,8 +60,6 @@ mkdir -p "$OUTDIR" || exit 2
 OUTDIR="$(cd "$OUTDIR" && pwd)"
 TSV="${RUN_PARTS_TSV:-$(dirname "$OUTDIR")/run_parts.tsv}"
 SHARE="${RUN_PARTS_MEM_SHARE:-0.8}"
-LOAD_MAX="${RUN_PARTS_LOAD:-2}"
-LOAD_WAIT="${RUN_PARTS_LOAD_WAIT:-1800}"
 OS=$(uname -s)
 TAB=$(printf '\t')
 # the CUDA device to read, or none: the first device CUDA_VISIBLE_DEVICES names (index, UUID or PCI id), else 0.
@@ -100,13 +96,6 @@ mem_free() {
 dev_mem() {
     nvidia-smi -i "$CUDA_GPU" --query-gpu=memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null \
         | awk -F', *' 'NR == 1 {printf "%.0f %.0f\n", $1 * 1048576, $2 * 1048576}'
-}
-# the processes that make a measurement unusable, other than this launcher's own NPARTS
-foreign() {
-    local n_exec n_build
-    n_exec=$(pgrep -x mlxf_test_exec | wc -l | tr -d ' ')
-    n_build=$( (pgrep -x cmake; pgrep -x gfortran; pgrep -x f951) | wc -l | tr -d ' ')
-    echo $(( n_exec - $1 + n_build ))
 }
 header() {
     [ -s "$TSV" ] && return
@@ -191,17 +180,7 @@ if [ "$NPARTS" -gt 1 ]; then
     fi
 fi
 
-# ---- quiet, and the load ----
-if [ "$(foreign 0)" -gt 0 ]; then
-    echo "run_parts: another mlxf_test_exec, cmake or gfortran process is running: nothing started" >&2
-    rmdir "$OUTDIR" 2>/dev/null
-    exit 4
-fi
-t0=$(date +%s)
-while awk -v l="$(load1)" -v m="$LOAD_MAX" 'BEGIN{exit !(l > m)}'; do
-    [ $(( $(date +%s) - t0 )) -ge "$LOAD_WAIT" ] && break
-    sleep 10
-done
+# ---- machine state, recorded without delaying the launch ----
 LOAD_BEFORE=$(load1)
 UP_BEFORE=$(uptime)
 if [ -n "$CUDA_GPU" ]; then
@@ -257,7 +236,6 @@ while [ $nready -lt "$NPARTS" ]; do
     fi
 done
 status=ok
-[ "$(foreign "$NPARTS")" -gt 0 ] && status=discarded
 set -- $(mem_free)
 MINFREE=$1; MINAVAIL=$2
 T_GO=$(now)
@@ -275,10 +253,6 @@ while [ "$(ls "$OUTDIR"/part_*/rc 2>/dev/null | wc -l | tr -d ' ')" -lt "$NPARTS
     fi
     [ "$f" -lt "$MINFREE" ] && MINFREE=$f
     [ "$a" -lt "$MINAVAIL" ] && MINAVAIL=$a
-    # a part that has already ended is not a foreign process short
-    running=$(pgrep -x mlxf_test_exec | wc -l | tr -d ' ')
-    n_build=$( (pgrep -x cmake; pgrep -x gfortran; pgrep -x f951) | wc -l | tr -d ' ')
-    if [ "$running" -gt "$NPARTS" ] || [ "$n_build" -gt 0 ]; then status=discarded; fi
     sleep 1
 done
 wait
@@ -358,6 +332,5 @@ fi
 cat "$OUTDIR/summary.txt"
 case "$status" in
     ok) exit 0 ;;
-    discarded) exit 4 ;;
     *) exit 1 ;;
 esac

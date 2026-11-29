@@ -18,7 +18,7 @@ use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CAR
                                      parameters, cartft_fixture, cartft_term_errors, cartft_pose_batch, &
                                      cartft_pose_terms
 use mlxf_toy_cartft_calc,      only: cartft_calc
-use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
                                      cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_measure_terms, &
                                      cartft_measure_shift_terms, cartft_measure_predict, cartft_batch_of
@@ -46,7 +46,7 @@ contains
         write(*,'(a)') '**** running all cartft_calc tests ****'
         call test_devices(devs)
         original = mlx_default_device()
-        l_fused  = cartft_kernel_builds()
+        l_fused  = cartft_kernel_source_available()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
@@ -91,7 +91,7 @@ contains
         write(*,'(a)') '**** running all cartft_calc_n64 tests ****'
         call test_devices(devs)
         original = mlx_default_device()
-        l_fused  = cartft_kernel_builds()
+        l_fused  = cartft_kernel_source_available()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
@@ -165,7 +165,7 @@ contains
         type(cartft_fixture)      :: fx
         type(oracle_pose_problem) :: prob
         type(cartft_term_errors)  :: err
-        real(real64)              :: fac
+        real(real64)              :: fac, kernels(2)
         character(len=16)         :: label
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
@@ -177,6 +177,11 @@ contains
         call cartft_measure_terms(fx, prob, calc, err)
         call cartft_measure_shift_terms(fx, prob, calc, err)
         call cartft_measure_predict(fx, calc, err)
+        if( form == CARTFT_FORMS%fused )then
+            kernels = calc%eval_kernels()
+            call assert_true(kernels(1) >= 1._real64 .and. calc%eval_form() == CARTFT_FORMS%fused, &
+                &trim(label)//': the fused kernel really evaluated without falling back')
+        endif
         if( objfun == OBJFUN_EUCLID ) call check_clamp(fx, prob, calc)
         if( objfun == OBJFUN_CC ) call report_branches(fx, calc)
         ! the fused form's terms are judged at CARTFT_POSE_FLOOR_FACTOR times the graph form's frozen numbers
@@ -336,14 +341,15 @@ contains
         call prob%kill()
     end subroutine test_repeatability
 
-    ! a refused fused kernel is a fallback, not a stop: the fused form asked for with its kernel's spec forced to
-    ! refuse evaluates the terms fixture as the graph form does, bit for bit
+    ! a kernel refused at lazy compilation falls back to the graph, bit for bit, without counting a successful
+    ! fused evaluation; the fallback persists, and an explicit return to valid fused source recovers
     subroutine test_fused_refusal
         type(cartft_calc)         :: calc
         type(cartft_fixture)      :: fx
         type(oracle_pose_problem) :: prob
         type(cartft_pose_batch)   :: batch
         type(cartft_pose_terms)   :: tg, tr
+        real(real64)              :: kernels(2)
         integer                   :: i
         write(*,'(a)') 'test_fused_refusal'
         fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
@@ -358,6 +364,17 @@ contains
         call assert_true(all(bits_equal(tr%objective, tg%objective)) .and. all(bits_equal(tr%gradient, tg%gradient)) &
             &.and. all(bits_equal(tr%hessian, tg%hessian)), 'a refused fused kernel falls back to the graph form: '//&
             &'the terms bit for bit')
+        kernels = calc%eval_kernels()
+        call assert_true(nint(kernels(1)) == 0 .and. calc%eval_form() == CARTFT_FORMS%graph, &
+            &'a lazily refused kernel reports the graph route and is not counted as a successful fused kernel')
+        call calc%pose_normal_terms_batch(batch, tr)
+        call assert_true(len(calc%message()) == 0 .and. all(bits_equal(tr%gradient, tg%gradient)), &
+            &'the next evaluation stays on the graph after a lazy refusal')
+        call calc%set_eval_form(CARTFT_FORMS%fused, refuse=.false.)
+        call calc%pose_normal_terms_batch(batch, tr)
+        kernels = calc%eval_kernels()
+        call assert_true(len(calc%message()) == 0 .and. nint(kernels(1)) == 1 .and. calc%eval_form() == CARTFT_FORMS%fused, &
+            &'valid fused source evaluates after the failed kernel cache is released')
         call calc%kill()
         call prob%kill()
     end subroutine test_fused_refusal
@@ -381,6 +398,7 @@ contains
         type(oracle_pose_problem) :: prob
         type(cartft_term_errors)  :: err
         character(len=16)         :: label
+        real(real64)              :: kernels(2)
         integer                   :: j
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
@@ -392,6 +410,11 @@ contains
         call cartft_measure_terms(fx, prob, calc, err)
         call cartft_measure_shift_terms(fx, prob, calc, err)
         call cartft_measure_predict(fx, calc, err)
+        if( form == CARTFT_FORMS%fused )then
+            kernels = calc%eval_kernels()
+            call assert_true(kernels(1) >= 1._real64 .and. calc%eval_form() == CARTFT_FORMS%fused, &
+                &'n64 '//trim(label)//': the fused kernel really evaluated without falling back')
+        endif
         call cartft_judge('n64 '//trim(label), nan_maxval([err%pred, err%obj, err%grad, err%mat, err%scale]), [CARTFT_N64_ERR, POLAR_ROW_FACTOR], &
             &CARTFT_CEIL_SIZES, seed)
         call cartft_judge('n64 '//trim(label)//' predict global', err%predg, [CARTFT_N64_GLOBAL_ERR, POLAR_ROW_FACTOR], CARTFT_CEIL_SIZES, seed)

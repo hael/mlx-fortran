@@ -28,7 +28,7 @@ use mlxf_toy_projector,          only: projector
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
-use mlxf_toy_cartft_workspace,   only: cartft_kernel_builds
+use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 implicit none
@@ -832,7 +832,7 @@ contains
             &'device object')
         ! the fused form's kernel objects are the calculator's too: kill releases them with the rest (where MLX
         ! builds the kernel)
-        l_fused = cartft_kernel_builds()
+        l_fused = cartft_kernel_source_available()
         if( dev == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel '//&
             &'here: the fused pose evaluation'
         if( dev == MLX_DEVICES%gpu .and. l_fused )then

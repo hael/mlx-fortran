@@ -314,7 +314,8 @@ mlxf_toy_cartft_calc cartft_calc%shift_normal_terms simple_cartft_calc cartft_ca
 mlxf_toy_cartft_calc cartft_calc%pose_normal_terms_batch addition the normal terms of many (particle, pose) entries in one evaluation, the lockstep's unit; SIMPLE evaluates one pose per call on its thread
 mlxf_toy_cartft_calc cartft_calc%set_eval_form addition the evaluation's form, the graph (the default) or the fused kernel; SIMPLE has one loop nest
 mlxf_toy_cartft_calc cartft_calc%set_eval_kernel addition the fused kernel's launch (threads per group, entry quantum, partials, compensation); no SIMPLE procedure carries the GPU route's layout
-mlxf_toy_cartft_calc cartft_calc%eval_kernels addition inquiry: the fused kernel objects built and the seconds of their first evaluations
+mlxf_toy_cartft_calc cartft_calc%eval_kernels addition inquiry: the fused kernels successfully evaluated and the seconds of their first evaluations
+mlxf_toy_cartft_calc cartft_calc%eval_form addition inquiry: the selected evaluation route, including graph fallback after a refused kernel
 mlxf_toy_cartft_calc cartft_calc%set_eval_tile addition the graph form's entries per tile and partials per sum; no SIMPLE procedure or parameter carries the GPU route's layout
 mlxf_toy_cartft_calc cartft_calc%eval_seconds addition inquiry: the seconds of the device's uploads, evaluations and copies, the benchmark's stages
 mlxf_toy_cartft_calc cartft_calc%eval_counts addition inquiry: the entries evaluated and the launches made, the benchmark's counters
@@ -329,13 +330,14 @@ mlxf_toy_cartft_workspace cartft_workspace%evaluate addition the partials of a b
 mlxf_toy_cartft_workspace cartft_workspace%predict addition the unweighted prediction of one pose on the given pixels (predict's device half)
 mlxf_toy_cartft_workspace cartft_workspace%set_form addition the evaluation's form, the fused one refused off the GPU
 mlxf_toy_cartft_workspace cartft_workspace%set_kernel addition the fused launch's settings; releases the kernel objects held
-mlxf_toy_cartft_workspace cartft_workspace%get_kernels addition inquiry: the fused kernel objects built and their first evaluations' seconds
+mlxf_toy_cartft_workspace cartft_workspace%get_kernels addition inquiry: the fused kernels successfully evaluated and their first evaluations' seconds
+mlxf_toy_cartft_workspace cartft_workspace%get_form addition inquiry: the selected evaluation route, including graph fallback after a refused kernel
 mlxf_toy_cartft_workspace cartft_workspace%set_tile addition the graph form's entries per tile and partials per sum
 mlxf_toy_cartft_workspace cartft_workspace%get_seconds addition inquiry: the seconds of the uploads, the evaluations and the copies
 mlxf_toy_cartft_workspace cartft_workspace%get_counts addition inquiry: the entries evaluated and the tiles launched
 mlxf_toy_cartft_workspace cartft_workspace%message addition inquiry: the reason of the last refusal or failure
 mlxf_toy_cartft_workspace cartft_workspace%kill addition releases the cubes, the bank and the batch
-mlxf_toy_cartft_workspace cartft_kernel_builds addition inquiry: whether MLX builds the fused pose evaluation's kernel (it has the source of its backend), which the testers and the benchmark ask before they pick the fused form
+mlxf_toy_cartft_workspace cartft_kernel_source_available addition inquiry: whether the fused pose evaluation has source for MLX's backend; compilation and launch support are checked at evaluation
 
 # ---- the Cartesian pose optimizer (src/main/cftc/simple_cartft_pose_opt.f90) ----
 mlxf_toy_cartft_pose_opt cartft_pose_opt simple_cartft_pose_opt cartft_pose_opt

@@ -79,6 +79,7 @@ type :: cartft_calc
     procedure          :: set_eval_tile
     procedure          :: set_eval_kernel
     procedure          :: eval_kernels
+    procedure          :: eval_form
     procedure          :: eval_counts
     procedure          :: eval_seconds
     procedure          :: message
@@ -151,6 +152,11 @@ interface
         integer,            intent(in)    :: tg, quantum, partials
         logical,            intent(in)    :: compensated
     end subroutine set_eval_kernel_mlx
+
+    pure module function eval_form_mlx( self ) result(form)
+        class(cartft_calc), intent(in) :: self
+        integer :: form
+    end function eval_form_mlx
 
     pure module function eval_kernels_mlx( self ) result(k)
         class(cartft_calc), intent(in) :: self
@@ -767,7 +773,15 @@ contains
         endif
     end subroutine set_eval_kernel
 
-    ! the fused kernel objects built since new and the seconds of their first evaluations
+    ! the selected route, including a graph fallback after a refused kernel; zero without a device workspace
+    pure function eval_form( self ) result(form)
+        class(cartft_calc), intent(in) :: self
+        integer :: form
+        form = 0
+        if( self%l_mlx ) form = eval_form_mlx(self)
+    end function eval_form
+
+    ! the fused kernels successfully evaluated since new and the seconds of their first evaluations
     pure function eval_kernels( self ) result(k)
         class(cartft_calc), intent(in) :: self
         real(real64) :: k(2)

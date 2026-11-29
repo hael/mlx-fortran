@@ -25,7 +25,7 @@ use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CAR
                                      POLAR_ROW_FACTOR, cartft_fixture, cartft_pose_batch, cartft_term_errors
 use mlxf_toy_cartft_calc,      only: cartft_calc
 use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
-use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
                                      cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
 use mlxf_oracle_pose,          only: oracle_pose_problem
@@ -222,8 +222,8 @@ contains
                 cfg%form = CARTFT_FORMS%graph
             case( 'fused' )
                 cfg%form = CARTFT_FORMS%fused
-                ! a fused form MLX refuses would fall back to the graph and be timed under the wrong name
-                if( .not. cartft_kernel_builds() )then
+                ! Source availability is checked here; the route after lazy evaluation is checked in one_pass.
+                if( .not. cartft_kernel_source_available() )then
                     write(*,'(a)') 'bench_cartft: refused: form=fused: MLX refuses the fused kernel here (no source of '//&
                         &'its backend)'
                     error stop 2
@@ -458,6 +458,10 @@ contains
             call batch_of(cfg, bc%dat, b, batch)
             call bc%opt%refine_pose_batch(bc%calc, batch)
             if( len(bc%opt%message()) > 0 ) res%nbad = res%nbad + 1
+            if( bc%calc%eval_form() /= cfg%form )then
+                call assert_true(.false., 'bench_cartft: the requested evaluation form fell back; its timing is invalid')
+                res%nbad = res%nbad + 1
+            endif
             res%ntrans    = res%ntrans + int(cfg%batch, int64)
             res%npasses   = res%npasses + int(sum(batch%passes), int64)
             res%naccepted = res%naccepted + int(count(batch%status == CARTFT_ACCEPTED), int64)

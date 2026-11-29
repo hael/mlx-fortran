@@ -19,8 +19,9 @@ character(len=1), parameter :: NL = achar(10)
 ! the entry, its slot, bank offset and rows; a thread's compensated partials; inputs bank (complex64, flat), obs
 ! (complex64, NPIX x slots), trv (float, NPIX x slots), tab (float, 4 x NPIX: h, k, multiplicity, shell), ent (float,
 ! 8 x n: 2 R(1,:), 2 R(2,:), shift), sl (int32 0-based slots), rb (int32 bank offsets), cnt (int32, the entries), fs
-! (float, 2 pi / box)
+! (float, 2 pi / box). Disabling contraction keeps the graph's separate multiply/add rounding in the gather.
 character(len=*), parameter :: HEAD = &
+    &'#pragma clang fp contract(off)'//NL// &
     &'threadgroup float shm[NSG * NS];'//NL// &
     &'const uint e = threadgroup_position_in_grid.x;'//NL// &
     &'const uint t = thread_position_in_threadgroup.x;'//NL// &

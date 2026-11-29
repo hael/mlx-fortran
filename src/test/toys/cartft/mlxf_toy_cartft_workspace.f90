@@ -17,7 +17,7 @@ use mlxf_toy_device_work,            only: device_work
 use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec, cartft_fused_evaluate
 implicit none
 
-public :: cartft_workspace, cartft_kernel_builds
+public :: cartft_workspace, cartft_kernel_source_available
 private
 
 real(real64), parameter :: TWOPI       = 2._real64 * acos(-1._real64)
@@ -33,7 +33,7 @@ integer,      parameter :: TG_MAX      = 1024
 ! slots and shells, the slots (observed, transfer: (npix, nslots)), the table (4, npix) and the shells'
 ! membership (nshell, npix); the evaluation's form, the graph's entries per tile and partials per sum, the fused
 ! launch's threads per group, entry quantum, partials (1 or 0 for one per SIMD group) and compensation, and
-! refuse_kernels the fallback's test (the fused kernels built from specs without a source, which MLX refuses); the fused
+! refuse_kernels the fallback's test (a source MLX refuses at lazy compilation); the fused
 ! kernel objects with the launch each was built for (rounded entries, threads, partials, compensation, objective,
 ! pixels), how many were built and the seconds of their first evaluations; the entries evaluated and the launches,
 ! the seconds of the uploads, the evaluations and the copies; the reason of the last refusal or failure
@@ -81,6 +81,7 @@ type, extends(device_work) :: cartft_workspace
     procedure :: set_form
     procedure :: set_kernel
     procedure :: get_kernels
+    procedure :: get_form
     procedure :: get_counts
     procedure :: get_seconds
     procedure :: message
@@ -356,10 +357,13 @@ contains
         ins(9) = mlx_from([real(TWOPI / real(self%box, real64), real32)])
         call cartft_fused_evaluate(self%kern(k), ins, launch, partials, status)
         if( status /= 0 )then
-            self%msg = 'cartft_calc: the fused evaluation failed'
+            call fallback_to_graph(self)
             return
         endif
-        if( fresh ) self%kern_s = self%kern_s + seconds_since(c0)
+        if( fresh )then
+            self%nbuilt = self%nbuilt + 1
+            self%kern_s = self%kern_s + seconds_since(c0)
+        endif
         self%stage_s(2) = self%stage_s(2) + seconds_since(c0)
         self%counts     = self%counts + [int(launch%n, int64), 1_int64]
     end subroutine fused_evaluate
@@ -388,23 +392,33 @@ contains
             return
         endif
         kspec = cartft_fused_spec(launch)
-        ! the fallback's test: a spec without the source of any backend, which MLX refuses
-        if( self%refuse_kernels ) kspec = mlx_custom_kernel_spec(name=kspec%name)
+        ! The object can be constructed, but its source is refused when MLX compiles it at evaluation.
+        if( self%refuse_kernels )then
+            kspec%source      = 'mlxf_forced_kernel_refusal;'
+            kspec%cuda_source = kspec%source
+        endif
         call self%kern(self%nkern + 1)%new(kspec, status=st)
         if( st /= 0 )then
-            write(*,'(a)') 'cartft_calc: the fused kernel is refused ('//mlx_last_error()//'); the graph form evaluates'
-            self%form = CARTFT_FORMS%graph
+            call fallback_to_graph(self)
             return
         endif
         self%nkern = self%nkern + 1
-        self%nbuilt = self%nbuilt + 1
         self%kconf(:, self%nkern) = conf
         k     = self%nkern
         fresh = .true.
     end subroutine kernel_for
 
-    ! the evaluation's form (CARTFT_FORMS): the graph, or the fused kernel (GPU only); with refuse the fused kernels are
-    ! built from specs without a source, which MLX refuses, so that the graph evaluates (the fallback's test)
+    ! MLX can refuse a kernel at construction or at its lazy compilation/evaluation. Report the reason before
+    ! releasing the failed cache; the caller continues with the graph and later calls stay on that route.
+    subroutine fallback_to_graph( self )
+        class(cartft_workspace), intent(inout) :: self
+        write(*,'(a)') 'cartft_calc: the fused kernel is refused ('//mlx_last_error()//'); the graph form evaluates'
+        call kill_kernels(self)
+        self%form = CARTFT_FORMS%graph
+    end subroutine fallback_to_graph
+
+    ! the evaluation's form (CARTFT_FORMS): the graph, or the fused kernel (GPU only); with refuse the fused kernels
+    ! have invalid source, which MLX refuses at evaluation, so that the graph evaluates (the fallback's test)
     subroutine set_form( self, form, refuse )
         class(cartft_workspace), intent(inout) :: self
         integer,                 intent(in)    :: form
@@ -427,17 +441,17 @@ contains
         endif
     end subroutine set_form
 
-    ! whether the fused kernel is built on this MLX (it has the source of MLX's backend)
-    logical function cartft_kernel_builds()
+    ! whether the fused kernel has source for this MLX backend; compilation happens at the actual evaluation
+    logical function cartft_kernel_source_available()
         type(cartft_fused_launch) :: launch
         type(mlx_custom_kernel)   :: k
         integer                   :: st
         launch = cartft_fused_launch(npix=1, e=1, off=0, box=1, tg=32, nsg=1, euclid=.true., nsum=NSUM_EUCLID, &
             &partials=1, compensated=.true., n=1, nq=1)
         call k%new(cartft_fused_spec(launch), status=st)
-        cartft_kernel_builds = st == 0
+        cartft_kernel_source_available = st == 0
         call k%kill()
-    end function cartft_kernel_builds
+    end function cartft_kernel_source_available
 
     ! the fused launch: threads per threadgroup (a multiple of 32), the entry quantum, the partials (1, or 0 for one
     ! per SIMD group) and the compensation of each thread's partial; the kernel objects held are released
@@ -458,7 +472,14 @@ contains
         self%comp    = compensated
     end subroutine set_kernel
 
-    ! the fused kernel objects built since new and the seconds of their first evaluations
+    ! the selected route, including a graph fallback after a refused kernel
+    pure function get_form( self ) result(form)
+        class(cartft_workspace), intent(in) :: self
+        integer :: form
+        form = self%form
+    end function get_form
+
+    ! the fused kernels successfully evaluated since new and the seconds of their first evaluations
     pure function get_kernels( self ) result(k)
         class(cartft_workspace), intent(in) :: self
         real(real64) :: k(2)

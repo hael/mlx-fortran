@@ -34,8 +34,9 @@ this page is therefore capacity added to that CPU allocation, not the GPU alone 
 A process makes its data, runs a warm pass, waits for the go file, then runs nine timed passes and one profile
 pass in which every stage ends evaluated, so that each stage's seconds are its own. A mode's time is the seconds
 from the first process's go to the last process's end of its timed passes, over the passes. Each mode runs twice,
-interleaved, CPU, GPU, CPU, GPU, on an idle machine (a one-minute load of at most 2.0, recorded before and after);
-the two runs of a mode differed by at most 1.6 % here, under the 2.3 % that would call for a third, except the
+interleaved, CPU, GPU, CPU, GPU. The scripts start immediately and record load before and after; the user controls
+the machine's state. The measurements reported here used an idle machine with a one-minute load at most 2.0.
+The two runs of a mode differed by at most 1.6 % here, under the 2.3 % that would call for a third, except the
 GPU's runs of `insert` at box 160 (2.4 %), for which a third was run; its time is the median of the three. A stage's
 seconds are the slowest process's in the profile pass. Every process writes its record in SIMPLE's benchmark
 report layout.

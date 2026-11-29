@@ -10,8 +10,8 @@ submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
 !$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID, &
-                          fftw_rows_spec
-use mlxf_test_fftw, only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+                          FFTW_MISSING, fftw_rows_spec
+use mlxf_test_fftw, only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
 ! why the host kernel cannot score a block (block_refusal's codes)
@@ -333,6 +333,10 @@ contains
         real(real64)                  :: angle
         integer                       :: ithr, n1, p, n, st(2)
         call kill_block_work(self)
+        if( self%l_fft .and. .not. fftw_available() )then
+            self%msg = 'polarft_calc%new: refused: l_fft: '//FFTW_MISSING
+            return
+        endif
         n1 = self%pftsz + 1
         allocate(self%bwork(nthr_team))
         do ithr = 1, nthr_team
@@ -348,7 +352,7 @@ contains
                 call fftw_alloc_cbuf(self%bwork(ithr)%fct, n1, PFTC_BLOCK_NB * PFTC_BLOCK_NR, st(1))
                 call fftw_alloc_rbuf(self%bwork(ithr)%fout, self%nrots, PFTC_BLOCK_NB * PFTC_BLOCK_NR, st(2))
                 if( any(st /= 0) )then
-                    self%msg = 'polarft_calc%new: refused: l_fft: FFTW allocated no buffer (or the build has no FFTW)'
+                    self%msg = 'polarft_calc%new: refused: l_fft: FFTW allocated no buffer'
                     return
                 endif
             end do

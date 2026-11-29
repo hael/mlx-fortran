@@ -97,6 +97,17 @@ contains
         end select
     end subroutine set_eval_tile_mlx
 
+    pure module function eval_form_mlx( self ) result(form)
+        class(cartft_calc), intent(in) :: self
+        integer :: form
+        form = 0
+        if( .not. allocated(self%ws) ) return
+        select type( ws => self%ws )
+            type is( cartft_workspace )
+                form = ws%get_form()
+        end select
+    end function eval_form_mlx
+
     pure module function eval_counts_mlx( self ) result(c)
         class(cartft_calc), intent(in) :: self
         integer(int64) :: c(2)
@@ -244,6 +255,12 @@ contains
         real(real64) :: k(2)
         k = 0._real64
     end function eval_kernels_mlx
+
+    pure module function eval_form_mlx( self ) result(form)
+        class(cartft_calc), intent(in) :: self
+        integer :: form
+        form = 0
+    end function eval_form_mlx
 
 #endif
 end submodule mlxf_toy_cartft_calc_mlx

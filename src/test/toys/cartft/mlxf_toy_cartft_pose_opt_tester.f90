@@ -18,7 +18,7 @@ use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CAR
 use mlxf_toy_lm_solver,        only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
 use mlxf_toy_cartft_calc,      only: cartft_calc
 use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
-use mlxf_toy_cartft_workspace, only: cartft_kernel_builds
+use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_recovery_fixture, cartft_noisy_fixture, cartft_oracle_particle, &
                                      cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_rotation_error
 use mlxf_oracle_pose,          only: oracle_pose_problem, oracle_pose_fixture, oracle_pose_fixture_pose
@@ -68,12 +68,12 @@ contains
         call test_solve_alone('cc')
         call test_devices(devs)
         original = mlx_default_device()
-        l_fused  = cartft_kernel_builds()
+        l_fused  = cartft_kernel_source_available()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call test_refusals()
-            ! the graph form on every device, the fused form on the GPU where MLX builds its kernel, with the same
+            ! the graph form on every device, the fused form on the GPU where its source is available, with the same
             ! frozen numbers
             if( devs(i) == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused '//&
                 &'form''s kernel here: the fused pose evaluation'
@@ -379,6 +379,7 @@ contains
         type(cartft_pose_opt),   intent(inout) :: opt
         type(run_setup),         intent(in)    :: setup
         type(cartft_pose_batch), intent(out)   :: batch
+        real(real64) :: kernels(2)
         call calc%new(1, fx%box, fx%nptcls)
         call cartft_fixture_load(fx, calc)
         call calc%set_eval_form(setup%form)
@@ -386,6 +387,11 @@ contains
         call batch_of(fx, batch)
         call opt%refine_pose_batch(calc, batch)
         call assert_true(len(opt%message()) == 0, 'the lockstep runs: '//opt%message())
+        if( setup%form == CARTFT_FORMS%fused )then
+            kernels = calc%eval_kernels()
+            call assert_true(kernels(1) >= 1._real64 .and. calc%eval_form() == CARTFT_FORMS%fused, &
+                &'the fused lockstep really evaluated a fused kernel without falling back')
+        endif
     end subroutine run_batch
 
     ! the batch of the fixture's particles at their starts (pose 2)

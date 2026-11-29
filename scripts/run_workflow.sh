@@ -9,7 +9,8 @@
 # GPU, CPU, GPU; mode=cpu or gpu two of that mode. When a mode's two invocations differ by more than the spread
 # allowed (WORKFLOW_SPREAD in scripts/workflow_summary.py) a third is run, and every invocation is reported. The
 # CPU pass is the toy's own CPU route (plain Fortran under OpenMP, no MLX array); the GPU pass adds the one GPU,
-# shared by the parts. Times never pass or fail.
+# shared by the parts. Launches start without waiting for a quiet machine; the user controls its state.
+# Times never pass or fail.
 #
 # out (default ./workflow_runs) receives: runs/<workflow>_<size>_<nparts>x<nthr>_<mode>_<k>/ (each invocation's
 # run_parts directory), series/<workflow>_<size>.tsv (run_parts.sh's rows), BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
@@ -70,22 +71,16 @@ peaks() {
     fi
 }
 
-# one invocation: run_parts.sh in dir, repeated after a minute when the machine was not quiet (status 4, at most 6
-# tries); the records of a measured invocation are completed and appended to out/BENCH unless it is a seed
+# one invocation: run_parts.sh in dir; the records of a measured invocation are completed and appended to
+# out/BENCH unless it is a seed
 invoke() { # workflow mode nparts passes dir tag
-    local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc=4 try=0 p rec
-    while [ $rc -eq 4 ] && [ $try -lt 6 ]; do
-        RUN_PARTS_BENCH=bench_workflow RUN_PARTS_SUITE=$wf RUN_PARTS_UNIT=units \
-        RUN_PARTS_TSV="$OUT/series/${wf}_$SIZE.tsv" \
-            "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NTHR" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
-            > "$dir.log" 2>&1
-        rc=$?
-        try=$((try + 1))
-        if [ $rc -eq 4 ]; then
-            echo "run_workflow: $(basename "$dir"): the machine was not quiet; again in 60 s"
-            rm -rf "$dir"; sleep 60
-        fi
-    done
+    local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc p rec
+    echo "run_workflow: starting $(basename "$dir") ($np processes, $NTHR threads each); log: $dir.log"
+    RUN_PARTS_BENCH=bench_workflow RUN_PARTS_SUITE=$wf RUN_PARTS_UNIT=units \
+    RUN_PARTS_TSV="$OUT/series/${wf}_$SIZE.tsv" \
+        "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NTHR" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
+        > "$dir.log" 2>&1
+    rc=$?
     echo "run_workflow: $(basename "$dir"): run_parts status $rc ($(grep -E '^go_to_last_exit_s' "$dir.log" 2>/dev/null))"
     [ $rc -eq 0 ] || { status=1; return 1; }
     [ "$tag" = seed ] && return 0

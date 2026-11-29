@@ -219,9 +219,10 @@ scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB 
 ```
 
 The table is `workflow_runs/BENCH/WORKFLOW_SUMMARY.md` (and `.tsv`), with every part's record beside it in SIMPLE's
-report layout. Each mode runs twice, interleaved, a third time when the two differ by more than 2.3 %; the machine
-should be idle (the scripts wait for a one-minute load of 2.0 and record it). Flags mark a weak baseline: a CPU stage
-that ten threads do not make six times faster, one slower per thread than a recorded reference, a toy's own stage.
+report layout. Each mode runs twice, interleaved, a third time when the two differ by more than 2.3 %. The scripts
+start immediately and record machine load; the user controls the machine's state. Flags mark a weak baseline:
+a CPU stage that ten threads do not make six times faster, one slower per thread than a recorded reference,
+a toy's own stage.
 What the M5 Ultra measured, and what it means, is
 [doc/algorithms/13_cpu_and_gpu.md](doc/algorithms/13_cpu_and_gpu.md).
 

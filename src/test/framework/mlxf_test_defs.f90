@@ -877,9 +877,9 @@ integer,                 parameter :: CARTFT_PARTIALS          = 32
 ! the fused form's launch by default: threads per threadgroup (one threadgroup per entry), the entry quantum the
 ! active count is rounded up to (one kernel object per rounded count), the partials per sum it writes (1: one
 ! thread adds the SIMD groups' sums; 0: one partial per SIMD group), compensated per-thread partials; the sweep's
-! grids of threadgroups and quanta. The threads and the quantum are the bench sweep's fastest median pass, the
-! partials the fused accumulation table's, the compensation kept (the plain partials were not 5 % faster)
-integer,                 parameter :: CARTFT_FUSED_TG          = 512
+! grids of threadgroups and quanta. The default threadgroup leaves room for the gather's registers on older GPUs;
+! the partials are the fused accumulation table's, the compensation kept (the plain partials were not 5 % faster)
+integer,                 parameter :: CARTFT_FUSED_TG          = 256
 integer,                 parameter :: CARTFT_FUSED_QUANTUM     = 32
 integer,                 parameter :: CARTFT_PARTIALS_FUSED    = 1
 logical,                 parameter :: CARTFT_FUSED_COMPENSATED = .true.

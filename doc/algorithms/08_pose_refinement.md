@@ -75,11 +75,19 @@ damped solve in double; the poses and statuses. How the partials meet double pre
 - **The graph form**, the reference and the CPU path: per tile of 32 entries, the coordinates, weights and 27
   positions as arrays, one `mlx_take` on the bank, the per-pixel products, and `sum` over 32 blocks of the pixel
   dimension, giving 32 partials per sum. A tile of 32 took 0.553 s per batch of 1,500 against 1.530 s at 64.
-- **The fused form**: one Metal kernel, **one threadgroup per (particle, pose) entry** (512 threads). Thread t
-  walks the pixels t, t + 512, ... in that order, keeping a compensated partial per sum; `simd_sum` reduces the
-  partials within each SIMD group of 32; the 16 SIMD groups' sums pass through a threadgroup array between
+- **The fused form**: one Metal kernel, **one threadgroup per (particle, pose) entry** (256 threads by default).
+  Thread t walks the pixels t, t + 256, ... in that order, keeping a compensated partial per sum; `simd_sum` reduces the
+  partials within each SIMD group of 32; the eight SIMD groups' sums pass through a threadgroup array between
   barriers, and one thread adds them in a fixed order. No two threads write one element and nothing is atomic,
-  so the result is repeatable by construction. It uses MLX's precise cosine and sine.
+  so the result is repeatable by construction. It uses MLX's precise cosine and sine. Metal multiply-add
+  contraction is disabled to preserve the graph's separate rounding of the gather's arithmetic.
+
+The smaller default accommodates the compiled kernel's register requirements: a 512-thread launch exceeded
+its 448-thread limit on the M2 Ultra. Kernel source availability does not guarantee that a particular launch
+will compile. If construction or lazy evaluation is refused, the workspace reports MLX's reason, releases the
+failed cache and continues with the graph. `eval_form` reports that route. Only successfully evaluated fused
+kernels enter its kernel count; fused correctness checks require a nonzero count and the fused route, and the
+benchmark rejects a timing recorded under a different route from the one requested.
 
 Why a threadgroup per entry: measured on this exact shape (500 evaluations of 23 sums over 6,144 terms), a
 threadgroup tree with `simd_sum` was 8.1 times faster than one thread per evaluation and about 2.8 times faster
@@ -122,7 +130,8 @@ wrong poses. The fixture therefore draws its starts until the reference solve re
 The canonical driver is one part's share of a pass of SIMPLE's continuous refinement: 30,000 particles at box 160,
 20 batches of 50 × (threads) particles per part, the Euclidean objective, noise at ten times the model's power,
 starts up to 3 degrees and 2 pixels away. Each form at its configuration frozen before the verdict (graph: tile 32,
-32 partials; fused: 512 threads, compensated, one partial).
+32 partials; fused: 512 threads, compensated, one partial). These are the original M5 measurements, before the
+256-thread default and separate multiply-add rounding; they are not timings of the revised configuration.
 
 | | 1 process (30 threads) | 3 processes (10 threads each) | 6 processes (5 threads each) |
 | --- | --- | --- | --- |
