@@ -9,7 +9,7 @@ use mlxf,             only: mlx_array, mlx_from, mlx_live_count, mlx_set_default
                             MLX_DEVICES, MLX_DTYPES, mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_rope_spec, &
                             mlx_scaled_dot_product_attention, mlx_attention_spec, mlx_cross_entropy
 use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, judge_error, find_tolerance, &
-                            family_seeds, seeded_uniform, seeded_array, shaped_error
+                            family_seeds, seeded_uniform, seeded_array, shaped_error, metal_check_runs
 use mlxf_test_defs,   only: ELEM_CEILING, FAST_GPU_ROPE, FAST_TOLERANCES, elem_tolerance
 use mlxf_test_reduce, only: nan_max
 implicit none
@@ -304,15 +304,19 @@ contains
         r = mlx_scaled_dot_product_attention(q, k, v, spec)
         ref = attention_of(qs, ks, vs, real(1._real32/sqrt(real(NF, real32)), real64), merge(0._real64, off, keep))
         err = nan_max(err, shaped_error(r, ref, abs(ref)))
-        keep = .true.
-        keep(1, 1, :) = .false.
-        keep(3, 2, 1) = .false.
-        keep(4:5, 3, 2) = .false.
-        m = mlx_from(logical(keep, c_bool))
-        spec = mlx_attention_spec(force_fused=.true.)
-        r = mlx_scaled_dot_product_attention(q, k, v, spec, mask=m)
-        ref = attention_of(qs, ks, vs, real(1._real32/sqrt(real(NF, real32)), real64), merge(0._real64, off, keep))
-        err = nan_max(err, shaped_error(r, ref, abs(ref)))
+        ! an array mask with the fused kernel demanded: Metal's kernel takes one; MLX's CUDA kernels refuse it in
+        ! float32 (the vector kernel takes no array mask, the cuDNN one no float32)
+        if( metal_check_runs('fused attention with an array mask') )then
+            keep = .true.
+            keep(1, 1, :) = .false.
+            keep(3, 2, 1) = .false.
+            keep(4:5, 3, 2) = .false.
+            m = mlx_from(logical(keep, c_bool))
+            spec = mlx_attention_spec(force_fused=.true.)
+            r = mlx_scaled_dot_product_attention(q, k, v, spec, mask=m)
+            ref = attention_of(qs, ks, vs, real(1._real32/sqrt(real(NF, real32)), real64), merge(0._real64, off, keep))
+            err = nan_max(err, shaped_error(r, ref, abs(ref)))
+        endif
         call judge_error(err, tol%f32, 'mlx_attention_fused', 'float32', seed)
     end subroutine test_fused_attention
 

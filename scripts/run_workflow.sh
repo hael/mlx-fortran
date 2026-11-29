@@ -6,8 +6,9 @@
 #
 # Runs `mlxf_test_exec test=bench_workflow suite=<workflow>` through scripts/run_parts.sh: nparts processes of nthr
 # threads, gated on one go file, each with its share of the work. mode=both runs four invocations interleaved, CPU,
-# GPU, CPU, GPU; mode=cpu or gpu two of that mode. When a mode's two invocations differ by more than the spread
-# allowed (WORKFLOW_SPREAD in scripts/workflow_summary.py) a third is run, and every invocation is reported. The
+# GPU, CPU, GPU; mode=cpu or gpu two of that mode. Every invocation is reported, with the spread of a mode's (the
+# summary marks one beyond WORKFLOW_SPREAD of scripts/workflow_summary.py); repeating a setting is the user's call:
+# a second run into the same out adds its invocations to the table. The
 # CPU pass is the toy's own CPU route (plain Fortran under OpenMP, no MLX array); the GPU pass adds the one GPU,
 # shared by the parts. Launches start without waiting for a quiet machine; the user controls its state.
 # Times never pass or fail. A workflow that is one step of a job (ONE_PROCESS: pcg, the master's assembly and
@@ -120,7 +121,7 @@ for wf in $WORKFLOWS; do
     NP=$NPARTS; NT=$NTHR
     case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=$((NPARTS * NTHR)) ;; esac
     base="${wf}_${SIZE}_${NP}x${NT}"
-    case "$MODE" in both) ORDER="cpu gpu cpu gpu"; MODES="cpu gpu" ;; *) ORDER="$MODE $MODE"; MODES=$MODE ;; esac
+    case "$MODE" in both) ORDER="cpu gpu cpu gpu" ;; *) ORDER="$MODE $MODE" ;; esac
     first=${ORDER%% *}
     series="$OUT/series/${wf}_$SIZE.tsv"
     if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
@@ -130,14 +131,6 @@ for wf in $WORKFLOWS; do
     for mode in $ORDER; do
         k=$(next_k "${base}_$mode")
         invoke "$wf" "$mode" "$NP" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
-    done
-    for mode in $MODES; do
-        if ! "$PY" -I "$ROOT/scripts/workflow_summary.py" "$OUT" --within-spread "$wf" "$SIZE" "$NP" "$NT" "$mode"
-        then
-            k=$(next_k "${base}_$mode")
-            echo "run_workflow: ${base}_$mode: the two invocations differ by more than the spread allowed; a third"
-            invoke "$wf" "$mode" "$NP" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
-        fi
     done
 done
 "$PY" -I "$ROOT/scripts/workflow_summary.py" "$OUT" || status=1

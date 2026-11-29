@@ -31,7 +31,9 @@
 # run path, so only the driver's libcuda.so.1 comes from the system. Without a driver the prefix is build-only: a
 # link takes libcuda.so.1 from <prefix>/cuda-stub, the toolkit's stub (mlx-fortran: -DMLXF_CUDA_STUB_DIR=<that>).
 # At run time MLX compiles kernels with NVRTC, which reads the toolkit's headers from CUDA_HOME (MLX's variable)
-# or /usr/local/cuda. mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
+# or /usr/local/cuda and opens libnvrtc-builtins by name: a toolkit outside the loader's default path needs its
+# lib64 on LD_LIBRARY_PATH (or in ld.so.conf) beside the driver, whatever the libraries' run path says.
+# mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh"
@@ -51,7 +53,7 @@ while [[ $# -gt 0 ]]; do
             [[ $# -ge 2 ]] || { echo "build_mlx_deps.sh: --cuda-arch requires a list of architectures (100a, '100a;120a')" >&2; exit 1; }
             shift; CUDA_ARCH="$1" ;;
         --cuda-arch=*) CUDA_ARCH="${1#*=}" ;;
-        -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
         *) echo "build_mlx_deps.sh: unknown option: $1" >&2; exit 1 ;;
     esac
     shift

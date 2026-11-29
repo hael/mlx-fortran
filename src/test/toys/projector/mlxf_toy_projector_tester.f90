@@ -1251,7 +1251,10 @@ contains
                 noff = 0
                 do h = 1, 2
                     d        = chain_oracle_rows(fx, h)
-                    ent%rows = runs(ir)%rows(:, :, :, h)
+                    ! allocated explicitly: GNU Fortran 15 reports the reallocating assignment of the unallocated
+                    ! component as a use of its uninitialized bounds
+                    if( allocated(ent%rows) ) deallocate(ent%rows)
+                    allocate(ent%rows, source=runs(ir)%rows(:, :, :, h))
                     chk      = polar_compare_rows(d, ent)
                     err      = max(err, chk%err)
                     noff     = noff + chk%argmin_off + chk%valid_off
