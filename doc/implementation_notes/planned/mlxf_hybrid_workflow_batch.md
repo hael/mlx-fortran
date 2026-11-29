@@ -12,9 +12,11 @@ batch's results cross to SIMPLE, and what SIMPLE's runs in flight change here, i
 (Hans, 2026-11-29: "We are writing the hybrid plan from here on the M5"); the M2 does its half of the phases
 and its points come back through Hans.
 
-Base: `872cbb4494d0f468c04025c3c928a95113784f46`. The worktree also contains the owner's untracked
-`benchmarks/M2_Nov29_26.md` and `workflow_runs/`; preserve both. Record the implementation base and its diff
-before work starts. Depends on the delivered workflow Parts A/B, the CPU insertion slabs, and the FFTW/M2
+Base: `872cbb4494d0f468c04025c3c928a95113784f46` for the sources; the commits after it up to Part A's launch
+change documents and the benchmark records only, so Part A (run `mlxf_hybrid_a`, Phase 0, on the M5) launches
+from the commit that holds this plan and records the base it got. On the M2 the worktree also contains the
+owner's untracked `workflow_runs/`; preserve it. Record the implementation base and its diff before work
+starts. Depends on the delivered workflow Parts A/B, the CPU insertion slabs, and the FFTW/M2
 repairs (validated by their records and the November 29 measurements). Supersedes no numerical decision.
 This batch owns the PCG/reference-preparation follow-ups and connected benchmark previously left outside
 [the workflow plan](mlxf_cpu_gpu_workflows.md); that plan's historical results remain intact.
@@ -375,12 +377,13 @@ an architecture-specific branch merely to hide a regression without evidence sup
 ## 6. File table
 
 Paths below are relative to the repository. A new file is marked new; conditional rows authorize only the
-stated need. An implementation run adds a specific row before a necessary adjacent edit and records why.
+stated need. The last column lists every phase by its number (a run's fence reads the numbers, not ranges).
+An implementation run adds a specific row before a necessary adjacent edit and records why.
 
 | Files | Purpose | Phase |
 | --- | --- | --- |
-| `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90` | Statistics, owned geometry/scratch, unchanged assembly semantics. | 0–1 |
-| `src/test/toys/recon/mlxf_toy_reconstructor_pcg_mlx.f90`, `mlxf_toy_reconstructor_pcg_workspace.f90` in the same folder | If profiling requires an existing assembly wait/lifetime improvement. | 0–1 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90` | Statistics, owned geometry/scratch, unchanged assembly semantics. | 0, 1 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_pcg_mlx.f90`, `mlxf_toy_reconstructor_pcg_workspace.f90` in the same folder | If profiling requires an existing assembly wait/lifetime improvement. | 0, 1 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_pcg_tester.f90`, `mlxf_toy_reconstructor_pcg_tester_solve.f90` in the same folder | Intermediate, failure and thread checks; existing assertions retained. | 1 |
 | `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_memo.f90`, `mlxf_toy_polarft_memo_mlx.f90`, `mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90` in the same folder | Owned reference preparation, invalidation and layout. | 0, 2 |
 | `src/test/toys/projector/mlxf_toy_projector.f90` and its existing host/glue implementations, if needed | Padded-transform plan/buffer lifetime only; enumerate exact files before editing. | 2 |
@@ -388,14 +391,16 @@ stated need. An implementation run adds a specific row before a necessary adjace
 | `src/test/toys/mlxf_toy_hybrid_cycle.f90` (new), `mlxf_toy_hybrid_cycle_tester.f90` (new) in the same folder | Host orchestration with explicit owned state; connection checks. | 3 |
 | `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_matcher_3drec.f90` in the same folder; existing reconstructor tester | Conditional validated padded raw-accumulator entry/driver, preserving old entry behavior. | 3 |
 | `src/test/oracles/mlxf_oracle_hybrid_fixture.f90` (new, if existing fixture interfaces cannot supply it) | Common seeded physical inputs and independent representation checks; no copying implementation output into expected data. | 0, 3 |
-| `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_pcg.f90`, `mlxf_bench_workflow_reproject.f90` in the same folder | Comparable profile groups, context and connection dispatch. | 0–3 |
+| `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_pcg.f90`, `mlxf_bench_workflow_reproject.f90` in the same folder | Comparable profile groups, context and connection dispatch. | 0, 1, 2, 3 |
 | `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new) | Thin workflow adapter, fixed work, full timing boundary and actual route record. | 3 |
 | `src/test/framework/mlxf_test_defs.f90`, `mlxf_test_registry.f90` in the same folder | Additive workload/request records and suite registration only; existing numerical constants are frozen. | 3 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | Named hybrid mode, one-process allocation, paired records, grouped rows and correct per-run caption. | 0, 3 |
 | `scripts/toy_seam.txt`, `scripts/toy_mirror.txt`, relevant `.inf` files, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
 | `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/13_cpu_and_gpu.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
-| `doc/policies/test_environment_policy.md` | Describe the added named benchmark and its failure/timing semantics. | 3–4 |
-| This plan; `doc/implementation_notes/planned/mlxf_roadmap.md`; `doc/implementation_notes/README.md`; `doc/history/2026-11.md` | Priority, decisions, progress and delivery records. | planning, 0–4 |
+| `doc/policies/test_environment_policy.md` | Describe the added named benchmark and its failure/timing semantics. | 3, 4 |
+| `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | This plan: Progress, and a row of this table added before a necessary adjacent edit. | each |
+| `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md` | Priority, index and history: written in the M5 session, never by a run. | controller |
+| `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_a_report.md` (new) | Part A's report: the base, the profiles, the A/A spreads, the handoff table, the transforms' planning, the questions for the hold. | 0 |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_report.md` (new at delivery) | One final report, with measurements, deviations and remaining work. | 4 |
 
 Out of scope: `src/core`, `src/defs`, generated bindings, upstream MLX/FFTW changes, existing oracle formulas,
@@ -437,3 +442,8 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   the parts' phase beside the one-process chain; the hold, the two bars and the time boxes), decisions 19 and
   20 proposed for the hold, the M5 session's `reproject` measurements added to the evidence. No phase text was
   rewritten: where it differs from decisions 15 to 18, they stand. No implementation and no benchmark rerun.
+- 2026-11-29, M5 session, launch preparation of Part A (Hans: "Commit the plan files and go on Phase 0"): the
+  base line and the file table brought to the form the run's fence reads (phases listed by number; the plan's
+  own row; Part A's report; the roadmap, the index and the history left to the M5 session). Decision 20's
+  measurement runs in Phase 0 on that go; what follows from it, and decision 19, are ruled at the hold. The
+  M2's half of Phase 0 starts from the same commit when Hans starts it at work.
