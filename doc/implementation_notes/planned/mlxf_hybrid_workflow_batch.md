@@ -650,9 +650,11 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
 - **2026-11-29, the M2's half of Phase 0 made one command** (M5 session; Hans: "what do you need me to run on the
   M2?"). The run's step scripts and its FFTW probe were outside the repository, with the M5's paths and thread
   counts written in. They are now `scripts/hybrid_phase0/`, with the machine's setting as variables:
-  `K=<dir outside the repository> NT=8 scripts/hybrid_phase0/run_half.sh` exports the two pinned commits (`2edf95f`
-  the base, `719123c` with the profile rows), builds the three Release executables and the probe, runs steps 2 to
-  4 and writes one text file, `K/PHASE0_TABLES.txt`, which is what comes back from the M2. **Run through on the M5
+  `scripts/hybrid_phase0/run_half.sh out=<dir outside the repository> nthr=8` exports the two pinned commits
+  (`2edf95f` the base, `719123c` with the profile rows), builds the three Release executables and the probe, runs
+  steps 2 to 4 and writes one text file, `PHASE0_TABLES.txt` in `out`, which is what comes back from the M2. The
+  setting is given as arguments, as `run_workflow.sh` takes its own; the scripts read no environment variable of
+  their own (the first form, with `K` and `NT` in the environment, was replaced on Hans's objection). **Run through on the M5
   at the M2's setting** (three parts of eight, `pcg` as one process of 24; 17:03 to 17:25 EST, 21.5 minutes; load
   1.2 before): all 50 timed steps returned 0. *Measured* there, at bench, in seconds a pass:
   - the base against the instrumented executable, unprofiled: `pcg` CPU 0.855 and 0.857 against 0.850 and 0.849,
@@ -670,6 +672,10 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
     not a result.
   - against FFTW alone, the pair at 320: 0.0311 (estimate) against 0.0271 to 0.0306 (measured) at 8 threads,
     0.0138 against 0.0113 to 0.0116 at 24.
+  **Repeated with the arguments' form of the kit** (17:45 to 18:09 EST, 23.6 minutes, 50 of 50 steps returned 0):
+  the same pair of rows. `pcg` CPU with measured plans 0.757, 0.786, 0.800 against the base's 0.852, 0.855, 0.873
+  (two of the three measured-plan runs needed a third invocation, spreads 2.7 and 4.6 %); `reproject` CPU 0.936,
+  0.951, 0.956 against 0.759, 0.760, 0.763.
   **For the hold, decision 20:** the M5 session's agreement with the run's lean to measured plans is withdrawn
   until the M2's half shows the same pair of rows and the slow state's cause is known; a measured plan that is 10 %
   faster in one workload and comes with a pass 24 % slower in another is not a setting to adopt.

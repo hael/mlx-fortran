@@ -3,7 +3,7 @@
 # run_parts.sh as run_workflow.sh runs them: pcg one process of NP x NT threads, reproject NP of NT; small and bench,
 # cpu and gpu, two invocations each (interleaved cpu gpu cpu gpu). Needs step 2's records.
 set -u
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/common.sh" "$@"
 OUT="$K/records/step4_parts"
 export RUN_PARTS_BENCH=bench_workflow RUN_PARTS_UNIT=units
 mkdir -p "$OUT/series"

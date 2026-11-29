@@ -10,15 +10,17 @@ On a quiet machine (nothing else computing, on mains power), after the checkout 
 (`./compile_clean.sh`):
 
 ```bash
-K=$HOME/hybrid_phase0 NT=8 scripts/hybrid_phase0/run_half.sh
+scripts/hybrid_phase0/run_half.sh out=$HOME/hybrid_phase0 nthr=8
 ```
 
-`NT` is the threads per part: 8 on the M2 (three parts of eight, `pcg` as one process of 24), 10 on the M5. `K` is a
-directory outside the repository; it receives the sources, the builds, the records and the result.
+`nthr` is the threads per part: 8 on the M2 (three parts of eight, `pcg` as one process of 24), 10 on the M5; `nparts`
+(default 3) is the number of parts. `out` is a directory outside the repository; it receives the sources, the
+builds, the records and the result. Every script of the directory takes these same arguments, so a step can be
+run again alone.
 
 ## What it does
 
-1. `build_exes.sh` exports two pinned commits into `K` and builds three Release executables with warnings as
+1. `build_exes.sh` exports two pinned commits into `out` and builds three Release executables with warnings as
    errors: the base, the instrumented one, and the base with the padded cube's two FFTW plans measured
    (`fftw_measure.patch`). It also compiles the FFTW probe `fftw_plan_bench.f90`. The checkout is not touched.
 2. `step2.sh`: the baseline of `pcg` and `reproject` at `small` and `bench`, both routes, with the base executable.
@@ -26,15 +28,15 @@ directory outside the repository; it receives the sources, the builds, the recor
    passes.
 4. `step4_ab.sh` and `step4_parts.sh`: base, instrumented and measured-plan executables interleaved, then the parts'
    profile (`profile=parts`).
-5. `tables.sh` writes `K/PHASE0_TABLES.txt`: the machine, the tables of every step, and the machine's state before
+5. `tables.sh` writes `PHASE0_TABLES.txt` in `out`: the machine, the tables of every step, and the machine's state before
    and after each timed step.
 
 ## What comes back
 
-`K/PHASE0_TABLES.txt`, one text file. The records it was made from stay in `K/records`.
+`PHASE0_TABLES.txt` in `out`, one text file. The records it was made from stay in `out/records`.
 
 ## If a build does not find its libraries
 
-mlx-c is found as the library's own build finds it (`MLXC_ROOT`, the checkout's `.deps/install`, Homebrew). The
-probe takes FFTW from Homebrew; elsewhere set `FFTW_LIBDIR`, and `FFTW_THREADS=fftw3f_omp` where FFTW's threads
-library is the OpenMP one.
+The scripts read no environment variable of their own. mlx-c is found as the library's own build finds it; the
+checkout's `.deps/install`, when there is one, is named to CMake. The probe links the FFTW libraries that the base
+build's configuration reports, so it needs nothing the build did not already find.

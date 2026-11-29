@@ -3,7 +3,7 @@
 # workload (run_workflow.sh mode=both); at bench the executable whose cube plans are FFTW_MEASURE (M, mode=cpu) runs
 # after each I, so that the planner's comparison shares the time window.
 set -u
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/common.sh" "$@"
 OUT="$K/records/step4_ab"
 for wl in "pcg small" "pcg bench" "reproject small" "reproject bench"; do
     set -- $wl

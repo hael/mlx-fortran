@@ -2,7 +2,7 @@
 # tables.sh: everything the half measured, as text: the machine, the executables, each step's tables, the FFTW
 # probe's output, the steps that failed, and every timed step's machine state before and after.
 set -u
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/common.sh" "$@"
 REC="$K/records"
 echo "# Phase 0, one machine's half: $NP parts of $NT threads, pcg as one process of $NT1"
 echo "## machine"
