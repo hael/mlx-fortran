@@ -153,9 +153,13 @@ route, with the references' memoization, and 0.010 s with the GPU. What is left 
 the padded volume (41 % of its pass) and the memoization of the references (39 %), so a faster gather would gain
 nothing more; the next bottleneck is those two. The CPU route's sections carry both flags: ten threads make them 5.6 times
 faster than one, and they cost 52 thread-nanoseconds per sample with one thread, 93 with ten and 132 when three
-processes of ten run at once, against the limit of 36 (three times the recorded 12). The stage holds the
-references' memoization as well as the gather, but most of it is the gather, and the threads get in each other's
-way: the 5.8 is, if anything, generous to the GPU.
+processes of ten run at once, against the limit of 36 (three times the recorded 12). The stage holds more than the
+gather: timed apart at three processes of ten, the gather is four fifths of it and the setting and memoization of
+the references, whose copies one thread makes, one fifth. The rising cost per thread is therefore not the gather's
+threads in each other's way: a standalone copy of the gather's loop is 8.4 times faster on ten threads than on one,
+and past ten threads the machine's twenty slower cores join its ten fastest. The 5.8 is, if anything, generous to
+the GPU: when the workflow was run again in a later session the same code took 0.665 s on the CPU route and 0.150 s
+with the GPU, 4.4 times, and the reason for the CPU route's difference from the table is not known.
 
 **The reconstruction's solve gains four to five times, its assembly nothing.** Two and five iterations run 4.3 and
 4.8 times faster with the GPU against FFTW's threaded transforms on 30 threads. The assembly is host work on both
