@@ -9,7 +9,8 @@
 # imports every public name of mlxf (scripts/list_public_api.py --check holds it to src/core/mlxf.f90), runs the
 # installed lifetime checker (self-test, the consumer programs, a planted leak, its path resolved before mlx-c's
 # package can rewrite the prefix), then
-# checks that only mlxf.mod was installed and no producer path or flag leaked, that the private modules cannot be
+# checks that only mlxf.mod was installed and no producer path or flag leaked (mlx-c's own prefix is not one, also
+# when it lies inside the checkout), that the private modules cannot be
 # imported, that a copy of the package config naming another compiler version or another mlx-c version refuses
 # the consumer with its message, and that pkg-config links the consumer. Without --require-gpu the programs run
 # on every device MLX can allocate on and skip where it can allocate on none; with it (the release gate) a
@@ -21,7 +22,7 @@ GPU_ARGS=()
 for arg in "$@"; do
     case "$arg" in
         --require-gpu) GPU_ARGS=(require-gpu) ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
         -*) echo "check_install: unknown option: $arg (see --help)" >&2; exit 2 ;;
         *) positional+=("$arg") ;;
     esac
@@ -36,6 +37,9 @@ FC=$(sed -n 's/^CMAKE_Fortran_COMPILER:[^=]*=//p' "$CACHE")
 LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:PATH=//p' "$CACHE")
 INCDIR=$(sed -n 's/^CMAKE_INSTALL_INCLUDEDIR:PATH=//p' "$CACHE")
 PY=$(sed -n 's/^MLXF_PYTHON3:INTERNAL=//p' "$CACHE")
+# mlx-c's prefix, from its package directory <prefix>/share/cmake/MLXC: the installed files name it on purpose
+MLXC_PREFIX=$(sed -n 's/^MLXC_DIR:PATH=//p' "$CACHE")
+MLXC_PREFIX="${MLXC_PREFIX%/share/cmake/MLXC}"
 [[ -x "$FC" && -x "$PY" && -n "$LIBDIR" && -n "$INCDIR" ]] || { echo "check_install: missing build metadata" >&2; exit 2; }
 case "$LIBDIR:$INCDIR" in /*|*:/*|*..*) echo "check_install: use relative install directories without .." >&2; exit 2 ;; esac
 command -v pkg-config >/dev/null || { echo "check_install: pkg-config is needed for the metadata check" >&2; exit 2; }
@@ -109,20 +113,25 @@ if checker < 0 or (first is not None and first.start() < checker):
     sys.exit('check_install: the installed config resolves the lifetime checker after a dependency is found, where '
              'CMake 3.29 or older has rewritten PACKAGE_PREFIX_DIR')
 PY
-"$PY" - "$PREFIX" "$BUILD" "$ROOT" "$WORK/consumer build/compile_commands.json" <<'PY'
+# mlx-c's prefix is the user's dependency, not a producer path, also when it lies inside the checkout (.deps/install,
+# and .deps/install-cpu of the CI jobs): what the installed files say of it is taken out before the search
+"$PY" - "$PREFIX" "$BUILD" "$ROOT" "$WORK/consumer build/compile_commands.json" "$MLXC_PREFIX" <<'PY'
 from pathlib import Path
 import sys
-prefix, build, root, commands = map(Path, sys.argv[1:])
+prefix, build, root, commands = map(Path, sys.argv[1:5])
+mlxc = sys.argv[5].rstrip('/')
+def ours(text):
+    return text.replace(mlxc, '<mlx-c>') if mlxc else text
 modules = sorted(p.name for p in prefix.rglob('*.mod'))
 assert modules == ['mlxf.mod'], modules
 assert not list(prefix.rglob('*.smod')), 'an internal submodule was installed'
 for p in prefix.rglob('*'):
     if p.is_file() and p.suffix in ('.cmake', '.pc'):
-        text = p.read_text()
+        text = ours(p.read_text())
         assert str(build) not in text, (p, 'producer build path leaked')
         assert str(root) not in text, (p, 'source path leaked')
         assert 'mlxf_build_flags' not in text, (p, 'private producer target leaked')
-text = commands.read_text()
+text = ours(commands.read_text())
 for flag in ['-Werror', '-fcheck=', '-ffpe-trap=', '-finit-real=', '-Wall', '-Wextra']:
     assert flag not in text, (flag, 'producer compile flags leaked')
 assert str(build) not in text and str(root) not in text, 'consumer uses producer paths'

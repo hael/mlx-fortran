@@ -15,6 +15,7 @@
 # compiled graphs with g++ at run time and caches them under TMPDIR. Exit 0 when every part passes.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/scripts/ci_annotate.sh" || exit $?
 positional=()
 JOBS_ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -39,11 +40,19 @@ export MLXC_ROOT="${MLXC_ROOT:-$ROOT/.deps/install-cpu}"
 B="$ROOT/build_ci_$(echo "$TYPE" | tr '[:upper:]' '[:lower:]')"
 failed=0
 echo "==== the library inside a parent project (check_embed.sh)"
-"$ROOT/scripts/check_embed.sh" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} || failed=1
+"$ROOT/scripts/check_embed.sh" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_embed.log"
+if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+    failed=1
+    tail -n 40 "${B}_embed.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the library inside a parent project failed"
+fi
 echo "==== the toys without MLX (check_toy_offstate.sh)"
 offstate=(--fc "$FC")
 [[ "$TYPE" == Release ]] && offstate+=(--exec "$B/test/mlxf_test_exec")
-"$ROOT/scripts/check_toy_offstate.sh" "${offstate[@]}" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} || failed=1
+"$ROOT/scripts/check_toy_offstate.sh" "${offstate[@]}" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_offstate.log"
+if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+    failed=1
+    tail -n 40 "${B}_offstate.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the toys without MLX failed"
+fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo ""

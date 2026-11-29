@@ -169,8 +169,6 @@ holds is `doc/architecture_principles.md`; `scripts/check_tree.sh` checks what r
   which with warnings as errors fails the build; make the function `pure` or call it in its own statement.
 - In an OpenMP build every local is recursive: an intrinsic such as `reshape` with a constant target shape of
   tens of MB puts a temporary of that size on the stack and crashes; give the shape at run time.
-- Rule `ctorexpr` reads names file-wide: a real array that shares a name with a handle elsewhere in the file is
-  flagged; rename one of them.
 
 ## Compile time
 

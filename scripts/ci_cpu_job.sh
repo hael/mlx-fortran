@@ -11,10 +11,13 @@
 # MLXF_WERROR=ON and FORTLS=OFF, built, gated and installed, then scripts/check_install.sh runs the consumer. The
 # job fails when any of them fails, when the build did not link the CPU-only MLX, or when a test reports the
 # no-device skip (a session that cannot allocate: the CPU-only MLX would not be in use). GPU-only checks skip
-# with their own line, which is counted and reported.
+# with their own line, which is counted and reported. On a hosted runner (GITHUB_ACTIONS) a failure is also
+# written as an error annotation naming the stage and, for the gate, the failed entries and assertions: a
+# run's annotations are read without signing in, its logs are not.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh" || exit $?
+source "$ROOT/scripts/ci_annotate.sh" || exit $?
 positional=()
 JOBS=""
 while [[ $# -gt 0 ]]; do
@@ -35,26 +38,48 @@ FC=$(command -v "$FC_NAME") || { echo "ci_cpu_job: no Fortran compiler $FC_NAME"
 JOBS=$(mlxf_build_jobs "$JOBS") || exit $?
 cd "$ROOT" || exit 2
 PREFIX="${MLXC_ROOT:-$ROOT/.deps/install-cpu}"
+B="$ROOT/build_ci_$(echo "$TYPE" | tr '[:upper:]' '[:lower:]')"
+JOB="ci_cpu_job $TYPE $FC_NAME"
 if [[ ! -d "$PREFIX/share/cmake/MLXC" ]]; then
     echo "==== CPU-only MLX into $PREFIX (scripts/build_mlx_deps.sh --cpu-only)"
-    PREFIX="$PREFIX" scripts/build_mlx_deps.sh --cpu-only --jobs "$JOBS" || exit 1
+    PREFIX="$PREFIX" scripts/build_mlx_deps.sh --cpu-only --jobs "$JOBS" 2>&1 | tee "${B}_mlx_deps.log"
+    if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+        grep -v -e '^\[ *[0-9]*%\]' -e '^--' "${B}_mlx_deps.log" | tail -n 40 | ci_annotate "$JOB - the CPU-only MLX did not build"
+        exit 1
+    fi
 fi
 export MLXC_ROOT="$PREFIX"
 [[ -f "$PREFIX/mlxf_deps.txt" ]] && cat "$PREFIX/mlxf_deps.txt"
-B="$ROOT/build_ci_$(echo "$TYPE" | tr '[:upper:]' '[:lower:]')"
 rm -rf "$B"
 echo "==== $TYPE with $("$FC" --version | head -n 1): configure, build"
 cmake -S "$ROOT" -B "$B" -DCMAKE_BUILD_TYPE="$TYPE" -DBUILD_TESTS=ON -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON \
-    -DFORTLS=OFF "-DMLXC_ROOT=$PREFIX" "-DCMAKE_Fortran_COMPILER=$FC" "-DCMAKE_INSTALL_PREFIX=$B" || exit 1
+    -DFORTLS=OFF "-DMLXC_ROOT=$PREFIX" "-DCMAKE_Fortran_COMPILER=$FC" "-DCMAKE_INSTALL_PREFIX=$B" 2>&1 \
+    | tee "${B}_configure.log"
+if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+    grep -v '^--' "${B}_configure.log" | tail -n 40 | ci_annotate "$JOB - the configuration failed"
+    exit 1
+fi
 built=$(sed -n 's/^MLXC_DIR:PATH=//p' "$B/CMakeCache.txt")
 case "$built" in
     "$PREFIX"/*) ;;
-    *) echo "ci_cpu_job: configured with mlx-c at $built, not the CPU-only prefix $PREFIX" >&2; exit 1 ;;
+    *) echo "ci_cpu_job: configured with mlx-c at $built, not the CPU-only prefix $PREFIX" >&2
+       echo "configured with mlx-c at $built, not the CPU-only prefix $PREFIX" | ci_annotate "$JOB - the wrong mlx-c"; exit 1 ;;
 esac
-cmake --build "$B" -j "$JOBS" || exit 1
+cmake --build "$B" -j "$JOBS" 2>&1 | tee "$B/build.log"
+if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+    grep -v '^\[ *[0-9]*%\]' "$B/build.log" | tail -n 40 | ci_annotate "$JOB - the build failed"
+    exit 1
+fi
 failed=0
 echo "==== fast gate"
-scripts/run_fast_gate.sh "$B" || failed=1
+if ! scripts/run_fast_gate.sh "$B"; then
+    failed=1
+    if [[ -f "$B/test_runs/ctest_fast.log" ]]; then
+        ci_gate_failures "$B/test_runs/ctest_fast.log" | ci_annotate "$JOB - the fast gate failed"
+    else
+        echo "the static gate (scripts/check_tree.sh) failed before any test ran" | ci_annotate "$JOB - the fast gate failed"
+    fi
+fi
 T="$B/Testing/Temporary/LastTest.log"
 nodevice=0
 gpuonly=0
@@ -63,15 +88,23 @@ if [[ -f "$T" ]]; then
     gpuonly=$(grep -c 'SKIP: GPU-only check on a CPU-only MLX build' "$T")
     # a CPU-only MLX has neither GPU backend: a CUDA build without a GPU prints Metal backend: F too
     grep -q 'Metal backend: F' "$T" && grep -q 'CUDA backend: F' "$T" \
-        || { echo "ci_cpu_job: the tests did not run on a CPU-only MLX"; failed=1; }
+        || { echo "ci_cpu_job: the tests did not run on a CPU-only MLX"; failed=1
+             echo "the tests did not print Metal backend: F and CUDA backend: F" | ci_annotate "$JOB - not a CPU-only MLX"; }
 fi
 echo "$TYPE: GPU-only checks skipped: ${gpuonly}; no-device skips: ${nodevice}"
 grep 'SKIP' "$T" 2>/dev/null | sort | uniq -c
-[[ "$nodevice" -eq 0 ]] || failed=1
+if [[ "$nodevice" -ne 0 ]]; then
+    failed=1
+    grep 'SKIP: no GPU device' "$T" | sort | uniq -c | ci_annotate "$JOB - tests skipped for lack of a device"
+fi
 if [[ $failed -eq 0 ]]; then
     cmake --install "$B" > /dev/null || failed=1
     echo "==== the installed package and outside programs on the CPU (check_install.sh)"
-    scripts/check_install.sh "$B" || failed=1
+    scripts/check_install.sh "$B" 2>&1 | tee "$B/check_install.log"
+    if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+        failed=1
+        tail -n 40 "$B/check_install.log" | ci_annotate "$JOB - the installed-package check failed"
+    fi
 fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
