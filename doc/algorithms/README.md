@@ -249,14 +249,15 @@ In full: [determinism and repeatability](12_determinism.md).
 
 ## The CPU and the GPU, side by side
 
-Two of the toys' workflows run as SIMPLE runs them, with the same processes and threads, once on the toy's own CPU
+Five of the toys' workflows run as SIMPLE runs them, with the same processes and threads, once on the toy's own CPU
 route (plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by those processes. On an
-M5 Ultra with three processes of ten threads, at box 160, the dense table of particles against references fills 26
-times faster with the GPU, against a CPU route that scales and costs less per pair than a recorded reference; the
-whole pass gains 5.6 times, because the toy memoizes its particles on the host in both modes (18 times without that
-stage). The insertion of particle planes gains 7.4 times against a CPU route whose team is no faster than one
-thread. The numbers are capacity added to that CPU allocation, not a comparison with SIMPLE; one command
-reproduces them on another machine.
+M5 Ultra with three processes of ten threads, at box 160, the GPU makes the dense table of particles against
+references 14 times faster (its fill 20 times), the preparation of a state's references 5.8 times (the gather of the
+sections alone 70 times), the continuous pose refinement 5.0 times and the assembly and solve of a reconstruction
+3.1 times (the solve 4 to 5 times). The insertion of particle planes is 1.4 times faster on the CPU route when
+three processes share the one GPU, and 1.2 times faster with the GPU when one process has it to itself. Flags mark
+the stages whose CPU baseline is weak. The numbers are capacity added to that CPU allocation, not a comparison with
+SIMPLE; one command reproduces them on another machine.
 
 In full: [the CPU and the GPU, side by side](13_cpu_and_gpu.md).
 

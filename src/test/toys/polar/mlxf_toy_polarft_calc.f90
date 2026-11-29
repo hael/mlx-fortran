@@ -29,6 +29,9 @@ integer, parameter :: NSLOTS         = 2
 ! the host route's FFTW plans under l_fft: a particle's tile, one pair
 integer, parameter :: PLAN_BLOCK     = 1
 integer, parameter :: PLAN_PAIR      = 2
+! the memoization's FFTW plans under l_fft: a section's rings forward (complex, in place), their real rings forward
+integer, parameter :: MEMO_C2C       = 1
+integer, parameter :: MEMO_R2C       = 2
 
 ! the host block kernel's work of one thread (SIMPLE's): the particle terms of every bin (2nk, PFTC_BLOCK_NB,
 ! pftsz+1), a tile's sums (PFTC_BLOCK_NB, PFTC_BLOCK_NR, pftsz+1), one pair's bins and their inverse transform,
@@ -50,6 +53,15 @@ type :: polarft_block_work
     real(real32),    pointer, contiguous :: fout(:,:) => null()
 end type polarft_block_work
 
+! the memoization's work of one thread under l_fft (SIMPLE's cmat2_many and crmat1_many), which FFTW allocated: the
+! full rings of a section's shells (nrots, nk), transformed in place, and the real rings with their bins (nrots and
+! pftsz+1 by nk)
+type :: polarft_memo_work
+    complex(real32), pointer, contiguous :: c(:,:)  => null()
+    real(real32),    pointer, contiguous :: r(:,:)  => null()
+    complex(real32), pointer, contiguous :: rc(:,:) => null()
+end type polarft_memo_work
+
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. pfts_refs, pfts_ptcls and ctfmats are
 ! staging of POLARFT_STAGE_N sections: they hold what the setters were given (stage_ref: the reference and its
 ! parity; stage_ptcl: the batch slot; l_stage_pft: the section came) until the staging fills or the next
@@ -67,7 +79,8 @@ end type polarft_block_work
 ! (ref_gen_tiles: the generation they are of). The host backend's: bwork, the block kernel's work of a team of
 ! nthr; idft_e, the inverse transform's factors, or under l_fft FFTW's plans (PLAN_BLOCK: a particle's tile of
 ! PFTC_BLOCK_NR rows, SIMPLE's; PLAN_PAIR: one pair), made on the first thread's buffers; the keys of the draws
-! (rnd_seed and each reference's full index).
+! (rnd_seed and each reference's full index). Under l_fft, on either backend, the memoization's forward transforms
+! are FFTW's as SIMPLE's are: mplans (MEMO_C2C, MEMO_R2C), shared by the team, and mwork, each thread's buffers.
 ! cc_objfun is the objective of the scores, SIMPLE's parameter, taken at new for the calculator's life; under the
 ! correlation ft_ptcl_terms holds SIMPLE's particle terms of it (rows 1..nk FT(CTF2), rows nk+1..2nk FT(X.CTF),
 ! unweighted). The classic reduction of the blocks queued (block_reduce, 0 for the posterior draw, and
@@ -111,6 +124,8 @@ type :: polarft_calc
     type(polarft_block_work), allocatable :: bwork(:)
     complex(real32),          allocatable :: idft_e(:,:)
     type(fftw_plan),          allocatable :: plans(:)
+    type(fftw_plan),          allocatable :: mplans(:)
+    type(polarft_memo_work),  allocatable :: mwork(:)
     logical        :: l_fft         = .false.
     integer        :: rnd_seed      = 0
     integer,                  allocatable :: ref_full(:)
@@ -456,6 +471,17 @@ interface
     module subroutine kill_block_work( self )
         class(polarft_calc), intent(inout) :: self
     end subroutine kill_block_work
+
+    ! under l_fft the memoization's work of a team of nthr_team threads: FFTW's buffers and the two plans made on the
+    ! first thread's (a refusal in self%msg), and their release
+    module subroutine new_memo_work( self, nthr_team )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: nthr_team
+    end subroutine new_memo_work
+
+    module subroutine kill_memo_work( self )
+        class(polarft_calc), intent(inout) :: self
+    end subroutine kill_memo_work
 
     ! a deterministic variate in [0, 1) keyed by a seed, a particle's project index and a reference's full index,
     ! never by a place in a block or by a thread (a Lehmer generator over the key)

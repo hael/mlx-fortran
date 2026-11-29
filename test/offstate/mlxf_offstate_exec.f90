@@ -9,7 +9,8 @@
 ! gridding reconstructor refuses the MLX backend and writes the table of its host route (calc_3Drec on the host
 ! fixture), which a team of four fills with the same bytes. The classic strategies run on the host route for both
 ! objectives and every reduction, write their lines, find a team's bytes, and the MLX backend's batch reports its
-! calculator's refusal. The host transform's stub refuses a plan, and the polar calculator FFTW's transform (l_fft).
+! calculator's refusal. The host transform's stub refuses a plan, the polar calculator FFTW's transform (l_fft), and
+! the projector its host backend, for want of FFTW alone.
 ! Exit status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
@@ -139,22 +140,26 @@ call pftc%kill()
 call vol%new([4, 4, 4], 1._real32)
 call check(index(vol%message(), 'built without MLX') > 0, 'projector refuses the MLX backend: '//vol%message())
 call vol%new([4, 4, 4], 1._real32, params=parameters(l_mlx=.false.))
-call check(index(vol%message(), 'no host route') > 0, 'projector has no host route: '//vol%message())
+call check(index(vol%message(), 'projector%new: refused: '//FFTW_MISSING) > 0, 'projector on the host backend is '// &
+    &'refused only for want of FFTW: '//vol%message())
 call vol%kill()
 call rec%new(4)
 call check(index(rec%message(), 'built without MLX') > 0, 'reconstructor_pcg refuses the MLX backend: '//rec%message())
 call rec%new(4, params=parameters(l_mlx=.false.))
-call check(index(rec%message(), 'no host route') > 0, 'reconstructor_pcg has no host route: '//rec%message())
+call check(index(rec%message(), 'reconstructor_pcg%new: refused: '//FFTW_MISSING) > 0, 'reconstructor_pcg on the host '// &
+    &'backend is refused only for want of FFTW: '//rec%message())
 u  = 1._real32
-hu = rec%apply_normal(u)
-call check(size(hu) == 0 .and. index(rec%message(), 'apply_normal: refused') > 0, &
+hu = rec%apply_normal_kernel(u(1:0, 1:0, 1:0))
+call check(size(hu) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused') > 0, &
     &'reconstructor_pcg applies no operator without a reconstructor: '//rec%message())
 call rec%kill()
-! the Cartesian calculator refuses both backends; its optimizer reports the refusal of a calculator it is given
+! the Cartesian calculator refuses the MLX backend, and the host backend only for want of FFTW; its optimizer
+! evaluates nothing on a refused calculator
 call cftc%new(1, 16, 2)
 call check(index(cftc%message(), 'built without MLX') > 0, 'cartft_calc refuses the MLX backend: '//cftc%message())
 call cftc%new(1, 16, 2, params=parameters(l_mlx=.false.))
-call check(index(cftc%message(), 'no host route') > 0, 'cartft_calc has no host route: '//cftc%message())
+call check(index(cftc%message(), 'cartft_calc%new: refused: '//FFTW_MISSING) > 0, 'cartft_calc on the host backend '// &
+    &'is refused only for want of FFTW: '//cftc%message())
 call popt%new(16, 16, 5._real32, 10._real32)
 call check(len(popt%message()) == 0, 'cartft_pose_opt is made without MLX: '//popt%message())
 pb%iptcl  = [1]

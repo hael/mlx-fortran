@@ -18,7 +18,7 @@ use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, ml
 use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, NEIGH_ORDERS, &
                                        OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
-                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym
+                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -31,6 +31,7 @@ use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
 use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
+use mlxf_test_fftw,              only: fftw_available
 implicit none
 private
 public :: run_all_seam_tests
@@ -618,16 +619,17 @@ contains
 
     ! ---- the projector -------------------------------------------------------------------------------------------
 
-    ! a volume and its padded projector; full also pads, transforms and expands (the device arrays); nbad counts
-    ! the refusals
-    subroutine small_projector( vol, vol_pad, full, nbad )
+    ! a volume and its padded projector on the backend l_mlx names; full also pads, transforms and expands (the
+    ! device arrays, or the host's cube); nbad counts the refusals
+    subroutine small_projector( vol, vol_pad, full, nbad, l_mlx )
         type(projector), intent(inout) :: vol, vol_pad
         logical,         intent(in)    :: full
         integer,         intent(inout) :: nbad
+        logical,         intent(in)    :: l_mlx
         real(real32) :: rmat(P_N, P_N, P_N)
-        call vol%new([P_N, P_N, P_N], 1._real32)
+        call vol%new([P_N, P_N, P_N], 1._real32, params=parameters(l_mlx=l_mlx))
         if( len(vol%message()) > 0 ) nbad = nbad + 1
-        call vol_pad%new([2 * P_N, 2 * P_N, 2 * P_N], 1._real32)
+        call vol_pad%new([2 * P_N, 2 * P_N, 2 * P_N], 1._real32, params=parameters(l_mlx=l_mlx))
         if( len(vol_pad%message()) > 0 ) nbad = nbad + 1
         if( .not. full ) return
         rmat          = 0._real32
@@ -638,7 +640,8 @@ contains
         if( len(vol_pad%message()) > 0 .or. .not. vol_pad%is_expanded() ) nbad = nbad + 1
     end subroutine small_projector
 
-    ! the projector's cycles, its refusal of the host backend, and a device state of another type
+    ! the projector's cycles on both backends (the host's make no device object, and without FFTW are refused for
+    ! want of it), and a device state of another type
     subroutine test_projector( dev )
         integer, intent(in) :: dev
         type(projector) :: vol, vol_pad
@@ -647,7 +650,7 @@ contains
         write(*,'(a)') 'test_projector'
         nbad  = 0
         live0 = mlx_live_count()
-        call small_projector(vol, vol_pad, .true., nbad)
+        call small_projector(vol, vol_pad, .true., nbad, .true.)
         call assert_true(mlx_live_count() > live0, device_name(dev)//': an expanded projector holds device arrays')
         call vol_pad%kill()
         call vol%kill()
@@ -655,7 +658,7 @@ contains
         call mlx_synchronize()
         mem0 = mlx_active_memory()
         do i = 1, NCYCLES
-            call small_projector(vol, vol_pad, mod(i, FULL_EVERY) == 0, nbad)
+            call small_projector(vol, vol_pad, mod(i, FULL_EVERY) == 0, nbad, .true.)
             call vol_pad%kill()
             call vol%kill()
         end do
@@ -666,14 +669,35 @@ contains
             &'the live handles as they were')
         call assert_true(mem1 == mem0, device_name(dev)//': projector: 1,000 cycles of new and kill leave the active '// &
             &'memory as it was')
-        ! the toy has no host route: the host backend is refused at new, and no device object is made
-        call vol%new([P_N, P_N, P_N], 1._real32, params=parameters(l_mlx=.false.))
-        call assert_true(index(vol%message(), 'no host route') > 0, device_name(dev)//': projector%new on the host '// &
-            &'backend is refused: the toy has no host route')
-        call assert_true(.not. allocated(vol%ws), device_name(dev)//': a refused projector has no device state')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': a refused projector made no device object')
+        ! the host backend: the same cycles without a device object from new to kill; a build without FFTW refuses
+        ! the projector for want of it
+        if( fftw_available() )then
+            nbad = 0
+            call small_projector(vol, vol_pad, .true., nbad, .false.)
+            call assert_true(.not. allocated(vol%ws) .and. .not. allocated(vol_pad%ws), device_name(dev)// &
+                &': a projector on the host backend has no device state')
+            call assert_true(allocated(vol_pad%cmat_exp), device_name(dev)//': an expanded projector on the host '// &
+                &'backend holds its cube on the host')
+            call vol_pad%kill()
+            call vol%kill()
+            do i = 1, NCYCLES
+                call small_projector(vol, vol_pad, mod(i, FULL_EVERY) == 0, nbad, .false.)
+                call vol_pad%kill()
+                call vol%kill()
+            end do
+            call assert_int(0, nbad, device_name(dev)//': projector on the host backend: every cycle was carried out')
+            call assert_true(.not. allocated(vol_pad%cmat_exp), device_name(dev)//': projector%kill on the host '// &
+                &'backend releases the cube')
+        else
+            call vol%new([P_N, P_N, P_N], 1._real32, params=parameters(l_mlx=.false.))
+            call assert_true(index(vol%message(), FFTW_MISSING) > 0, device_name(dev)//': projector%new on the host '// &
+                &'backend is refused only for want of FFTW: '//vol%message())
+            call assert_true(.not. allocated(vol%ws), device_name(dev)//': a refused projector has no device state')
+        endif
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': a projector on the host backend makes no device '// &
+            &'object')
         ! a device state of another type is refused with a message, and kill still releases it
-        call small_projector(vol, vol_pad, .true., nbad)
+        call small_projector(vol, vol_pad, .true., nbad, .true.)
         call vol_pad%ws%kill()
         deallocate(vol_pad%ws)
         allocate(work_stranger :: vol_pad%ws)
@@ -687,16 +711,16 @@ contains
 
     ! ---- the reconstructor ---------------------------------------------------------------------------------------
 
-    ! a reconstructor of the small box; full also takes accumulators of a uniform density, closes the accumulation
-    ! and applies the operator to a host volume (the device arrays); nbad counts what was refused
-    subroutine small_reconstructor( rec, full, nbad )
+    ! a reconstructor of the small box on the backend l_mlx names; full also takes accumulators of a uniform
+    ! density, closes the accumulation and applies the operator to a host volume; nbad counts what was refused
+    subroutine small_reconstructor( rec, full, nbad, l_mlx )
         type(reconstructor_pcg), intent(inout) :: rec
-        logical,                 intent(in)    :: full
+        logical,                 intent(in)    :: full, l_mlx
         integer,                 intent(inout) :: nbad
         complex(real32)           :: b(R_N + 1, 2 * R_N, 2 * R_N)
         real(real32)              :: d(R_N + 1, 2 * R_N, 2 * R_N), u(R_N, R_N, R_N)
         real(real32), allocatable :: hu(:,:,:)
-        call rec%new(R_N)
+        call rec%new(R_N, params=parameters(l_mlx=l_mlx))
         if( len(rec%message()) > 0 ) nbad = nbad + 1
         if( .not. full ) return
         b          = cmplx(0._real32, 0._real32, real32)
@@ -710,7 +734,8 @@ contains
         if( len(rec%message()) > 0 .or. size(hu) /= R_N**3 ) nbad = nbad + 1
     end subroutine small_reconstructor
 
-    ! the reconstructor's cycles, the operator it hands out, and its refusal of the host backend
+    ! the reconstructor's cycles on both backends (the host's make no device object, and without FFTW are refused
+    ! for want of it), and the operator it hands out
     subroutine test_reconstructor_pcg( dev )
         integer, intent(in) :: dev
         type(reconstructor_pcg), target      :: rec
@@ -720,7 +745,7 @@ contains
         write(*,'(a)') 'test_reconstructor_pcg'
         nbad  = 0
         live0 = mlx_live_count()
-        call small_reconstructor(rec, .true., nbad)
+        call small_reconstructor(rec, .true., nbad, .true.)
         live1 = mlx_live_count()
         call assert_true(live1 > live0, device_name(dev)//': a reconstructor after end_accum holds device arrays')
         ! the operator the engine solves with, opaque: it holds no device object and is let go before the class
@@ -737,7 +762,7 @@ contains
         call mlx_synchronize()
         mem0 = mlx_active_memory()
         do i = 1, NCYCLES
-            call small_reconstructor(rec, mod(i, FULL_EVERY) == 0, nbad)
+            call small_reconstructor(rec, mod(i, FULL_EVERY) == 0, nbad, .true.)
             call rec%kill()
         end do
         call mlx_synchronize()
@@ -747,29 +772,46 @@ contains
             &'leave the live handles as they were')
         call assert_true(mem1 == mem0, device_name(dev)//': reconstructor_pcg: 1,000 cycles of new and kill leave the '// &
             &'active memory as it was')
-        ! the toy has no host route: the host backend is refused at new, no device object is made, and no operator
-        ! is handed out
-        call rec%new(R_N, params=parameters(l_mlx=.false.))
-        call assert_true(index(rec%message(), 'new: refused: the toy has no host route') > 0, device_name(dev)// &
-            &': reconstructor_pcg%new on the host backend is refused: the toy has no host route')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': a refused reconstructor made no device object')
-        call rec%get_pcg_operator(op)
-        call assert_true(.not. allocated(op), device_name(dev)//': a refused reconstructor hands out no operator')
-        call assert_true(index(rec%message(), 'get_pcg_operator: refused: the toy has no host route') > 0, &
-            &device_name(dev)//': and says why: '//rec%message())
-        call rec%kill()
+        ! the host backend: the same cycles without a device object from new to kill, and no operator on device
+        ! vectors to hand out; a build without FFTW refuses the reconstructor for want of it
+        if( fftw_available() )then
+            nbad = 0
+            call small_reconstructor(rec, .true., nbad, .false.)
+            call assert_int(live0, mlx_live_count(), device_name(dev)//': a reconstructor on the host backend after '// &
+                &'end_accum holds no device array')
+            call rec%kill()
+            do i = 1, NCYCLES
+                call small_reconstructor(rec, mod(i, FULL_EVERY) == 0, nbad, .false.)
+                call rec%kill()
+            end do
+            call assert_int(0, nbad, device_name(dev)//': reconstructor_pcg on the host backend: every cycle was '// &
+                &'carried out')
+            call small_reconstructor(rec, .false., nbad, .false.)
+            call rec%get_pcg_operator(op)
+            call assert_true(.not. allocated(op) .and. index(rec%message(), 'get_pcg_operator: refused: the host '// &
+                &'backend has no operator on device vectors') > 0, device_name(dev)//': a reconstructor on the host '// &
+                &'backend hands out no operator on device vectors: '//rec%message())
+            call rec%kill()
+        else
+            call rec%new(R_N, params=parameters(l_mlx=.false.))
+            call assert_true(index(rec%message(), 'new: refused: '//FFTW_MISSING) > 0, device_name(dev)// &
+                &': reconstructor_pcg%new on the host backend is refused only for want of FFTW: '//rec%message())
+            call rec%kill()
+        endif
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': a reconstructor on the host backend makes no '// &
+            &'device object')
     end subroutine test_reconstructor_pcg
 
     ! ---- the Cartesian calculator --------------------------------------------------------------------------------
 
-    ! a Cartesian calculator of the small box; full also sets both references (the device cubes); nbad counts what
-    ! was refused
-    subroutine small_cartft( calc, full, nbad )
+    ! a Cartesian calculator of the small box on the backend l_mlx names; full also sets both references (the
+    ! device cubes, or the host's); nbad counts what was refused
+    subroutine small_cartft( calc, full, nbad, l_mlx )
         type(cartft_calc), intent(inout) :: calc
-        logical,           intent(in)    :: full
+        logical,           intent(in)    :: full, l_mlx
         integer,           intent(inout) :: nbad
         real(real32) :: vol(CF_N, CF_N, CF_N)
-        call calc%new(1, CF_N, 2)
+        call calc%new(1, CF_N, 2, params=parameters(l_mlx=l_mlx))
         if( len(calc%message()) > 0 ) nbad = nbad + 1
         if( .not. full ) return
         vol = 1._real32
@@ -794,7 +836,7 @@ contains
               &[3, 3])
         nbad  = 0
         live0 = mlx_live_count()
-        call small_cartft(calc, .true., nbad)
+        call small_cartft(calc, .true., nbad, .true.)
         call assert_true(mlx_live_count() > live0, device_name(dev)//': a Cartesian calculator with references holds '// &
             &'device arrays')
         call calc%kill()
@@ -802,7 +844,7 @@ contains
         call mlx_synchronize()
         mem0 = mlx_active_memory()
         do i = 1, NCYCLES
-            call small_cartft(calc, mod(i, FULL_EVERY) == 0, nbad)
+            call small_cartft(calc, mod(i, FULL_EVERY) == 0, nbad, .true.)
             call calc%kill()
         end do
         call mlx_synchronize()
@@ -812,12 +854,8 @@ contains
             &'the live handles as they were')
         call assert_true(mem1 == mem0, device_name(dev)//': cartft_calc: 1,000 cycles of new and kill leave the active '// &
             &'memory as it was')
-        ! the toy has no host route: the host backend is refused at new, and no device object is made
-        call calc%new(1, CF_N, 2, params=parameters(l_mlx=.false.))
-        call assert_true(index(calc%message(), 'no host route') > 0, device_name(dev)//': cartft_calc%new on the host '// &
-            &'backend is refused: the toy has no host route')
-        call assert_true(.not. allocated(calc%ws), device_name(dev)//': a refused Cartesian calculator has no device state')
-        ! the optimizer holds no device state: on a refused calculator it evaluates nothing and makes no device object
+        ! the host backend: the same cycles and a transaction of the optimizer, which holds no device state, without
+        ! a device object from new to kill; a build without FFTW refuses it at new, and the optimizer evaluates nothing
         call opt%new(CF_N, CF_N, 1._real32, 10._real32)
         batch%iptcl  = [1]
         batch%state  = [1]
@@ -825,18 +863,42 @@ contains
         batch%rotmat = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, &
                        &1._real64], [3, 3, 1])
         batch%shift  = reshape([0._real64, 0._real64], [2, 1])
-        call opt%refine_pose_batch(calc, batch)
-        call assert_true(batch%passes(1) == 0, device_name(dev)//': cartft_pose_opt evaluates nothing on a refused '// &
-            &'calculator')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': a refused calculator and its optimizer made no '// &
-            &'device object')
+        if( fftw_available() )then
+            nbad = 0
+            call small_cartft(calc, .true., nbad, .false.)
+            call assert_true(.not. allocated(calc%ws), device_name(dev)//': a Cartesian calculator on the host backend '// &
+                &'has no device state')
+            obs = (1._real32, 0._real32)
+            ctf = 1._real32
+            call calc%set_ptcl(1, obs, ctf, [1, CF_N / 2 - 1])
+            call opt%refine_pose_batch(calc, batch)
+            call assert_true(len(opt%message()) == 0 .and. batch%passes(1) > 0, device_name(dev)//': cartft_pose_opt '// &
+                &'evaluates on the host calculator: '//opt%message())
+            call calc%kill()
+            do i = 1, NCYCLES
+                call small_cartft(calc, mod(i, FULL_EVERY) == 0, nbad, .false.)
+                call calc%kill()
+            end do
+            call assert_int(0, nbad, device_name(dev)//': cartft_calc on the host backend: every cycle was carried out')
+        else
+            call calc%new(1, CF_N, 2, params=parameters(l_mlx=.false.))
+            call assert_true(index(calc%message(), FFTW_MISSING) > 0, device_name(dev)//': cartft_calc%new on the host '// &
+                &'backend is refused only for want of FFTW')
+            call assert_true(.not. allocated(calc%ws), device_name(dev)//': a refused Cartesian calculator has no '// &
+                &'device state')
+            call opt%refine_pose_batch(calc, batch)
+            call assert_true(batch%passes(1) == 0, device_name(dev)//': cartft_pose_opt evaluates nothing on a '// &
+                &'refused calculator')
+        endif
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': a Cartesian calculator on the host backend and '// &
+            &'its optimizer make no device object')
         ! the fused form's kernel objects are the calculator's too: kill releases them with the rest (where MLX
         ! builds the kernel)
         l_fused = cartft_kernel_source_available()
         if( dev == MLX_DEVICES%gpu .and. .not. l_fused ) write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel '//&
             &'here: the fused pose evaluation'
         if( dev == MLX_DEVICES%gpu .and. l_fused )then
-            call small_cartft(calc, .true., nbad)
+            call small_cartft(calc, .true., nbad, .true.)
             call calc%set_eval_form(CARTFT_FORMS%fused)
             obs = (1._real32, 0._real32)
             ctf = 1._real32
@@ -851,7 +913,7 @@ contains
                 &'objects')
         endif
         ! a device state of another type is refused with a message, and kill still releases it
-        call small_cartft(calc, .false., nbad)
+        call small_cartft(calc, .false., nbad, .true.)
         call calc%ws%kill()
         deallocate(calc%ws)
         allocate(work_stranger :: calc%ws)

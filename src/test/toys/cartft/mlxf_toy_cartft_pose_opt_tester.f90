@@ -4,7 +4,8 @@
 ! oracle's solve from the same start ends. Rotation errors are 2 asin(|R - R_true|_F / (2 sqrt 2)) radians, shift
 ! errors Euclidean pixels. Seed 1 is held to the ceiling and calibrates; seeds 2 and 3 are judged at
 ! CARTFT_POSE_FLOOR_FACTOR times the frozen number; the correlation's noise-free recovery has a fixed ceiling instead. A
-! particle's result depends neither on its batch nor on the team.
+! particle's result depends neither on its batch nor on the team. On the host backend one thread carries each
+! particle's solve to its end, judged by the same numbers.
 module mlxf_toy_cartft_pose_opt_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
@@ -14,7 +15,8 @@ use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CAR
                                      CARTFT_NOISY_SHIFT, CARTFT_CEIL_REC, CARTFT_CEIL_NOISY, CARTFT_CEIL_REC_CC, &
                                      CARTFT_POSE_FLOOR_FACTOR, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_SOLVE_TOL, &
                                      CARTFT_OBJ_ERR, POLAR_ROW_FACTOR, LM_REQUEST_NONE, ELEM_SEED_CALIBRATION, &
-                                     ELEM_SEEDS_JUDGED, cartft_fixture, cartft_pose_batch, lm_options
+                                     ELEM_SEEDS_JUDGED, parameters, cartft_fixture, cartft_pose_batch, lm_options
+use mlxf_test_fftw,            only: fftw_available
 use mlxf_toy_lm_solver,        only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
 use mlxf_toy_cartft_calc,      only: cartft_calc
 use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
@@ -30,6 +32,8 @@ public :: run_all_cartft_pose_opt_tests
 
 ! the team of the independence check
 integer,      parameter :: NTEAM            = 4
+! the host backend among the calculator's evaluation forms (CARTFT_FORMS holds the device's)
+integer,      parameter :: FORM_HOST        = 0
 ! the oracle's solve: its parameter scaling, its step caps and its two short-step stops
 real(real64), parameter :: ORACLE_SCALE(5)  = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
 real(real64), parameter :: ORACLE_ROT_CAP   = 0.1_real64
@@ -66,6 +70,24 @@ contains
         write(*,'(a)') '**** running all cartft_pose_opt tests ****'
         call test_solve_alone('euclid')
         call test_solve_alone('cc')
+        if( fftw_available() )then
+            write(*,'(a)') '  on the host backend'
+            call test_recovery(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, FORM_HOST)
+            call test_recovery(OBJFUN_CC, ELEM_SEED_CALIBRATION, FORM_HOST)
+            call test_noisy(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, FORM_HOST)
+            call test_noisy(OBJFUN_CC, ELEM_SEED_CALIBRATION, FORM_HOST)
+            do j = 1, size(ELEM_SEEDS_JUDGED)
+                call test_recovery(OBJFUN_EUCLID, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+                call test_recovery(OBJFUN_CC, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+                call test_noisy(OBJFUN_EUCLID, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+                call test_noisy(OBJFUN_CC, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+            end do
+            call test_independence(OBJFUN_EUCLID, FORM_HOST)
+            call test_independence(OBJFUN_CC, FORM_HOST)
+            call test_shell_residual(FORM_HOST)
+        else
+            write(*,'(a)') 'SKIP: built without FFTW: the pose optimizer on the host backend'
+        endif
         call test_devices(devs)
         original = mlx_default_device()
         l_fused  = cartft_kernel_source_available()
@@ -94,7 +116,7 @@ contains
                 if( devs(i) == MLX_DEVICES%gpu ) call test_repeatability(form)
             end do
             call test_rotation_only()
-            call test_shell_residual()
+            call test_shell_residual(CARTFT_FORMS%graph)
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_cartft_pose_opt_tests
@@ -190,6 +212,7 @@ contains
         character(len=16)         :: label
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
+        if( form == FORM_HOST ) label = trim(label)//' host'
         write(*,'(a,i0)') 'test_recovery '//trim(label)//' seed ', seed
         fx = cartft_recovery_fixture(prob, objfun, seed)
         call run_batch(fx, calc, opt, run_setup(CARTFT_TRS, form), batch)
@@ -254,6 +277,7 @@ contains
         character(len=16)         :: label
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
+        if( form == FORM_HOST ) label = trim(label)//' host'
         write(*,'(a,i0)') 'test_noisy '//trim(label)//' seed ', seed
         fx = cartft_noisy_fixture(prob, objfun, seed)
         call run_batch(fx, calc, opt, run_setup(CARTFT_TRS, form), batch)
@@ -313,7 +337,8 @@ contains
 
     ! the residual's power by shell at each committed pose against shell sums formed in double precision from the
     ! oracle's model there
-    subroutine test_shell_residual
+    subroutine test_shell_residual( form )
+        integer, intent(in) :: form
         type(cartft_pose_opt)     :: opt
         type(cartft_calc)         :: calc
         type(cartft_fixture)      :: fx
@@ -324,7 +349,7 @@ contains
         integer                   :: i
         write(*,'(a)') 'test_shell_residual'
         fx = cartft_recovery_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
-        call run_batch(fx, calc, opt, run_setup(CARTFT_TRS, CARTFT_FORMS%graph), batch)
+        call run_batch(fx, calc, opt, run_setup(CARTFT_TRS, form), batch)
         call assert_true(allocated(batch%shell_residual), 'the batch returns the residual''s power by shell')
         if( .not. allocated(batch%shell_residual) ) return
         worst = 0._real64
@@ -380,9 +405,14 @@ contains
         type(run_setup),         intent(in)    :: setup
         type(cartft_pose_batch), intent(out)   :: batch
         real(real64) :: kernels(2)
-        call calc%new(1, fx%box, fx%nptcls)
-        call cartft_fixture_load(fx, calc)
-        call calc%set_eval_form(setup%form)
+        if( setup%form == FORM_HOST )then
+            call calc%new(1, fx%box, fx%nptcls, params=parameters(l_mlx=.false.))
+            call cartft_fixture_load(fx, calc)
+        else
+            call calc%new(1, fx%box, fx%nptcls)
+            call cartft_fixture_load(fx, calc)
+            call calc%set_eval_form(setup%form)
+        endif
         call opt%new(fx%box, fx%box, setup%trs, CARTFT_ROTATION_BOUND)
         call batch_of(fx, batch)
         call opt%refine_pose_batch(calc, batch)

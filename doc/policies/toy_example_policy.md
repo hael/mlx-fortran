@@ -161,6 +161,12 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
    - The twin `<name>_mlx` of a mirrored procedure may keep SIMPLE's dummy list (rule `arity`).
 4. **The backend is chosen at `new`,** from the member `l_mlx` of the toy's `parameters` record (an addition:
    the name of SIMPLE's parameter is the maintainer's). It defaults to true. No environment variable is read.
+   Every toy class has both backends: no `new` answers "the toy has no host route". A host route is plain Fortran
+   in single precision under OpenMP in the shape of SIMPLE's procedure, with FFTW (`mlxf_test_fftw`, test code
+   only) where it transforms; it is held to its toy's oracle at a bound frozen before it was timed, and it is the
+   toy's CPU route of one workflow of `scripts/run_workflow.sh` (`match`, `reproject`, `pose`, `insert`, `pcg`),
+   beside which the same workflow runs with the GPU ([the comparison](../algorithms/13_cpu_and_gpu.md)). A host
+   route's time is the toy's; none is SIMPLE's. The routes, class by class:
    - The polar calculator has a host route: `score_block_posterior` is a miniature of SIMPLE's block kernel in
      single precision, and `fill_tab_range` selects once between the host branch (the blocks under
      `!$omp parallel do`, as SIMPLE's) and the MLX branch (serial submission and collection). The member `l_fft`
@@ -170,16 +176,51 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      `PFTC_BLOCK_NR` rows per execution, one plan shared by the team, each thread on its own buffers). With
      `l_fft` the host route is held to the oracle at the direct sum's bounds and is timed, as the toy's CPU route
      of the workflow `match` (`scripts/run_workflow.sh`); no speed of SIMPLE's is claimed from it. Without FFTW a
-     calculator asked for `l_fft` is refused with the message that names the install.
-   - The projector and the reconstructor have no host route: with `l_mlx` false their `new` is refused with
-     "the toy has no host route". The reconstructor's five operator procedures (`mask_mul`, `apply_normal`,
-     `apply_normal_kernel`, `apply_precond`, `dot_real_volume`) keep SIMPLE's host arrays: each sends its
-     volume to the device, applies the device form and brings the result back.
-   - The Cartesian calculator `cartft_calc` has no host route either (refused with "the toy has no host route";
-     SIMPLE's host kernel is validated by SIMPLE's testers). Its optimizer `cartft_pose_opt` is host code with no
-     device state and no switch: it drives the calculator it is given and reports that calculator's refusal; its
-     resumable engine `mlxf_toy_lm_solver` (SIMPLE's `lm_solve` with the evaluation the caller's) runs without
-     MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
+     calculator asked for `l_fft` is refused with the message that names the install. `l_fft` also chooses the
+     memoization's forward transforms of the particles and of the host route's references, on either backend
+     (the memoization is host code): FFTW's batched transforms of a particle's or a reference's rings, one plan
+     shared by the team and each thread on its own buffers, as SIMPLE memoizes; the direct sums in double stay
+     the default.
+   - The projector has a host route: `pad_fft` is FFTW's forward 3D transform in single precision divided by
+     M³ (planned at `new`, as SIMPLE's image plans), `expand_cmat` fills SIMPLE's `cmat_exp` on the host by the
+     cyclic maps with the Friedel mate, under the team, and `fproject_polar_batch_opt` gathers every sample from
+     its 27 voxels in `fproject_polar_batch_opt_kernel`, one direction per iteration of the team's loop, with the
+     device kernel's window arithmetic in single precision. `vol_pad2ref_pfts_opt` then sets the calculator's
+     references on its host route. The forms, the tiles and the resident bank are the MLX backend's and are
+     refused on the host; without FFTW a projector on the host backend is refused with the message that names
+     the install. The route is held to the projection oracle at the fixtures' and the chain's frozen bounds and
+     is timed as the toy's CPU route of the workflow `reproject`; no speed of SIMPLE's is claimed from it.
+   - The PCG reconstructor `reconstructor_pcg` has a host route. Its five operator procedures (`mask_mul`,
+     `apply_normal`, `apply_normal_kernel`, `apply_precond`, `dot_real_volume`) take and return SIMPLE's host
+     arrays on both backends. On the MLX backend each sends its volume to the device, applies the device form
+     and brings the result back. On the host backend they are SIMPLE's: the volume is embedded at the centre of
+     the padded cube and transformed by FFTW in single precision (the two plans of the cube at twice the box are
+     made at `new`, for `nthr` threads), the half spectrum is multiplied by the kernel's or the preconditioner's
+     spectrum under the team, transformed back and cropped; the inner product is the sum of the double products.
+     `set_raw_accum` keeps the accumulators on the host and `end_accum` makes the right-hand side, both spectra
+     and the ridge's scale there (SIMPLE's `fold_and_ifft`, `finalize_density_accum`, `finalize_khat`,
+     `calibrate_kernel`); `solve_accum` solves with the host engine. `get_pcg_operator` hands out the operator on
+     device vectors and is refused on the host backend, whose operator is the five procedures. Without FFTW a
+     reconstructor on the host backend is refused with the message that names the install. The route is held to
+     the reconstruction oracle at the device route's frozen bounds and is timed as the toy's CPU route of the
+     workflow `pcg`; no speed of SIMPLE's is claimed from it.
+   - The Cartesian calculator `cartft_calc` has a host route: `set_ref` transforms the padded weighted cube with
+     FFTW in single precision (planned at `new`) and expands it on the host under the team, so that a tap needs
+     no wrap and no conjugate; `pose_normal_terms` is the evaluation of one particle at one pose in SIMPLE's loop
+     over the half plane of the slot's band (the rows and the shift's phase tables in double precision rounded
+     once, the 27-voxel gather with its derivatives and each pixel's products in single precision, the 23 or 27
+     sums in double precision, SIMPLE's finalisers), and `pose_normal_terms_batch` runs one entry per iteration
+     of the team's loop. On the host each slot is evaluated on its own band and objective (the batch's common
+     band is the device's need); the forms, the tiles and the kernel's launch are the MLX backend's and are
+     refused. Without FFTW a calculator on the host backend is refused with the message that names the install.
+     Its optimizer `cartft_pose_opt` is host code with no device state and no switch of its own: on a calculator
+     with device state it runs the transactions of a batch in lockstep, on one without it evaluates the seeds and
+     then carries each particle's solve to its end on one thread of the team (one particle per iteration, as
+     SIMPLE's thread does), so that a particle's result depends neither on its batch nor on the team; it reports
+     the calculator's refusal. The route is held to the pose oracle at the device route's frozen bounds and is
+     timed as the toy's CPU route of the workflow `pose`; no speed of SIMPLE's is claimed from it. The
+     optimizer's resumable engine `mlxf_toy_lm_solver` (SIMPLE's `lm_solve` with the evaluation the caller's)
+     runs without MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
      team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. The batch
@@ -194,9 +235,13 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      the off-state program writes its table (`mlxf_reconstructor_host_fixture`), which
      `scripts/check_toy_offstate.sh --exec` compares with `mlxf_test_exec suite=reconstructor_host`.
 5. **A device engine beside a host module.** Where SIMPLE's module would gain a device engine beside its host
-   one, the toy has two modules: `mlxf_toy_pcg_solver` keeps the host record (`pcg_solver_outcome`), and the
-   device module `mlxf_toy_pcg_solver_mlx` has the operator and `pcg_solve` on device vectors. Both stand
-   beside `simple_pcg_solver` in the mirror ledger.
+   one, the toy has two modules: `mlxf_toy_pcg_solver` is SIMPLE's host engine (the abstract `pcg_operator` on
+   contiguous rank-1 host vectors, `pcg_solve` with its scalars and inner products in double, and the record
+   `pcg_solver_outcome`), and the device module `mlxf_toy_pcg_solver_mlx` has the operator and `pcg_solve` on
+   device vectors, which fill the same record. Both stand beside `simple_pcg_solver` in the mirror ledger; a
+   module that needs both engines renames one on import. Where SIMPLE stops (sizes, options, a zero right-hand
+   side, a preconditioner that is not positive), both engines return with the solution as it came and the
+   reason in the record.
 6. **The build without MLX is proved by the compiler.** `test/offstate/` is a CMake project of its own: the
    host and glue files the seam ledger names, compiled without `USE_MLX`, with no path to the library's modules
    and no link to it. `scripts/check_toy_offstate.sh` builds it in Debug and Release and runs its program,

@@ -5,9 +5,11 @@
 ! its error over f0; the gradient, the largest of |g - go| / sqrt(2 G(a,a) f0); the matrix, the largest of
 ! |H - Ho| / sqrt(Ho(a,a) Ho(b,b)); the scale, its relative error; the shift terms as the gradient and the matrix.
 ! Seed 1 is held to the ceiling and calibrates; seeds 2 and 3 are judged at POLAR_ROW_FACTOR times the frozen number.
+! The host backend is judged by the same measures: on seed 1 within the frozen numbers themselves.
 module mlxf_toy_cartft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
+use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
 use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
 use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
                                      CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_POSE_FLOOR_FACTOR, &
@@ -16,7 +18,8 @@ use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CAR
                                      CARTFT_CEIL_SMALL, CARTFT_CEIL_SIZES, CARTFT_PARTIALS_GRID, CARTFT_TILE_DEFAULT, &
                                      CARTFT_PARTIALS, POLAR_ROW_FACTOR, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, &
                                      parameters, cartft_fixture, cartft_term_errors, cartft_pose_batch, &
-                                     cartft_pose_terms
+                                     cartft_pose_terms, FFTW_MISSING
+use mlxf_test_fftw,            only: fftw_available
 use mlxf_toy_cartft_calc,      only: cartft_calc
 use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
@@ -36,6 +39,9 @@ real(real64), parameter :: TIE_MARGIN = 1.e-6_real64
 ! the clamp's bounds as SIMPLE states them
 real(real64), parameter :: CLAMP_LOW  = 0.05_real64
 real(real64), parameter :: CLAMP_HIGH = 20._real64
+! the host backend among the evaluation's forms (CARTFT_FORMS holds the device's), and the team of its check
+integer,      parameter :: FORM_HOST  = 0
+integer,      parameter :: NTEAM      = 4
 
 contains
 
@@ -44,6 +50,22 @@ contains
         integer              :: i, original, j
         logical              :: l_fused
         write(*,'(a)') '**** running all cartft_calc tests ****'
+        call test_host_lifecycle()
+        if( fftw_available() )then
+            write(*,'(a)') '  on the host backend'
+            call test_terms(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, FORM_HOST)
+            call test_terms(OBJFUN_CC, ELEM_SEED_CALIBRATION, FORM_HOST)
+            do j = 1, size(ELEM_SEEDS_JUDGED)
+                call test_terms(OBJFUN_EUCLID, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+                call test_terms(OBJFUN_CC, ELEM_SEEDS_JUDGED(j), FORM_HOST)
+            end do
+            call test_near_tie(FORM_HOST)
+            call test_shell_residual(FORM_HOST)
+            call test_host_teams(OBJFUN_EUCLID)
+            call test_host_teams(OBJFUN_CC)
+        else
+            write(*,'(a)') 'SKIP: built without FFTW: the host backend of the Cartesian calculator'
+        endif
         call test_devices(devs)
         original = mlx_default_device()
         l_fused  = cartft_kernel_source_available()
@@ -58,7 +80,7 @@ contains
                 call test_terms(OBJFUN_CC, ELEM_SEEDS_JUDGED(j), CARTFT_FORMS%graph)
             end do
             call test_near_tie(CARTFT_FORMS%graph)
-            call test_shell_residual()
+            call test_shell_residual(CARTFT_FORMS%graph)
             if( devs(i) == MLX_DEVICES%gpu )then
                 call test_repeatability(OBJFUN_EUCLID, CARTFT_FORMS%graph)
                 call test_repeatability(OBJFUN_CC, CARTFT_FORMS%graph)
@@ -89,6 +111,17 @@ contains
         integer              :: i, original, j, k, form
         logical              :: l_fused
         write(*,'(a)') '**** running all cartft_calc_n64 tests ****'
+        if( fftw_available() )then
+            write(*,'(a)') '  on the host backend'
+            call test_middle(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, .false., FORM_HOST)
+            call test_middle(OBJFUN_CC, ELEM_SEED_CALIBRATION, .false., FORM_HOST)
+            do j = 1, size(ELEM_SEEDS_JUDGED)
+                call test_middle(OBJFUN_EUCLID, ELEM_SEEDS_JUDGED(j), .false., FORM_HOST)
+                call test_middle(OBJFUN_CC, ELEM_SEEDS_JUDGED(j), .false., FORM_HOST)
+            end do
+        else
+            write(*,'(a)') 'SKIP: built without FFTW: the host backend of the Cartesian calculator'
+        endif
         call test_devices(devs)
         original = mlx_default_device()
         l_fused  = cartft_kernel_source_available()
@@ -115,18 +148,13 @@ contains
     ! the refusals of the calculator, each with its message, and the release of every handle at kill
     subroutine test_refusals
         type(cartft_calc)         :: calc
-        type(parameters)          :: params
         type(cartft_fixture)      :: fx
         type(oracle_pose_problem) :: prob
         type(cartft_pose_batch)   :: batch
         type(cartft_pose_terms)   :: terms
         integer                   :: live0
         write(*,'(a)') 'test_refusals'
-        live0        = mlx_live_count()
-        params%l_mlx = .false.
-        call calc%new(1, 16, 2, params)
-        call assert_true(index(calc%message(), 'the toy has no host route') > 0, &
-            &'cartft_calc refuses the host backend: the toy has no host route')
+        live0 = mlx_live_count()
         call calc%new(1, 15, 2)
         call assert_true(index(calc%message(), 'refused') > 0, 'cartft_calc refuses an odd box')
         fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
@@ -157,6 +185,100 @@ contains
         call assert_true(mlx_live_count() == live0, 'kill releases every handle of the calculator')
     end subroutine test_refusals
 
+    ! the host backend's life: made, loaded and evaluated without an MLX array, its refusals with their messages,
+    ! nothing left after kill; without FFTW its new is refused with the line that names the install
+    subroutine test_host_lifecycle
+        type(cartft_calc)         :: calc
+        type(parameters)          :: params
+        type(cartft_fixture)      :: fx
+        type(oracle_pose_problem) :: prob
+        type(cartft_pose_batch)   :: batch
+        type(cartft_pose_terms)   :: terms
+        real(real64)              :: f, g(5), h(5, 5)
+        integer                   :: live0
+        write(*,'(a)') 'test_host_lifecycle'
+        live0        = mlx_live_count()
+        params%l_mlx = .false.
+        call calc%new(1, 16, 2, params)
+        if( .not. fftw_available() )then
+            call assert_true(index(calc%message(), FFTW_MISSING) > 0, 'without FFTW the host calculator is refused '// &
+                &'with the line that names the install')
+            return
+        endif
+        call assert_true(len(calc%message()) == 0, 'the host calculator is made: '//calc%message())
+        params%nthr = 0
+        call calc%new(1, 16, 2, params)
+        call assert_true(index(calc%message(), 'at least one thread') > 0, 'a host team of no thread is refused')
+        params%nthr = 1
+        fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
+        call calc%new(1, fx%box, fx%nptcls, params)
+        call cartft_batch_of(fx, [1], batch)
+        call calc%pose_normal_terms_batch(batch, terms)
+        call assert_true(index(calc%message(), 'reference is not set') > 0 .and. ieee_is_nan(terms%objective(1)), &
+            &'a host evaluation before set_ref is refused with NaN terms')
+        call cartft_fixture_load(fx, calc)
+        call assert_true(len(calc%message()) == 0, 'the host calculator is loaded: '//calc%message())
+        call calc%pose_normal_terms(1, .true., fx%nptcls + 1, fx%rot(:, :, 1, 1), fx%shift(:, 1, 1), f, g, h)
+        call assert_true(index(calc%message(), 'out of range') > 0 .and. ieee_is_nan(f), &
+            &'a host evaluation of a slot out of range is refused with NaN terms')
+        call calc%pose_normal_terms(1, .true., 1, fx%rot(:, :, 1, 1), fx%shift(:, 1, 1), f, g, h)
+        call assert_true(len(calc%message()) == 0 .and. .not. ieee_is_nan(f), 'the next host evaluation clears the message')
+        ! a slot of another band is evaluated on its own band: the batch's common band is the device's need
+        call calc%set_ptcl(2, fx%obs(:, :, 2), fx%ctf, fx%half(2), [2, fx%kfromto(2)])
+        call cartft_batch_of(fx, [1, 2], batch)
+        call calc%pose_normal_terms_batch(batch, terms)
+        call assert_true(len(calc%message()) == 0 .and. calc%ptcl_is_valid(2) .and. .not. ieee_is_nan(terms%objective(2)), &
+            &'the host evaluates each slot on its own band')
+        call calc%set_eval_form(CARTFT_FORMS%graph)
+        call assert_true(index(calc%message(), 'refused') > 0, 'the host calculator has no evaluation form to set')
+        call assert_true(mlx_live_count() == live0, 'the host calculator makes no MLX array')
+        call calc%kill()
+        call assert_true(.not. calc%ref_exists(1, .true.), 'kill leaves no host calculator')
+        call prob%kill()
+    end subroutine test_host_lifecycle
+
+    ! the host's terms of the small fixture's batch do not depend on the team: NTEAM threads against one, bit for bit
+    subroutine test_host_teams( objfun )
+        integer, intent(in) :: objfun
+        type(cartft_calc)         :: calc
+        type(cartft_fixture)      :: fx
+        type(oracle_pose_problem) :: prob
+        type(cartft_pose_batch)   :: batch
+        type(cartft_pose_terms)   :: t1, tn
+        integer                   :: i, nthr0
+        write(*,'(a)') 'test_host_teams'
+        fx = cartft_terms_fixture(prob, objfun, ELEM_SEED_CALIBRATION)
+        call new_calc(fx, FORM_HOST, calc)
+        call cartft_batch_of(fx, [(i, i = 1, fx%nptcls * fx%npose)], batch)
+        nthr0 = omp_get_max_threads()
+        call omp_set_num_threads(1)
+        call calc%pose_normal_terms_batch(batch, t1, shells=.true.)
+        call omp_set_num_threads(NTEAM)
+        call calc%pose_normal_terms_batch(batch, tn, shells=.true.)
+        call omp_set_num_threads(nthr0)
+        call assert_true(all(bits_equal(t1%objective, tn%objective)) .and. all(bits_equal(t1%gradient, tn%gradient)) &
+            &.and. all(bits_equal(t1%hessian, tn%hessian)) .and. all(bits_equal(t1%shell_residual, tn%shell_residual)), &
+            &'the host''s terms of a team of four are one thread''s, bit for bit')
+        call calc%kill()
+        call prob%kill()
+    end subroutine test_host_teams
+
+    ! a new calculator of the fixture on form's backend (the host for FORM_HOST), loaded, its form set
+    subroutine new_calc( fx, form, calc )
+        type(cartft_fixture), intent(in)    :: fx
+        integer,              intent(in)    :: form
+        type(cartft_calc),    intent(inout) :: calc
+        if( form == FORM_HOST )then
+            call calc%new(1, fx%box, fx%nptcls, params=parameters(l_mlx=.false.))
+            call cartft_fixture_load(fx, calc)
+        else
+            call calc%new(1, fx%box, fx%nptcls)
+            call cartft_fixture_load(fx, calc)
+            call calc%set_eval_form(form)
+        endif
+        call assert_true(len(calc%message()) == 0, 'the calculator is made and loaded: '//calc%message())
+    end subroutine new_calc
+
     ! the normal terms of every particle and pose of the small fixture of objfun on seed seed, in one batch and
     ! entry by entry, with predict at the planted poses and, for the Euclidean particles, the clamp
     subroutine test_terms( objfun, seed, form )
@@ -169,11 +291,10 @@ contains
         character(len=16)         :: label
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
+        if( form == FORM_HOST ) label = trim(label)//' host'
         write(*,'(a,i0)') 'test_terms '//trim(label)//' seed ', seed
         fx = cartft_terms_fixture(prob, objfun, seed)
-        call calc%new(1, fx%box, fx%nptcls)
-        call cartft_fixture_load(fx, calc)
-        call calc%set_eval_form(form)
+        call new_calc(fx, form, calc)
         call cartft_measure_terms(fx, prob, calc, err)
         call cartft_measure_shift_terms(fx, prob, calc, err)
         call cartft_measure_predict(fx, calc, err)
@@ -192,6 +313,12 @@ contains
         call cartft_judge(trim(label)//' gradient', err%grad, [CARTFT_GRAD_ERR, fac], CARTFT_CEIL_SMALL, seed)
         call cartft_judge(trim(label)//' matrix', err%mat, [CARTFT_MAT_ERR, fac], CARTFT_CEIL_SMALL, seed)
         call cartft_judge(trim(label)//' scale', err%scale, [CARTFT_SCALE_ERR, fac], CARTFT_CEIL_SMALL, seed)
+        ! the host route on the calibration seed: within the frozen numbers themselves
+        if( form == FORM_HOST .and. seed == ELEM_SEED_CALIBRATION )then
+            call assert_true(err%obj <= CARTFT_OBJ_ERR, 'the host''s objective within its frozen bound ('//trim(label)//')')
+            call assert_true(err%grad <= CARTFT_GRAD_ERR, 'the host''s gradient within its frozen bound ('//trim(label)//')')
+            call assert_true(err%mat <= CARTFT_MAT_ERR, 'the host''s matrix within its frozen bound ('//trim(label)//')')
+        endif
         call calc%kill()
         call prob%kill()
     end subroutine test_terms
@@ -265,9 +392,7 @@ contains
         call assert_true(abs(loc - 4.5_real64) < TIE_MARGIN, 'the tie pose puts a coordinate within 1e-6 of 4.5')
         fx%rot(:, :, 2, 1) = r
         fx%shift(:, 2, 1)  = 0._real64
-        call calc%new(1, fx%box, fx%nptcls)
-        call cartft_fixture_load(fx, calc)
-        call calc%set_eval_form(form)
+        call new_calc(fx, form, calc)
         call cartft_measure_terms(fx, prob, calc, err)
         ! the fused form's terms are judged at CARTFT_POSE_FLOOR_FACTOR times the graph form's frozen numbers
         fac = merge(CARTFT_POSE_FLOOR_FACTOR, POLAR_ROW_FACTOR, form == CARTFT_FORMS%fused)
@@ -279,7 +404,8 @@ contains
     end subroutine test_near_tie
 
     ! the residual's power by shell against shell sums formed in double precision from the oracle's model
-    subroutine test_shell_residual
+    subroutine test_shell_residual( form )
+        integer, intent(in) :: form
         type(cartft_calc)         :: calc
         type(cartft_fixture)      :: fx
         type(oracle_pose_problem) :: prob
@@ -288,8 +414,7 @@ contains
         integer                   :: i, p
         write(*,'(a)') 'test_shell_residual'
         fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
-        call calc%new(1, fx%box, fx%nptcls)
-        call cartft_fixture_load(fx, calc)
+        call new_calc(fx, form, calc)
         allocate(sr(fx%kfromto(1):fx%kfromto(2)))
         worst = 0._real64
         do i = 1, fx%nptcls
@@ -402,11 +527,10 @@ contains
         integer                   :: j
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
+        if( form == FORM_HOST ) label = trim(label)//' host'
         write(*,'(a,i0)') 'test_middle '//trim(label)//' seed ', seed
         fx = cartft_middle_fixture(prob, objfun, seed)
-        call calc%new(1, fx%box, fx%nptcls)
-        call cartft_fixture_load(fx, calc)
-        call calc%set_eval_form(form)
+        call new_calc(fx, form, calc)
         call cartft_measure_terms(fx, prob, calc, err)
         call cartft_measure_shift_terms(fx, prob, calc, err)
         call cartft_measure_predict(fx, calc, err)

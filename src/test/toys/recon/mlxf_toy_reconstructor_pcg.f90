@@ -1,22 +1,21 @@
 !@descr: the toy reconstructor_pcg (test only): a miniature of SIMPLE's PCG reconstruction from the raw accumulators to the map
 ! The type, its procedures and their dummy arguments carry SIMPLE's names; scripts/toy_mirror.txt lists each as
 ! mirrored or as an addition. SIMPLE's reconstructor_pcg extends pcg_lattice; the toy has the one type, with the
-! lattice's members it reads public as in SIMPLE. The host keeps SIMPLE's host work: the envelopes, the soft window
-! and its mask, the density's shell statistics, the window at the start and at the exit. All MLX state is the
-! component ws, made in new and released in kill; this module sees it as class(device_work) and imports no MLX
-! name, and the glue submodule mlxf_toy_reconstructor_pcg_mlx holds what needs the device: the device forms of the
-! operator, the adapter the engine solves through, and the transfers. The five procedures of the operator
-! (mask_mul, apply_normal, apply_normal_kernel, apply_precond, dot_real_volume) take and return host arrays, as
-! SIMPLE's do: each sends its volume to the device, applies the device form and brings the result back. The toy
-! has no host route: a reconstructor is made on the MLX backend or refused.
+! lattice's members it reads public as in SIMPLE. Both backends keep SIMPLE's host work: the envelopes, the soft
+! window and its mask, the density's shell statistics, the window at the start and at the exit. On the MLX backend
+! all device state is the component ws (class(device_work); this module imports no MLX name) and the glue submodule
+! mlxf_toy_reconstructor_pcg_mlx holds what needs the device; the operator's five procedures then send a host
+! volume to the device and bring the result back. On the host backend the spectra, the right-hand side and the
+! operator are SIMPLE's, on host arrays with FFTW's transforms of the padded lattice, solved by the host engine.
 module mlxf_toy_reconstructor_pcg
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PCG_XTOL, PCG_RESID_REPLACE, PCG_RHO_FLOOR_FRAC, &
                                 PCG_RHO_SAMPLED_FRAC, PCG_SUPPORT_DIV_MIN, PCG_ENVELOPE_FLOOR, PCG_STOP_INDEFINITE, &
                                 pcg_solver_options, parameters
+use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
 use mlxf_toy_device_work, only: device_work
-use mlxf_toy_pcg_solver,  only: pcg_solver_outcome
+use mlxf_toy_pcg_solver,  only: pcg_solver_outcome, pcg_host_operator => pcg_operator, pcg_host_solve => pcg_solve
 implicit none
 
 public :: reconstructor_pcg
@@ -29,8 +28,10 @@ real(real64),     parameter :: SOFT_EDGE                = 6._real64
 integer,          parameter :: DATA_SCALE_NATIVE_SHELLS = 6
 ! the stages timed: the density's statistics, the finalisation's graph and wait, the engine, the map's copy
 integer,          parameter :: NSTAGES                  = 4
-! what a procedure that needs the device answers on the host backend
-character(len=*), parameter :: NO_HOST_ROUTE            = 'refused: the toy has no host route'
+
+! what the host backend answers when asked for the operator on device vectors
+character(len=*), parameter :: NO_DEVICE_OPERATOR = 'refused: the host backend has no operator on device '// &
+    &'vectors; its operator is the five host procedures'
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. The lattice's (public, as pcg_lattice's are
 ! in SIMPLE): the native and padded boxes, the padding factor and offset, the native Nyquist radius, padsc =
@@ -38,7 +39,10 @@ character(len=*), parameter :: NO_HOST_ROUTE            = 'refused: the toy has 
 ! the hard support, the soft window. The reconstructor's: the ridge, absolute or relative to the data scale, the
 ! envelope and its guarded reciprocal on the native box, the state flags. The toy's own: msg, the reason of the
 ! last refusal; nwaits, the host's waits; stage_s, the stages' seconds; l_mlx, the backend taken at new; ws, the
-! device state
+! device state. The host backend's, under SIMPLE's names where it has them: nthr, the threads of its transforms;
+! plan_fwd and plan_bwd, the padded lattice's transforms; rwork and cwork, the padded work cube and its half
+! spectrum (SIMPLE's work image); b_work and acc_work, the raw accumulators until end_accum; Khat and precond, the
+! kernel's and the preconditioner's spectra; b_rhs, the right-hand side
 type :: reconstructor_pcg
     private
     integer,                           public              :: box     = 0
@@ -68,6 +72,16 @@ type :: reconstructor_pcg
     real(real64)                                           :: stage_s(NSTAGES) = 0._real64
     character(len=:),                  allocatable         :: msg
     class(device_work),                allocatable         :: ws
+    integer                                                :: nthr      = 1
+    type(fftw_plan),                   allocatable         :: plan_fwd
+    type(fftw_plan),                   allocatable         :: plan_bwd
+    real(real32),                      allocatable         :: rwork(:,:,:)
+    complex(real32),                   allocatable         :: cwork(:,:,:)
+    complex(real32),                   allocatable         :: b_work(:,:,:)
+    real(real32),                      allocatable         :: acc_work(:,:,:)
+    real(real32),                      allocatable         :: Khat(:,:,:)
+    real(real32),                      allocatable         :: precond(:,:,:)
+    real(real32),                      allocatable         :: b_rhs(:,:,:)
   contains
     procedure          :: new
     procedure          :: kill
@@ -99,6 +113,16 @@ type :: reconstructor_pcg
     procedure, private, nopass :: solve_stopped
     final              :: reconstructor_pcg_final
 end type reconstructor_pcg
+
+! the rank-1 view of a reconstruction operator on the host backend for the host engine (SIMPLE's private adapter)
+type, extends(pcg_host_operator) :: reconstructor_pcg_host_adapter
+    class(reconstructor_pcg), pointer :: client => null()
+  contains
+    procedure :: size    => host_vector_size
+    procedure :: apply   => host_vector_apply
+    procedure :: precond => host_vector_precond
+    procedure :: dot     => host_vector_dot
+end type reconstructor_pcg_host_adapter
 
 ! MLX: the glue procedures, private to the class. A host procedure's whole knowledge of the device is a guarded
 ! call of its <name>_mlx; the bodies are in the glue submodule mlxf_toy_reconstructor_pcg_mlx, which alone imports
@@ -221,7 +245,7 @@ contains
 
     ! a solve of the native box (even) on the padded lattice, with the absolute ridge lambda (default zero), on the
     ! backend params%l_mlx names (the MLX one when params is absent); a refusal (message) leaves no reconstructor.
-    ! The toy has no host route.
+    ! The host backend plans its transforms here, for params%nthr threads, and is refused where the build has no FFTW
     subroutine new( self, box, lambda, params )
         class(reconstructor_pcg),   intent(inout) :: self
         integer,                    intent(in)    :: box
@@ -234,10 +258,9 @@ contains
             return
         endif
         self%l_mlx = .true.
-        if( present(params) ) self%l_mlx = params%l_mlx
-        if( .not. self%l_mlx )then
-            self%msg = 'reconstructor_pcg%new: '//NO_HOST_ROUTE
-            return
+        if( present(params) )then
+            self%l_mlx = params%l_mlx
+            self%nthr  = params%nthr
         endif
         self%box     = box
         self%padf    = OSMPL_PAD_FAC
@@ -248,7 +271,11 @@ contains
         self%iwinsz  = ceiling(KBWINSZ - 0.5_real32)
         if( present(lambda) ) self%lambda = lambda
         call self%build_env()
-        call new_mlx(self, st)
+        if( self%l_mlx )then
+            call new_mlx(self, st)
+        else
+            call new_host(self, st)
+        endif
         if( st /= 0 )then
             call self%kill()
             return
@@ -256,13 +283,54 @@ contains
         self%exists = .true.
     end subroutine new
 
-    ! releases the device state, killed before it is deallocated, and the host members; idempotent
+    ! the host backend's state: the two transforms of the padded lattice for the team's threads and the work cube
+    ! with its half spectrum; status non-zero on a refusal (message)
+    subroutine new_host( self, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(out)   :: status
+        character(len=:), allocatable :: refusal
+        integer                       :: m
+        status = 1
+        if( self%nthr < 1 )then
+            self%msg = 'reconstructor_pcg%new: refused: the host backend''s team has at least one thread'
+            return
+        endif
+        m = self%boxpd
+        allocate(self%plan_fwd, self%plan_bwd)
+        call self%plan_fwd%new_r2c_3d([m, m, m], self%nthr, refusal)
+        if( len(refusal) == 0 ) call self%plan_bwd%new_c2r_3d([m, m, m], self%nthr, refusal)
+        if( len(refusal) > 0 )then
+            self%msg = 'reconstructor_pcg%new: refused: '//refusal
+            return
+        endif
+        allocate(self%rwork(m, m, m), self%cwork(m / 2 + 1, m, m))
+        status = 0
+    end subroutine new_host
+
+    ! releases the device state, killed before it is deallocated, the host backend's plans and arrays, and the
+    ! host members; idempotent
     subroutine kill( self )
         class(reconstructor_pcg), intent(inout) :: self
         if( allocated(self%ws) )then
             call self%ws%kill()
             deallocate(self%ws)
         endif
+        if( allocated(self%plan_fwd) )then
+            call self%plan_fwd%kill()
+            deallocate(self%plan_fwd)
+        endif
+        if( allocated(self%plan_bwd) )then
+            call self%plan_bwd%kill()
+            deallocate(self%plan_bwd)
+        endif
+        if( allocated(self%rwork) ) deallocate(self%rwork)
+        if( allocated(self%cwork) ) deallocate(self%cwork)
+        if( allocated(self%b_work) ) deallocate(self%b_work)
+        if( allocated(self%acc_work) ) deallocate(self%acc_work)
+        if( allocated(self%Khat) ) deallocate(self%Khat)
+        if( allocated(self%precond) ) deallocate(self%precond)
+        if( allocated(self%b_rhs) ) deallocate(self%b_rhs)
+        self%nthr = 1
         if( allocated(self%dep1d) ) deallocate(self%dep1d)
         if( allocated(self%mask) ) deallocate(self%mask)
         if( allocated(self%window) ) deallocate(self%window)
@@ -363,14 +431,15 @@ contains
         if( self%l_mlx ) call set_window_sphere_mlx(self)
     end subroutine set_window_sphere
 
-    ! v = P v (identity without a support), by the device; a refusal (message) leaves v as it came
+    ! v = P v (identity without a support)
     subroutine mask_mul( self, v )
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(inout) :: v(self%box, self%box, self%box)
         if( self%l_mlx )then
             call mask_mul_mlx(self, v)
         else
-            self%msg = 'reconstructor_pcg%mask_mul: '//NO_HOST_ROUTE
+            if( .not. self%l_mask ) return
+            v = v * self%mask
         endif
     end subroutine mask_mul
 
@@ -389,7 +458,8 @@ contains
     end subroutine set_lambda_relative
 
     ! the parts' raw accumulators summed, as the master holds them: the packed numerator b and density d, each
-    ! (box + 1, boxpd, boxpd) with h = 0 .. boxpd/2 first; handed to the device, no host copy kept
+    ! (box + 1, boxpd, boxpd) with h = 0 .. boxpd/2 first; handed to the device with no host copy kept, or copied
+    ! by the host backend, which holds them until end_accum
     subroutine set_raw_accum( self, b, d )
         class(reconstructor_pcg), intent(inout) :: self
         complex(real32),          intent(in)    :: b(:,:,:)
@@ -400,7 +470,12 @@ contains
             self%msg = 'reconstructor_pcg%set_raw_accum: refused: the accumulators are (box + 1, boxpd, boxpd)'
             return
         endif
-        if( self%l_mlx ) call set_raw_accum_mlx(self, b, d)
+        if( self%l_mlx )then
+            call set_raw_accum_mlx(self, b, d)
+        else
+            self%b_work   = b
+            self%acc_work = d
+        endif
         self%l_accum   = .true.
         self%l_rhs     = .false.
         self%l_precond = .false.
@@ -412,9 +487,10 @@ contains
     subroutine end_accum( self, l_kernel )
         class(reconstructor_pcg), intent(inout) :: self
         logical,                  intent(in)    :: l_kernel
-        real(real32), pointer :: rho(:,:,:)
-        real(real64)          :: t0
-        integer               :: status
+        real(real32), pointer     :: rho(:,:,:)
+        real(real32), allocatable :: dwork(:,:,:), z(:,:,:)
+        real(real64)              :: t0
+        integer                   :: status
         if( .not. self%l_accum )then
             self%msg = 'reconstructor_pcg%end_accum: refused: set_raw_accum has not been called'
             return
@@ -424,23 +500,39 @@ contains
             return
         endif
         t0 = clock_s()
-        nullify(rho)
-        status = 1
-        if( self%l_mlx ) call end_accum_mlx(self, rho, status)
-        if( status /= 0 ) return
-        call self%finalize_density_accum(rho, l_kernel)
-        nullify(rho)
+        if( self%l_mlx )then
+            nullify(rho)
+            status = 1
+            call end_accum_mlx(self, rho, status)
+            if( status /= 0 ) return
+            call self%finalize_density_accum(rho, l_kernel)
+            nullify(rho)
+        else
+            ! the right-hand side first; the density leaves the reconstructor while its statistics are taken, and
+            ! comes back when they refuse it
+            call fold_and_ifft(self, z)
+            call deapod_mul(self, z)
+            call self%mask_mul(z)
+            call move_alloc(z, self%b_rhs)
+            call move_alloc(self%acc_work, dwork)
+            call self%finalize_density_accum(dwork, l_kernel)
+            if( .not. self%l_precond ) call move_alloc(dwork, self%acc_work)
+        endif
         if( .not. self%l_precond ) return
         call self%finalize_khat()
         self%stage_s(1) = self%stage_s(1) + clock_s() - t0
-        t0 = clock_s()
-        status = 1
-        if( self%l_mlx ) call end_accum_wait_mlx(self, status)
-        self%nwaits = self%nwaits + 1
-        self%stage_s(2) = self%stage_s(2) + clock_s() - t0
-        if( status /= 0 )then
-            self%msg = 'reconstructor_pcg%end_accum: the finalisation failed to evaluate'
-            return
+        if( self%l_mlx )then
+            t0 = clock_s()
+            status = 1
+            call end_accum_wait_mlx(self, status)
+            self%nwaits = self%nwaits + 1
+            self%stage_s(2) = self%stage_s(2) + clock_s() - t0
+            if( status /= 0 )then
+                self%msg = 'reconstructor_pcg%end_accum: the finalisation failed to evaluate'
+                return
+            endif
+        else
+            if( allocated(self%b_work) ) deallocate(self%b_work)
         endif
         self%l_rhs   = .true.
         self%l_accum = .false.
@@ -494,7 +586,7 @@ contains
     end subroutine update_lambda_from_density
 
     ! the density's shell statistics on the host (pass 1: the mean of each shell's positive densities, in double)
-    ! and the preconditioner's spectrum from them on the device (pass 2)
+    ! and the preconditioner's spectrum from them (pass 2), on the device or, with the kernel's density, on the host
     subroutine finalize_density_accum( self, rho_accum, l_kernel )
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: rho_accum(:,:,:)
@@ -530,7 +622,11 @@ contains
                 shthr(sh)   = real(real(PCG_RHO_SAMPLED_FRAC, real64) * shsum(sh) / real(shcnt(sh), real64), real32)
             endif
         end do
-        if( self%l_mlx ) call finalize_density_accum_mlx(self, shthr, shfloor, rho_lim)
+        if( self%l_mlx )then
+            call finalize_density_accum_mlx(self, shthr, shfloor, rho_lim)
+        else
+            call finalize_density_accum_host(self, rho_accum, shthr, shfloor, l_kernel)
+        endif
         self%l_precond = .true.
         self%l_kernel  = l_kernel
     end subroutine finalize_density_accum
@@ -540,61 +636,113 @@ contains
     subroutine finalize_khat( self )
         class(reconstructor_pcg), intent(inout) :: self
         integer :: khat_lim
-        khat_lim = self%padf * self%Rnat + ceiling(sqrt(3._real64) * (real(self%iwinsz, real64) + 0.5_real64))
-        if( self%l_mlx ) call finalize_khat_mlx(self, khat_lim)
+        khat_lim = kernel_shell_limit(self)
+        if( self%l_mlx )then
+            call finalize_khat_mlx(self, khat_lim)
+        else
+            call finalize_khat_host(self)
+        endif
         call self%calibrate_kernel()
     end subroutine finalize_khat
 
     ! the analytic scale of the kernel, padsc**2
     subroutine calibrate_kernel( self )
         class(reconstructor_pcg), intent(inout) :: self
-        if( self%l_mlx ) call calibrate_kernel_mlx(self)
+        if( self%l_mlx )then
+            call calibrate_kernel_mlx(self)
+        else
+            self%Khat = self%Khat * self%padsc**2
+        endif
     end subroutine calibrate_kernel
 
-    ! the operator the solver sees, P H P with a support and H otherwise, by the device; of size zero on a refusal
-    ! (message)
+    ! the operator the solver sees, P H P with a support and H otherwise; of size zero on a refusal (message)
     function apply_normal( self, p ) result(hp)
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: p(self%box, self%box, self%box)
-        real(real32), allocatable :: hp(:,:,:)
+        real(real32), allocatable :: hp(:,:,:), pm(:,:,:)
         if( self%l_mlx )then
             hp = apply_normal_mlx(self, p)
         else
-            self%msg = 'reconstructor_pcg%apply_normal: '//NO_HOST_ROUTE
-            allocate(hp(0, 0, 0))
+            if( self%l_mask )then
+                allocate(pm(self%box, self%box, self%box), source=p)
+                call self%mask_mul(pm)
+                hp = self%apply_normal_kernel(pm)
+            else
+                hp = self%apply_normal_kernel(p)
+            endif
+            if( size(hp) > 0 ) call self%mask_mul(hp)
         endif
     end function apply_normal
 
-    ! H p = C^T F^-1 diag(Khat) F C p + lambda p, by the device; of size zero before end_accum and on a refusal
-    ! (message)
+    ! H p = C^T F^-1 diag(Khat) F C p + lambda p; of size zero before end_accum and on a refusal (message). The
+    ! host backend embeds p in the padded cube, multiplies its transform by the kernel's spectrum and crops
     function apply_normal_kernel( self, p ) result(hp)
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: p(self%box, self%box, self%box)
         real(real32), allocatable :: hp(:,:,:)
+        integer                   :: cdim(3), i, j, k
         if( self%l_mlx )then
             hp = apply_normal_kernel_mlx(self, p)
-        else
-            self%msg = 'reconstructor_pcg%apply_normal_kernel: '//NO_HOST_ROUTE
-            allocate(hp(0, 0, 0))
+            return
         endif
+        if( .not. self%l_kernel )then
+            self%msg = 'reconstructor_pcg%apply_normal_kernel: refused: no kernel has been built'
+            allocate(hp(0, 0, 0))
+            return
+        endif
+        call embed_fft(self, p)
+        cdim = shape(self%cwork)
+        !$omp parallel do collapse(3) default(shared) private(i, j, k) schedule(static) proc_bind(close)
+        do k = 1, cdim(3)
+            do j = 1, cdim(2)
+                do i = 1, cdim(1)
+                    self%cwork(i, j, k) = self%cwork(i, j, k) * self%Khat(i, j, k)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        allocate(hp(self%box, self%box, self%box))
+        call ifft_crop(self, hp)
+        hp = hp + self%lambda * p
     end function apply_normal_kernel
 
-    ! z = P E C^T F^-1 diag(pi) F C E r, by the device; P r without a preconditioner; of size zero on a refusal
-    ! (message)
+    ! z = P E C^T F^-1 diag(pi) F C E r; P r without a preconditioner; of size zero on a refusal (message)
     function apply_precond( self, r ) result(z)
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: r(self%box, self%box, self%box)
-        real(real32), allocatable :: z(:,:,:)
+        real(real32), allocatable :: z(:,:,:), rw(:,:,:)
+        integer                   :: cdim(3), i, j, k
         if( self%l_mlx )then
             z = apply_precond_mlx(self, r)
-        else
-            self%msg = 'reconstructor_pcg%apply_precond: '//NO_HOST_ROUTE
-            allocate(z(0, 0, 0))
+            return
         endif
+        if( .not. self%l_precond )then
+            allocate(z(self%box, self%box, self%box), source=r)
+            call self%mask_mul(z)
+            return
+        endif
+        allocate(rw(self%box, self%box, self%box), source=r)
+        rw = rw * self%env
+        call embed_fft(self, rw)
+        deallocate(rw)
+        cdim = shape(self%cwork)
+        !$omp parallel do collapse(3) default(shared) private(i, j, k) schedule(static) proc_bind(close)
+        do k = 1, cdim(3)
+            do j = 1, cdim(2)
+                do i = 1, cdim(1)
+                    self%cwork(i, j, k) = self%cwork(i, j, k) * self%precond(i, j, k)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        allocate(z(self%box, self%box, self%box))
+        call ifft_crop(self, z)
+        z = z * self%env
+        call self%mask_mul(z)
     end function apply_precond
 
-    ! a . b in double: the device's float32 sums of the (box, box) lines, added on the host in double as the engine
-    ! adds them; zero on a refusal (message)
+    ! a . b in double: on the MLX backend the device's float32 sums of the (box, box) lines, added on the host in
+    ! double as the engine adds them (zero on a refusal, message); on the host backend the sum of the double products
     function dot_real_volume( self, a, b ) result(d)
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: a(self%box, self%box, self%box), b(self%box, self%box, self%box)
@@ -603,9 +751,267 @@ contains
         if( self%l_mlx )then
             d = dot_real_volume_mlx(self, a, b)
         else
-            self%msg = 'reconstructor_pcg%dot_real_volume: '//NO_HOST_ROUTE
+            d = sum(real(a, real64) * real(b, real64))
         endif
     end function dot_real_volume
+
+    ! ---- the host backend's transforms and spectra ----------------------------------------------------------------
+
+    ! the last shell of the density the kernel keeps: the data's reach padf Rnat plus the window's
+    pure integer function kernel_shell_limit( self ) result(khat_lim)
+        class(reconstructor_pcg), intent(in) :: self
+        khat_lim = self%padf * self%Rnat + ceiling(sqrt(3._real64) * (real(self%iwinsz, real64) + 0.5_real64))
+    end function kernel_shell_limit
+
+    ! records a transform that did not run (arrays unlike the plan's)
+    subroutine note_fftw( self, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: status
+        if( status /= 0 ) self%msg = 'reconstructor_pcg: '//fftw_status_text(status)
+    end subroutine note_fftw
+
+    ! loads the native volume v centre-padded into the work cube (zero outside) and transforms it into cwork
+    subroutine embed_fft( self, v )
+        class(reconstructor_pcg), intent(inout) :: self
+        real(real32),             intent(in)    :: v(self%box, self%box, self%box)
+        integer :: j, k, o, box, boxpd, status
+        o     = self%pad_off
+        box   = self%box
+        boxpd = self%boxpd
+        !$omp parallel do collapse(2) default(shared) private(j, k) schedule(static) proc_bind(close)
+        do k = 1, boxpd
+            do j = 1, boxpd
+                if( k > o .and. k <= o + box .and. j > o .and. j <= o + box )then
+                    self%rwork(1:o, j, k)             = 0._real32
+                    self%rwork(o+1:o+box, j, k)       = v(:, j - o, k - o)
+                    self%rwork(o+box+1:boxpd, j, k)   = 0._real32
+                else
+                    self%rwork(:, j, k) = 0._real32
+                endif
+            end do
+        end do
+        !$omp end parallel do
+        call self%plan_fwd%r2c_3d(self%rwork, self%cwork, status)
+        call note_fftw(self, status)
+    end subroutine embed_fft
+
+    ! inverse transforms cwork, scaled by the lattice's size, and crops the centre of the work cube to the native v
+    subroutine ifft_crop( self, v )
+        class(reconstructor_pcg), intent(inout) :: self
+        real(real32),             intent(out)   :: v(self%box, self%box, self%box)
+        real(real32) :: scale
+        integer      :: j, k, o, box, status
+        call self%plan_bwd%c2r_3d(self%cwork, self%rwork, status)
+        call note_fftw(self, status)
+        o     = self%pad_off
+        box   = self%box
+        scale = 1._real32 / real(self%boxpd, real32)**3
+        !$omp parallel do collapse(2) default(shared) private(j, k) schedule(static) proc_bind(close)
+        do k = 1, box
+            do j = 1, box
+                v(:, j, k) = scale * self%rwork(o+1:o+box, o+j, o+k)
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine ifft_crop
+
+    ! the right-hand side before its envelope and support: the unscaled inverse transform of the raw numerator
+    ! (kept) and the native cube about its origin, which the transform leaves at voxel 1 of the periodic lattice
+    subroutine fold_and_ifft( self, z )
+        class(reconstructor_pcg),  intent(inout) :: self
+        real(real32), allocatable, intent(out)   :: z(:,:,:)
+        integer :: cdim(3), h, j, k, pj, pk, box, boxpd, hb, status
+        box   = self%box
+        boxpd = self%boxpd
+        hb    = box / 2
+        cdim  = shape(self%cwork)
+        !$omp parallel do collapse(2) default(shared) private(h, j, k) schedule(static) proc_bind(close)
+        do k = 1, cdim(3)
+            do j = 1, cdim(2)
+                do h = 1, cdim(1)
+                    self%cwork(h, j, k) = self%b_work(h, j, k)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        call self%plan_bwd%c2r_3d(self%cwork, self%rwork, status)
+        call note_fftw(self, status)
+        allocate(z(box, box, box))
+        !$omp parallel do collapse(2) default(shared) private(j, k, pj, pk) schedule(static) proc_bind(close)
+        do k = 1, box
+            do j = 1, box
+                pk = modulo(k - 1 - hb, boxpd) + 1
+                pj = modulo(j - 1 - hb, boxpd) + 1
+                z(1:hb, j, k)     = self%rwork(boxpd-hb+1:boxpd, pj, pk)
+                z(hb+1:box, j, k) = self%rwork(1:hb, pj, pk)
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine fold_and_ifft
+
+    ! v = E^-1 v, the reciprocal envelope
+    pure subroutine deapod_mul( self, v )
+        class(reconstructor_pcg), intent(in)    :: self
+        real(real32),             intent(inout) :: v(self%box, self%box, self%box)
+        v = v * self%invenv
+    end subroutine deapod_mul
+
+    ! pass 2 on the host: the preconditioner's guarded reciprocal on the shells the data reach (zero below a
+    ! shell's threshold and beyond them), and the raw density the kernel keeps, inside its shell limit
+    subroutine finalize_density_accum_host( self, rho_accum, shthr, shfloor, l_kernel )
+        class(reconstructor_pcg), intent(inout) :: self
+        real(real32),             intent(in)    :: rho_accum(:,:,:), shthr(0:), shfloor(0:)
+        logical,                  intent(in)    :: l_kernel
+        integer      :: cdim(3), h, k, m, sh, rho_lim, khat_lim, work_lim
+        real(real32) :: denom, rval
+        cdim     = shape(self%cwork)
+        rho_lim  = self%padf * self%Rnat
+        khat_lim = kernel_shell_limit(self)
+        work_lim = rho_lim
+        if( l_kernel ) work_lim = max(work_lim, khat_lim)
+        if( allocated(self%precond) ) deallocate(self%precond)
+        allocate(self%precond(cdim(1), cdim(2), cdim(3)), source=0._real32)
+        if( l_kernel )then
+            if( allocated(self%Khat) ) deallocate(self%Khat)
+            allocate(self%Khat(cdim(1), cdim(2), cdim(3)), source=0._real32)
+        endif
+        !$omp parallel do collapse(2) default(shared) private(h, k, m, sh, denom, rval) schedule(static) &
+        !$omp proc_bind(close)
+        do m = 1, cdim(3)
+            do k = 1, cdim(2)
+                do h = 1, cdim(1)
+                    sh = nint(sqrt(real((h - 1)**2 + signed_index(k, self%boxpd)**2 + signed_index(m, self%boxpd)**2, &
+                                        real64)))
+                    if( sh > work_lim ) cycle
+                    if( l_kernel .and. sh <= khat_lim ) self%Khat(h, k, m) = rho_accum(h, k, m)
+                    if( sh <= rho_lim )then
+                        rval  = max(rho_accum(h, k, m), 0._real32)
+                        denom = 0._real32
+                        if( rval >= shthr(sh) ) denom = rval + shfloor(sh)
+                        if( denom > 0._real32 ) self%precond(h, k, m) = 1._real32 / denom
+                    endif
+                end do
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine finalize_density_accum_host
+
+    ! the kernel spectrum before its scale, on the host: the kept density's inverse transform with the deposition
+    ! envelope divided out, transformed again; the real part
+    subroutine finalize_khat_host( self )
+        class(reconstructor_pcg), intent(inout) :: self
+        real(real32) :: dep(self%boxpd), scale
+        integer      :: cdim(3), i, j, k, status
+        cdim  = shape(self%cwork)
+        dep   = real(self%dep1d, real32)
+        scale = 1._real32 / real(self%boxpd, real32)**3
+        !$omp parallel do collapse(3) default(shared) private(i, j, k) schedule(static) proc_bind(close)
+        do k = 1, cdim(3)
+            do j = 1, cdim(2)
+                do i = 1, cdim(1)
+                    self%cwork(i, j, k) = cmplx(self%Khat(i, j, k), 0._real32, real32)
+                end do
+            end do
+        end do
+        !$omp end parallel do
+        call self%plan_bwd%c2r_3d(self%cwork, self%rwork, status)
+        call note_fftw(self, status)
+        !$omp parallel do default(shared) private(k) schedule(static) proc_bind(close)
+        do k = 1, self%boxpd
+            call divide_deposition_plane(self%rwork, dep, k)
+        end do
+        !$omp end parallel do
+        call self%plan_fwd%r2c_3d(self%rwork, self%cwork, status)
+        call note_fftw(self, status)
+        !$omp parallel do collapse(3) default(shared) private(i, j, k) schedule(static) proc_bind(close)
+        do k = 1, cdim(3)
+            do j = 1, cdim(2)
+                do i = 1, cdim(1)
+                    self%Khat(i, j, k) = scale * real(self%cwork(i, j, k))
+                end do
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine finalize_khat_host
+
+    ! divides the deposition envelope dep(i) dep(j) dep(k) out of plane k of a real-space kernel on the padded
+    ! lattice, zero where the envelope vanishes; serial, the caller threads over the planes
+    pure subroutine divide_deposition_plane( r, dep, k )
+        real(real32), intent(inout) :: r(:,:,:)
+        real(real32), intent(in)    :: dep(:)
+        integer,      intent(in)    :: k
+        real(real32) :: depval
+        integer      :: i, j
+        do j = 1, size(dep)
+            do i = 1, size(dep)
+                depval = dep(i) * dep(j) * dep(k)
+                if( abs(depval) > real(PCG_ENVELOPE_FLOOR, real32) )then
+                    r(i, j, k) = r(i, j, k) / depval
+                else
+                    r(i, j, k) = 0._real32
+                endif
+            end do
+        end do
+    end subroutine divide_deposition_plane
+
+    ! the host engine's solve from the start in x against the host backend's right-hand side, the seconds counted
+    subroutine solve_accum_host( self, x, options, result )
+        class(reconstructor_pcg), target, intent(inout) :: self
+        real(real32),             target, intent(inout) :: x(self%box, self%box, self%box)
+        type(pcg_solver_options),         intent(in)    :: options
+        type(pcg_solver_outcome),         intent(out)   :: result
+        type(reconstructor_pcg_host_adapter) :: op
+        real(real32), contiguous, pointer    :: x_flat(:), b_flat(:)
+        real(real64)                         :: t0
+        t0 = clock_s()
+        op%client => self
+        x_flat(1:self%box**3) => x
+        b_flat(1:self%box**3) => self%b_rhs
+        call pcg_host_solve(op, b_flat, x_flat, options, result)
+        self%stage_s(3) = self%stage_s(3) + clock_s() - t0
+    end subroutine solve_accum_host
+
+    integer function host_vector_size( self ) result(n)
+        class(reconstructor_pcg_host_adapter), intent(in) :: self
+        n = 0
+        if( associated(self%client) ) n = self%client%box**3
+    end function host_vector_size
+
+    ! y = H x by the client's apply_normal; zero where the client refuses, which the engine ends as indefinite
+    subroutine host_vector_apply( self, x, y )
+        class(reconstructor_pcg_host_adapter), intent(inout) :: self
+        real(real32), contiguous, target,      intent(in)    :: x(:)
+        real(real32), contiguous, target,      intent(out)   :: y(:)
+        real(real32), pointer     :: x3(:,:,:), y3(:,:,:)
+        real(real32), allocatable :: hp(:,:,:)
+        x3(1:self%client%box, 1:self%client%box, 1:self%client%box) => x
+        y3(1:self%client%box, 1:self%client%box, 1:self%client%box) => y
+        hp = self%client%apply_normal(x3)
+        if( size(hp) == size(y) )then
+            y3 = hp
+        else
+            y = 0._real32
+        endif
+    end subroutine host_vector_apply
+
+    subroutine host_vector_precond( self, r, z )
+        class(reconstructor_pcg_host_adapter), intent(inout) :: self
+        real(real32), contiguous, target,      intent(in)    :: r(:)
+        real(real32), contiguous, target,      intent(out)   :: z(:)
+        real(real32), pointer :: r3(:,:,:), z3(:,:,:)
+        r3(1:self%client%box, 1:self%client%box, 1:self%client%box) => r
+        z3(1:self%client%box, 1:self%client%box, 1:self%client%box) => z
+        z3 = self%client%apply_precond(r3)
+    end subroutine host_vector_precond
+
+    real(real64) function host_vector_dot( self, a, b ) result(value)
+        class(reconstructor_pcg_host_adapter), intent(in) :: self
+        real(real32), contiguous, target,      intent(in) :: a(:), b(:)
+        real(real32), pointer :: a3(:,:,:), b3(:,:,:)
+        a3(1:self%client%box, 1:self%client%box, 1:self%client%box) => a
+        b3(1:self%client%box, 1:self%client%box, 1:self%client%box) => b
+        value = self%client%dot_real_volume(a3, b3)
+    end function host_vector_dot
 
     ! x = window u, the shipped map
     pure subroutine window_mul( self, v )
@@ -660,7 +1066,11 @@ contains
         if( present(start_max_rel_resid) ) options%start_max_rel_residual = start_max_rel_resid
         x0 = x
         call self%window_div(x)
-        if( self%l_mlx ) call solve_accum_mlx(self, x, options, present(outcome), result)
+        if( self%l_mlx )then
+            call solve_accum_mlx(self, x, options, present(outcome), result)
+        else
+            call solve_accum_host(self, x, options, result)
+        endif
         if( self%solve_stopped(result, present(outcome)) )then
             self%msg = 'reconstructor_pcg%solve_accum: the solve stopped: '//trim(result%stop_reason)
             x = x0
@@ -699,7 +1109,12 @@ contains
         real(real32),             intent(out) :: khat(:,:,:), pre(:,:,:)
         khat = 0._real32
         pre  = 0._real32
-        if( self%l_mlx ) call copy_spectra_mlx(self, khat, pre)
+        if( self%l_mlx )then
+            call copy_spectra_mlx(self, khat, pre)
+        else
+            if( allocated(self%Khat) ) khat = self%Khat
+            if( allocated(self%precond) ) pre = self%precond
+        endif
     end subroutine copy_spectra
 
     ! host copies of the right-hand side (after end_accum), the envelope and its reciprocal, (box, box, box)
@@ -707,7 +1122,11 @@ contains
         class(reconstructor_pcg), intent(in)  :: self
         real(real32),             intent(out) :: b_rhs(:,:,:), env(:,:,:), invenv(:,:,:)
         b_rhs = 0._real32
-        if( self%l_mlx ) call copy_volumes_mlx(self, b_rhs)
+        if( self%l_mlx )then
+            call copy_volumes_mlx(self, b_rhs)
+        else
+            if( allocated(self%b_rhs) ) b_rhs = self%b_rhs
+        endif
         env    = self%env
         invenv = self%invenv
     end subroutine copy_volumes
@@ -720,8 +1139,8 @@ contains
         if( allocated(self%msg) ) msg = self%msg
     end function message
 
-    ! the seconds since new of: the density's statistics with the finalisation's graph, its wait, the engine (with
-    ! its waits), the map's copy and window
+    ! the seconds since new of: the density's statistics with the finalisation's graph (the whole finalisation
+    ! on the host backend), its wait, the engine (with its waits), the map's copy and window
     function stage_seconds( self ) result(s)
         class(reconstructor_pcg), intent(in) :: self
         real(real64) :: s(NSTAGES)
@@ -736,14 +1155,15 @@ contains
 
     ! the operator the engine solves with, as the opaque device state, for a caller that works on device vectors
     ! (a tester, a benchmark): the glue's adapter, bound to this reconstructor, which must outlive it. The holder
-    ! calls kill on it before it deallocates. Not allocated on a refusal (message)
+    ! calls kill on it before it deallocates. Not allocated on a refusal (message), as on the host backend, whose
+    ! operator is the five host procedures
     subroutine get_pcg_operator( self, op )
         class(reconstructor_pcg), target, intent(inout) :: self
         class(device_work), allocatable,  intent(out)   :: op
         if( self%l_mlx )then
             call get_pcg_operator_mlx(self, op)
         else
-            self%msg = 'reconstructor_pcg%get_pcg_operator: '//NO_HOST_ROUTE
+            self%msg = 'reconstructor_pcg%get_pcg_operator: '//NO_DEVICE_OPERATOR
         endif
     end subroutine get_pcg_operator
 

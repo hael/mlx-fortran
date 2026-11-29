@@ -201,6 +201,9 @@ mlxf_toy_projector projector%fproject_seconds addition inquiry: the seconds of t
 mlxf_toy_projector projector%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
 
 # ---- the batch projector (src/main/image/simple_projector_pft_batch.f90) ----
+# On the host backend the gather is the private fproject_polar_batch_opt_kernel (SIMPLE's name and loop order: the
+# direction, the shell, the angle; one direction per iteration of the team's loop), the device kernel's window
+# arithmetic in single precision; pad_fft and expand_cmat of the projector have host bodies beside the guarded calls.
 mlxf_toy_projector_pft_batch fproject_polar_batch_opt simple_projector_pft_batch fproject_polar_batch_opt
 mlxf_toy_projector_pft_batch fproject_polar_batch_resident addition the same bank left on the device for the calculator's device route; SIMPLE's bank is a host section of pfts_refs
 
@@ -253,11 +256,18 @@ mlxf_toy_reconstructor_pcg reconstructor_pcg%host_waits addition inquiry: the ho
 mlxf_toy_reconstructor_pcg reconstructor_pcg%get_pcg_operator addition hands the operator the engine solves with to a caller that works on device vectors (a tester, a benchmark), as the opaque class(device_work); SIMPLE's adapter is private and its operator's procedures are host procedures
 
 # ---- the PCG engine (src/main/opt/simple_pcg_solver.f90) ----
-# Two halves of one miniature: the record stays in the host module mlxf_toy_pcg_solver; the abstract operator and
-# pcg_solve, on device vectors, are the device module mlxf_toy_pcg_solver_mlx (the seam ledger classes it), which
-# stands beside simple_pcg_solver as the engine SIMPLE would gain there. SIMPLE's host engine is not modelled.
+# Two halves of one miniature: the host module mlxf_toy_pcg_solver is SIMPLE's engine on host vectors (the abstract
+# operator, pcg_solve and the record); the abstract operator and pcg_solve on device vectors are the device module
+# mlxf_toy_pcg_solver_mlx (the seam ledger classes it), which stands beside simple_pcg_solver as the engine SIMPLE
+# would gain there and fills the same record.
 mlxf_toy_pcg_solver pcg_solver_outcome simple_pcg_solver pcg_solver_outcome
 mlxf_toy_pcg_solver pcg_solver_outcome%kill simple_pcg_solver pcg_solver_outcome%kill
+mlxf_toy_pcg_solver pcg_operator simple_pcg_solver pcg_operator
+mlxf_toy_pcg_solver pcg_operator%size simple_pcg_solver pcg_operator%size
+mlxf_toy_pcg_solver pcg_operator%apply simple_pcg_solver pcg_operator%apply
+mlxf_toy_pcg_solver pcg_operator%precond simple_pcg_solver pcg_operator%precond
+mlxf_toy_pcg_solver pcg_operator%dot simple_pcg_solver pcg_operator%dot
+mlxf_toy_pcg_solver pcg_solve simple_pcg_solver pcg_solve
 mlxf_toy_pcg_solver_mlx pcg_operator simple_pcg_solver pcg_operator
 mlxf_toy_pcg_solver_mlx pcg_operator%size simple_pcg_solver pcg_operator%size
 mlxf_toy_pcg_solver_mlx pcg_operator%apply simple_pcg_solver pcg_operator%apply
@@ -311,7 +321,7 @@ mlxf_toy_cartft_calc cartft_calc%new_ptcls simple_cartft_calc cartft_calc%new_pt
 mlxf_toy_cartft_calc cartft_calc%predict simple_cartft_calc cartft_calc%predict
 mlxf_toy_cartft_calc cartft_calc%pose_normal_terms simple_cartft_calc cartft_calc%pose_normal_terms
 mlxf_toy_cartft_calc cartft_calc%shift_normal_terms simple_cartft_calc cartft_calc%shift_normal_terms
-mlxf_toy_cartft_calc cartft_calc%pose_normal_terms_batch addition the normal terms of many (particle, pose) entries in one evaluation, the lockstep's unit; SIMPLE evaluates one pose per call on its thread
+mlxf_toy_cartft_calc cartft_calc%pose_normal_terms_batch addition the normal terms of many (particle, pose) entries in one evaluation, the lockstep's unit; SIMPLE evaluates one pose per call on its thread, as the host route does for each entry of the team's loop (SIMPLE's loop nest of pose_normal_terms, its gather and its phase tables, private there)
 mlxf_toy_cartft_calc cartft_calc%set_eval_form addition the evaluation's form, the graph (the default) or the fused kernel; SIMPLE has one loop nest
 mlxf_toy_cartft_calc cartft_calc%set_eval_kernel addition the fused kernel's launch (threads per group, entry quantum, partials, compensation); no SIMPLE procedure carries the GPU route's layout
 mlxf_toy_cartft_calc cartft_calc%eval_kernels addition inquiry: the fused kernels successfully evaluated and the seconds of their first evaluations
@@ -347,7 +357,7 @@ mlxf_toy_cartft_pose_opt cartft_pose_opt%refine_pose simple_cartft_pose_opt cart
 mlxf_toy_cartft_pose_opt cartft_pose_opt%get_status simple_cartft_pose_opt cartft_pose_opt%get_status
 mlxf_toy_cartft_pose_opt cartft_pose_opt%get_objectives simple_cartft_pose_opt cartft_pose_opt%get_objectives
 mlxf_toy_cartft_pose_opt cartft_pose_opt%get_shell_residual simple_cartft_pose_opt cartft_pose_opt%get_shell_residual
-mlxf_toy_cartft_pose_opt cartft_pose_opt%refine_pose_batch addition the transactions of a batch in lockstep (one evaluation per round for every proposed trial); SIMPLE runs one transaction per thread
+mlxf_toy_cartft_pose_opt cartft_pose_opt%refine_pose_batch addition the transactions of a batch in lockstep (one evaluation per round for every proposed trial); SIMPLE runs one transaction per thread, as the host route does: one particle per iteration of the team's loop, its solve carried to the end by calc%pose_normal_terms
 mlxf_toy_cartft_pose_opt cartft_pose_opt%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
 mlxf_toy_cartft_pose_opt right_increment_rotation simple_cartft_pose_opt right_increment_rotation
 mlxf_toy_cartft_pose_opt cartft_pose_problem simple_cartft_pose_opt cartft_pose_problem

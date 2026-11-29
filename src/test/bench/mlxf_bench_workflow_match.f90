@@ -12,6 +12,7 @@ use mlxf_test_defs,    only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_FACTOR, POL
                              WORKFLOW_REF_MATCH, polar_table_entries, polar_row_check
 use mlxf_oracle_polar, only: polar_compare_rows, polar_draws_off, polar_keyed_u
 use mlxf_test_utils,   only: set_fixed_seed
+use mlxf_test_fftw,    only: fftw_available
 implicit none
 
 character(len=*), parameter :: STAGES(3) = [character(len=16) :: 'memoize_ptcls', 'fill_tab', 'assign']
@@ -56,9 +57,10 @@ contains
         end do
         call make_particles(self, cfg, pool)
         ! the calculator of the part's particles, its references memoized once (both halves); the GPU's forms
-        ! explicitly: the fused tail on the canonical tile plan
+        ! explicitly: the fused tail on the canonical tile plan. The memoization is host code in both modes: its
+        ! transforms are FFTW's wherever the build has it
         self%params = parameters(pftsz=cfg%ws%pftsz, box=cfg%ws%box, nthr=cfg%nthr, l_mlx=cfg%l_gpu, &
-            &l_fft=.not. cfg%l_gpu)
+            &l_fft=(.not. cfg%l_gpu) .or. fftw_available())
         allocate(self%pftc)
         call self%pftc%new(self%params, cfg%ws%nrefs, [cfg%lo, cfg%hi], [cfg%ws%kfrom, cfg%ws%kto])
         if( note(self%pftc%message()) ) return
@@ -218,6 +220,8 @@ contains
             call rec%add('forms', 'host route: SIMPLE''s block kernel in single precision, blocks of '// &
                 &itoa_m(PFTC_BLOCK_NB)//' particles under the team, FFTW''s inverse transform (l_fft)')
         endif
+        call rec%add('memoization', 'host code in both modes: '//trim(merge('FFTW''s forward transforms (l_fft)', &
+            &'the toy''s direct sums            ', self%params%l_fft)))
         call rec%add('references', itoa_m(cfg%ws%nrefs)//' per half, one state')
         call rec%add('rings', 'pftsz '//itoa_m(cfg%ws%pftsz)//', shells '//itoa_m(cfg%ws%kfrom)//' to '// &
             &itoa_m(cfg%ws%kto))

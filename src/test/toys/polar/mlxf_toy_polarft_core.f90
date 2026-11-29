@@ -58,16 +58,16 @@ contains
         self%nstates    = params%nstates
         self%nthr       = params%nthr
         self%cc_objfun  = params%cc_objfun
-        ! the host backend's block kernel works in its team's own arrays, as SIMPLE's
-        if( .not. self%l_mlx )then
-            self%l_fft = params%l_fft
-            call new_block_work(self, self%nthr)
-            if( len(self%msg) > 0 )then
-                refusal = self%msg
-                call self%kill
-                self%msg = refusal
-                return
-            endif
+        ! the host backend's block kernel works in its team's own arrays, as SIMPLE's; under l_fft the
+        ! memoization's transforms are FFTW's on either backend
+        self%l_fft = params%l_fft
+        if( .not. self%l_mlx ) call new_block_work(self, self%nthr)
+        if( self%l_fft .and. len(self%msg) == 0 ) call new_memo_work(self, self%nthr)
+        if( len(self%msg) > 0 )then
+            refusal = self%msg
+            call self%kill
+            self%msg = refusal
+            return
         endif
         ! SIMPLE's polar coordinates in single precision: h = sin(a) k, k = -cos(a) k
         allocate(self%polar(2, kfromto(1):kfromto(2), self%nrots))
@@ -115,6 +115,7 @@ contains
         if( allocated(self%rows) ) deallocate(self%rows)
         if( allocated(self%ref_full) ) deallocate(self%ref_full)
         call kill_block_work(self)
+        call kill_memo_work(self)
         call kill_ptcls(self)
         self%nptcls        = 1
         self%nrefs         = 1

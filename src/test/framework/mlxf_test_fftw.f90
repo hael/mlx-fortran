@@ -1,4 +1,4 @@
-!@descr: the host transform of test code: FFTW in single precision (batched inverse real transforms of rows, 3D real transforms) behind plans, and its stub without FFTW
+!@descr: the host transform of test code: FFTW in single precision (batched transforms of rows, inverse real and forward, 3D real transforms) behind plans, and its stub without FFTW
 ! Every bind(c) interface to FFTW is in this module. Plans are made with FFTW_ESTIMATE (the same algorithm in every
 ! process) outside any parallel region; a team shares one one-thread plan, made on the first thread's buffers, and
 ! each thread executes it on its own buffers, which FFTW allocated (fftw_alloc_cbuf, fftw_alloc_rbuf). A plan runs only
@@ -20,6 +20,8 @@ public :: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, ff
 ! the planner's flags: the estimate (no measurement, so the same plan in every process) and the input kept
 integer(c_int), parameter :: FFTW_ESTIMATE       = 64
 integer(c_int), parameter :: FFTW_PRESERVE_INPUT = 16
+! the sign of the forward transform's exponent
+integer(c_int), parameter :: FFTW_FORWARD        = -1
 ! a cube is planned on FFTW's threads when a dimension reaches FFTW_THREADS_DIM or the third FFTW_THREADS_DIM3
 ! (SIMPLE's gate for its images); a smaller one on one thread
 integer,        parameter :: FFTW_THREADS_DIM    = 200
@@ -33,6 +35,27 @@ interface
         integer(c_int), intent(in) :: n(*)
         type(c_ptr),    value      :: in, inembed, out, onembed
     end function fftwf_plan_many_dft_c2r
+
+    type(c_ptr) function fftwf_plan_many_dft( rank, n, howmany, in, inembed, istride, idist, out, onembed, ostride, &
+        &odist, sign, flags ) bind(c, name='fftwf_plan_many_dft')
+        import :: c_ptr, c_int
+        integer(c_int), value      :: rank, howmany, istride, idist, ostride, odist, sign, flags
+        integer(c_int), intent(in) :: n(*)
+        type(c_ptr),    value      :: in, inembed, out, onembed
+    end function fftwf_plan_many_dft
+
+    type(c_ptr) function fftwf_plan_many_dft_r2c( rank, n, howmany, in, inembed, istride, idist, out, onembed, &
+        &ostride, odist, flags ) bind(c, name='fftwf_plan_many_dft_r2c')
+        import :: c_ptr, c_int
+        integer(c_int), value      :: rank, howmany, istride, idist, ostride, odist, flags
+        integer(c_int), intent(in) :: n(*)
+        type(c_ptr),    value      :: in, inembed, out, onembed
+    end function fftwf_plan_many_dft_r2c
+
+    subroutine fftwf_execute_dft( p, in, out ) bind(c, name='fftwf_execute_dft')
+        import :: c_ptr
+        type(c_ptr), value :: p, in, out
+    end subroutine fftwf_execute_dft
 
     type(c_ptr) function fftwf_plan_dft_r2c_3d( n0, n1, n2, in, out, flags ) bind(c, name='fftwf_plan_dft_r2c_3d')
         import :: c_ptr, c_int
@@ -100,14 +123,17 @@ integer, parameter :: KIND_NONE    = 0
 integer, parameter :: KIND_ROWS    = 1
 integer, parameter :: KIND_R2C3    = 2
 integer, parameter :: KIND_C2R3    = 3
+integer, parameter :: KIND_FWD_C2C = 4
+integer, parameter :: KIND_FWD_R2C = 5
 ! an execution's status
 integer, parameter :: STATUS_OK    = 0
 integer, parameter :: STATUS_KIND  = 1
 integer, parameter :: STATUS_SIZE  = 2
 integer, parameter :: STATUS_ALIGN = 3
 
-! a plan of FFTW: made by new_rows (inverse real transforms of rows), new_r2c_3d or new_c2r_3d, run by rows, r2c_3d
-! or c2r_3d, released by kill; never copied (a copy would release the plan twice)
+! a plan of FFTW: made by new_rows (inverse real transforms of rows), new_fwd_c2c or new_fwd_r2c (forward transforms of
+! contiguous rows, complex in place or real), new_r2c_3d or new_c2r_3d, run by rows, fwd_c2c, fwd_r2c, r2c_3d or
+! c2r_3d, released by kill; never copied (a copy would release the plan twice)
 type :: fftw_plan
     private
     type(c_ptr)          :: p     = c_null_ptr
@@ -119,9 +145,13 @@ type :: fftw_plan
 contains
 
     procedure :: new_rows
+    procedure :: new_fwd_c2c
+    procedure :: new_fwd_r2c
     procedure :: new_r2c_3d
     procedure :: new_c2r_3d
     procedure :: rows
+    procedure :: fwd_c2c
+    procedure :: fwd_r2c
     procedure :: r2c_3d
     procedure :: c2r_3d
     procedure :: exists
@@ -246,6 +276,136 @@ contains
         self%kind = KIND_ROWS
     end subroutine new_rows
 
+    ! a plan of howmany forward complex transforms of length n (nh holds both), in place, of the contiguous columns of
+    ! an (n, howmany) array (unscaled, the exponent negative), made on the buffer c (a team's first thread's, FFTW's allocation) or,
+    ! without it, on a buffer of its own; executable from any thread on an array aligned as that; msg is empty on
+    ! success
+    subroutine new_fwd_c2c( self, nh, msg, c )
+        class(fftw_plan),                              intent(inout) :: self
+        integer,                                       intent(in)    :: nh(2)
+        character(len=:), allocatable,                 intent(out)   :: msg
+        complex(real32), optional, contiguous, target, intent(inout) :: c(:,:)
+        integer :: n, howmany
+#ifdef MLXF_HAVE_FFTW
+        complex(real32), pointer, contiguous :: cb(:,:)
+        integer(c_int)                       :: nn(1)
+        integer                              :: st
+#endif
+        call self%kill()
+        n       = nh(1)
+        howmany = nh(2)
+        msg     = planner_refusal()
+        if( len(msg) > 0 ) return
+        if( n < 2 .or. howmany < 1 )then
+            msg = 'fftw_plan%new_fwd_c2c: a length of at least 2 and one row or more'
+            return
+        endif
+        self%spec = fftw_rows_spec(n=n, howmany=howmany, idist=n, odist=n)
+#ifdef MLXF_HAVE_FFTW
+        if( present(c) )then
+            if( size(c) < n * howmany )then
+                msg = 'fftw_plan%new_fwd_c2c: a buffer smaller than the layout'
+                return
+            endif
+            cb => c
+        else
+            call fftw_alloc_cbuf(cb, n, howmany, st)
+            if( st /= 0 )then
+                msg = 'fftw_plan%new_fwd_c2c: FFTW allocated no buffer'
+                return
+            endif
+        endif
+        nn(1) = int(n, c_int)
+#if defined(MLXF_FFTW_THREADS)
+        if( fftwf_init_threads() == 0 )then
+            msg = 'fftw_plan%new_fwd_c2c: fftwf_init_threads failed'
+            return
+        endif
+        call fftwf_plan_with_nthreads(1_c_int)
+#endif
+        self%p = fftwf_plan_many_dft(1_c_int, nn, int(howmany, c_int), c_loc(cb), c_null_ptr, 1_c_int, int(n, c_int), &
+            &c_loc(cb), c_null_ptr, 1_c_int, int(n, c_int), FFTW_FORWARD, FFTW_ESTIMATE)
+        self%align = int(fftwf_alignment_of(c_loc(cb)))
+        if( .not. present(c) ) call fftw_free_cbuf(cb)
+#endif
+        if( .not. c_associated(self%p) )then
+            msg = 'fftw_plan%new_fwd_c2c: FFTW made no plan'
+            return
+        endif
+        self%kind = KIND_FWD_C2C
+    end subroutine new_fwd_c2c
+
+    ! a plan of howmany forward real transforms of length n (even): the contiguous columns of an (n, howmany) real
+    ! array into the bins 0 .. n/2 of an (n/2+1, howmany) complex one, unscaled, the input kept; made on the buffers
+    ! rin and cout or, without them, on buffers of its own; as new_fwd_c2c
+    subroutine new_fwd_r2c( self, nh, msg, rin, cout )
+        class(fftw_plan),                              intent(inout) :: self
+        integer,                                       intent(in)    :: nh(2)
+        character(len=:), allocatable,                 intent(out)   :: msg
+        real(real32),    optional, contiguous, target, intent(inout) :: rin(:,:)
+        complex(real32), optional, contiguous, target, intent(inout) :: cout(:,:)
+        integer :: n, howmany
+#ifdef MLXF_HAVE_FFTW
+        complex(real32), pointer, contiguous :: c(:,:)
+        real(real32),    pointer, contiguous :: r(:,:)
+        integer(c_int)                       :: nn(1)
+        integer                              :: st(2)
+#endif
+        call self%kill()
+        n       = nh(1)
+        howmany = nh(2)
+        msg     = planner_refusal()
+        if( len(msg) > 0 ) return
+        if( n < 2 .or. mod(n, 2) /= 0 .or. howmany < 1 )then
+            msg = 'fftw_plan%new_fwd_r2c: an even length of at least 2 and one row or more'
+            return
+        endif
+        if( present(rin) .neqv. present(cout) )then
+            msg = 'fftw_plan%new_fwd_r2c: both buffers or neither'
+            return
+        endif
+        self%spec = fftw_rows_spec(n=n, howmany=howmany, idist=n, odist=n / 2 + 1)
+#ifdef MLXF_HAVE_FFTW
+        if( present(rin) )then
+            if( size(rin) < n * howmany .or. size(cout) < (n / 2 + 1) * howmany )then
+                msg = 'fftw_plan%new_fwd_r2c: buffers smaller than the layout'
+                return
+            endif
+            r => rin
+            c => cout
+        else
+            call fftw_alloc_rbuf(r, n, howmany, st(1))
+            call fftw_alloc_cbuf(c, n / 2 + 1, howmany, st(2))
+            if( any(st /= 0) )then
+                msg = 'fftw_plan%new_fwd_r2c: FFTW allocated no buffer'
+                call fftw_free_rbuf(r)
+                call fftw_free_cbuf(c)
+                return
+            endif
+        endif
+        nn(1) = int(n, c_int)
+#if defined(MLXF_FFTW_THREADS)
+        if( fftwf_init_threads() == 0 )then
+            msg = 'fftw_plan%new_fwd_r2c: fftwf_init_threads failed'
+            return
+        endif
+        call fftwf_plan_with_nthreads(1_c_int)
+#endif
+        self%p = fftwf_plan_many_dft_r2c(1_c_int, nn, int(howmany, c_int), c_loc(r), c_null_ptr, 1_c_int, int(n, c_int), &
+            &c_loc(c), c_null_ptr, 1_c_int, int(n / 2 + 1, c_int), ior(FFTW_ESTIMATE, FFTW_PRESERVE_INPUT))
+        self%align = [int(fftwf_alignment_of(c_loc(r))), int(fftwf_alignment_of(c_loc(c)))]
+        if( .not. present(rin) )then
+            call fftw_free_rbuf(r)
+            call fftw_free_cbuf(c)
+        endif
+#endif
+        if( .not. c_associated(self%p) )then
+            msg = 'fftw_plan%new_fwd_r2c: FFTW made no plan'
+            return
+        endif
+        self%kind = KIND_FWD_R2C
+    end subroutine new_fwd_r2c
+
     ! the forward real transform of an n(1) x n(2) x n(3) cube (Fortran order) into its n(1)/2+1 x n(2) x n(3) half
     ! spectrum, unscaled, on nthr threads of FFTW's own when the cube is large (FFTW_THREADS_DIM, FFTW_THREADS_DIM3) and
     ! a threaded library is linked, else on one
@@ -336,6 +496,46 @@ contains
         call fftwf_execute_dft_c2r(self%p, c_loc(cin), c_loc(rout))
 #endif
     end subroutine rows
+
+    ! the columns of c replaced by their forward transforms (the plan's layout). Thread-safe (each thread its own
+    ! array); status as rows'
+    subroutine fwd_c2c( self, c, status )
+        class(fftw_plan),                    intent(in)    :: self
+        complex(real32), contiguous, target, intent(inout) :: c(:,:)
+        integer,                             intent(out)   :: status
+        status = STATUS_KIND
+        if( self%kind /= KIND_FWD_C2C ) return
+        status = STATUS_SIZE
+        if( size(c) < self%spec%n * self%spec%howmany ) return
+        status = STATUS_OK
+#ifdef MLXF_HAVE_FFTW
+        if( fftwf_alignment_of(c_loc(c)) /= self%align(1) )then
+            status = STATUS_ALIGN
+            return
+        endif
+        call fftwf_execute_dft(self%p, c_loc(c), c_loc(c))
+#endif
+    end subroutine fwd_c2c
+
+    ! the forward real transforms of r's columns into c's (the plan's layout), r kept. Thread-safe as fwd_c2c
+    subroutine fwd_r2c( self, r, c, status )
+        class(fftw_plan),                    intent(in)  :: self
+        real(real32),    contiguous, target, intent(in)  :: r(:,:)
+        complex(real32), contiguous, target, intent(out) :: c(:,:)
+        integer,                             intent(out) :: status
+        status = STATUS_KIND
+        if( self%kind /= KIND_FWD_R2C ) return
+        status = STATUS_SIZE
+        if( size(r) < self%spec%n * self%spec%howmany .or. size(c) < (self%spec%n / 2 + 1) * self%spec%howmany ) return
+        status = STATUS_OK
+#ifdef MLXF_HAVE_FFTW
+        if( fftwf_alignment_of(c_loc(r)) /= self%align(1) .or. fftwf_alignment_of(c_loc(c)) /= self%align(2) )then
+            status = STATUS_ALIGN
+            return
+        endif
+        call fftwf_execute_dft_r2c(self%p, c_loc(r), c_loc(c))
+#endif
+    end subroutine fwd_r2c
 
     ! the forward 3D transform of r into c (sizes of the plan); r is kept. Thread-safe, each thread its own arrays;
     ! status as rows'

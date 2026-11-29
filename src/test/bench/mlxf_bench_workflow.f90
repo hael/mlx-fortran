@@ -6,22 +6,26 @@
 ! it). mode=cpu makes no MLX array; its record's MLX peak must be 0. A key the mode does not read stops the program.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,             only: omp_get_num_procs
-use mlxf,                   only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
-use mlxf_test_defs,         only: FFTW_MISSING, WORKFLOW_SIZES, workflow_size, parameters, builder, ori, fplane_type, &
-                                  rec_partial
-use mlxf_toy_reconstructor, only: reconstructor
-use mlxf_toy_polarft_calc,  only: polarft_calc
-use mlxf_toy_eul_prob_tab,  only: eul_prob_tab
-use mlxf_test_fftw,         only: fftw_available, fftw_threads_library, fftw_version_text
-use mlxf_test_bench_io,     only: bench_record
-use mlxf_test_utils,        only: assert_true, wait_for_go_file
+!$ use omp_lib,                 only: omp_get_num_procs
+use mlxf,                       only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
+use mlxf_test_defs,             only: FFTW_MISSING, WORKFLOW_SIZES, workflow_size, parameters, builder, ori, &
+                                      fplane_type, rec_partial, cartft_pose_batch
+use mlxf_toy_reconstructor,     only: reconstructor
+use mlxf_toy_polarft_calc,      only: polarft_calc
+use mlxf_toy_projector,         only: projector
+use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
+use mlxf_toy_cartft_calc,       only: cartft_calc
+use mlxf_toy_cartft_pose_opt,   only: cartft_pose_opt
+use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
+use mlxf_test_fftw,             only: fftw_available, fftw_threads_library, fftw_version_text
+use mlxf_test_bench_io,         only: bench_record
+use mlxf_test_utils,            only: assert_true, wait_for_go_file
 implicit none
 private
 
 public :: run_bench_workflow
 
-character(len=*), parameter :: SUITES(3) = [character(len=8) :: 'null', 'insert', 'match']
+character(len=*), parameter :: SUITES(6) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg']
 character(len=*), parameter :: MODES(3)  = [character(len=8) :: 'cpu', 'gpu', 'agree']
 ! the passes after the warm one, the slowest dropped before the median, and a pass so long that three are run
 integer,          parameter :: NPASS     = 9
@@ -195,6 +199,98 @@ contains
     procedure :: kill       => match_kill
 end type wf_match
 
+! the reprojection of one state's two half volumes into the calculator's reference bank, as SIMPLE prepares its
+! references: per half the volume padded and transformed (pad_fft), the cube expanded (expand_cmat), the bank
+! projected into the calculator (vol_pad2ref_pfts_opt), then memoize_refs; every part does all of it. The GPU's
+! gather form and tile; for the agreement of the modes the projected sections (angle, shell, direction, half) and,
+! from the host route, every sample in double precision, its scale and whether it lies near a tie of the rounding
+type, extends(workflow) :: wf_reproject
+    type(parameters)                :: params
+    type(polarft_calc), allocatable :: pftc
+    type(projector)                 :: vol, vol_pad
+    integer                         :: form = 0
+    integer                         :: tile = 0
+    real(real32),       allocatable :: vols(:,:,:,:), eul(:,:,:)
+    complex(real32),    allocatable :: refs(:,:,:,:)
+    real(real64),       allocatable :: scale(:,:,:,:)
+    complex(real64),    allocatable :: yo(:,:,:,:)
+    logical,            allocatable :: tie(:,:,:)
+
+contains
+
+    procedure :: prepare    => reproject_prepare
+    procedure :: nstages    => reproject_nstages
+    procedure :: stage_name => reproject_stage_name
+    procedure :: stage      => reproject_stage
+    procedure :: settle     => reproject_settle
+    procedure :: units      => reproject_units
+    procedure :: context    => reproject_context
+    procedure :: agree      => reproject_agree
+    procedure :: kill       => reproject_kill
+end type wf_reproject
+
+! the refinement of the poses of a part's batches against one state's two references, as SIMPLE's Cartesian
+! alignment runs it: the calculator and its optimizer; the volume, the CTF and the pool of particles made once
+! (per particle its half, observation, planted pose and start); the particles of a batch, the evaluation's form on
+! the GPU, the last pass's transactions, accepted transactions and evaluations; for the agreement of the modes the
+! batches as they returned
+type, extends(workflow) :: wf_pose
+    type(cartft_calc),       allocatable :: calc
+    type(cartft_pose_opt)                :: opt
+    real(real32),            allocatable :: vol(:,:,:), ctf(:,:)
+    integer,                 allocatable :: half(:)
+    complex(real32),         allocatable :: obs(:,:,:)
+    real(real64),            allocatable :: rot0(:,:,:), shift0(:,:), rot(:,:,:), shift(:,:)
+    type(cartft_pose_batch), allocatable :: keep(:)
+    integer                              :: batch     = 0
+    integer                              :: form      = 0
+    integer                              :: ntrans    = 0
+    integer                              :: naccepted = 0
+    integer                              :: nevals    = 0
+
+contains
+
+    procedure :: prepare    => pose_prepare
+    procedure :: nstages    => pose_nstages
+    procedure :: stage_name => pose_stage_name
+    procedure :: stage      => pose_stage
+    procedure :: settle     => pose_settle
+    procedure :: units      => pose_units
+    procedure :: context    => pose_context
+    procedure :: agree      => pose_agree
+    procedure :: kill       => pose_kill
+end type wf_pose
+
+! the PCG reconstruction of one state's half maps from their raw accumulators, as SIMPLE's master assembles and
+! solves them, in one process with all the threads: per half map set_raw_accum, end_accum, then the solve from
+! zero at two and at five iterations (production's counts). The two reconstructors (even, odd) with their support
+! and ridge are made once; b and d are the halves' accumulators; nwork the half maps of a pass; of the last half map
+! of each parity, per solve, the iterations run and the last relative residual, and for the agreement of the modes
+! the shipped maps (box, box, box, parity, solve), the maps of a parity made again in the pass (nrepeat) and those
+! of them that were not the bits of the one before (ndiffer)
+type, extends(workflow) :: wf_pcg
+    type(reconstructor_pcg), allocatable :: recs(:)
+    complex(real32),         allocatable :: b(:,:,:,:)
+    real(real32),            allocatable :: d(:,:,:,:), x(:,:,:,:,:)
+    integer                              :: niters(2, 2) = 0
+    real(real32)                         :: resid(2, 2)  = 0._real32
+    integer                              :: nwork        = 0
+    integer                              :: nrepeat      = 0
+    integer                              :: ndiffer      = 0
+
+contains
+
+    procedure :: prepare    => pcg_prepare
+    procedure :: nstages    => pcg_nstages
+    procedure :: stage_name => pcg_stage_name
+    procedure :: stage      => pcg_stage
+    procedure :: settle     => pcg_settle
+    procedure :: units      => pcg_units
+    procedure :: context    => pcg_context
+    procedure :: agree      => pcg_agree
+    procedure :: kill       => pcg_kill
+end type wf_pcg
+
 type, extends(workflow) :: wf_null
     real(real64), allocatable :: out(:)
     real(real64)              :: checksum = 0._real64
@@ -362,6 +458,162 @@ interface
     module subroutine match_kill( self )
         class(wf_match), intent(inout) :: self
     end subroutine match_kill
+
+    module subroutine reproject_prepare( self, cfg, msg )
+        class(wf_reproject),           intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        character(len=:), allocatable, intent(out)   :: msg
+    end subroutine reproject_prepare
+
+    pure module integer function reproject_nstages( self )
+        class(wf_reproject), intent(in) :: self
+    end function reproject_nstages
+
+    module function reproject_stage_name( self, k ) result(s)
+        class(wf_reproject), intent(in) :: self
+        integer,             intent(in) :: k
+        character(len=:), allocatable :: s
+    end function reproject_stage_name
+
+    module subroutine reproject_stage( self, cfg, k )
+        class(wf_reproject), intent(inout) :: self
+        type(workflow_cfg),  intent(in)    :: cfg
+        integer,             intent(in)    :: k
+    end subroutine reproject_stage
+
+    module subroutine reproject_settle( self, cfg )
+        class(wf_reproject), intent(inout) :: self
+        type(workflow_cfg),  intent(in)    :: cfg
+    end subroutine reproject_settle
+
+    module subroutine reproject_units( self, cfg, n, unit )
+        class(wf_reproject),           intent(in)  :: self
+        type(workflow_cfg),            intent(in)  :: cfg
+        real(real64),                  intent(out) :: n
+        character(len=:), allocatable, intent(out) :: unit
+    end subroutine reproject_units
+
+    module subroutine reproject_context( self, cfg, rec )
+        class(wf_reproject), intent(in)    :: self
+        type(workflow_cfg),  intent(in)    :: cfg
+        type(bench_record),  intent(inout) :: rec
+    end subroutine reproject_context
+
+    module subroutine reproject_agree( self, other, msg )
+        class(wf_reproject),           intent(in)  :: self
+        class(workflow),               intent(in)  :: other
+        character(len=:), allocatable, intent(out) :: msg
+    end subroutine reproject_agree
+
+    module subroutine reproject_kill( self )
+        class(wf_reproject), intent(inout) :: self
+    end subroutine reproject_kill
+
+    ! a volume in a box of side n: seeded blobs inside a sphere plus the noise of half h inside it
+    module function blob_volume( n, seed, h ) result(v)
+        integer, intent(in) :: n, seed, h
+        real(real32), allocatable :: v(:,:,:)
+    end function blob_volume
+
+    module subroutine pose_prepare( self, cfg, msg )
+        class(wf_pose),                intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        character(len=:), allocatable, intent(out)   :: msg
+    end subroutine pose_prepare
+
+    pure module integer function pose_nstages( self )
+        class(wf_pose), intent(in) :: self
+    end function pose_nstages
+
+    module function pose_stage_name( self, k ) result(s)
+        class(wf_pose), intent(in) :: self
+        integer,        intent(in) :: k
+        character(len=:), allocatable :: s
+    end function pose_stage_name
+
+    module subroutine pose_stage( self, cfg, k )
+        class(wf_pose),     intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        integer,            intent(in)    :: k
+    end subroutine pose_stage
+
+    module subroutine pose_settle( self, cfg )
+        class(wf_pose),     intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+    end subroutine pose_settle
+
+    module subroutine pose_units( self, cfg, n, unit )
+        class(wf_pose),                intent(in)  :: self
+        type(workflow_cfg),            intent(in)  :: cfg
+        real(real64),                  intent(out) :: n
+        character(len=:), allocatable, intent(out) :: unit
+    end subroutine pose_units
+
+    module subroutine pose_context( self, cfg, rec )
+        class(wf_pose),     intent(in)    :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        type(bench_record), intent(inout) :: rec
+    end subroutine pose_context
+
+    module subroutine pose_agree( self, other, msg )
+        class(wf_pose),                intent(in)  :: self
+        class(workflow),               intent(in)  :: other
+        character(len=:), allocatable, intent(out) :: msg
+    end subroutine pose_agree
+
+    module subroutine pose_kill( self )
+        class(wf_pose), intent(inout) :: self
+    end subroutine pose_kill
+
+    module subroutine pcg_prepare( self, cfg, msg )
+        class(wf_pcg),                 intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        character(len=:), allocatable, intent(out)   :: msg
+    end subroutine pcg_prepare
+
+    pure module integer function pcg_nstages( self )
+        class(wf_pcg), intent(in) :: self
+    end function pcg_nstages
+
+    module function pcg_stage_name( self, k ) result(s)
+        class(wf_pcg), intent(in) :: self
+        integer,       intent(in) :: k
+        character(len=:), allocatable :: s
+    end function pcg_stage_name
+
+    module subroutine pcg_stage( self, cfg, k )
+        class(wf_pcg),      intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        integer,            intent(in)    :: k
+    end subroutine pcg_stage
+
+    module subroutine pcg_settle( self, cfg )
+        class(wf_pcg),      intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+    end subroutine pcg_settle
+
+    module subroutine pcg_units( self, cfg, n, unit )
+        class(wf_pcg),                 intent(in)  :: self
+        type(workflow_cfg),            intent(in)  :: cfg
+        real(real64),                  intent(out) :: n
+        character(len=:), allocatable, intent(out) :: unit
+    end subroutine pcg_units
+
+    module subroutine pcg_context( self, cfg, rec )
+        class(wf_pcg),      intent(in)    :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        type(bench_record), intent(inout) :: rec
+    end subroutine pcg_context
+
+    module subroutine pcg_agree( self, other, msg )
+        class(wf_pcg),                 intent(in)  :: self
+        class(workflow),               intent(in)  :: other
+        character(len=:), allocatable, intent(out) :: msg
+    end subroutine pcg_agree
+
+    module subroutine pcg_kill( self )
+        class(wf_pcg), intent(inout) :: self
+    end subroutine pcg_kill
 end interface
 
 contains
@@ -391,6 +643,12 @@ contains
                 allocate(wf_insert :: wf)
             case( 'match' )
                 allocate(wf_match :: wf)
+            case( 'reproject' )
+                allocate(wf_reproject :: wf)
+            case( 'pose' )
+                allocate(wf_pose :: wf)
+            case( 'pcg' )
+                allocate(wf_pcg :: wf)
             case default
                 write(*,'(a)') 'bench_workflow: no workflow '//name
                 error stop 2
@@ -400,8 +658,16 @@ contains
     ! whether the CPU route of the workflow needs the host transform
     pure logical function needs_fftw( name )
         character(len=*), intent(in) :: name
-        needs_fftw = name == 'match' .or. name == 'reproject' .or. name == 'pcg'
+        needs_fftw = name == 'match' .or. name == 'reproject' .or. name == 'pose' .or. name == 'pcg'
     end function needs_fftw
+
+    ! whether the parts share the workflow's work out (every part of the others does all of it: the references of
+    ! reproject; the batches of pose, a part's own, of particles no other part takes; the half maps of pcg, which
+    ! is one process's step)
+    pure logical function splits_work( name )
+        character(len=*), intent(in) :: name
+        splits_work = name /= 'reproject' .and. name /= 'pose' .and. name /= 'pcg'
+    end function splits_work
 
     ! ---- the setting -------------------------------------------------------------------------------------------
 
@@ -441,6 +707,10 @@ contains
         ! the part's share of the work: contiguous, the first parts one larger where it does not divide
         cfg%lo = (cfg%part - 1) * cfg%ws%nwork / cfg%nparts + 1
         cfg%hi = cfg%part * cfg%ws%nwork / cfg%nparts
+        if( .not. splits_work(suite) )then
+            cfg%lo = 1
+            cfg%hi = cfg%ws%nwork
+        endif
     end function read_cfg
 
     pure integer function size_index( name, sname )

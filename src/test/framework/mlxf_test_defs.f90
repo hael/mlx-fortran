@@ -135,8 +135,9 @@ real(real32), parameter :: SHERRSQ             = 1.e-5_real32
 ! the sampling distance; for the reprojection, the directions and states of the reference bank and the cropped
 ! box the projected volumes have; the objective of the scores and the peaks of the classic strategies. l_mlx is the
 ! toy's own: the backend a toy class takes at new, MLX (the default here) or the host's; a build without MLX refuses
-! the first. l_fft is the host route's inverse transform of a pair's bins: FFTW's (mlxf_test_fftw) when true, the
-! toy's direct sum when false (the default, whose bits every existing table and digest holds)
+! the first. l_fft is the host transforms of the polar calculator, the inverse one of a pair's bins and the forward
+! ones of the memoization (on either backend): FFTW's (mlxf_test_fftw) when true, the toy's direct sums when false
+! (the default, whose bits every existing table and digest holds)
 type :: parameters
     integer      :: pftsz       = 0
     integer      :: box         = 0
@@ -1248,7 +1249,9 @@ character(len=*), parameter :: BENCH_HEADER = '*** BENCHMARK RECORD ***'
 
 ! one workflow's built-in size (test=bench_workflow size=small|bench): the box, the work in all (particles, planes,
 ! directions, or the null workflow's blocks of host arithmetic) and the batch the work is handed over in; for the
-! polar workflows the references per half, the rings' length (pftsz) and the shells kfrom..kto
+! polar workflows the references per half, the rings' length (pftsz) and the shells kfrom..kto; for the pose
+! workflow the work is a part's batches, the batch its particles per thread, and the shells the slots' band; for
+! the pcg workflow the work is the half maps reconstructed in a pass
 type :: workflow_size
     character(len=16) :: workflow = ''
     character(len=8)  :: size     = ''
@@ -1261,21 +1264,41 @@ type :: workflow_size
     integer           :: kto      = 0
 end type workflow_size
 
+! the pose workflow: the particles per batch of one thread (SIMPLE's BATCHTHRSZ), the batches a part refines in a
+! pass at size=small (at size=bench the Cartesian benchmark's), and the seed of its volume and particles
+integer, parameter :: WORKFLOW_POSE_BATCHTHRSZ   = 50
+integer, parameter :: WORKFLOW_POSE_NBATCH_SMALL = 20
+integer, parameter :: WORKFLOW_POSE_SEED         = 4000
 ! the null workflow's block: this many steps of a chaotic map in double precision, one block per iteration of the
 ! team's loop
-integer, parameter :: WORKFLOW_NULL_STEPS  = 400000
+integer, parameter :: WORKFLOW_NULL_STEPS        = 400000
 ! the GPU's block of particles at size=small (one half's, at most this many; at size=bench a whole half, the polar
 ! table benchmark's block): the device's peak memory grows with it, which size=small keeps under 2 GiB a part
-integer, parameter :: WORKFLOW_MATCH_OUTER = 128
+integer, parameter :: WORKFLOW_MATCH_OUTER       = 128
 
-type(workflow_size), parameter :: WORKFLOW_SIZES(6) = [&
+! the pcg workflow: the half maps reconstructed in a pass at size=small (twelve states' halves, so that a pass with
+! the GPU is not under a fifth of a second; at size=bench one state's two), the seed of its accumulators (the
+! fixture of parity h is seeded by this plus h) and the support's radius over the box
+integer,      parameter :: WORKFLOW_PCG_NHALF_SMALL = 24
+integer,      parameter :: WORKFLOW_PCG_SEED        = 5000
+real(real32), parameter :: WORKFLOW_PCG_MSKRAD_FRAC = 0.35_real32
+
+type(workflow_size), parameter :: WORKFLOW_SIZES(12) = [&
     &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
     &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
     &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
     &workflow_size(workflow='insert', size='bench', box=160, nwork=6000, batch=MAXIMGBATCHSZ), &
     &workflow_size(workflow='match', size='small', box=64, nwork=18000, batch=WORKFLOW_MATCH_OUTER, nrefs=1000, &
     &pftsz=72, kfrom=2, kto=25), &
-    &workflow_size(workflow='match', size='bench', box=160, nwork=6000, nrefs=2500, pftsz=182, kfrom=2, kto=62)]
+    &workflow_size(workflow='match', size='bench', box=160, nwork=6000, nrefs=2500, pftsz=182, kfrom=2, kto=62), &
+    &workflow_size(workflow='reproject', size='small', box=64, nwork=2000, nrefs=2000, pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='reproject', size='bench', box=160, nwork=2500, nrefs=2500, pftsz=182, kfrom=2, kto=62), &
+    &workflow_size(workflow='pose', size='small', box=64, nwork=WORKFLOW_POSE_NBATCH_SMALL, &
+    &batch=WORKFLOW_POSE_BATCHTHRSZ, kfrom=2, kto=25), &
+    &workflow_size(workflow='pose', size='bench', box=160, nwork=CARTFT_BENCH_NBATCH, batch=WORKFLOW_POSE_BATCHTHRSZ, &
+    &kfrom=2, kto=62), &
+    &workflow_size(workflow='pcg', size='small', box=64, nwork=WORKFLOW_PCG_NHALF_SMALL), &
+    &workflow_size(workflow='pcg', size='bench', box=160, nwork=2)]
 
 ! the match workflow's data: the seed of its references and weights (particle g's ring is seeded by this plus g),
 ! its distinct reference rings per half (references reuse them in turn), the CPU route's and the GPU's tile plan
@@ -1286,6 +1309,12 @@ integer,      parameter :: WORKFLOW_MATCH_RT   = 250
 ! the reference cost of the dense table on the CPU route, in thread-seconds per pair at the bench case: three times
 ! the 5.0 thread-microseconds of SIMPLE's commit message (an M2 Ultra)
 real(real64), parameter :: WORKFLOW_REF_MATCH  = 1.5e-5_real64
+
+! the reproject workflow's volumes: the seed of the blobs (half h's noise is seeded by this plus h)
+integer,      parameter :: WORKFLOW_REPROJECT_SEED = 3000
+! the reference cost of the polar gather on the CPU route, in thread-seconds per sample at the bench case: three
+! times 12 thread-nanoseconds (derived)
+real(real64), parameter :: WORKFLOW_REF_REPROJECT  = 3.6e-8_real64
 
 ! the insert workflow's planes: batch b of the size's batches is the seeded case WORKFLOW_INSERT_SEED + b
 integer,      parameter :: WORKFLOW_INSERT_SEED    = 1000

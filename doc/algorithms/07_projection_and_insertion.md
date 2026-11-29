@@ -73,6 +73,10 @@ FFTs on the device. The two routes' dense scores differ by at most 1.9e-7 of a r
 expanded cube is 274,625,000 bytes. To the reference tiles and a dense score, the process's peak footprint is
 9.36e9 bytes on the host route and 12.69e9 bytes on the device route, of which 11.3e9 bytes is MLX's buffer cache.
 
+**Against a CPU route.** The preparation of a state's references by the toy's own threaded CPU code (FFTW's
+transform, the expansion and the gather on the host) and with the GPU, in the same processes and threads, is the
+workflow `reproject` of [page 13](13_cpu_and_gpu.md).
+
 ## How it is judged
 
 Against the double-precision projection oracle, by a sample's error over the sum of the moduli of its 27 terms:

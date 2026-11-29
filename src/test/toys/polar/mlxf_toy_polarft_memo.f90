@@ -1,11 +1,15 @@
 !@descr: the toy polar calculator's memoization: the setters' staging, the ring transforms of references and particles, the reference tiles
 ! The transforms are direct sums in double precision over the full ring (the half ring, then its conjugate),
-! rounded once to single precision: the values the scorer's fixtures have always been given. The setters stage
-! a few sections at a time; a full staging is turned into memos at once, by the whole team, and memoize_refs
-! and memoize_ptcls finish what is staged.
+! rounded once to single precision: the values the scorer's fixtures have always been given. Under l_fft they are
+! FFTW's in single precision, as SIMPLE's: one section per iteration of the team's loop, its shells' rings in one
+! batched execution of a plan the team shares, on the thread's own buffers. The setters stage a few sections at a
+! time; a full staging is turned into memos at once, by the whole team, and memoize_refs and memoize_ptcls finish
+! what is staged.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_memo
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 !$ use omp_lib,     only: omp_get_thread_num, omp_get_max_threads
 use mlxf_test_defs, only: OBJFUN_CC
+use mlxf_test_fftw, only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
 contains
@@ -125,6 +129,10 @@ contains
         complex(real64), allocatable :: zw(:,:), yw(:,:)
         integer                      :: nthr, idx, j, k, kk, iref, ieo, ithr
         if( self%nref_staged == 0 ) return
+        if( self%l_fft )then
+            call flush_refs_fft(self)
+            return
+        endif
         nthr = 1
         !$ nthr = omp_get_max_threads()
         allocate(zw(self%pftsz, nthr), yw(self%pftsz + 1, nthr))
@@ -146,6 +154,93 @@ contains
         !$omp end parallel do
         self%nref_staged = 0
     end subroutine flush_refs
+
+    ! flush_refs under l_fft, SIMPLE's order: one reference per iteration, its shells' full rings (the half ring,
+    ! then its conjugate) transformed in one execution, then their squared moduli's; NaN where a plan refuses
+    subroutine flush_refs_fft( self )
+        class(polarft_calc), intent(inout) :: self
+        integer :: nthr, j, k, kk, iref, ieo, ithr, st(2), n
+        nthr = 1
+        !$ nthr = omp_get_max_threads()
+        if( size(self%mwork) < nthr ) call new_memo_work(self, nthr)
+        n = self%pftsz
+        !$omp parallel do default(shared) private(j, k, kk, iref, ieo, ithr, st) schedule(static) proc_bind(close)
+        do j = 1, self%nref_staged
+            ithr = thread_index()
+            iref = self%stage_ref(1, j)
+            ieo  = self%stage_ref(2, j)
+            do kk = 1, self%nk
+                k = self%kfromto(1) + kk - 1
+                self%mwork(ithr)%c(1:n, kk)            = cmplx(self%pfts_refs(:, k, j), kind=real32)
+                self%mwork(ithr)%c(n+1:self%nrots, kk) = conjg(self%mwork(ithr)%c(1:n, kk))
+                self%mwork(ithr)%r(1:n, kk)            = real(abs(self%pfts_refs(:, k, j))**2, real32)
+                self%mwork(ithr)%r(n+1:self%nrots, kk) = self%mwork(ithr)%r(1:n, kk)
+            end do
+            call memo_transforms(self, ithr, st)
+            do kk = 1, self%nk
+                self%ft_ref_terms(self%nk + kk, :, iref, ieo) = self%mwork(ithr)%c(1:n+1, kk)
+                self%ft_ref_terms(kk, :, iref, ieo)           = self%mwork(ithr)%rc(:, kk)
+            end do
+        end do
+        !$omp end parallel do
+        self%nref_staged = 0
+    end subroutine flush_refs_fft
+
+    ! the thread's rings transformed by the team's plans: c in place, r into rc; both NaN where a plan refuses the
+    ! buffers (st its statuses), so that no memo of a refused transform passes for a value. No allocation.
+    subroutine memo_transforms( self, ithr, st )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: ithr
+        integer,             intent(out)   :: st(2)
+        real(real32) :: bad
+        call self%mplans(MEMO_C2C)%fwd_c2c(self%mwork(ithr)%c, st(1))
+        call self%mplans(MEMO_R2C)%fwd_r2c(self%mwork(ithr)%r, self%mwork(ithr)%rc, st(2))
+        if( all(st == 0) ) return
+        bad = ieee_value(1._real32, ieee_quiet_nan)
+        self%mwork(ithr)%c  = cmplx(bad, bad, real32)
+        self%mwork(ithr)%rc = cmplx(bad, bad, real32)
+    end subroutine memo_transforms
+
+    module subroutine new_memo_work( self, nthr_team )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: nthr_team
+        character(len=:), allocatable :: msg
+        integer                       :: ithr, st(3)
+        call kill_memo_work(self)
+        allocate(self%mwork(max(1, nthr_team)), self%mplans(2))
+        do ithr = 1, size(self%mwork)
+            call fftw_alloc_cbuf(self%mwork(ithr)%c, self%nrots, self%nk, st(1))
+            call fftw_alloc_rbuf(self%mwork(ithr)%r, self%nrots, self%nk, st(2))
+            call fftw_alloc_cbuf(self%mwork(ithr)%rc, self%pftsz + 1, self%nk, st(3))
+            if( any(st /= 0) )then
+                self%msg = 'polarft_calc%new: refused: l_fft: FFTW allocated no buffer (or the build has no FFTW)'
+                return
+            endif
+        end do
+        call self%mplans(MEMO_C2C)%new_fwd_c2c([self%nrots, self%nk], msg, c=self%mwork(1)%c)
+        if( len(msg) == 0 ) call self%mplans(MEMO_R2C)%new_fwd_r2c([self%nrots, self%nk], msg, rin=self%mwork(1)%r, &
+            &cout=self%mwork(1)%rc)
+        if( len(msg) > 0 ) self%msg = 'polarft_calc%new: refused: l_fft: '//msg
+    end subroutine new_memo_work
+
+    module subroutine kill_memo_work( self )
+        class(polarft_calc), intent(inout) :: self
+        integer :: ithr
+        if( allocated(self%mplans) )then
+            do ithr = 1, size(self%mplans)
+                call self%mplans(ithr)%kill()
+            end do
+            deallocate(self%mplans)
+        endif
+        if( allocated(self%mwork) )then
+            do ithr = 1, size(self%mwork)
+                call fftw_free_cbuf(self%mwork(ithr)%c)
+                call fftw_free_rbuf(self%mwork(ithr)%r)
+                call fftw_free_cbuf(self%mwork(ithr)%rc)
+            end do
+            deallocate(self%mwork)
+        endif
+    end subroutine kill_memo_work
 
     ! the staging place of the particle in batch slot i: its own when it is staged, else a new one with the CTF
     ! at 1 and no section (a full staging is memoized first); 0 when the staging is full of particles that
@@ -225,26 +320,52 @@ contains
     subroutine flush_ptcls( self )
         class(polarft_calc), intent(inout) :: self
         complex(real64), allocatable :: zw(:,:), yw(:,:)
-        integer                      :: nthr, idx, j, k, i, ithr, nkeep
+        integer                      :: nthr, idx, j, k, kk, i, ithr, nkeep, st(2), n
         if( self%nptcl_staged == 0 ) return
         nthr = 1
         !$ nthr = omp_get_max_threads()
-        allocate(zw(self%pftsz, nthr), yw(self%pftsz + 1, nthr))
-        !$omp parallel do default(shared) private(idx, j, k, i, ithr) schedule(dynamic, 16) proc_bind(close)
-        do idx = 1, self%nptcl_staged * self%nk
-            ithr = thread_index()
-            j    = (idx - 1) / self%nk + 1
-            k    = self%kfromto(1) + mod(idx - 1, self%nk)
-            i    = self%stage_ptcl(j)
-            if( .not. self%l_stage_pft(j) ) cycle
-            zw(:, ithr) = cmplx(real(self%ctfmats(:, k, j), real64)**2, 0._real64, real64)
-            call ring_bins(self%dft_e, zw(:, ithr), yw(:, ithr))
-            self%ft_ctf2(:, k, i) = cmplx(yw(:, ithr), kind=real32)
-            zw(:, ithr) = cmplx(self%pfts_ptcls(:, k, j), kind=real64) * real(self%ctfmats(:, k, j), real64)
-            call ring_bins(self%dft_e, zw(:, ithr), yw(:, ithr))
-            self%ft_ptcl_ctf(:, k, i) = cmplx(yw(:, ithr), kind=real32)
-        end do
-        !$omp end parallel do
+        if( self%l_fft )then
+            ! SIMPLE's order: one particle per iteration, FT(X.CTF) of its shells in one execution, then FT(CTF2)
+            if( size(self%mwork) < nthr ) call new_memo_work(self, nthr)
+            n = self%pftsz
+            !$omp parallel do default(shared) private(j, k, kk, i, ithr, st) schedule(static) proc_bind(close)
+            do j = 1, self%nptcl_staged
+                if( .not. self%l_stage_pft(j) ) cycle
+                ithr = thread_index()
+                i    = self%stage_ptcl(j)
+                do kk = 1, self%nk
+                    k = self%kfromto(1) + kk - 1
+                    self%mwork(ithr)%c(1:n, kk)            = self%pfts_ptcls(:, k, j) * self%ctfmats(:, k, j)
+                    self%mwork(ithr)%c(n+1:self%nrots, kk) = conjg(self%mwork(ithr)%c(1:n, kk))
+                    self%mwork(ithr)%r(1:n, kk)            = self%ctfmats(:, k, j) * self%ctfmats(:, k, j)
+                    self%mwork(ithr)%r(n+1:self%nrots, kk) = self%mwork(ithr)%r(1:n, kk)
+                end do
+                call memo_transforms(self, ithr, st)
+                do kk = 1, self%nk
+                    k = self%kfromto(1) + kk - 1
+                    self%ft_ptcl_ctf(:, k, i) = self%mwork(ithr)%c(1:n+1, kk)
+                    self%ft_ctf2(:, k, i)     = self%mwork(ithr)%rc(:, kk)
+                end do
+            end do
+            !$omp end parallel do
+        else
+            allocate(zw(self%pftsz, nthr), yw(self%pftsz + 1, nthr))
+            !$omp parallel do default(shared) private(idx, j, k, i, ithr) schedule(dynamic, 16) proc_bind(close)
+            do idx = 1, self%nptcl_staged * self%nk
+                ithr = thread_index()
+                j    = (idx - 1) / self%nk + 1
+                k    = self%kfromto(1) + mod(idx - 1, self%nk)
+                i    = self%stage_ptcl(j)
+                if( .not. self%l_stage_pft(j) ) cycle
+                zw(:, ithr) = cmplx(real(self%ctfmats(:, k, j), real64)**2, 0._real64, real64)
+                call ring_bins(self%dft_e, zw(:, ithr), yw(:, ithr))
+                self%ft_ctf2(:, k, i) = cmplx(yw(:, ithr), kind=real32)
+                zw(:, ithr) = cmplx(self%pfts_ptcls(:, k, j), kind=real64) * real(self%ctfmats(:, k, j), real64)
+                call ring_bins(self%dft_e, zw(:, ithr), yw(:, ithr))
+                self%ft_ptcl_ctf(:, k, i) = cmplx(yw(:, ithr), kind=real32)
+            end do
+            !$omp end parallel do
+        endif
         nkeep = 0
         do j = 1, self%nptcl_staged
             if( self%l_stage_pft(j) ) cycle

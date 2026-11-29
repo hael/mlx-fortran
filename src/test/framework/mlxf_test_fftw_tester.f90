@@ -1,4 +1,4 @@
-!@descr: tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
+!@descr: tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
 ! The direct sums are the transforms' definitions evaluated in double precision on inputs rounded once to single:
 ! the rows' Hermitian sums at the polar rings' length, the cube's separable sums (one axis at a time, each the full
 ! sum over that axis) at 64 per axis. A plan made once and executed by a team of four on its own arrays gives the
@@ -24,10 +24,11 @@ integer,      parameter :: NCUBE  = 64
 integer,      parameter :: NTEAM  = 4
 integer,      parameter :: NWORK  = 8
 
-! one thread's buffers of a batch of rows, which FFTW allocated
+! one thread's buffers of a batch of rows, which FFTW allocated (z: the complex rows of a forward transform in place)
 type :: fftw_bufs
     complex(real32), pointer, contiguous :: c(:,:) => null()
     real(real32),    pointer, contiguous :: r(:,:) => null()
+    complex(real32), pointer, contiguous :: z(:,:) => null()
 end type fftw_bufs
 
 contains
@@ -42,6 +43,7 @@ contains
         call test_rows_direct()
         call test_rows_team()
         call test_rows_buffers()
+        call test_fwd_buffers()
         call test_cube_direct()
         call test_cube_team()
         call test_refusals()
@@ -58,6 +60,12 @@ contains
         call assert_true(msg == FFTW_MISSING .and. .not. plan%exists(), 'without FFTW a plan of rows is refused')
         call plan%new_r2c_3d([NCUBE, NCUBE, NCUBE], 1, msg)
         call assert_true(msg == FFTW_MISSING .and. .not. plan%exists(), 'without FFTW a 3D plan is refused')
+        call plan%new_fwd_c2c([NROW, NBATCH], msg)
+        call assert_true(msg == FFTW_MISSING .and. .not. plan%exists(), 'without FFTW a plan of forward complex rows '// &
+            &'is refused')
+        call plan%new_fwd_r2c([NROW, NBATCH], msg)
+        call assert_true(msg == FFTW_MISSING .and. .not. plan%exists(), 'without FFTW a plan of forward real rows is '// &
+            &'refused')
         call fftw_alloc_cbuf(cb, NROW, 1, st)
         call assert_true(st /= 0 .and. .not. associated(cb), 'without FFTW no buffer is allocated')
     end subroutine test_missing
@@ -218,6 +226,110 @@ contains
         call assert_true(.not. associated(b(1)%c) .and. .not. associated(b(NTEAM)%r), 'a freed buffer is no longer '// &
             &'associated')
     end subroutine test_rows_buffers
+
+    ! the forward rows on a team's own buffers: the complex transform in place and the real one, each from one plan
+    ! made on the first thread's buffers, give the direct sums and, under a team of four, one thread's bytes; a
+    ! plan of one kind refuses the other's execution
+    subroutine test_fwd_buffers
+        type(fftw_bufs)               :: b(NTEAM)
+        type(fftw_plan)               :: pc, pr
+        complex(real32)               :: z(NROW, NBATCH, NTEAM), zone(NROW, NBATCH, NTEAM), cone(NROW / 2 + 1, NBATCH, NTEAM)
+        real(real32)                  :: x(NROW, NBATCH, NTEAM)
+        real(real64)                  :: re(NROW, NBATCH), im(NROW, NBATCH), err(2)
+        complex(real64)               :: ref(NROW, NBATCH)
+        character(len=:), allocatable :: msg, msg2
+        integer                       :: st(NTEAM), sr(NTEAM), i, j, s3(3)
+        logical                       :: same(NTEAM)
+        write(*,'(a)') 'test_fwd_buffers'
+        do i = 1, NTEAM
+            call set_fixed_seed(40 + i)
+            call random_number(re)
+            call random_number(im)
+            z(:, :, i) = cmplx(re - 0.5_real64, im - 0.5_real64, real32)
+            x(:, :, i) = real(im - 0.5_real64, real32)
+            call fftw_alloc_cbuf(b(i)%z, NROW, NBATCH, s3(1))
+            call fftw_alloc_rbuf(b(i)%r, NROW, NBATCH, s3(2))
+            call fftw_alloc_cbuf(b(i)%c, NROW / 2 + 1, NBATCH, s3(3))
+            st(i) = sum(abs(s3))
+        end do
+        call assert_true(all(st == 0), 'FFTW allocates every thread''s buffers of the forward rows')
+        if( any(st /= 0) ) return
+        call pc%new_fwd_c2c([NROW, NBATCH], msg, c=b(1)%z)
+        call pr%new_fwd_r2c([NROW, NBATCH], msg2, rin=b(1)%r, cout=b(1)%c)
+        call assert_true(len(msg) == 0 .and. len(msg2) == 0, 'the forward plans are made on the first thread''s '// &
+            &'buffers: '//msg//msg2)
+        if( len(msg) == 0 .and. len(msg2) == 0 )then
+            do i = 1, NTEAM
+                b(i)%z = z(:, :, i)
+                b(i)%r = x(:, :, i)
+                call pc%fwd_c2c(b(i)%z, st(i))
+                call pr%fwd_r2c(b(i)%r, b(i)%c, sr(i))
+                zone(:, :, i) = b(i)%z
+                cone(:, :, i) = b(i)%c
+            end do
+            call assert_true(all(st == 0) .and. all(sr == 0), 'one thread runs the forward plans on every thread''s '// &
+                &'buffers')
+            do j = 1, NBATCH
+                ref(:, j) = direct_fwd_row(cmplx(z(:, j, NTEAM), kind=real64))
+            end do
+            err(1) = nan_maxval(abs(cmplx(zone(:, :, NTEAM), kind=real64) - ref)) / nan_maxval(abs(ref))
+            do j = 1, NBATCH
+                ref(:, j) = direct_fwd_row(cmplx(real(x(:, j, NTEAM), real64), 0._real64, real64))
+            end do
+            err(2) = nan_maxval(abs(cmplx(cone(:, :, NTEAM), kind=real64) - ref(1:NROW/2+1, :))) / nan_maxval(abs(ref))
+            write(*,'(a,2es10.3)') '    forward rows against their direct sums (complex, real): ', err
+            call assert_true(err(1) <= FFTW_DIRECT_TOL, 'the forward complex rows equal their direct sums in double to '// &
+                &'FFTW_DIRECT_TOL of the largest value')
+            call assert_true(err(2) <= FFTW_DIRECT_TOL, 'the forward real rows equal their direct sums in double to '// &
+                &'FFTW_DIRECT_TOL of the largest value')
+            call assert_true(all(bits_equal(b(NTEAM)%r, x(:, :, NTEAM))), 'the forward real transform keeps its input')
+            st = -1
+            sr = -1
+            !$omp parallel do num_threads(NTEAM) default(shared) private(i) schedule(static, 1) proc_bind(close)
+            do i = 1, NTEAM
+                b(i)%z = z(:, :, i)
+                b(i)%c = cmplx(0._real32, 0._real32, real32)
+                call pc%fwd_c2c(b(i)%z, st(i))
+                call pr%fwd_r2c(b(i)%r, b(i)%c, sr(i))
+            end do
+            !$omp end parallel do
+            call assert_true(all(st == 0) .and. all(sr == 0), 'a team of four runs the forward plans on its own buffers')
+            do i = 1, NTEAM
+                same(i) = all(bits_equal(b(i)%z, zone(:, :, i))) .and. all(bits_equal(b(i)%c, cone(:, :, i)))
+            end do
+            call assert_true(all(same), 'a team of four gives the forward rows'' bytes one thread gives')
+            call pr%fwd_c2c(b(1)%z, st(1))
+            call pc%fwd_r2c(b(1)%r, b(1)%c, sr(1))
+            call assert_true(st(1) /= 0 .and. sr(1) /= 0, 'a forward plan of one kind refuses the other''s execution')
+            call pc%fwd_c2c(b(1)%z(:, 1:NBATCH-1), st(1))
+            call assert_true(st(1) /= 0, 'a forward plan refuses an array smaller than its layout')
+        endif
+        call pc%new_fwd_r2c([NROW + 1, NBATCH], msg)
+        call assert_true(len(msg) > 0 .and. .not. pc%exists(), 'forward real rows of odd length are refused')
+        call pc%kill()
+        call pr%kill()
+        do i = 1, NTEAM
+            call fftw_free_cbuf(b(i)%z)
+            call fftw_free_cbuf(b(i)%c)
+            call fftw_free_rbuf(b(i)%r)
+        end do
+    end subroutine test_fwd_buffers
+
+    ! a row's forward transform by its definition in double: X(k) = sum_j x(j) exp(-2 pi i j k / n), unscaled
+    pure function direct_fwd_row( x ) result(y)
+        complex(real64), intent(in) :: x(:)
+        complex(real64) :: y(size(x))
+        real(real64)    :: a
+        integer         :: j, k, n
+        n = size(x)
+        do k = 0, n - 1
+            y(k + 1) = cmplx(0._real64, 0._real64, real64)
+            do j = 0, n - 1
+                a        = -2._real64 * PI * real(mod(j * k, n), real64) / real(n, real64)
+                y(k + 1) = y(k + 1) + x(j + 1) * cmplx(cos(a), sin(a), real64)
+            end do
+        end do
+    end function direct_fwd_row
 
     ! the cube's forward transform against the separable direct sums in double, and its inverse of the direct half
     ! spectrum (rounded to single) against the inverse direct sums of that spectrum

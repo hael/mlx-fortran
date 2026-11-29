@@ -10,7 +10,9 @@
 # allowed (WORKFLOW_SPREAD in scripts/workflow_summary.py) a third is run, and every invocation is reported. The
 # CPU pass is the toy's own CPU route (plain Fortran under OpenMP, no MLX array); the GPU pass adds the one GPU,
 # shared by the parts. Launches start without waiting for a quiet machine; the user controls its state.
-# Times never pass or fail.
+# Times never pass or fail. A workflow that is one step of a job (ONE_PROCESS: pcg, the master's assembly and
+# solve) runs as one process with all the threads of the setting: nparts=3 nthr=10 is run, recorded and summarised
+# as nparts=1 nthr=30.
 #
 # out (default ./workflow_runs) receives: runs/<workflow>_<size>_<nparts>x<nthr>_<mode>_<k>/ (each invocation's
 # run_parts directory), series/<workflow>_<size>.tsv (run_parts.sh's rows), BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
@@ -27,7 +29,9 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage() { sed -n '2,6p' "$0" >&2; exit 2; }
 # the workflows `all` runs, in the order of the table
-ALL_WORKFLOWS="insert match"
+ALL_WORKFLOWS="insert match reproject pose pcg"
+# the workflows that one process runs with nparts x nthr threads
+ONE_PROCESS="pcg"
 [ $# -ge 1 ] || usage
 WHAT=$1; shift
 NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"
@@ -75,10 +79,10 @@ peaks() {
 # out/BENCH unless it is a seed
 invoke() { # workflow mode nparts passes dir tag
     local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc p rec
-    echo "run_workflow: starting $(basename "$dir") ($np processes, $NTHR threads each); log: $dir.log"
+    echo "run_workflow: starting $(basename "$dir") ($np processes, $NT threads each); log: $dir.log"
     RUN_PARTS_BENCH=bench_workflow RUN_PARTS_SUITE=$wf RUN_PARTS_UNIT=units \
     RUN_PARTS_TSV="$OUT/series/${wf}_$SIZE.tsv" \
-        "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NTHR" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
+        "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NT" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
         > "$dir.log" 2>&1
     rc=$?
     echo "run_workflow: $(basename "$dir"): run_parts status $rc ($(grep -E '^go_to_last_exit_s' "$dir.log" 2>/dev/null))"
@@ -113,24 +117,26 @@ next_k() {
 }
 
 for wf in $WORKFLOWS; do
-    base="${wf}_${SIZE}_${NPARTS}x${NTHR}"
+    NP=$NPARTS; NT=$NTHR
+    case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=$((NPARTS * NTHR)) ;; esac
+    base="${wf}_${SIZE}_${NP}x${NT}"
     case "$MODE" in both) ORDER="cpu gpu cpu gpu"; MODES="cpu gpu" ;; *) ORDER="$MODE $MODE"; MODES=$MODE ;; esac
     first=${ORDER%% *}
     series="$OUT/series/${wf}_$SIZE.tsv"
-    if [ "$NPARTS" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
+    if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
     then
-        invoke "$wf" "$first" 1 1 "$OUT/runs/${wf}_${SIZE}_1x${NTHR}_${first}_seed" seed || continue
+        invoke "$wf" "$first" 1 1 "$OUT/runs/${wf}_${SIZE}_1x${NT}_${first}_seed" seed || continue
     fi
     for mode in $ORDER; do
         k=$(next_k "${base}_$mode")
-        invoke "$wf" "$mode" "$NPARTS" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
+        invoke "$wf" "$mode" "$NP" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
     done
     for mode in $MODES; do
-        if ! "$PY" -I "$ROOT/scripts/workflow_summary.py" "$OUT" --within-spread "$wf" "$SIZE" "$NPARTS" "$NTHR" "$mode"
+        if ! "$PY" -I "$ROOT/scripts/workflow_summary.py" "$OUT" --within-spread "$wf" "$SIZE" "$NP" "$NT" "$mode"
         then
             k=$(next_k "${base}_$mode")
             echo "run_workflow: ${base}_$mode: the two invocations differ by more than the spread allowed; a third"
-            invoke "$wf" "$mode" "$NPARTS" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
+            invoke "$wf" "$mode" "$NP" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
         fi
     done
 done

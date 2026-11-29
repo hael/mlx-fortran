@@ -111,13 +111,16 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_workflow_insert.f90` — the workflow benchmark's insert workflow: a part's planes inserted per half as calc_3Drec inserts them (gathered, inserted per batch, compressed, density corrected), on the host route or the device's pull
       - `mlxf_bench_workflow_match.f90` — the workflow benchmark's match workflow: a part's particles scored against both halves' references in the dense table, as SIMPLE's strategy fills it, on the host route with FFTW's transform or on the device's fused tail
       - `mlxf_bench_workflow_null.f90` — the workflow benchmark's null workflow: a fixed amount of host arithmetic, the same in both modes, that tests the framework (the parts, the passes, the records, the agreement)
+      - `mlxf_bench_workflow_pcg.f90` — the workflow benchmark's pcg workflow: a state's half maps reconstructed from their raw accumulators by the toy reconstructor_pcg (set_raw_accum, end_accum, the solve at two and at five iterations), on the host route (FFTW's threaded transforms) or with the GPU
+      - `mlxf_bench_workflow_pose.f90` — the workflow benchmark's pose workflow: one state's two references prepared and a part's batches of particles refined by the bounded five-parameter transaction, as SIMPLE's Cartesian alignment, on the host route (one particle per thread to its solve's end) or with the GPU's fused pose kernel in lockstep
+      - `mlxf_bench_workflow_reproject.f90` — the workflow benchmark's reproject workflow: one state's two half volumes projected into the polar calculator's reference bank and memoized, as SIMPLE prepares its references, on the host route with FFTW's transforms or with the GPU's fused gather and device route
     - **framework/** — the test library: assertions and the summary, the suite registry, the test definitions, the NaN-safe reductions, the host transform (FFTW, test code only) and the benchmark records, with their testers, and the ABI probe of the generated layer (a C header, its echo functions compiled by Apple's clang, and the tester)
       - `mlxf_abi_tester.f90` — the ABI probe: every argument and result class of the generated bind(c) layer echoed by C, and the C layouts
       - `mlxf_test_bench_io.f90` — benchmark records in the layout of SIMPLE's reports: a header, `label : value` lines and stage times with their shares, appended per part to <dir>/<FAMILY>_BENCH_PART<p>.txt, and read back
       - `mlxf_test_bench_io_tester.f90` — tests of the benchmark records (mlxf_test_bench_io): the header lines as SIMPLE's reports write them, two records appended and read back, the stages' shares
       - `mlxf_test_defs.f90` — what test modules share: the polar pipeline's constants, tunables, tolerances and behaviourless records
-      - `mlxf_test_fftw.f90` — the host transform of test code: FFTW in single precision (batched inverse real transforms of rows, 3D real transforms) behind plans, and its stub without FFTW
-      - `mlxf_test_fftw_tester.f90` — tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
+      - `mlxf_test_fftw.f90` — the host transform of test code: FFTW in single precision (batched transforms of rows, inverse real and forward, 3D real transforms) behind plans, and its stub without FFTW
+      - `mlxf_test_fftw_tester.f90` — tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec
@@ -145,7 +148,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_cartft_calc_mlx.f90` — the toy Cartesian calculator on MLX (glue): its device state, the references, the batch's upload and the evaluations
         - `mlxf_toy_cartft_calc_tester.f90` — tests of the toy Cartesian calculator: prediction and normal terms against the pose oracle, the clamp, a near tie, repeatability
         - `mlxf_toy_cartft_lm_quadratic.f90` — a quadratic problem of the toy Levenberg-Marquardt engine (test only): five parameters its caller evaluates
-        - `mlxf_toy_cartft_pose_opt.f90` — the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run in lockstep over a batch
+        - `mlxf_toy_cartft_pose_opt.f90` — the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run over a batch
         - `mlxf_toy_cartft_pose_opt_tester.f90` — tests of the toy pose optimizer: the resumable solve against the oracle's, recovery of planted poses, noisy agreement, independence
         - `mlxf_toy_cartft_workspace.f90` — the Cartesian calculator's device state (test only): the expanded references, the batch's slots and the pose evaluation's graph
         - `mlxf_toy_cartft_workspace_fused.f90` — the Cartesian calculator's fused pose evaluation (test only): one custom kernel per launch, its source, spec and launch
@@ -198,7 +201,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - **recon/** — the reconstruction toys: reconstructor_pcg with its GPU workspace, the PCG engine's record and its device engine; the gridding reconstructor with its driver calc_3Drec, its GPU workspace (the graph form and the pull with its stencil pre-pass) and host fixture; and their testers
         - `mlxf_reconstructor_host_fixture.f90` — the fixture of the gridding reconstructor's host route: seeded prepared planes and orientations, the table of calc_3Drec's stored halves
         - `mlxf_toy_matcher_3drec.f90` — the toy driver calc_3Drec (test only): SIMPLE's reconstruction of a part, a half at a time in batches of prepared planes
-        - `mlxf_toy_pcg_solver.f90` — the toy PCG engine's record (test only): SIMPLE's pcg_solver_outcome of simple_pcg_solver, with its kill
+        - `mlxf_toy_pcg_solver.f90` — the toy PCG engine on the host (test only): SIMPLE's pcg_operator, pcg_solve and pcg_solver_outcome of simple_pcg_solver
         - `mlxf_toy_pcg_solver_mlx.f90` — the toy PCG engine on MLX (test only): SIMPLE's abstract operator and pcg_solve of simple_pcg_solver on device vectors with host scalars
         - `mlxf_toy_pcg_solver_tester.f90` — tests of the toy PCG engine: its stops on constructed systems, and the stencil problem against host Cholesky
         - `mlxf_toy_reconstructor.f90` — the toy reconstructor (test only): a miniature of SIMPLE's gridding insertion of prepared planes into the expanded accumulators

@@ -4,9 +4,12 @@
 ! single-precision inputs widened: the volume, the rotation matrices and the polar table the calculator returns.
 ! A sample's error is |toy - oracle| over the sum of the magnitudes of its 27 terms (times the factor 8), the
 ! largest over the judged samples; the gate is POLAR_ROW_FACTOR times the frozen PROJ_FIXTURE_ERR. Samples near a
-! tie of the stencil's rounding are counted on the host (the fast fixtures have none) and not judged.
+! tie of the stencil's rounding are counted on the host (the fast fixtures have none) and not judged. The host
+! backend's projector (FFTW's transform, the team's gather) is held to the same oracle and gates where the build
+! has FFTW, as one more form of the fixtures.
 module mlxf_toy_projector_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+use omp_lib,                      only: omp_get_max_threads, omp_set_num_threads
 use mlxf,                         only: mlx_array, mlx_to, mlx_set_default_device, mlx_default_device, mlx_live_count, &
                                         mlx_active_memory, mlx_synchronize, MLX_DEVICES
 use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TIE_MARGIN, PROJ_FIXTURE_ERR, POLAR_ROW_FACTOR, &
@@ -16,7 +19,9 @@ use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TIE_MARG
 use mlxf_toy_polarft_calc,        only: polarft_calc, vol_pad2ref_pfts_opt
 use mlxf_toy_projector,           only: projector
 use mlxf_toy_projector_workspace, only: projector_workspace, gather_kernel_builds
-use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
+use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt, fproject_polar_batch_resident
+use mlxf_toy_device_work,         only: device_work
+use mlxf_test_fftw,               only: fftw_available
 use mlxf_oracle_projection,       only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_route, &
                                         oracle_proj_stencil, oracle_proj_polar_coords, oracle_proj_padded_field, &
                                         oracle_proj_pack, oracle_proj_edge_gather, oracle_proj_edge_index, &
@@ -41,22 +46,25 @@ real(real64), parameter :: BOUNDARY_QUERIES(3, 4) = reshape([0.5_real64, -0.5_re
     &2.5_real64, -2.5_real64, 5.5_real64, -5.5_real64, 6._real64, -5.5_real64, 0._real64, -6._real64], [3, 4])
 
 ! the plane wave of the index control: its frequency on the 12-grid
-integer,      parameter :: WAVE(3)   = [2, -3, 1]
+integer,      parameter :: WAVE(3)       = [2, -3, 1]
 ! the lifecycle's cycles
-integer,      parameter :: NCYCLES   = 100
+integer,      parameter :: NCYCLES       = 100
 ! the chain: two seeded 16-cubes (the even and the odd volume), pftsz 16, shells 2 to 7, six directions, four
 ! particles per parity; the calculator's tile plan (references and particles per tile, partial tiles both ways)
-integer,      parameter :: CH_N      = 16
-integer,      parameter :: CH_PFTSZ  = 16
-integer,      parameter :: CH_NROTS  = 2 * CH_PFTSZ
-integer,      parameter :: CH_KFROM  = 2
-integer,      parameter :: CH_KTO    = 7
-integer,      parameter :: CH_NK     = CH_KTO - CH_KFROM + 1
-integer,      parameter :: CH_NSPACE = 6
-integer,      parameter :: CH_NPTCLS = 8
-integer,      parameter :: CH_RT     = 4
-integer,      parameter :: CH_BT     = 3
-integer,      parameter :: CH_SEED   = 301
+integer,      parameter :: CH_N          = 16
+integer,      parameter :: CH_PFTSZ      = 16
+integer,      parameter :: CH_NROTS      = 2 * CH_PFTSZ
+integer,      parameter :: CH_KFROM      = 2
+integer,      parameter :: CH_KTO        = 7
+integer,      parameter :: CH_NK         = CH_KTO - CH_KFROM + 1
+integer,      parameter :: CH_NSPACE     = 6
+integer,      parameter :: CH_NPTCLS     = 8
+integer,      parameter :: CH_RT         = 4
+integer,      parameter :: CH_BT         = 3
+integer,      parameter :: CH_SEED       = 301
+! the host backend among the fixtures' forms (no form of PROJ_FORMS), and the teams its results must not depend on
+integer,      parameter :: FORM_HOST     = 0
+integer,      parameter :: HOST_TEAMS(3) = [1, 2, 4]
 
 ! a fixture: the volume (n, n, n) and its padded box m, the polar set (pftsz, shells kfromto), the directions'
 ! matrices (3, 3, ndir) in single precision; the gather's form, directions per tile and threads per group
@@ -69,6 +77,7 @@ type :: proj_fixture
     integer                   :: form       = PROJ_FORMS%graph
     integer                   :: tile       = 1
     integer                   :: tg         = 64
+    integer                   :: nthr       = 2
     real(real32), allocatable :: vol(:,:,:)
     real(real32), allocatable :: rots(:,:,:)
 end type proj_fixture
@@ -95,6 +104,7 @@ type :: chain_run
     integer                   :: form      = PROJ_FORMS%graph
     integer                   :: switch_at = 0
     logical                   :: l_refused = .false.
+    logical                   :: l_fft     = .false.
     real(real32), allocatable :: rows(:,:,:,:)
 end type chain_run
 
@@ -111,6 +121,16 @@ contains
         write(*,'(a)') '**** running all projector tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        ! the host backend, which no device takes part in
+        if( fftw_available() )then
+            call test_fixtures(FORM_HOST)
+            call test_controls(FORM_HOST)
+            call test_repeatability(FORM_HOST)
+            call test_host_teams()
+            call test_host_lifecycle()
+        else
+            write(*,'(a)') 'SKIP: this build has no FFTW: the projector''s host backend'
+        endif
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
@@ -284,11 +304,17 @@ contains
         ndir = size(fx%rots, 3)
         allocate(refs(fx%pftsz, fx%kfromto(2) - fx%kfromto(1) + 1, ndir))
         call pftc%new(parameters(pftsz=fx%pftsz, box=fx%n, nspace=ndir, box_crop=fx%n), ndir, [1, 1], fx%kfromto)
-        call vol%new([fx%n, fx%n, fx%n], 1._real32)
-        call vol%set_rmat(fx%vol, .false.)
-        call vol_pad%new([fx%m, fx%m, fx%m], 1._real32)
-        call vol_pad%set_fproject_form(fx%form)
-        call vol_pad%set_fproject_tile(fx%tile, fx%tg)
+        if( fx%form == FORM_HOST )then
+            call vol%new([fx%n, fx%n, fx%n], 1._real32, params=parameters(l_mlx=.false., nthr=fx%nthr))
+            call vol%set_rmat(fx%vol, .false.)
+            call vol_pad%new([fx%m, fx%m, fx%m], 1._real32, params=parameters(l_mlx=.false., nthr=fx%nthr))
+        else
+            call vol%new([fx%n, fx%n, fx%n], 1._real32)
+            call vol%set_rmat(fx%vol, .false.)
+            call vol_pad%new([fx%m, fx%m, fx%m], 1._real32)
+            call vol_pad%set_fproject_form(fx%form)
+            call vol_pad%set_fproject_tile(fx%tile, fx%tg)
+        endif
         call vol%pad_fft(vol_pad)
         call vol_pad%expand_cmat()
         call fproject_polar_batch_opt(vol_pad, fx%rots, ndir, pftc, refs)
@@ -381,6 +407,7 @@ contains
         character(len=:), allocatable :: name
         name = 'graph'
         if( form == PROJ_FORMS%fused ) name = 'fused'
+        if( form == FORM_HOST ) name = 'host'
     end function form_name
 
     ! the toy's bank of fx against the oracle; returns the error (huge on a refusal)
@@ -643,6 +670,91 @@ contains
         end do
     end subroutine test_repeatability
 
+    ! the host backend's bank does not depend on the team: the seeded cube's bits under each of HOST_TEAMS (FFTW's
+    ! plans of these boxes are serial, and every sample is one iteration's own arithmetic)
+    subroutine test_host_teams
+        type(proj_fixture)            :: fx
+        complex(real32),  allocatable :: r1(:,:,:), r2(:,:,:)
+        character(len=:), allocatable :: msg
+        integer                       :: it, nthr0
+        logical                       :: same
+        write(*,'(a)') 'test_host_teams'
+        nthr0   = omp_get_max_threads()
+        fx      = seeded_fixture(ELEM_SEED_CALIBRATION, FORM_HOST)
+        fx%nthr = HOST_TEAMS(1)
+        call omp_set_num_threads(HOST_TEAMS(1))
+        call toy_project(fx, r1, msg)
+        same = len(msg) == 0
+        do it = 2, size(HOST_TEAMS)
+            fx%nthr = HOST_TEAMS(it)
+            call omp_set_num_threads(HOST_TEAMS(it))
+            call toy_project(fx, r2, msg)
+            same = same .and. len(msg) == 0
+            if( same ) same = all(bits_equal(r1, r2))
+        end do
+        call omp_set_num_threads(nthr0)
+        call assert_true(same, 'host teams: the seeded cube''s bank has the same bits under 1, 2 and 4 threads')
+    end subroutine test_host_teams
+
+    ! the host backend's states and refusals: no cube before expand_cmat, the transform held between pad_fft and
+    ! expand_cmat only, the forms and the resident bank refused, nothing left after kill
+    subroutine test_host_lifecycle
+        type(proj_fixture)              :: fx
+        type(polarft_calc)              :: pftc
+        type(projector)                 :: vol, vol_pad
+        class(device_work), allocatable :: bank
+        complex(real32),    allocatable :: refs(:,:,:), cmat(:,:,:)
+        complex(real64),    allocatable :: f(:,:,:)
+        write(*,'(a)') 'test_host_lifecycle'
+        fx = phantom_fixture(FORM_HOST)
+        allocate(refs(fx%pftsz, fx%kfromto(2) - fx%kfromto(1) + 1, 3))
+        call pftc%new(parameters(pftsz=fx%pftsz, box=fx%n, nspace=3, box_crop=fx%n), 3, [1, 1], fx%kfromto)
+        call vol%new([fx%n, fx%n, fx%n], 1._real32, params=parameters(l_mlx=.false., nthr=0))
+        call assert_true(index(vol%message(), 'at least one thread') > 0, 'host lifecycle: a team of no thread is refused')
+        call vol%new([fx%n, fx%n, fx%n], 1._real32, params=parameters(l_mlx=.false.))
+        call vol%set_rmat(fx%vol, .false.)
+        call vol_pad%new([fx%m, fx%m, fx%m], 1._real32, params=parameters(l_mlx=.false.))
+        call assert_true(len(vol_pad%message()) == 0 .and. .not. allocated(vol_pad%ws), 'host lifecycle: a host '// &
+            &'projector is made without a device state: '//vol_pad%message())
+        call vol_pad%expand_cmat()
+        call assert_true(index(vol_pad%message(), 'refused') > 0 .and. .not. vol_pad%is_expanded(), &
+            &'host lifecycle: expand_cmat before pad_fft is refused')
+        call fproject_polar_batch_opt(vol_pad, fx%rots, 3, pftc, refs)
+        call assert_true(index(vol_pad%message(), 'not expanded') > 0, 'host lifecycle: a projection before expand_cmat '// &
+            &'is refused')
+        call vol%pad_fft(vol_pad)
+        cmat = vol_pad%get_cmat()
+        allocate(f(fx%m, fx%m, fx%m))
+        f = oracle_proj_padded_field(real(fx%vol, real64))
+        call judge(nan_maxval(abs(cmplx(cmat, kind=real64) - f(1:fx%m/2+1, :,:))) / nan_maxval(abs(f)), &
+            &POLAR_ROW_FACTOR * PROJ_FIXTURE_ERR, 'host get_cmat: the padded transform')
+        call vol_pad%expand_cmat()
+        call assert_true(vol_pad%is_expanded() .and. len(vol_pad%message()) == 0, 'host lifecycle: expand_cmat makes '// &
+            &'the cube')
+        cmat = vol_pad%get_cmat()
+        call assert_true(size(cmat) == 0 .and. index(vol_pad%message(), 'refused') > 0, &
+            &'host lifecycle: get_cmat after expand_cmat is refused')
+        call vol_pad%set_fproject_form(PROJ_FORMS%fused)
+        call assert_true(index(vol_pad%message(), 'MLX backend') > 0, 'host lifecycle: the forms are refused')
+        call vol_pad%set_fproject_tile(4, 64)
+        call assert_true(index(vol_pad%message(), 'MLX backend') > 0, 'host lifecycle: the tiles are refused')
+        call fproject_polar_batch_resident(vol_pad, fx%rots, 3, pftc, bank)
+        call assert_true(index(vol_pad%message(), 'MLX backend') > 0 .and. .not. allocated(bank), &
+            &'host lifecycle: the resident bank is refused')
+        call fproject_polar_batch_opt(vol_pad, fx%rots, 4, pftc, refs)
+        call assert_true(index(vol_pad%message(), 'refused') > 0, 'host lifecycle: more directions than eulspace '// &
+            &'holds are refused')
+        call fproject_polar_batch_opt(vol_pad, 3._real32 * fx%rots, 3, pftc, refs)
+        call assert_true(index(vol_pad%message(), 'beyond the expanded cube') > 0, 'host lifecycle: a direction beyond '// &
+            &'the cube is refused')
+        call vol_pad%kill_expanded()
+        call assert_true(.not. vol_pad%is_expanded(), 'host lifecycle: kill_expanded releases the cube')
+        call vol_pad%kill()
+        call vol%kill()
+        call assert_true(.not. allocated(vol_pad%cmat_exp), 'host lifecycle: kill leaves no cube')
+        call pftc%kill()
+    end subroutine test_host_lifecycle
+
     ! the two forms' banks of the same inputs: their largest difference relative to the sample's scale, reported
     ! (each form is held to the oracle on its own)
     subroutine test_forms_agree
@@ -848,10 +960,16 @@ contains
         write(*,'(a)') '**** running all projector_chain tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        if( fftw_available() )then
+            call test_chain_rows_host()
+        else
+            write(*,'(a)') 'SKIP: this build has no FFTW: the chain on the host backend'
+        endif
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call test_chain_rows(PROJ_FORMS%graph)
+            if( fftw_available() ) call test_chain_rows_fft()
             if( devs(i) == MLX_DEVICES%gpu )then
                 if( gather_kernel_builds() )then
                     call test_chain_rows(PROJ_FORMS%fused)
@@ -969,15 +1087,28 @@ contains
     end function chain_oracle_rows
 
     ! a calculator of the chain: the shell weights, the route, the tile plan, the rows kept
-    subroutine chain_calc( pftc, route )
+    subroutine chain_calc( pftc, route, l_fft )
         type(polarft_calc), intent(inout) :: pftc
         integer,            intent(in)    :: route
-        call pftc%new(parameters(pftsz=CH_PFTSZ, box=CH_N, nspace=CH_NSPACE, nstates=1, box_crop=CH_N), CH_NSPACE, &
-            &[1, CH_NPTCLS], [CH_KFROM, CH_KTO])
+        logical,            intent(in)    :: l_fft
+        call pftc%new(parameters(pftsz=CH_PFTSZ, box=CH_N, nspace=CH_NSPACE, nstates=1, box_crop=CH_N, l_fft=l_fft), &
+            &CH_NSPACE, [1, CH_NPTCLS], [CH_KFROM, CH_KTO])
         call pftc%set_ref_route(route)
         call pftc%set_tile_plan(CH_BT, CH_RT)
         call pftc%set_block_options(.true., .false.)
     end subroutine chain_calc
+
+    ! the chain's calculator on the host backend (a team of two): the rows kept, the memoization's transforms
+    ! FFTW's when l_fft
+    subroutine chain_calc_host( pftc, l_fft )
+        type(polarft_calc), intent(inout) :: pftc
+        logical,            intent(in)    :: l_fft
+        integer :: i
+        call pftc%new(parameters(pftsz=CH_PFTSZ, box=CH_N, nthr=2, nspace=CH_NSPACE, nstates=1, box_crop=CH_N, &
+            &l_mlx=.false., l_fft=l_fft), CH_NSPACE, [1, CH_NPTCLS], [CH_KFROM, CH_KTO])
+        call pftc%set_block_options(.true., .false.)
+        call pftc%set_draw_keys(CH_SEED, [(i, i = 1, CH_NSPACE)])
+    end subroutine chain_calc_host
 
     ! SIMPLE's reprojection of both parities of state 1 into the calculator: per parity new, set_rmat, pad_fft,
     ! expand_cmat, vol_pad2ref_pfts_opt, kill; nbad counts the refusals
@@ -989,11 +1120,17 @@ contains
         type(projector) :: vol, vol_pad
         integer         :: h
         do h = 1, 2
-            call vol%new([CH_N, CH_N, CH_N], 1._real32)
-            call vol%set_rmat(fx%vols(:, :, :, h), .false.)
-            call vol_pad%new([2 * CH_N, 2 * CH_N, 2 * CH_N], 1._real32)
-            call vol_pad%set_fproject_form(form)
-            call vol_pad%set_fproject_tile(4, 64)
+            if( form == FORM_HOST )then
+                call vol%new([CH_N, CH_N, CH_N], 1._real32, params=parameters(l_mlx=.false., nthr=2))
+                call vol%set_rmat(fx%vols(:, :, :, h), .false.)
+                call vol_pad%new([2 * CH_N, 2 * CH_N, 2 * CH_N], 1._real32, params=parameters(l_mlx=.false., nthr=2))
+            else
+                call vol%new([CH_N, CH_N, CH_N], 1._real32)
+                call vol%set_rmat(fx%vols(:, :, :, h), .false.)
+                call vol_pad%new([2 * CH_N, 2 * CH_N, 2 * CH_N], 1._real32)
+                call vol_pad%set_fproject_form(form)
+                call vol_pad%set_fproject_tile(4, 64)
+            endif
             call vol%pad_fft(vol_pad)
             call vol_pad%expand_cmat()
             call vol_pad2ref_pfts_opt(pftc, vol_pad, fx%rots, 1, h == 1)
@@ -1035,7 +1172,12 @@ contains
         integer,      allocatable :: irots(:,:), pids(:)
         integer                   :: h, i
         nbad = 0
-        call chain_calc(pftc, run%route)
+        if( run%form == FORM_HOST )then
+            call chain_calc_host(pftc, run%l_fft)
+        else
+            call chain_calc(pftc, run%route, run%l_fft)
+        endif
+        if( len(pftc%message()) > 0 ) nbad = nbad + 1
         call chain_reproject(pftc, fx, run%form, nbad)
         if( run%switch_at == AFTER_PROJECTION ) call chain_switch(pftc, run)
         call pftc%memoize_refs()
@@ -1149,6 +1291,110 @@ contains
         end do
     end subroutine test_chain_rows
 
+    ! the chain on the host backend, projector and calculator: each half's rows against the oracle's within the host
+    ! route's gate, with the memoization's direct sums and with FFTW's transforms; three runs give the same bits
+    subroutine test_chain_rows_host
+        type(chain_fixture)       :: fx
+        type(chain_run)           :: runs(2), again
+        type(polar_table_entries) :: ent
+        type(polar_row_check)     :: chk
+        real(real64), allocatable :: d(:,:,:)
+        real(real64)              :: err, diff, dmax
+        character(len=200)        :: line
+        integer                   :: seeds(3), is, ir, h, nbad, pass, noff
+        logical                   :: same
+        write(*,'(a)') 'test_chain_rows host'
+        seeds = [ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED]
+        do is = 1, size(seeds)
+            fx = chain_fixture_of(seeds(is))
+            do ir = 1, 2
+                runs(ir)%form  = FORM_HOST
+                runs(ir)%l_fft = ir == 2
+                if( allocated(runs(ir)%rows) ) deallocate(runs(ir)%rows)
+                call chain_once(fx, runs(ir), nbad)
+                call assert_int(0, nbad, 'chain host backend '//memo_name(ir == 2)//': every step carried out')
+                err  = huge(1._real64)
+                noff = 0
+                if( nbad == 0 )then
+                    err = 0._real64
+                    do h = 1, 2
+                        d        = chain_oracle_rows(fx, h)
+                        ent%rows = runs(ir)%rows(:, :, :, h)
+                        chk      = polar_compare_rows(d, ent)
+                        err      = max(err, chk%err)
+                        noff     = noff + chk%argmin_off + chk%valid_off
+                    end do
+                endif
+                write(line,'(a,i0,a,i0,a)') ' seed=', seeds(is), ' (minimising rotations or validities off: ', &
+                    &noff, ')'
+                write(*,'(a)') '   '//trim(line)
+                call judge(err, POLAR_ROW_FACTOR * PROJ_CHAIN_ERR_HOST, 'chain host backend '//memo_name(ir == 2)// &
+                    &' rows seed='//achar(48 + seeds(is)))
+            end do
+            dmax = nan_maxval(abs(real(runs(1)%rows, real64)))
+            diff = nan_maxval(abs(real(runs(1)%rows, real64) - real(runs(2)%rows, real64))) / dmax
+            write(line,'(a,i0,a,es12.5)') '    memoizations seed=', seeds(is), ': largest row difference ', diff
+            write(*,'(a)') trim(line)
+        end do
+        fx = chain_fixture_of(ELEM_SEED_CALIBRATION)
+        do ir = 1, 2
+            same = .true.
+            do pass = 1, 3
+                again%form  = FORM_HOST
+                again%l_fft = ir == 2
+                if( allocated(again%rows) ) deallocate(again%rows)
+                call chain_once(fx, again, nbad)
+                if( pass == 1 )then
+                    runs(ir)%rows = again%rows
+                else
+                    same = same .and. nbad == 0 .and. all(bits_equal(again%rows, runs(ir)%rows))
+                endif
+            end do
+            call assert_true(same, 'chain host backend '//memo_name(ir == 2)//': three runs give the same rows, bit '// &
+                &'for bit')
+        end do
+    end subroutine test_chain_rows_host
+
+    ! the MLX backend's chain with the memoization's transforms FFTW's (l_fft): each route's rows of the calibration
+    ! seed against the oracle's within that route's gate
+    subroutine test_chain_rows_fft
+        type(chain_fixture)       :: fx
+        type(chain_run)           :: run
+        type(polar_table_entries) :: ent
+        type(polar_row_check)     :: chk
+        real(real64), allocatable :: d(:,:,:)
+        real(real64)              :: err
+        integer                   :: ir, h, nbad
+        write(*,'(a)') 'test_chain_rows FFTW memoization'
+        fx = chain_fixture_of(ELEM_SEED_CALIBRATION)
+        do ir = 1, 2
+            run%route = merge(POLARFT_REF_ROUTES%host, POLARFT_REF_ROUTES%device, ir == 1)
+            run%l_fft = .true.
+            if( allocated(run%rows) ) deallocate(run%rows)
+            call chain_once(fx, run, nbad)
+            call assert_int(0, nbad, 'chain '//route_name(run%route)//' FFTW memoization: every step carried out')
+            err = huge(1._real64)
+            if( nbad == 0 )then
+                err = 0._real64
+                do h = 1, 2
+                    d        = chain_oracle_rows(fx, h)
+                    ent%rows = run%rows(:, :, :, h)
+                    chk      = polar_compare_rows(d, ent)
+                    err      = max(err, chk%err)
+                end do
+            endif
+            call judge(err, POLAR_ROW_FACTOR * merge(PROJ_CHAIN_ERR_HOST, PROJ_CHAIN_ERR_DEVICE, ir == 1), 'chain '// &
+                &route_name(run%route)//' FFTW memoization rows')
+        end do
+    end subroutine test_chain_rows_fft
+
+    function memo_name( l_fft ) result(name)
+        logical, intent(in) :: l_fft
+        character(len=:), allocatable :: name
+        name = 'direct sums'
+        if( l_fft ) name = 'FFTW'
+    end function memo_name
+
     ! a change of route asked for after the projection and after memoize_refs, from either route: each is refused and changes nothing, so that the run's rows are those of a run that never asked, bit
     ! for bit (and with them within the chain's gate)
     subroutine test_chain_route_switch
@@ -1220,7 +1466,7 @@ contains
         call vol%kill()
         do ir = 1, 2
             nbad = 0
-            call chain_calc(pftc, merge(POLARFT_REF_ROUTES%host, POLARFT_REF_ROUTES%device, ir == 1))
+            call chain_calc(pftc, merge(POLARFT_REF_ROUTES%host, POLARFT_REF_ROUTES%device, ir == 1), .false.)
             call chain_reproject(pftc, fx, PROJ_FORMS%graph, nbad)
             ! the projected section of a reference is the one the toy projects; once memoized the host route has
             ! only memos

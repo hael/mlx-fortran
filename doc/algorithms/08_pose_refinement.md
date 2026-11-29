@@ -151,3 +151,7 @@ Memory per process (largest): graph 6.94e9 to 7.32e9 bytes of footprint, MLX pea
 
 No timing of SIMPLE's continuous refinement at these sizes is in hand, so no speed-up over SIMPLE is claimed; the
 rates are printed in SIMPLE's units so that one compares directly.
+
+**Against a CPU route.** The same refinement by the toy's own threaded CPU code (one particle per thread, each
+solve carried to its end) and with the GPU, in the same processes and threads, is the workflow `pose` of
+[page 13](13_cpu_and_gpu.md).

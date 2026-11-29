@@ -1,9 +1,10 @@
-!@descr: the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run in lockstep over a batch
+!@descr: the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run over a batch
 ! The type and its procedures carry SIMPLE's names. A transaction evaluates the seed, runs the joint solve within
 ! trs and the rotation bound of the seed and commits only a finite, strictly lower objective; any other outcome
 ! returns the seed bit for bit with its status. The batch runs every particle's resumable solve in lockstep: a
 ! round advances every active solve on the host team, evaluates all proposed trials in one call of the calculator
-! and feeds each its answer. Host code throughout: every MLX object is the calculator's.
+! and feeds each its answer. On a calculator of the host backend one thread carries each particle's solve to its
+! end, as SIMPLE's does. Host code throughout: every MLX object is the calculator's.
 module mlxf_toy_cartft_pose_opt
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -165,7 +166,9 @@ contains
     ! the transactions of a batch in lockstep: the seeds in one evaluation; then rounds of one advance of every active
     ! solve on the host team, one evaluation of every proposed trial, and one answer each, until every solve ends;
     ! then the commit rule per particle, and the shell residual at the returned poses in one more evaluation.
-    ! Invalid slots get CARTFT_INVALID_PREPARATION without an evaluation; a calculator's refusal is the message
+    ! Invalid slots get CARTFT_INVALID_PREPARATION without an evaluation; a calculator's refusal is the message.
+    ! A calculator without device state evaluates on the host: after the seeds, one particle per iteration of the
+    ! team's loop, each solve carried to its end by its thread
     subroutine refine_pose_batch( self, calc, batch )
         class(cartft_pose_opt),  intent(inout) :: self
         class(cartft_calc),      intent(inout) :: calc
@@ -213,6 +216,16 @@ contains
             begun(i) = lm_begin(st(i), options, terms%objective(k), terms%gradient(:, k), terms%hessian(:, :, k))
         end do
         act = pack([(i, i = 1, n)], begun)
+        if( .not. allocated(calc%ws) )then
+            na = size(act)
+            !$omp parallel do default(shared) private(k) schedule(static) proc_bind(close)
+            do k = 1, na
+                call solve_to_end(calc, batch, act(k), st(act(k)), prob(act(k)))
+            end do
+            !$omp end parallel do
+            deallocate(act)
+            allocate(act(0))
+        endif
         do while( size(act) > 0 )
             na = size(act)
             !$omp parallel do default(shared) private(k) schedule(static) proc_bind(close)
@@ -243,6 +256,31 @@ contains
         end do
         call shell_residuals(calc, batch, self%msg)
     end subroutine refine_pose_batch
+
+    ! the begun solve of entry i carried to its end by the calling thread: an advance, the calculator's terms of
+    ! this particle at the asked pose, the answer, until the solve asks nothing. Writes only the entry's own
+    subroutine solve_to_end( calc, batch, i, st, prob )
+        class(cartft_calc),        intent(inout) :: calc
+        type(cartft_pose_batch),   intent(inout) :: batch
+        integer,                   intent(in)    :: i
+        type(lm_state),            intent(inout) :: st
+        type(cartft_pose_problem), intent(inout) :: prob
+        real(real64) :: f, g(5), h(5, 5)
+        integer      :: req
+        do
+            call lm_advance(st, prob, req)
+            if( req == LM_REQUEST_NONE ) exit
+            if( req == LM_REQUEST_CURRENT )then
+                call calc%pose_normal_terms(batch%state(i), batch%iseven(i), batch%iptcl(i), prob%rotmat, prob%shift, &
+                    &f, g, h)
+            else
+                call calc%pose_normal_terms(batch%state(i), batch%iseven(i), batch%iptcl(i), prob%trial_rotmat, &
+                    &prob%trial_shift, f, g, h)
+            endif
+            batch%passes(i) = batch%passes(i) + 1
+            call lm_answer(st, prob, f, g, h)
+        end do
+    end subroutine solve_to_end
 
     ! the problem of one transaction: current and trial pose at the seed, which anchors the cumulative guard
     subroutine init_problem( self, rotmat, shift, prob )

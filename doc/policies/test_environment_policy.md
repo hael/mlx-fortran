@@ -244,7 +244,7 @@ the first evaluations of new sizes in a fresh process. A key a suite does not re
 `bench_workflow` runs a toy's workflow in a part's share as SIMPLE runs it, on the toy's CPU route (`mode=cpu`:
 plain Fortran under OpenMP, FFTW in single precision where the route transforms, no MLX array, so its record's MLX
 peak is 0 or the record is refused) or with the GPU (`mode=gpu`, the forms the kernel runs kept, set explicitly):
-`suite=<workflow>` (`null`, `insert`, `match`), `size=bench|small` (the sizes are named constants of
+`suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`), `size=bench|small` (the sizes are named constants of
 `mlxf_test_defs.f90`), `nparts=`, `part=`, `nthr=`, `go=`, `passes=` (default 9). A part makes its data, runs a warm
 pass, waits for the go file, runs the timed passes, then one profile pass in which each stage ends evaluated, and
 appends its record to `BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt` (`mlxf_test_bench_io`, SIMPLE's report
@@ -254,9 +254,13 @@ sum of the two routes' frozen bounds). `scripts/run_workflow.sh <workflow|all>` 
 `nparts` x `nthr` for both modes (default 3 x 10), two invocations per mode interleaved CPU, GPU, CPU, GPU, a third
 where a mode's two differ beyond the spread frozen on the base (2.3 %), and `scripts/workflow_summary.py`'s table
 of the stages' CPU and GPU seconds, their ratio and the flags of a weak baseline (weak scaling, a slow cost per
-thread, a toy's own stage). Times never pass or fail; the CPU pass is the toy's route and is never called SIMPLE's.
-Built without FFTW, the CPU pass of a workflow that transforms is refused with the install's name. A key a mode
-does not read stops it.
+thread). The parts of `insert`, `match` and `pose` split the work or each take a share of their own; every part of
+`reproject` prepares the whole state, as every process of a job prepares its references; `pcg`, one step of a job,
+runs as one process with all the threads of the setting (`nparts=3 nthr=10` is run and recorded as 1 x 30). Times
+never pass or fail; the CPU pass is the toy's route and is never called SIMPLE's. Built without FFTW, the CPU pass
+of `match`, `reproject`, `pose` and `pcg` is refused with the install's name (`mode=gpu` runs). `mode=agree` of `pcg` ends
+with the runtime's note that `IEEE_UNDERFLOW_FLAG` is signalling; its assertions are what pass or fail. A key a
+mode does not read stops it.
 
 `bench_reconstructor` is the gridding insertion at box 160 (1,000 planes in batches of 500): `suite=probe` the design
 probes (`item=scatter|coords|inputs|walk|argsort`), `suite=accuracy` rows T3 and T4 against the reference on the

@@ -12,10 +12,13 @@ invocations' and its spread their largest relative difference ((max - min) / min
 part's in the profile pass. The ratio is the CPU's seconds over the GPU's. A CPU record whose MLX peak is not 0, or
 whose status is not ok, is refused: it is listed and left out, and the exit status is 1.
 Flags, reported and never gated: a stage whose rate on the CPU route at one part with 10 threads is less than
-WEAK_SCALING times its rate with 1 thread ("weak scaling"; needs invocations at nparts=1 with nthr=1 and nthr=10);
+WEAK_SCALING times its rate with 1 thread ("weak scaling"; needs invocations at nparts=1 with nthr=1 and nthr=10; the
+rate is the stage's `units <stage>` over its seconds where both records give them, as for a workflow whose work
+grows with the threads, else one over its seconds);
 a toy's own stage (TOY_STAGES), with a second headline without it; a stage whose thread-seconds per unit exceed its record's reference (`reference <stage>`, already three times the
 reference cost; "slow baseline" and the ratio); a workflow without references says so. A mode whose spread exceeds
-WORKFLOW_SPREAD is marked. Each invocation also gets its summed median rate, every part's work over its median pass,
+WORKFLOW_SPREAD is marked. A workflow that one process runs with all the threads of a setting (ONE_PROCESS) is
+listed under nparts=1 and that thread count, with a line that says so. Each invocation also gets its summed median rate, every part's work over its median pass,
 summed over the parts (scripts/run_parts.sh's sum_median column). With --within-spread the exit status is 0 when that mode of that setting has fewer than two
 invocations or a spread within WORKFLOW_SPREAD, else 1 (scripts/run_workflow.sh then runs a third invocation).
 Python 3.7 or newer, standard library only.
@@ -34,10 +37,10 @@ WEAK_SCALING = 6.0
 SCALING_THREADS = 10
 # stages that are a toy's own work rather than the computation SIMPLE's workflow spends its time on: flagged, and a
 # second headline leaves them out (the pass's seconds less the stage's)
-TOY_STAGES = {
-    ('match', 'memoize_ptcls'): 'the toy\'s own direct transform of the particles, the same in both modes (SIMPLE '
-                                'memoizes them with FFTW)',
-}
+# (none now: the particles' memoization, once the toy's direct transform, runs through FFTW as SIMPLE's does)
+TOY_STAGES = {}
+# the workflows scripts/run_workflow.sh runs as one process with nparts x nthr threads (one step of a job)
+ONE_PROCESS = {'pcg'}
 FILE_RE = re.compile(r'^WORKFLOW_[A-Z0-9_]+_(CPU|GPU)_BENCH_PART\d+\.txt$')
 
 
@@ -170,7 +173,8 @@ def summarise(inv):
             m['rss'] = max(m['rss'], max(num(p, 'peak resident (B)', 0.0) for p in parts))
             for p in parts:
                 for label, value in p.items():
-                    if label.startswith('reference '):
+                    # a record that says it has no reference cost gives no number
+                    if label.startswith('reference ') and seconds_of(value) == seconds_of(value):
                         m['refs'][label[10:]] = seconds_of(value)
                     if label.startswith('units '):
                         m['units'].setdefault(label[6:], []).append(seconds_of(value))
@@ -185,8 +189,10 @@ def flags(table, st, stage, cpu):
     ten = table.get((wf, size, 1, SCALING_THREADS), {}).get('cpu')
     if one and ten and stage in one['stages'] and stage in ten['stages']:
         t1, t10 = median(one['stages'][stage]), median(ten['stages'][stage])
-        if t10 > 0 and t1 / t10 < WEAK_SCALING:
-            out.append('weak scaling (%.2f)' % (t1 / t10))
+        u1, u10 = max(one['units'].get(stage, [0.0])), max(ten['units'].get(stage, [0.0]))
+        gain = (t1 / t10) * (u10 / u1 if u1 > 0 and u10 > 0 else 1.0) if t10 > 0 else float('nan')
+        if gain < WEAK_SCALING:
+            out.append('weak scaling (%.2f)' % gain)
     if cpu and stage in cpu['refs'] and stage in cpu['units']:
         units = max(cpu['units'][stage])
         cost = median(cpu['stages'][stage]) * st[3] / units if units > 0 else float('nan')
@@ -213,6 +219,9 @@ def write_summary(out_dir, table, refused):
         cpu, gpu = modes.get('cpu'), modes.get('gpu')
         wf, size, np_, nt = st
         md += ['## %s, size=%s, nparts=%d, nthr=%d' % (wf, size, np_, nt), '']
+        if wf in ONE_PROCESS:
+            md += ['One process with all the threads of the setting: `nparts=3 nthr=10` is run as `nparts=1 nthr=30`.',
+                   '']
         md += ['| Mode | Invocations | Per pass (s), each | Headline (s) | Spread | MLX peak, summed (B) | '
                'Largest resident (B) |', '| --- | --- | --- | --- | --- | --- | --- |']
         for name, m in (('cpu', cpu), ('gpu', gpu)):
@@ -260,7 +269,7 @@ def write_summary(out_dir, table, refused):
                                   fmt(tr, '%.4g'), '', '', '', '', ', '.join(toy)]))
         md.append('')
         if no_ref:
-            md += ['No reference cost per thread is in hand for this workflow.', '']
+            md += ['No reference cost per thread is in hand for this workflow at this size.', '']
         tsv.append('\t'.join([wf, size, str(np_), str(nt), 'headline', fmt(hc), fmt(hg), fmt(ratio, '%.4g'),
                               str(len(cpu['heads']) if cpu else 0), str(len(gpu['heads']) if gpu else 0),
                               fmt(spread(cpu['heads']), '%.4f') if cpu else '',

@@ -204,7 +204,9 @@ failure on any skip or editor side effect; its log names the commit, the toolcha
 ## Compare the CPU and the GPU on your machine
 
 `scripts/run_workflow.sh` runs a workflow of the toys (`insert`: the insertion of particle planes into the Fourier
-volume; `match`: the dense table of particles against references; `all`: both) twice in the same setting of
+volume; `match`: the dense table of particles against references; `reproject`: the preparation of a state's
+references from its volume; `pose`: the continuous refinement of particle poses; `pcg`: the assembly and the
+iterative solve of a reconstruction; `all`: the five) twice in the same setting of
 `nparts` processes of `nthr` threads: first on the toy's own CPU route (plain Fortran under OpenMP, FFTW where it
 transforms, no GPU), then with the GPU shared by the processes, and prints the two side by side, stage by stage. The
 CPU route mirrors the loops of SIMPLE's CPU code but is not SIMPLE: its seconds give a ballpark of what the GPU adds
@@ -221,8 +223,9 @@ scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB 
 The table is `workflow_runs/BENCH/WORKFLOW_SUMMARY.md` (and `.tsv`), with every part's record beside it in SIMPLE's
 report layout. Each mode runs twice, interleaved, a third time when the two differ by more than 2.3 %. The scripts
 start immediately and record machine load; the user controls the machine's state. Flags mark a weak baseline:
-a CPU stage that ten threads do not make six times faster, one slower per thread than a recorded reference,
-a toy's own stage.
+a CPU stage that ten threads do not make six times faster, or one slower per thread than a recorded reference.
+`pcg` is one step of a job and runs as one process with all the threads of the setting. Without FFTW only `insert`
+has a CPU pass; the GPU passes run.
 What the M5 Ultra measured, and what it means, is
 [doc/algorithms/13_cpu_and_gpu.md](doc/algorithms/13_cpu_and_gpu.md).
 

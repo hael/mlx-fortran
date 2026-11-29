@@ -3,12 +3,14 @@
 ! The host stages the prepared references (embedded, weighted by the envelope ratio in double precision, rounded
 ! once) and each slot's whitened observation and transfer on the full disk, as SIMPLE's fill_ptcl does; it adds the
 ! device's float32 partials in double precision and runs SIMPLE's finalisers. All MLX state is the component ws,
-! seen here as class(device_work); the glue submodule mlxf_toy_cartft_calc_mlx holds what needs the device.
+! seen here as class(device_work); the glue submodule mlxf_toy_cartft_calc_mlx holds what needs the device. The host
+! backend transforms a reference with FFTW, expands it here and evaluates one particle at one pose in SIMPLE's loop.
 module mlxf_toy_cartft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, OBJFUN_CC, OBJFUN_EUCLID, CARTFT_PIX_QUANTUM, &
                                 parameters, cartft_pose_batch, cartft_pose_terms, cartft_eval_entries
+use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
 use mlxf_toy_device_work, only: device_work
 implicit none
 
@@ -22,12 +24,25 @@ real(real64), parameter :: CURVATURE_SCALE_MIN = 0.05_real64
 real(real64), parameter :: CURVATURE_SCALE_MAX = 20._real64
 ! I0's power series stops when a term no longer changes the sum, at most after this many terms
 integer,      parameter :: MAXTERM             = 500
+! the sums of one entry (the Euclidean objective's and the correlation's), the most of them
+integer,      parameter :: NSUM_EUCLID         = 23
+integer,      parameter :: NSUM_CC             = 27
+integer,      parameter :: NSUM_MAX            = 27
+
+! why the host refuses an entry, by its code
+character(len=*), parameter :: HOST_REFUSALS(4) = [character(len=72) :: &
+    &'cartft_calc: refused: no calculator (new)', &
+    &'cartft_calc: refused: an entry''s reference is not set (set_ref)', &
+    &'cartft_calc: refused: an entry''s particle slot is out of range', &
+    &'cartft_calc: refused: an entry''s particle slot is not valid']
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has: the counts, the box and padded box, the
 ! padding factor, the reference weight, the shell of each pixel, the spectra; per slot its whitened observation
 ! and transfer on the full disk, power, band, pixels, half, objective, validity and staleness. The toy's own:
 ! which references are set (ref_set), the slots changed since the batch's upload (fresh), the band and objective
-! of the uploaded batch, l_mlx (the backend taken at new), msg (the last refusal) and ws (the device state)
+! of the uploaded batch, l_mlx (the backend taken at new), msg (the last refusal) and ws (the device state); the
+! host backend's: nthr (the threads of its transform), plan_fwd (the padded cube's forward transform) and cmat_exp,
+! the expanded references (-L:L on each dimension, L = boxpd/2 + 1, then the reference)
 type :: cartft_calc
     private
     integer                                 :: nstates       = 0
@@ -40,6 +55,9 @@ type :: cartft_calc
     logical                                 :: uploaded      = .false.
     logical                                 :: l_mlx         = .false.
     logical                                 :: exists        = .false.
+    integer                                 :: nthr          = 1
+    type(fftw_plan),    allocatable         :: plan_fwd
+    complex(real32),    allocatable         :: cmat_exp(:,:,:,:)
     real(real64),       allocatable         :: ref_weight(:)
     integer,            allocatable         :: shells(:,:)
     logical,            allocatable         :: ref_set(:,:)
@@ -179,29 +197,49 @@ contains
     ! LIFECYCLE
 
     ! nstates even/odd reference slots and nptcls particle slots for an even box, on the backend params%l_mlx names
-    ! (the MLX one when params is absent); a refusal (message) leaves no calculator. The toy has no host route
+    ! (the MLX one when params is absent); a refusal (message) leaves no calculator. The host backend plans its
+    ! forward transform here, for params%nthr threads, and is refused where the build has no FFTW
     subroutine new( self, nstates, box, nptcls, params )
         class(cartft_calc),         intent(inout) :: self
         integer,                    intent(in)    :: nstates, box, nptcls
         type(parameters), optional, intent(in)    :: params
-        integer :: h, k, b2, st
+        character(len=:), allocatable :: refusal
+        integer                       :: h, k, b2, st, l
         call self%kill()
         if( nstates < 1 .or. nptcls < 1 .or. box < 2 .or. mod(box, 2) /= 0 )then
             self%msg = 'cartft_calc%new: refused: at least one state and one slot, and an even box'
             return
         endif
         self%l_mlx = .true.
-        if( present(params) ) self%l_mlx = params%l_mlx
-        if( .not. self%l_mlx )then
-            self%msg = 'cartft_calc%new: refused: the toy has no host route'
-            return
+        if( present(params) )then
+            self%l_mlx = params%l_mlx
+            self%nthr  = params%nthr
         endif
         self%nstates = nstates
         self%box     = box
         self%boxpd   = self%padf * box
-        call new_mlx(self, st)
+        if( self%l_mlx )then
+            call new_mlx(self, st)
+        else
+            st = 1
+            if( self%nthr < 1 )then
+                self%msg = 'cartft_calc%new: refused: the host backend''s team has at least one thread'
+            else
+                allocate(self%plan_fwd)
+                call self%plan_fwd%new_r2c_3d([self%boxpd, self%boxpd, self%boxpd], self%nthr, refusal)
+                if( len(refusal) > 0 )then
+                    deallocate(self%plan_fwd)
+                    self%msg = 'cartft_calc%new: refused: '//refusal
+                else
+                    st = 0
+                    l  = self%boxpd / 2 + 1
+                    allocate(self%cmat_exp(-l:l, -l:l, -l:l, 2 * nstates))
+                endif
+            endif
+        endif
         if( st /= 0 )then
             self%l_mlx   = .false.
+            self%nthr    = 1
             self%nstates = 0
             self%box     = 0
             self%boxpd   = 0
@@ -220,13 +258,20 @@ contains
         call self%new_ptcls(nptcls)
     end subroutine new
 
-    ! idempotent teardown: the device state, killed before it is deallocated, and every host array
+    ! idempotent teardown: the device state, killed before it is deallocated, the host backend's plan and
+    ! references, and every host array
     subroutine kill( self )
         class(cartft_calc), intent(inout) :: self
         if( allocated(self%ws) )then
             call self%ws%kill()
             deallocate(self%ws)
         endif
+        if( allocated(self%plan_fwd) )then
+            call self%plan_fwd%kill()
+            deallocate(self%plan_fwd)
+        endif
+        if( allocated(self%cmat_exp) ) deallocate(self%cmat_exp)
+        self%nthr = 1
         if( allocated(self%ref_weight) ) deallocate(self%ref_weight)
         if( allocated(self%shells) ) deallocate(self%shells)
         if( allocated(self%ref_set) ) deallocate(self%ref_set)
@@ -259,7 +304,7 @@ contains
 
     ! the reference of one state and half from a real cube volume (box, box, box): embedded at the centre of the
     ! padded box with its origin at voxel 1, weighted by ref_weight along each axis in double precision, rounded
-    ! once, then transformed and expanded on the device
+    ! once, then transformed and expanded on the device, or by FFTW and on the host
     subroutine set_ref( self, state, iseven, volume )
         class(cartft_calc), intent(inout) :: self
         integer,            intent(in)    :: state
@@ -289,9 +334,55 @@ contains
                 end do
             end do
         end do
-        call set_ref_mlx(self, ref_index(state, iseven), rpad, st)
+        if( self%l_mlx )then
+            call set_ref_mlx(self, ref_index(state, iseven), rpad, st)
+        else
+            call set_ref_host(self, ref_index(state, iseven), rpad, st)
+        endif
         if( st == 0 ) self%ref_set(merge(1, 2, iseven), state) = .true.
     end subroutine set_ref
+
+    ! the host's reference iref from the padded weighted cube: FFTW's forward transform over box**3, then every
+    ! voxel of the expanded cube under the team by addresses of period boxpd, the conjugate of the Friedel mate
+    ! where the first index is negative, so that a tap needs no wrap and no conjugate
+    subroutine set_ref_host( self, iref, rpad, status )
+        class(cartft_calc), intent(inout) :: self
+        integer,            intent(in)    :: iref
+        real(real32),       intent(in)    :: rpad(:,:,:)
+        integer,            intent(out)   :: status
+        complex(real32), allocatable :: cmat(:,:,:)
+        integer,         allocatable :: cych(:), cyck(:), cyckn(:)
+        real(real32)                 :: scale
+        integer                      :: h, k, m, l, n
+        n = self%boxpd
+        l = n / 2 + 1
+        allocate(cmat(n / 2 + 1, n, n))
+        call self%plan_fwd%r2c_3d(rpad, cmat, status)
+        if( status /= 0 )then
+            self%msg = 'cartft_calc%set_ref: '//fftw_status_text(status)
+            return
+        endif
+        scale = 1._real32 / real(self%box**3, real32)
+        allocate(cych(-l:l), cyck(-l:l), cyckn(-l:l))
+        do h = -l, l
+            cych(h)  = modulo(h + n / 2, n) - n / 2
+            cyck(h)  = 1 + modulo(cych(h), n)
+            cyckn(h) = 1 + modulo(-cych(h), n)
+        end do
+        !$omp parallel do collapse(3) schedule(static) default(shared) private(h, k, m) proc_bind(close)
+        do m = -l, l
+            do k = -l, l
+                do h = -l, l
+                    if( cych(h) >= 0 )then
+                        self%cmat_exp(h, k, m, iref) = cmat(1 + cych(h), cyck(k), cyck(m)) * scale
+                    else
+                        self%cmat_exp(h, k, m, iref) = conjg(cmat(1 - cych(h), cyckn(k), cyckn(m)) * scale)
+                    endif
+                end do
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine set_ref_host
 
     pure logical function ref_exists( self, state, iseven )
         class(cartft_calc), intent(in) :: self
@@ -587,6 +678,10 @@ contains
                 hk(:, n) = real([h, k], real32)
             end do
         end do
+        if( .not. self%l_mlx )then
+            call predict_host(self, ref_index(state, iseven), rotmat, shift, prediction)
+            return
+        endif
         call entries_of(self, [ref_index(state, iseven)], single_batch(state, iseven, 1, rotmat, shift), ent)
         call predict_mlx(self, ent, hk, values, st)
         if( st /= 0 ) return
@@ -595,9 +690,37 @@ contains
         end do
     end subroutine predict
 
+    ! the host's prediction of reference iref on the disk: the shift's phase times the gathered value
+    subroutine predict_host( self, iref, rotmat, shift, prediction )
+        class(cartft_calc), intent(in)    :: self
+        integer,            intent(in)    :: iref
+        real(real64),       intent(in)    :: rotmat(3, 3), shift(2)
+        complex(real32),    intent(inout) :: prediction(-self%box/2:, -self%box/2:)
+        complex(real32) :: eh(-self%box/2:self%box/2), ek(-self%box/2:self%box/2), val, dval(3)
+        real(real64)    :: row1(3), row2(3)
+        real(real32)    :: loc(3)
+        integer         :: h, k, b2
+        b2 = self%box / 2
+        call shift_phase_tables(self, shift, eh, ek)
+        row1 = real(self%padf, real64) * rotmat(1, :)
+        row2 = real(self%padf, real64) * rotmat(2, :)
+        !$omp parallel do schedule(static) default(shared) private(h, k, loc, val, dval) proc_bind(close)
+        do k = -b2, b2
+            do h = -b2, b2
+                if( self%shells(h, k) < 0 ) cycle
+                loc = real(real(h, real64) * row1 + real(k, real64) * row2, real32)
+                call gather(self, iref, loc, val, dval)
+                prediction(h, k) = eh(h) * ek(k) * val
+            end do
+        end do
+        !$omp end parallel do
+    end subroutine predict_host
+
     ! the objective, five-vector gradient and 5 x 5 scaled Gauss-Newton matrix (rotations 1:3, shifts 4:5) of one
     ! pose; with shell_residual (one element per shell of the slot's band, from its first) the whitened |r|**2 per
-    ! shell of a Euclidean slot, zero for the correlation. NaN on a refusal (message)
+    ! shell of a Euclidean slot, zero for the correlation. NaN on a refusal (message). On the host backend it is the
+    ! evaluation of one particle by the calling thread: it writes nothing of the calculator unless it refuses or a
+    ! message is left to clear, so a team may evaluate the particles of a batch whose seeds were evaluated
     subroutine pose_normal_terms( self, state, iseven, iptcl, rotmat, shift, objective, gradient, hessian, shell_residual )
         class(cartft_calc),     intent(inout) :: self
         integer,                intent(in)    :: state, iptcl
@@ -607,7 +730,36 @@ contains
         real(real64), optional, intent(out)   :: shell_residual(:)
         type(cartft_pose_batch) :: batch
         type(cartft_pose_terms) :: terms
-        integer                 :: n
+        type(normal_terms)      :: nt
+        real(real64)            :: s(NSUM_MAX + self%box / 2 + 1)
+        integer                 :: n, code, ids(2)
+        if( .not. self%l_mlx )then
+            ids  = [2 * (state - 1) + merge(1, 2, iseven), iptcl]
+            code = host_refusal(self, state, iseven, iptcl)
+            if( code /= 0 )then
+                call nan_terms(nt)
+                self%msg = trim(HOST_REFUSALS(code))
+            else
+                if( allocated(self%msg) )then
+                    if( len(self%msg) > 0 ) self%msg = ''
+                endif
+                call host_sums(self, ids, rotmat, shift, s)
+                call finalize_host_terms(self, iptcl, s, nt)
+            endif
+            objective = nt%objective
+            gradient  = nt%gradient
+            hessian   = nt%hessian
+            if( present(shell_residual) )then
+                shell_residual = 0._real64
+                if( code == 0 )then
+                    if( self%objfun(iptcl) == OBJFUN_EUCLID )then
+                        n = min(size(shell_residual), self%kfromto(2, iptcl) - self%kfromto(1, iptcl) + 1)
+                        shell_residual(1:n) = s(NSUM_MAX + 1:NSUM_MAX + n)
+                    endif
+                endif
+            endif
+            return
+        endif
         batch = single_batch(state, iseven, iptcl, rotmat, shift)
         call self%pose_normal_terms_batch(batch, terms, shells=present(shell_residual))
         objective = terms%objective(1)
@@ -640,7 +792,8 @@ contains
     end subroutine shift_normal_terms
 
     ! the normal terms of every entry of a batch in one evaluation: per entry the slot, state, half, rotation and
-    ! shift; with shells the residual's power by shell too (a second launch). NaN everywhere on a refusal (message)
+    ! shift; with shells the residual's power by shell too (a second launch). NaN everywhere on a refusal (message).
+    ! On the host backend one entry per iteration of the team's loop, each slot on its own band and objective
     subroutine pose_normal_terms_batch( self, batch, terms, shells )
         class(cartft_calc),      intent(inout) :: self
         type(cartft_pose_batch), intent(in)    :: batch
@@ -652,7 +805,7 @@ contains
         real(real64), allocatable :: s(:)
         real(real64)              :: nan
         integer,      allocatable :: refs(:)
-        integer                   :: n, i, st, nb
+        integer                   :: n, i, st, nb, code
         n   = size(batch%iptcl)
         nan = ieee_value(1._real64, ieee_quiet_nan)
         allocate(terms%objective(n), terms%gradient(5, n), terms%hessian(5, 5, n), terms%scale(n))
@@ -663,6 +816,17 @@ contains
         self%msg        = ''
         if( .not. self%exists )then
             self%msg = 'cartft_calc: refused: no calculator (new)'
+            return
+        endif
+        if( .not. self%l_mlx )then
+            do i = 1, n
+                code = host_refusal(self, batch%state(i), batch%iseven(i), batch%iptcl(i))
+                if( code /= 0 )then
+                    self%msg = trim(HOST_REFUSALS(code))
+                    return
+                endif
+            end do
+            call host_terms_batch(self, batch, terms, shells)
             return
         endif
         allocate(refs(n))
@@ -713,6 +877,249 @@ contains
                 &real64)
         end do
     end subroutine pose_normal_terms_batch
+
+    ! THE HOST EVALUATION
+
+    ! why the host refuses an entry (an index of HOST_REFUSALS), or 0
+    pure integer function host_refusal( self, state, iseven, iptcl ) result(code)
+        class(cartft_calc), intent(in) :: self
+        integer,            intent(in) :: state, iptcl
+        logical,            intent(in) :: iseven
+        code = 0
+        if( .not. self%exists )then
+            code = 1
+        else if( .not. self%ref_exists(state, iseven) )then
+            code = 2
+        else if( iptcl < 1 .or. iptcl > self%nptcls )then
+            code = 3
+        else if( .not. self%valid(iptcl) )then
+            code = 4
+        endif
+    end function host_refusal
+
+    ! the entries of a batch whose entries were not refused, one per iteration of the team's loop: the sums into a
+    ! column each, then SIMPLE's finaliser of the slot's objective; with shells the residual's power by shell
+    subroutine host_terms_batch( self, batch, terms, shells )
+        class(cartft_calc),      intent(in)    :: self
+        type(cartft_pose_batch), intent(in)    :: batch
+        type(cartft_pose_terms), intent(inout) :: terms
+        logical, optional,       intent(in)    :: shells
+        type(normal_terms)        :: nt
+        real(real64), allocatable :: s(:,:)
+        integer                   :: n, i, nb, ip
+        logical                   :: l_shells
+        n = size(batch%iptcl)
+        allocate(s(NSUM_MAX + self%box / 2 + 1, n))
+        !$omp parallel do schedule(static) default(shared) private(i, nt) proc_bind(close)
+        do i = 1, n
+            call host_sums(self, [2 * (batch%state(i) - 1) + merge(1, 2, batch%iseven(i)), batch%iptcl(i)], &
+                &batch%rotmat(:, :, i), batch%shift(:, i), s(:, i))
+            call finalize_host_terms(self, batch%iptcl(i), s(:, i), nt)
+            terms%objective(i)     = nt%objective
+            terms%gradient(:, i)   = nt%gradient
+            terms%hessian(:, :, i) = nt%hessian
+            terms%scale(i)         = nt%scale
+        end do
+        !$omp end parallel do
+        l_shells = .false.
+        if( present(shells) ) l_shells = shells
+        if( .not. l_shells ) return
+        nb = 0
+        do i = 1, n
+            nb = max(nb, self%kfromto(2, batch%iptcl(i)) - self%kfromto(1, batch%iptcl(i)) + 1)
+        end do
+        allocate(terms%shell_residual(nb, n), source=0._real64)
+        do i = 1, n
+            ip = batch%iptcl(i)
+            if( self%objfun(ip) /= OBJFUN_EUCLID ) cycle
+            nb = self%kfromto(2, ip) - self%kfromto(1, ip) + 1
+            terms%shell_residual(1:nb, i) = s(NSUM_MAX + 1:NSUM_MAX + nb, i)
+        end do
+    end subroutine host_terms_batch
+
+    ! SIMPLE's finaliser of slot iptcl's objective on the sums s
+    subroutine finalize_host_terms( self, iptcl, s, nt )
+        class(cartft_calc), intent(in)  :: self
+        integer,            intent(in)  :: iptcl
+        real(real64),       intent(in)  :: s(:)
+        type(normal_terms), intent(out) :: nt
+        if( self%objfun(iptcl) == OBJFUN_EUCLID )then
+            call finalize_euclid_normal_terms(self%power(iptcl), s(1:NSUM_EUCLID), nt)
+        else
+            call finalize_cc_normal_terms(self%power(iptcl), s(1:NSUM_CC), nt)
+        endif
+    end subroutine finalize_host_terms
+
+    ! the shift's phases exp(2 pi i h shift(1) / box) and exp(2 pi i k shift(2) / box) of every index of the disk,
+    ! computed in double precision and rounded once
+    subroutine shift_phase_tables( self, shift, eh, ek )
+        class(cartft_calc), intent(in)  :: self
+        real(real64),       intent(in)  :: shift(2)
+        complex(real32),    intent(out) :: eh(-self%box/2:), ek(-self%box/2:)
+        real(real64) :: arg
+        integer      :: i
+        do i = -self%box / 2, self%box / 2
+            arg   = 2._real64 * PI * real(i, real64) * shift(1) / real(self%box, real64)
+            eh(i) = cmplx(cos(arg), sin(arg), kind=real32)
+            arg   = 2._real64 * PI * real(i, real64) * shift(2) / real(self%box, real64)
+            ek(i) = cmplx(cos(arg), sin(arg), kind=real32)
+        end do
+    end subroutine shift_phase_tables
+
+    ! the value val and the three derivatives dval of reference iref at the padded coordinates loc: per axis the
+    ! nearest point and the quadratic B-spline's weights and slopes at the offset from it, 27 taps of the
+    ! expanded cube
+    pure subroutine gather( self, iref, loc, val, dval )
+        class(cartft_calc), intent(in)  :: self
+        integer,            intent(in)  :: iref
+        real(real32),       intent(in)  :: loc(3)
+        complex(real32),    intent(out) :: val, dval(3)
+        complex(real32) :: g, gx, gsx, gxy, gsxy, gxsy
+        real(real32)    :: t, w(-1:1, 3), sl(-1:1, 3)
+        integer         :: m(3), a, i, j, k
+        do a = 1, 3
+            m(a)      = nint(loc(a))
+            t         = loc(a) - real(m(a), real32)
+            w(-1, a)  = 0.5_real32 * (t - 0.5_real32)**2
+            w(0, a)   = 0.75_real32 - t * t
+            w(1, a)   = 0.5_real32 * (t + 0.5_real32)**2
+            sl(-1, a) = t - 0.5_real32
+            sl(0, a)  = -2._real32 * t
+            sl(1, a)  = t + 0.5_real32
+        end do
+        val  = (0._real32, 0._real32)
+        dval = (0._real32, 0._real32)
+        do k = -1, 1
+            gxy  = (0._real32, 0._real32)
+            gsxy = (0._real32, 0._real32)
+            gxsy = (0._real32, 0._real32)
+            do j = -1, 1
+                gx  = (0._real32, 0._real32)
+                gsx = (0._real32, 0._real32)
+                do i = -1, 1
+                    g   = self%cmat_exp(m(1) + i, m(2) + j, m(3) + k, iref)
+                    gx  = gx + w(i, 1) * g
+                    gsx = gsx + sl(i, 1) * g
+                end do
+                gxy  = gxy + w(j, 2) * gx
+                gsxy = gsxy + w(j, 2) * gsx
+                gxsy = gxsy + sl(j, 2) * gx
+            end do
+            val     = val + w(k, 3) * gxy
+            dval(1) = dval(1) + w(k, 3) * gsxy
+            dval(2) = dval(2) + w(k, 3) * gxsy
+            dval(3) = dval(3) + sl(k, 3) * gxy
+        end do
+    end subroutine gather
+
+    ! the sums of one entry (ids: the reference and the slot) at one pose, in SIMPLE's loop: the half plane of the
+    ! slot's band, k outer, each pixel twice for its Friedel mate, then the centre once when the band starts at
+    ! shell 0. Per pixel the model M = phase transfer V, the rotation Jacobians phase transfer (dV x loc) and the
+    ! shift's frequencies in single precision; the products SIMPLE's finalisers read are added in double precision
+    ! into s (23 for the Euclidean objective, 27 for the correlation), and from s(NSUM_MAX + 1) the residual's
+    ! power by shell of the band
+    subroutine host_sums( self, ids, rotmat, shift, s )
+        class(cartft_calc), intent(in)  :: self
+        integer,            intent(in)  :: ids(2)
+        real(real64),       intent(in)  :: rotmat(3, 3), shift(2)
+        real(real64),       intent(out) :: s(:)
+        complex(real32) :: eh(-self%box/2:self%box/2), ek(-self%box/2:self%box/2), val, dval(3), wp, model, x, jac(3), res
+        real(real64)    :: row1(3), row2(3), mult
+        real(real32)    :: loc(3), fs, fh, fk, fw, m2, xmr, q, u(3), qs(NSUM_MAX), hes(15)
+        integer         :: iref, ip, h, k, kfrom, kto, ipass, klo, khi, hhi, shell, a, b, i, nq
+        logical         :: l_euclid
+        iref     = ids(1)
+        ip       = ids(2)
+        kfrom    = self%kfromto(1, ip)
+        kto      = self%kfromto(2, ip)
+        l_euclid = self%objfun(ip) == OBJFUN_EUCLID
+        nq       = merge(NSUM_EUCLID, NSUM_CC, l_euclid)
+        fs       = real(2._real64 * PI / real(self%box, real64), real32)
+        s        = 0._real64
+        call shift_phase_tables(self, shift, eh, ek)
+        ! the padded rotation rows: pixel (h, k) samples h row1 + k row2
+        row1 = real(self%padf, real64) * rotmat(1, :)
+        row2 = real(self%padf, real64) * rotmat(2, :)
+        do ipass = 1, 2
+            ! the half plane, then the centre pixel once
+            if( ipass == 1 )then
+                klo  = -kto
+                khi  = kto
+                hhi  = kto
+                mult = 2._real64
+            else
+                if( kfrom /= 0 ) exit
+                klo  = 0
+                khi  = 0
+                hhi  = 0
+                mult = 1._real64
+            endif
+            do k = klo, khi
+                fk = real(k, real32) * fs
+                do h = merge(0, 1, k > 0 .or. ipass == 2), hhi
+                    shell = self%shells(h, k)
+                    if( shell < kfrom .or. shell > kto ) cycle
+                    loc = real(real(h, real64) * row1 + real(k, real64) * row2, real32)
+                    call gather(self, iref, loc, val, dval)
+                    wp    = eh(h) * ek(k) * self%transfer(h, k, ip)
+                    model = wp * val
+                    x     = self%observed(h, k, ip)
+                    ! the Jacobian of rotation component a: phase transfer (dV x loc)_a
+                    jac(1) = wp * (dval(2) * loc(3) - dval(3) * loc(2))
+                    jac(2) = wp * (dval(3) * loc(1) - dval(1) * loc(3))
+                    jac(3) = wp * (dval(1) * loc(2) - dval(2) * loc(1))
+                    fh  = real(h, real32) * fs
+                    fw  = fh * fh + fk * fk
+                    m2  = real(model)**2 + aimag(model)**2
+                    xmr = real(x) * real(model) + aimag(x) * aimag(model)
+                    q   = real(x) * aimag(model) - aimag(x) * real(model)
+                    do a = 1, 3
+                        u(a) = real(jac(a)) * aimag(model) - aimag(jac(a)) * real(model)
+                    end do
+                    ! the 15 distinct entries of the matrix: its upper triangle row by row
+                    i = 0
+                    do a = 1, 3
+                        do b = a, 3
+                            i = i + 1
+                            hes(i) = real(jac(a)) * real(jac(b)) + aimag(jac(a)) * aimag(jac(b))
+                        end do
+                        hes(i + 1) = -fh * u(a)
+                        hes(i + 2) = -fk * u(a)
+                        i = i + 2
+                    end do
+                    hes(13) = fh * fh * m2
+                    hes(14) = fh * fk * m2
+                    hes(15) = fk * fk * m2
+                    res = model - x
+                    if( l_euclid )then
+                        qs(1) = real(res)**2 + aimag(res)**2
+                        do a = 1, 3
+                            qs(1 + a) = real(jac(a)) * real(res) + aimag(jac(a)) * aimag(res)
+                        end do
+                        qs(5)     = fh * q
+                        qs(6)     = fk * q
+                        qs(7:21)  = hes
+                        qs(22)    = fw * m2
+                        qs(23)    = fw * xmr
+                        s(NSUM_MAX + shell - kfrom + 1) = s(NSUM_MAX + shell - kfrom + 1) + mult * real(qs(1), real64)
+                    else
+                        qs(1) = xmr
+                        qs(2) = m2
+                        do a = 1, 3
+                            qs(2 + a) = real(x) * real(jac(a)) + aimag(x) * aimag(jac(a))
+                            qs(7 + a) = real(model) * real(jac(a)) + aimag(model) * aimag(jac(a))
+                        end do
+                        qs(6)     = -fh * q
+                        qs(7)     = -fk * q
+                        qs(11:25) = hes
+                        qs(26)    = fw * m2
+                        qs(27)    = fw * xmr
+                    endif
+                    s(1:nq) = s(1:nq) + mult * real(qs(1:nq), real64)
+                end do
+            end do
+        end do
+    end subroutine host_sums
 
     ! the device's entries: per entry the slot, the reference and the rows (2 R(1, :), 2 R(2, :), shift) computed in
     ! double precision and rounded once

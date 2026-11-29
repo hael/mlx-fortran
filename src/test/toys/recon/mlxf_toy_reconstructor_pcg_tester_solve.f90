@@ -5,11 +5,12 @@
 ! Rule T and the residual floor reach the engine through the operator the toy hands out (get_pcg_operator), the
 ! opaque device state this tester resolves to the engine's pcg_operator; the same operator gives the testers the
 ! device forms of the product, the preconditioner and the inner product (device_apply, device_precond, device_dot).
+! On the host backend the operator is the reconstructor's five host procedures, which host_operator hands to the
+! host engine.
 submodule (mlxf_toy_reconstructor_pcg_tester) mlxf_toy_reconstructor_pcg_tester_solve
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf, ieee_quiet_nan, ieee_is_finite
 use mlxf_test_defs,          only: PCG_LAMBDA, RECON_PCG_RTOL_T, pcg_solver_options
-use mlxf_toy_device_work,    only: device_work
-use mlxf_toy_pcg_solver,     only: pcg_solver_outcome
+use mlxf_toy_pcg_solver,     only: pcg_solver_outcome, pcg_host_operator => pcg_operator, pcg_host_solve => pcg_solve
 use mlxf_toy_pcg_solver_mlx, only: pcg_operator, pcg_solve
 use mlxf_oracle_recon_pcg,   only: oracle_recon_support_index, oracle_recon_symmetric_eigenvalues
 use mlxf_oracle_pcg,         only: oracle_pcg_cholesky
@@ -27,7 +28,51 @@ integer,      parameter :: REASON_XTOL        = 2
 ! the calibration seed: its stop under rule E is reported and not gated (its margin under 5 %)
 integer,      parameter :: SEED_STOP_REPORTED = 1
 
+! a reconstructor of the host backend as the host engine's operator, through its public host procedures
+type, extends(pcg_host_operator) :: host_operator
+    type(reconstructor_pcg), pointer :: client => null()
+  contains
+    procedure :: size    => host_operator_size
+    procedure :: apply   => host_operator_apply
+    procedure :: precond => host_operator_precond
+    procedure :: dot     => host_operator_dot
+end type host_operator
+
 contains
+
+    integer function host_operator_size( self ) result(n)
+        class(host_operator), intent(in) :: self
+        n = self%client%box**3
+    end function host_operator_size
+
+    subroutine host_operator_apply( self, x, y )
+        class(host_operator),             intent(inout) :: self
+        real(real32), contiguous, target, intent(in)    :: x(:)
+        real(real32), contiguous, target, intent(out)   :: y(:)
+        real(real32), pointer :: x3(:,:,:), y3(:,:,:)
+        x3(1:self%client%box, 1:self%client%box, 1:self%client%box) => x
+        y3(1:self%client%box, 1:self%client%box, 1:self%client%box) => y
+        y3 = self%client%apply_normal(x3)
+    end subroutine host_operator_apply
+
+    subroutine host_operator_precond( self, r, z )
+        class(host_operator),             intent(inout) :: self
+        real(real32), contiguous, target, intent(in)    :: r(:)
+        real(real32), contiguous, target, intent(out)   :: z(:)
+        real(real32), pointer :: r3(:,:,:), z3(:,:,:)
+        r3(1:self%client%box, 1:self%client%box, 1:self%client%box) => r
+        z3(1:self%client%box, 1:self%client%box, 1:self%client%box) => z
+        z3 = self%client%apply_precond(r3)
+    end subroutine host_operator_precond
+
+    real(real64) function host_operator_dot( self, a, b ) result(value)
+        class(host_operator),             intent(in) :: self
+        real(real32), contiguous, target, intent(in) :: a(:), b(:)
+        real(real32), pointer :: a3(:,:,:), b3(:,:,:)
+        a3(1:self%client%box, 1:self%client%box, 1:self%client%box) => a
+        b3(1:self%client%box, 1:self%client%box, 1:self%client%box) => b
+        value = self%client%dot_real_volume(a3, b3)
+    end function host_operator_dot
 
     ! the helpers the module shares with this submodule have their bodies here: gfortran 15 on Linux gives a
     ! private procedure whose body is in the module internal linkage, which a submodule cannot link to
@@ -44,11 +89,11 @@ contains
         end do
     end function tol
 
-    ! the toy's assembly of a fixture under system R (relative ridge) up to end_accum
+    ! the toy's assembly of a fixture under system R (relative ridge) up to end_accum, on the fixture's backend
     module subroutine assemble( fx, rec )
         type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
-        call rec%new(fx%n)
+        call rec%new(fx%n, params=parameters(l_mlx=.not. fx%l_host))
         call rec%set_window_sphere(real(fx%mskrad, real32))
         call rec%set_lambda_relative(RECON_PCG_LAMBDA_REL)
         call rec%set_raw_accum(fx%b32, fx%d32)
@@ -80,7 +125,7 @@ contains
         type(recon_fixture), intent(in) :: fx
         real(real64),        intent(in) :: err, limit
         write(*,'(a,a,a,i0,a,i0,a,a,a,es12.5,a,es10.3)') '    error ', label, ' n=', fx%n, ' seed=', fx%seed, ' ', &
-            device_name_now(), ': ', err, ' tol ', limit
+            route_name(fx), ': ', err, ' tol ', limit
     end subroutine report
 
     module function device_name_now() result(name)
@@ -88,6 +133,16 @@ contains
         character(len=:), allocatable :: name
         name = device_name(mlx_default_device())
     end function device_name_now
+
+    module function route_name( fx ) result(name)
+        type(recon_fixture), intent(in) :: fx
+        character(len=:), allocatable :: name
+        if( fx%l_host )then
+            name = 'host'
+        else
+            name = device_name_now()
+        endif
+    end function route_name
 
     ! H x by the reconstructor's operator on the device (P H P with a support), unevaluated
     module function device_apply( rec, x ) result(y)
@@ -169,7 +224,7 @@ contains
     subroutine assemble_production( fx, rec )
         type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
-        call rec%new(fx%n, lambda=PCG_LAMBDA)
+        call rec%new(fx%n, lambda=PCG_LAMBDA, params=parameters(l_mlx=.not. fx%l_host))
         call rec%set_window_sphere(real(fx%mskrad, real32))
         call rec%set_raw_accum(fx%b32, fx%d32)
         call rec%end_accum(.true.)
@@ -225,7 +280,7 @@ contains
         real(real32)              :: nan32
         integer                   :: pos(3), ih, ip
         character(len=8)          :: where_(3)
-        write(*,'(a,a)') 'test_history_controls ', device_name_now()
+        write(*,'(a,a)') 'test_history_controls ', route_name(fx)
         allocate(x(fx%n, fx%n, fx%n), z(fx%n, fx%n, fx%n))
         z = 0._real32
         call assemble_production(fx, rec)
@@ -274,7 +329,7 @@ contains
         real(real64)                    :: e, eres, estep, eh(2)
         integer                         :: n, info(2), kstop
         n = fx%n
-        write(*,'(a,i0,a,a)') 'test_solve_small seed=', fx%seed, ' ', device_name_now()
+        write(*,'(a,i0,a,a)') 'test_solve_small seed=', fx%seed, ' ', route_name(fx)
         allocate(x(n, n, n), z(n, n, n), xs(n, n, n), bt(n, n, n), env(n, n, n), invenv(n, n, n))
         z = 0._real32
         call probr%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
@@ -307,7 +362,7 @@ contains
         call report('iterate E', fx, e, tol('iterate'))
         call assert_true(e <= tol('iterate'), '(a): every iterate up to the stop agrees with the oracle''s (rule E)')
         ! O9: the device half of the inner product finished in double
-        e = dot_error(rec, n)
+        e = dot_error(fx, rec)
         call report('dot', fx, e, tol('dot'))
         call assert_true(e <= tol('dot'), 'O9: dot_real_volume finished in double matches the host''s double sum')
         ! start and ship: a shipped map as the start, two iterations, the map shipped
@@ -349,19 +404,23 @@ contains
 
     ! O9: the operator's inner product of two fixed vectors on the device, its partial sums added in double, against
     ! the host's double sum
-    real(real64) function dot_error( rec, n ) result(e)
+    real(real64) function dot_error( fx, rec ) result(e)
+        type(recon_fixture),             intent(in)    :: fx
         type(reconstructor_pcg), target, intent(inout) :: rec
-        integer,                 intent(in)            :: n
         type(mlx_array) :: ud, vd, d
-        real(real32)    :: u(n, n, n), v(n, n, n), part(n * n)
+        real(real32)    :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), part(fx%n * fx%n)
         real(real64)    :: ref, val
-        u   = fixed_volume(n, 5)
-        v   = fixed_volume(n, 6)
-        ud  = mlx_from(u)
-        vd  = mlx_from(v)
-        d   = device_dot(rec, ud, vd)
-        call mlx_to(part, d)
-        val = sum(real(part, real64))
+        u = fixed_volume(fx%n, 5)
+        v = fixed_volume(fx%n, 6)
+        if( fx%l_host )then
+            val = rec%dot_real_volume(u, v)
+        else
+            ud  = mlx_from(u)
+            vd  = mlx_from(v)
+            d   = device_dot(rec, ud, vd)
+            call mlx_to(part, d)
+            val = sum(real(part, real64))
+        endif
         ref = sum(real(u, real64) * real(v, real64))
         e   = abs(val - ref) / abs(ref)
     end function dot_error
@@ -390,6 +449,22 @@ contains
         call mlx_to(y, xd)
         u = real(y, real64)
     end subroutine engine_solve
+
+    ! the host backend's iterate u (not shipped) after a solve by the host engine from zero under the given rules
+    subroutine engine_solve_host( rec, bt, opts, u, outcome )
+        type(reconstructor_pcg), target, intent(inout) :: rec
+        real(real32),                    intent(in)    :: bt(:,:,:)
+        type(pcg_solver_options),        intent(in)    :: opts
+        real(real64),                    intent(out)   :: u(:)
+        type(pcg_solver_outcome),        intent(out)   :: outcome
+        type(host_operator) :: op
+        real(real32)        :: bv(size(u)), y(size(u))
+        op%client => rec
+        bv = reshape(bt, [size(u)])
+        y  = 0._real32
+        call pcg_host_solve(op, bv, y, opts, outcome)
+        u = real(y, real64)
+    end subroutine engine_solve_host
 
     ! the true residual of the device's u against the device's own right-hand side, by the explicit matrix
     real(real64) function true_residual( hd, bv, u ) result(r)
@@ -428,7 +503,11 @@ contains
         opts%maxits = MAXITS_T
         opts%rtol   = real(RECON_PCG_RTOL_T, real32)
         opts%xtol   = 0._real32
-        call engine_solve(rec, bt, opts, u, oc)
+        if( fx%l_host )then
+            call engine_solve_host(rec, bt, opts, u, oc)
+        else
+            call engine_solve(rec, bt, opts, u, oc)
+        endif
         r    = true_residual(hd, bv, u)
         erep = abs(real(oc%final_rel_residual, real64) - r)
         idx  = oracle_recon_support_index(fx%n)
@@ -439,7 +518,7 @@ contains
         cond = maxval(ev) / minval(ev)
         esol = norm2(u(idx) - xs) / norm2(xs)
         write(*,'(a,i0,a,a,a,a,a,i0,a,es12.5,a,es12.5,a,es12.5,a,es10.3)') '    rule T seed=', fx%seed, ' ', &
-            device_name_now(), ': ', trim(oc%stop_reason), ' at ', oc%iteration_count, ', true residual ', r, &
+            route_name(fx), ': ', trim(oc%stop_reason), ' at ', oc%iteration_count, ', true residual ', r, &
             ', |reported - true| ', erep, ', solution against Cholesky ', esol, ', cond ', cond
         if( .not. (RECON_PCG_RTOL_T > 0._real64) ) return
         call assert_true(trim(oc%stop_reason) == 'rtol' .and. r <= RECON_PCG_RTOL_T, &
@@ -458,7 +537,7 @@ contains
         real(real32), allocatable :: x(:,:,:), x1(:,:,:)
         integer                   :: rep
         logical                   :: same
-        write(*,'(a,a)') 'test_repeatability ', device_name_now()
+        write(*,'(a,a)') 'test_repeatability ', route_name(fx)
         allocate(x(fx%n, fx%n, fx%n))
         same = .true.
         do rep = 1, 3
@@ -493,7 +572,7 @@ contains
         real(real64)                    :: e, ek, eres, eh(2), r
         integer                         :: n, info(2), kstop, ks(4), i
         n = fx%n
-        write(*,'(a,i0,a,a)') 'test_solve_n32 seed=', fx%seed, ' ', device_name_now()
+        write(*,'(a,i0,a,a)') 'test_solve_n32 seed=', fx%seed, ' ', route_name(fx)
         allocate(x(n, n, n), z(n, n, n), bt(n, n, n), env(n, n, n), invenv(n, n, n), hu(n**3))
         z = 0._real32
         call probr%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
@@ -540,7 +619,11 @@ contains
         allocate(u(n**3))
         opts%maxits = kstop
         opts%rtol   = 0._real32
-        call engine_solve(rec, bt, opts, u, oc)
+        if( fx%l_host )then
+            call engine_solve_host(rec, bt, opts, u, oc)
+        else
+            call engine_solve(rec, bt, opts, u, oc)
+        endif
         call probr%apply(u, hu)
         r = norm2(real(reshape(bt, [n**3]), real64) - hu) / norm2(real(reshape(bt, [n**3]), real64))
         e = abs(real(oc%final_rel_residual, real64) - r)

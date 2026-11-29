@@ -319,3 +319,6 @@ the form to build first: in isolation it was 2 to 4 times faster than the K roun
 **The accelerated mode** (`MLX_ENABLE_TF32=1`, reduced-precision float32 products on the GPU's matrix units)
 gained 1 % on the dense score and broke its frozen bounds: a block's row error of 4.2e-4 against the bound
 1.45e-6.
+
+**Against a CPU route.** The dense table filled by the toy's own threaded CPU code and with the GPU, in the same
+processes and threads, is the workflow `match` of [page 13](13_cpu_and_gpu.md).

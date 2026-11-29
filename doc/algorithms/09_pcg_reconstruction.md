@@ -126,6 +126,9 @@ assembly must go faster, is the host's density statistics.
 resident set of 1.08e9 bytes at N = 256 (counted from the arrays one half's solve holds): MLX's GPU transforms
 need much working memory, and one forward and inverse pair at 512³ alone peaks at 6.0e9 bytes.
 
+**Against a CPU route.** The assembly and the solve on host arrays with FFTW's threaded transforms, and with the
+GPU, on the same threads, are the workflow `pcg` of [page 13](13_cpu_and_gpu.md).
+
 ## A finding for SIMPLE
 
 On the fully covered fixture SIMPLE's preconditioner makes the iterates worse, not better. It is zero beyond the

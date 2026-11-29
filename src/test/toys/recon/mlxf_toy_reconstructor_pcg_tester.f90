@@ -4,14 +4,18 @@
 ! accumulators the toy receives (rounded once to float32) widened. The small fixture (n = 8, 4 n planes) runs on
 ! both devices against explicit matrices; the named-only one (n = 32) against the oracle's matrix-free products.
 ! Each inexact gate has a tolerance in RECON_PCG_TOLERANCES: while it is not frozen, only seed 1 runs, against the
-! ceiling, and the errors printed are its calibration.
+! ceiling, and the errors printed are its calibration. The host backend (a fixture with l_host set) is held to the
+! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test.
 module mlxf_toy_reconstructor_pcg_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
 use mlxf,                       only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_set_default_device, mlx_live_count, &
                                       mlx_active_memory, mlx_synchronize
 use mlxf_test_defs,             only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
                                       RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
-                                      RECON_PCG_TOLERANCES, parameters
+                                      RECON_PCG_TOLERANCES, FFTW_MISSING, parameters
+use mlxf_test_fftw,             only: fftw_available
+use mlxf_toy_device_work,       only: device_work
 use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
 use mlxf_oracle_recon_fixture,  only: oracle_recon_fixture_accum
 use mlxf_oracle_recon_pcg,      only: oracle_recon_problem, oracle_recon_dense_matrices, &
@@ -32,11 +36,15 @@ integer, parameter :: NVEC_N32    = 8
 integer, parameter :: NOP_GATES   = 9
 integer, parameter :: SOLVE_FIRST = 10
 integer, parameter :: SOLVE_LAST  = 16
+! the second team of the host backend's comparison of teams
+integer, parameter :: NTEAM       = 4
 
-! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened)
+! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened);
+! l_host: the reconstructors of this fixture are made on the host backend
 type :: recon_fixture
     integer                      :: n    = 0
     integer                      :: seed = 0
+    logical                      :: l_host = .false.
     real(real64)                 :: mskrad = 0._real64
     complex(real32), allocatable :: b32(:,:,:)
     real(real32),    allocatable :: d32(:,:,:)
@@ -99,6 +107,12 @@ interface
         character(len=:), allocatable :: name
     end function device_name_now
 
+    ! the route of a fixture's reconstructors: 'host', or the default device's name
+    module function route_name( fx ) result(name)
+        type(recon_fixture), intent(in) :: fx
+        character(len=:), allocatable :: name
+    end function route_name
+
     ! the device forms of the operator, by the operator the reconstructor hands out (get_pcg_operator): the
     ! product H x (P H P with a support), the preconditioner's product and the device half of the inner product
     ! (the partial sums of the lines), each on device vectors and unevaluated
@@ -145,6 +159,19 @@ contains
             call test_history_controls(fx)
             call test_host_forms(fx)
         end do
+        if( .not. fftw_available() )then
+            call test_host_refused(fx)
+            return
+        endif
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
+            fx%l_host = .true.
+            if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_small(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
+        end do
+        call test_repeatability(fx)
+        call test_history_controls(fx)
+        call test_host_backend(fx)
     end subroutine run_all_reconstructor_pcg_tests
 
     ! the named-only fixture: n = 32 against the oracle's matrix-free products, on every device
@@ -162,6 +189,11 @@ contains
                 if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_n32(fx)
                 if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_n32(fx)
             end do
+            if( .not. fftw_available() ) cycle
+            fx%l_host = .true.
+            if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_n32(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_n32(fx)
+            fx%l_host = .false.
         end do
     end subroutine run_all_reconstructor_pcg_n32_tests
 
@@ -223,6 +255,56 @@ contains
         end do
     end subroutine device_columns
 
+    ! the product of a host volume by the fixture's route, on the host: the operator's (P H P with a support) or
+    ! the preconditioner's; a volume of not-a-number where the route makes none
+    subroutine route_product( fx, rec, which, v, y )
+        type(recon_fixture),             intent(in)    :: fx
+        type(reconstructor_pcg), target, intent(inout) :: rec
+        character(len=*),                intent(in)    :: which
+        real(real32),                    intent(in)    :: v(:,:,:)
+        real(real32),                    intent(out)   :: y(:,:,:)
+        type(mlx_array)           :: vd, yd
+        real(real32), allocatable :: yh(:,:,:)
+        if( fx%l_host )then
+            if( which == 'operator' )then
+                yh = rec%apply_normal(v)
+            else
+                yh = rec%apply_precond(v)
+            endif
+            y = huge(1._real32)
+            if( size(yh) == size(y) ) y = yh
+        else
+            vd = mlx_from(v)
+            if( which == 'operator' )then
+                yd = device_apply(rec, vd)
+            else
+                yd = device_precond(rec, vd)
+            endif
+            call mlx_to(y, yd)
+        endif
+    end subroutine route_product
+
+    ! the columns of an operator on the n-cube by the fixture's route, one unit vector each
+    subroutine operator_columns( fx, rec, which, cols )
+        type(recon_fixture),     intent(in)    :: fx
+        type(reconstructor_pcg), intent(inout) :: rec
+        character(len=*),        intent(in)    :: which
+        real(real64),            intent(out)   :: cols(:,:)
+        real(real32) :: v(fx%n, fx%n, fx%n), y(fx%n, fx%n, fx%n)
+        integer      :: j, n
+        n = fx%n
+        if( .not. fx%l_host )then
+            call device_columns(rec, n, which, cols)
+            return
+        endif
+        do j = 1, n**3
+            v = 0._real32
+            v(modulo(j - 1, n) + 1, modulo((j - 1) / n, n) + 1, (j - 1) / n**2 + 1) = 1._real32
+            call route_product(fx, rec, which, v, y)
+            cols(:, j) = real(reshape(y, [n**3]), real64)
+        end do
+    end subroutine operator_columns
+
     ! ---- the small fixture ---------------------------------------------------------------------------------
 
     ! O1 to O8 on one device: the mask, window and envelopes; the kernel, the spectrum and its zeros, the ridge, the
@@ -240,7 +322,7 @@ contains
         logical,      allocatable  :: inside(:)
         n = fx%n
         m = 2 * n
-        write(*,'(a,i0,a,a)') 'test_operator_small seed=', fx%seed, ' ', device_name_now()
+        write(*,'(a,i0,a,a)') 'test_operator_small seed=', fx%seed, ' ', route_name(fx)
         call prob%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
         call assemble(fx, rec)
         call assert_true(len(rec%message()) == 0, 'reconstructor_pcg: the small fixture assembles: '//rec%message())
@@ -291,8 +373,8 @@ contains
         ! O6 and O8: the explicit matrices, columns of unit vectors
         allocate(hd(n**3, n**3), pd(n**3, n**3), hc(n**3, n**3), pc(n**3, n**3))
         call oracle_recon_dense_matrices(kref, oracle_recon_reference_spectrum(fx%d64, n), prob%ridge(), hd, pd)
-        call device_columns(rec, n, 'operator', hc)
-        call device_columns(rec, n, 'precond', pc)
+        call operator_columns(fx, rec, 'operator', hc)
+        call operator_columns(fx, rec, 'precond', pc)
         err = rel2(reshape(hc, [n**6]), reshape(hd, [n**6]))
         call report('operator', fx, err, tol('operator'))
         call assert_true(err <= tol('operator'), 'O6: the operator matches the explicit matrix P (K + lambda I) P')
@@ -313,7 +395,7 @@ contains
         call report('precond symmetry', fx, sym, tol('symmetry'))
         call assert_true(sym <= tol('symmetry'), 'O8: the preconditioner is symmetric on the support')
         ! O7: <u, H v> = <H u, v> on fixed vectors
-        err = symmetry_defect(rec, n)
+        err = symmetry_defect(fx, rec)
         call report('symmetry', fx, err, tol('symmetry'))
         call assert_true(err <= tol('symmetry'), 'O7: the operator is symmetric on fixed vectors')
         call rec%kill()
@@ -339,22 +421,17 @@ contains
         e = sqrt(num / den)
     end function support_asymmetry
 
-    ! the defect of <u, H v> = <H u, v> on two fixed vectors over |u| |H v| + |H u| |v|, in double from the device's
-    ! products
-    real(real64) function symmetry_defect( rec, n ) result(e)
+    ! the defect of <u, H v> = <H u, v> on two fixed vectors over |u| |H v| + |H u| |v|, in double from the
+    ! route's products
+    real(real64) function symmetry_defect( fx, rec ) result(e)
+        type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
-        integer,                 intent(in)    :: n
-        type(mlx_array) :: ud, vd, hu, hv
-        real(real32)    :: u(n, n, n), v(n, n, n), hu_h(n, n, n), hv_h(n, n, n)
-        real(real64)    :: a, b
-        u  = fixed_volume(n, 1)
-        v  = fixed_volume(n, 2)
-        ud = mlx_from(u)
-        vd = mlx_from(v)
-        hu = device_apply(rec, ud)
-        hv = device_apply(rec, vd)
-        call mlx_to(hu_h, hu)
-        call mlx_to(hv_h, hv)
+        real(real32) :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), hu_h(fx%n, fx%n, fx%n), hv_h(fx%n, fx%n, fx%n)
+        real(real64) :: a, b
+        u = fixed_volume(fx%n, 1)
+        v = fixed_volume(fx%n, 2)
+        call route_product(fx, rec, 'operator', u, hu_h)
+        call route_product(fx, rec, 'operator', v, hv_h)
         a = sum(real(u, real64) * real(hv_h, real64))
         b = sum(real(hu_h, real64) * real(v, real64))
         e = abs(a - b) / (norm2(real(u, real64)) * norm2(real(hv_h, real64)) + norm2(real(hu_h, real64)) * &
@@ -400,8 +477,7 @@ contains
     ! solves with, brought to the host: byte for byte, since a host form is its device form between two copies.
     ! apply_normal_kernel, taken with the support set, is held to the operator once the support is cleared, where
     ! the operator is the kernel's product alone, and differs from the masked operator's; mask_mul is held to the
-    ! preconditioner's product before end_accum, which is P r. On the host backend, where the toy makes no
-    ! reconstructor, each of the five is refused with its message
+    ! preconditioner's product before end_accum, which is P r
     subroutine test_host_forms( fx )
         type(recon_fixture), intent(in) :: fx
         type(reconstructor_pcg)       :: rec
@@ -451,25 +527,83 @@ contains
         call assert_true(same_volume(y, ref) .and. .not. same_volume(y, u), 'reconstructor_pcg%mask_mul of a host '//&
             'volume is the device form''s P v (the preconditioner before end_accum), byte for byte'//dev)
         call rec%kill()
+    end subroutine test_host_forms
+
+    ! without FFTW the host backend is refused at new with the missing library's message, and makes no reconstructor
+    subroutine test_host_refused( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor_pcg)   :: rec
+        real(real32), allocatable :: y(:,:,:)
+        write(*,'(a)') 'test_host_refused'
         call rec%new(fx%n, params=parameters(l_mlx=.false.))
-        y = rec%apply_normal(u)
-        call assert_true(size(y) == 0 .and. index(rec%message(), 'apply_normal: refused: the toy has no host route') > 0, &
-            'reconstructor_pcg%apply_normal is refused on the host backend: '//rec%message()//dev)
-        y = rec%apply_normal_kernel(u)
-        call assert_true(size(y) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused: the toy has no host '//&
-            'route') > 0, 'reconstructor_pcg%apply_normal_kernel is refused on the host backend: '//rec%message()//dev)
-        y = rec%apply_precond(u)
-        call assert_true(size(y) == 0 .and. index(rec%message(), 'apply_precond: refused: the toy has no host route') > 0, &
-            'reconstructor_pcg%apply_precond is refused on the host backend: '//rec%message()//dev)
-        d = rec%dot_real_volume(u, v)
-        call assert_true(bits_equal(d, 0._real64) .and. index(rec%message(), 'dot_real_volume: refused: the toy has no '//&
-            'host route') > 0, 'reconstructor_pcg%dot_real_volume is refused on the host backend: '//rec%message()//dev)
+        call assert_true(index(rec%message(), 'reconstructor_pcg%new: refused: '//FFTW_MISSING) > 0, &
+            'without FFTW reconstructor_pcg%new on the host backend is refused: '//rec%message())
+        y = rec%apply_normal_kernel(fixed_volume(0, 1))
+        call assert_true(size(y) == 0 .and. rec%box == 0, 'without FFTW the refused host backend leaves no reconstructor')
+        call rec%kill()
+    end subroutine test_host_refused
+
+    ! the host backend's own states: the refusal of a team of no thread; before end_accum the kernel's product
+    ! refused, mask_mul and the preconditioner's product P v exactly; no operator on device vectors; the shipped
+    ! map of five iterations bit for bit under a team of one and of NTEAM threads
+    subroutine test_host_backend( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor_pcg)         :: rec
+        class(device_work), allocatable :: op
+        real(real32)                    :: u(fx%n, fx%n, fx%n), pu(fx%n, fx%n, fx%n)
+        real(real32),       allocatable :: y(:,:,:), supp(:,:,:), x1(:,:,:), x2(:,:,:)
+        integer                         :: nthr0
+        write(*,'(a)') 'test_host_backend'
+        u = fixed_volume(fx%n, 7)
+        call rec%new(fx%n, params=parameters(l_mlx=.false., nthr=0))
+        call assert_true(index(rec%message(), 'new: refused: the host backend''s team has at least one thread') > 0 &
+            .and. rec%box == 0, 'reconstructor_pcg%new on the host backend refuses a team of no thread: '//rec%message())
+        call rec%new(fx%n, params=parameters(l_mlx=.false.))
+        call assert_true(rec%box == fx%n, 'reconstructor_pcg%new makes a reconstructor on the host backend: '// &
+            rec%message())
+        call rec%set_window_sphere(real(fx%mskrad, real32))
+        call rec%get_solve_support(supp)
+        pu = u * supp
+        y  = rec%apply_normal_kernel(u)
+        call assert_true(size(y) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused: no kernel has been '// &
+            'built') > 0, 'the host backend refuses the kernel''s product before end_accum: '//rec%message())
         y = u
         call rec%mask_mul(y)
-        call assert_true(same_volume(y, u) .and. index(rec%message(), 'mask_mul: refused: the toy has no host route') > 0, &
-            'reconstructor_pcg%mask_mul is refused on the host backend, the volume as it came: '//rec%message()//dev)
+        call assert_true(same_volume(y, pu) .and. .not. same_volume(y, u), 'reconstructor_pcg%mask_mul on the host '// &
+            'backend is P v, bit for bit')
+        y = rec%apply_precond(u)
+        call assert_true(same_volume(y, pu), 'reconstructor_pcg%apply_precond on the host backend is P r before '// &
+            'end_accum, bit for bit')
+        call rec%get_pcg_operator(op)
+        call assert_true(.not. allocated(op) .and. index(rec%message(), 'get_pcg_operator: refused: the host backend '// &
+            'has no operator on device vectors') > 0, 'the host backend hands out no operator on device vectors: '// &
+            rec%message())
         call rec%kill()
-    end subroutine test_host_forms
+        nthr0 = omp_get_max_threads()
+        call omp_set_num_threads(1)
+        call team_map(fx, x1)
+        call omp_set_num_threads(NTEAM)
+        call team_map(fx, x2)
+        call omp_set_num_threads(nthr0)
+        call assert_true(same_volume(x1, x2) .and. nan_maxval(abs(x1)) > 0._real32, 'the host backend''s map of five '// &
+            'iterations is the same bit for bit under a team of one and of four threads')
+    end subroutine test_host_backend
+
+    ! the shipped map of five fixed iterations from zero, the reconstructor made, assembled and killed under the
+    ! team in force, with as many threads asked of its transforms
+    subroutine team_map( fx, x )
+        type(recon_fixture),       intent(in)  :: fx
+        real(real32), allocatable, intent(out) :: x(:,:,:)
+        type(reconstructor_pcg) :: rec
+        call rec%new(fx%n, params=parameters(l_mlx=.false., nthr=omp_get_max_threads()))
+        call rec%set_window_sphere(real(fx%mskrad, real32))
+        call rec%set_lambda_relative(RECON_PCG_LAMBDA_REL)
+        call rec%set_raw_accum(fx%b32, fx%d32)
+        call rec%end_accum(.true.)
+        allocate(x(fx%n, fx%n, fx%n), source=0._real32)
+        call rec%solve_accum(x, maxits=5, rtol=0._real32)
+        call rec%kill()
+    end subroutine team_map
 
     ! the kernel's product H u of a finalised reconstructor by the device form the engine solves with: the support
     ! is cleared (a non-positive radius), which leaves the operator as the kernel's product alone
@@ -499,14 +633,13 @@ contains
         type(recon_fixture), intent(in) :: fx
         type(reconstructor_pcg)    :: rec
         type(oracle_recon_problem) :: prob
-        type(mlx_array)            :: vd, hv, zv
         real(real32), allocatable  :: khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:), y(:,:,:)
         real(real64), allocatable  :: kref(:,:,:), pref(:,:,:), ref(:)
         real(real64)               :: err, eop, epc
         integer                    :: n, m, k
         n = fx%n
         m = 2 * n
-        write(*,'(a,i0,a,a)') 'test_operator_n32 seed=', fx%seed, ' ', device_name_now()
+        write(*,'(a,i0,a,a)') 'test_operator_n32 seed=', fx%seed, ' ', route_name(fx)
         call prob%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
         call assemble(fx, rec)
         call assert_true(len(rec%message()) == 0, 'reconstructor_pcg_n32: the fixture assembles: '//rec%message())
@@ -533,13 +666,10 @@ contains
         eop = 0._real64
         epc = 0._real64
         do k = 1, NVEC_N32
-            vd = mlx_from(fixed_volume(n, k))
-            hv = device_apply(rec, vd)
-            zv = device_precond(rec, vd)
-            call mlx_to(y, hv)
+            call route_product(fx, rec, 'operator', fixed_volume(n, k), y)
             call prob%apply(real(reshape(fixed_volume(n, k), [n**3]), real64), ref)
             eop = max(eop, rel2(real(reshape(y, [n**3]), real64), ref))
-            call mlx_to(y, zv)
+            call route_product(fx, rec, 'precond', fixed_volume(n, k), y)
             call prob%precond(real(reshape(fixed_volume(n, k), [n**3]), real64), ref)
             epc = max(epc, rel2(real(reshape(y, [n**3]), real64), ref))
         end do
@@ -547,7 +677,7 @@ contains
         call assert_true(eop <= tol('operator'), 'O10: the operator matches the oracle''s apply on fixed vectors')
         call report('precond', fx, epc, tol('precond'))
         call assert_true(epc <= tol('precond'), 'O10: the preconditioner matches the oracle''s on fixed vectors')
-        err = symmetry_defect(rec, n)
+        err = symmetry_defect(fx, rec)
         call report('symmetry', fx, err, tol('symmetry'))
         call assert_true(err <= tol('symmetry'), 'O7: the operator is symmetric on fixed vectors at n = 32')
         call rec%kill()
