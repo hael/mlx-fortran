@@ -390,7 +390,7 @@ mlxf_toy_reconstructor reconstructor%compress_exp simple_reconstructor reconstru
 mlxf_toy_reconstructor reconstructor%sampl_dens_correct simple_reconstructor reconstructor%sampl_dens_correct
 mlxf_toy_reconstructor reconstructor%dealloc_exp simple_reconstructor reconstructor%dealloc_exp
 mlxf_toy_reconstructor reconstructor%kill simple_reconstructor reconstructor%kill
-mlxf_toy_reconstructor reconstructor%insert_planes_batch addition the batch entry: what update_state_half_rec's loop of insert_plane_oversamp inserts, as one submission on the device
+mlxf_toy_reconstructor reconstructor%insert_planes_batch addition the batch entry: what update_state_half_rec's loop of insert_plane_oversamp inserts, as one submission on the device; on the host route threaded over slabs of the lattice, one owner each, to the bits of that loop (SIMPLE has no such loop at the pin: simple_matcher_3Drec calls insert_plane_oversamp once per particle)
 mlxf_toy_reconstructor reconstructor%get_cmat_rho addition the stored half's numerator and density to the host, in the place of write_raw_accum (one copy on the device)
 mlxf_toy_reconstructor reconstructor%get_exp addition inquiry: the expanded accumulators to the host for the tests (SIMPLE's are public members)
 mlxf_toy_reconstructor reconstructor%message addition inquiry: the reason of the last refusal

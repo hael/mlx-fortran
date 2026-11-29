@@ -383,7 +383,8 @@ Decision 12's protocol for the five workflows at `nparts=3 nthr=10`, both sizes;
 nthr=30` and `nparts=6 nthr=5` at `size=bench`, one invocation each, reported beside the main table. The page
 `13_cpu_and_gpu.md` completed, with the stage shares and what the next bottleneck is in each workflow; the
 pages 06 to 09 gain one line each that points to it; the README's section; the toy policy's section 8, point
-4, in its final form; the report `mlxf_cpu_gpu_workflows_b_report.md` with a commit message.
+4, in its final form; the report `mlxf_cpu_gpu_workflows_b_report.md` with a commit message. It is Part B's one
+report: the review report the run's instructions ask for is this file, not a second one.
 
 Exit: the summary for five workflows, three settings and two sizes in the keep folder; `check_rules.py`
 reports every rule holding; `scripts/release_gate.sh` passes; the report lists every flag, every file changed
@@ -748,7 +749,7 @@ and what is left open.
   the CPU and the GPU on your machine"); `doc/policies/test_environment_policy.md` (the paragraph of
   `bench_workflow` and `run_workflow.sh`); new `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_a_report.md`
   (the plan's report) and `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_report.md` (the run's review
-  report); this plan.
+  report, removed after the run: it repeated the plan's report); this plan.
 - **Exit items:**
   - Decision 12's protocol for `insert` and `match` at `nparts=3 nthr=10`, `size=bench` then `size=small`
     (`protocol.sh`, `protocol.log`): `BENCH/WORKFLOW_SUMMARY.md` and `.tsv` for both workflows and both sizes, with

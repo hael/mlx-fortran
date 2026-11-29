@@ -130,12 +130,42 @@ The `reconstructor` has three ways to insert, chosen by device:
 
 - **The host route**, SIMPLE's loop in miniature: single precision, SIMPLE's colours under OpenMP, every
   `a·b + c` (the coordinate, the window's polynomial, each accumulation) written as one fused multiply-add so that
-  its bits do not depend on the compiler's choices. It is never timed; it is the float32 comparator in SIMPLE's
-  order, and a team of four threads gives one thread's bits.
+  its bits do not depend on the compiler's choices. It is the float32 comparator in SIMPLE's order, and the CPU
+  side of the comparison on [page 13](13_cpu_and_gpu.md). A batch of planes is inserted by slabs, described
+  below, to the same bits at any team size.
 - **The graph form**, the reference and the CPU device's route: for a tile of plane copies, each pixel's data,
   coordinates, bases and normalised weights as arrays, the 27 terms per pixel, and `mlx_scatter_add` at their
   voxels.
 - **The pull**, the GPU's form, kept: below.
+
+## The host route's batch: slabs with one owner
+
+The colours keep SIMPLE's loop free of races inside one plane, so its threads share one plane's lines: a parallel
+region per plane copy and six short work-sharing loops inside it. On the M5 Ultra that team gave nothing: one
+process inserted 6,000 planes at box 160 in 2.74 s with one thread and in 2.89 s with ten.
+
+The toy's batch entry therefore threads across the batch. The volume is cut along its last index into slabs of 8
+voxels, and each slab has one owner at a time (the slabs are handed out one by one to the threads). An owner walks
+the whole batch in SIMPLE's order, plane, symmetry copy, colour of h, h, then k ascending, and adds only the terms
+that land in its slab. A sample's last coordinate is linear in k, so the owner first cuts each line down to the k
+that can reach its slab, then tests each remaining sample exactly, and computes the window's weights only for
+those. Nothing is stored per sample. Every voxel belongs to one slab, so it receives its additions from one thread
+in the order of the plane by plane loop: the bits are that loop's at one thread, at any team size. The tests hold
+it to them with 1, 2, 3, 10 and 30 threads, in both halves and in several batch splits, and at box 64 and 160 of
+the workflow; walking the batch in reverse, planted, fails them.
+
+The price is that a sample near a slab's face is prepared by both neighbours, so with one thread slabs are slower
+than the plane by plane loop (4.51 s against 2.69 s for the 6,000 planes), and with two as well (2.29 s against
+1.92 s). A team of one or two threads therefore keeps the plane by plane loop, and teams from three threads use
+slabs. With ten threads slabs take 0.49 s: 5.4 times faster than one thread of the plane by plane loop, and 9.1
+times faster than slabs with one thread. Of the thicknesses tried at ten threads, 8 voxels was the fastest (4:
+0.56 s, 6: 0.55 s, 8: 0.49 s, 12: 0.62 s, 16: 0.80 s): thin slabs prepare more samples twice, thick slabs leave
+too few to balance ten threads. Storing each sample's weights in a pre-pass, as the pull below does on the GPU,
+was slower than computing them again in a standalone trial of this loop on a Linux workstation, at every
+thread count.
+
+`insert_plane_oversamp`, the entry that mirrors SIMPLE's, keeps SIMPLE's loop. SIMPLE itself inserts plane by
+plane and was not measured here.
 
 ## The pull with its stencil pre-pass
 

@@ -49,7 +49,7 @@ kept.
 | Pose refinement | a particle alone against its batch; one thread against a team of four; two evaluations; two invocations; both forms |
 | PCG reconstruction | passes and invocations, maps and residual histories, at N = 160 and 256 |
 | Insertion, the pull | repeats from fresh objects, invocations, batch splits of 500, 250 and 1 plane copies, and tile shapes of 8 × 8 × 8, 4 × 8 × 8 and 4 × 4 × 4: one checksum at n = 160; and the host route's bits, SIMPLE's order of summation, at n = 16 and 160 |
-| Insertion, the host route | a team of 4 threads against 1; the build without MLX writes the same table byte for byte |
+| Insertion, the host route | a team of 4 threads against 1; a batch inserted by slabs with teams of 1, 2, 3, 10 and 30 threads against the planes inserted one by one by one thread, with the batch in reverse order as the control that differs; the build without MLX writes the same table byte for byte |
 
 ## Where bits move, and what is promised instead
 

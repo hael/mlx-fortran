@@ -137,7 +137,7 @@ Write the slab loop behind `insert_planes_batch` on the host route (decisions 1 
 `mlxf_test_defs`. Add the byte checks and the planted reverse order to the reconstructor's tester. Time the three
 thicknesses and decision 3's comparison; keep or drop the per-plane branch by its rule. Measure by decision 7.
 Update the mirror ledger's line, the toy policy, pages 7 and 13, the README's table, the code map and the
-history; write the report `doc/implementation_notes/planned/mlxf_insert_host_slabs_report.md` with a commit
+history; write the report `doc/implementation_notes/completed/mlxf_insert_host_slabs_report.md` with a commit
 message.
 
 Exit: section 6 in full; the report names every number as measured or derived, what the maintainer would lift to
@@ -148,13 +148,13 @@ SIMPLE (the loop's shape, the two constants, the one-thread rule) and what was n
 | Path | What | Phases |
 | --- | --- | --- |
 | `doc/implementation_notes/planned/mlxf_insert_host_slabs.md` | Progress | each |
-| `doc/implementation_notes/planned/mlxf_insert_host_slabs_report.md` | the report (new) | 1 |
+| `doc/implementation_notes/completed/mlxf_insert_host_slabs_report.md` | the report (new) | 1 |
 | `src/test/toys/recon/` | the slab loop on the host route; the tester's byte checks | 1 |
 | `src/test/framework/mlxf_test_defs.f90` | the slab constants | 1 |
 | `src/test/bench/` | the workflow's reference line and notes, if they name the loop | 1 |
 | `scripts/toy_mirror.txt` | the batch entry's line | 1 |
 | `doc/policies/toy_example_policy.md` | section 8, the reconstructor's host route | 1 |
-| `doc/algorithms/` | pages 7 and 13 | 1 |
+| `doc/algorithms/` | pages 7 and 13; page 12's row of the host insertion (the new check) | 1 |
 | `README.md` | the comparison's table | 1 |
 | `doc/code_base_map.md` | regenerated | 1 |
 | `doc/history/2026-11.md` | the entry | 1 |
@@ -167,4 +167,151 @@ If the maintainer prefers Part B first, this run follows it unchanged; the two t
 
 ## Progress
 
-(nothing yet)
+### Phase 0, the base (2026-11-28, 18:51 to 19:12, local M5 Ultra; run `mlxf_insert_slabs`)
+
+- **Base:** `4dca8bf0c6cd14cb86c985f6906f1e5d28797d07` (ruling R1 of the run, applied here for the first time: the
+  base is this plan's commit, whose parent `247239c` holds Part A's result and whose grandparent is `da6a932`; the
+  "its parent is `da6a932`" of this plan's head was written before the two commits were made). The maintainer's
+  uncommitted formatter pass is part of the base (R1): 29 files, listed by `git status --short` in
+  `scratch/keep/phase0/base_status.txt` (paths here are under `/Users/hael/agent_runs/mlxf_insert_slabs`). The base
+  was built and measured with it.
+- **Machine** (*measured*): Apple M5 Ultra, 30 cores; Homebrew GCC 16.2.0, CMake 4.5.1; MLX 0.32.4 (Homebrew);
+  `unit_core` sees 1 GPU device (`scratch/keep/phase0/logs/unit_core_release.log`, 216 of 216 assertions).
+- **Files changed:** this plan only (this entry).
+- **Exit items:**
+  - The gate passes. Debug and Release built from scratch by the run's recipe in `scratch/build_{Debug,Release}`
+    with `-DMLXF_WERROR=ON`, 0 warnings (`scratch/keep/phase0/logs/build_{Debug,Release}.log`); the static gate
+    passed and the fast gate ran 13 of 13 in both (Debug 37.84 s, Release 15.84 s, *measured*;
+    `logs/fast_gate_{Debug,Release}.log`); both installs rc 0 (`logs/install_*.log`); `MLXF_CTEST_BUDGET` is 13.
+    `check_toy_offstate.sh --exec` rc 0, inside the identity run (`scratch/keep/phase0/identity/offstate.log`).
+  - The identity set is the plan's: 364 lines, SHA-256
+    `e2d65e8861d23ef7d731960e17269c6ecaed23fc46d735a1dc37f0bb4d33dba5` (*exact*), 14 invocations rc 0, Release,
+    made with `scratch/keep/tools/identity.sh` (K7's, paths changed; `scratch/keep/phase0/identity/`).
+  - The prototype and its logs are in `scratch/keep/prototype` (8 files, copied unchanged).
+  - The six times (`scratch/keep/phase0/timing.sh` through `scripts/run_workflow.sh insert size=bench`, Release,
+    one call, 18:58 to 19:11; `timing.log`, the invocations under `table/runs`, the summary in
+    `table/BENCH/WORKFLOW_SUMMARY.md`). The one-minute load before each of the 8 goes was 1.63 to 1.96
+    (*measured*, R2's condition met without a wait beyond 90 s). Every number *measured*; seconds per pass, each
+    invocation, then the stage `insert_planes_batch` of each invocation's profile pass (the slowest part's):
+
+    | Setting | Mode | Pass, two invocations (s) | Headline (s) | Spread | `insert_planes_batch` (s) | Summary's stage (s) |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1 part, 1 thread | cpu | 2.748, 2.790 | 2.769 | 1.54 % | 2.803, 2.684 | 2.743 |
+    | 1 part, 10 threads | cpu | 2.936, 2.959 | 2.947 | 0.78 % | 2.892, 2.884 | 2.888 |
+    | 3 parts, 10 threads | cpu | 2.387, 2.387 | 2.387 | 0.01 % | 2.353, 2.363 | 2.358 |
+    | 3 parts, 10 threads | gpu | 0.3307, 0.3332 | 0.3320 | 0.75 % | 0.264, 0.292 | 0.278 |
+
+    Every mode's two invocations lie within the frozen 2.3 %, so no third ran. Ratio at 3 x 10: 7.19 (Part A:
+    7.14 and 7.41). Flags as in Part A: `insert_planes_batch` "weak scaling" (0.95) and "slow baseline" (1.31 of
+    the reference). The summed median rate with the GPU at 3 x 10, 18,712 and 18,805 plane copies per second,
+    lies inside Part A's frozen 18,460 to 19,540.
+  - **The floor of decision 4, frozen: 0.722 s** (*derived*: 2.888 s / 4.0). At one part, `size=bench`, 10
+    threads, `mode=cpu`, the stage `insert_planes_batch` as `WORKFLOW_SUMMARY.tsv` reports it over a mode's
+    invocations (the median of the invocations' profile-pass seconds, the figure Part A's 2.876 s is) takes at
+    most 0.722 s. The plan's 0.72 s was this quotient from Part A's time; the base measured again gives 2.888 s
+    (0.4 % above Part A's).
+  - No edit outside this plan: `git status --short` equals `base_status.txt` plus this file.
+- **Decisions taken under delegation:**
+  - The six times come from one call of `timing.sh`: `run_workflow.sh` with `mode=cpu` at one part with 10 threads,
+    then with 1 thread, then both modes at 3 x 10 (CPU, GPU, CPU, GPU), two invocations each by its own protocol
+    (decision 6). The one-part runs came first so that the three-part split had its memory prediction without a
+    seed invocation.
+  - The floor's definition (the summary's stage figure over 4.0, three decimals) was written in the journal
+    before the timed call.
+  - `scripts/run_workflow.sh` is committed without the executable bit (mode 100644; `run_parts.sh` is 100755), so
+    a first call of `timing.sh` ended with "Permission denied" three times before any process started
+    (`timing_try0_not_executable.log`: nothing was measured). `timing.sh` then called it through `bash`. The
+    file's mode is not changed here (it is not this phase's file); it goes to the report as a finding, since the
+    README's command is the bare path.
+- **What it means, in short:** the base builds cleanly, its gates and its identity set are the plan's, and the
+  workflow's times are Part A's within 1 %: the CPU insertion takes 2.74 s with one thread and 2.89 s with ten at
+  one part, and the GPU is 7.2 times faster at three parts of ten threads. Phase 1's slab loop has to bring the
+  ten-thread stage to 0.722 s or less.
+
+### Phase 1, slabs (2026-11-28, 19:13 to 20:12, local M5 Ultra; run `mlxf_insert_slabs`)
+
+- **Base:** as Phase 0 (`4dca8bf` with the formatter pass, R1). Ruling R2 of the run, applied here: the formatter
+  pass was committed in the maintainer's checkout as `0cd773f` after the launch; nothing changes for the run, and
+  the base's tree is that commit's. Paths below are under
+  `/Users/hael/agent_runs/mlxf_insert_slabs/scratch/keep/phase1`. The floor: 0.722 s (Phase 0).
+- **Files changed:** `src/test/toys/recon/mlxf_toy_reconstructor.f90` (`insert_host_slabs`, `slab_k_range`, the
+  branch in `insert_planes_batch`, `insert_plane_oversamp` straight to the plane by plane loop on the host route);
+  `src/test/framework/mlxf_test_defs.f90` (`REC_SLAB_THICK`, `REC_SLAB_MIN_THR`);
+  `src/test/toys/recon/mlxf_toy_reconstructor_tester.f90` (`test_host_slabs`);
+  `src/test/bench/mlxf_bench_workflow_insert.f90` (the record's `forms` line); `scripts/toy_mirror.txt`;
+  `doc/policies/toy_example_policy.md` (section 8); `doc/algorithms/07_projection_and_insertion.md`,
+  `12_determinism.md` (one row) and `13_cpu_and_gpu.md`; `doc/history/2026-11.md`; new
+  `doc/implementation_notes/planned/mlxf_insert_host_slabs_report.md` and
+  `doc/implementation_notes/completed/mlxf_insert_host_slabs_report.md` (merged after the run into the one report
+  under `completed/`, on the maintainer's remark that there were two); this plan (the file table's two rows, this
+  entry). `doc/code_base_map.md` was regenerated and is identical. `README.md` is unchanged (below).
+- **Exit items (section 6):**
+  - **Bytes** (*exact*), shown before the first timed pass and again on the final build. The sub-suite
+    `reconstructor_host` without CTest's thread limit: 183 of 183 assertions in Debug and Release
+    (`bytes/final2_host_{Debug,Release}.log`; the base has 159): one batch and batches of seven planes, with teams
+    of 1, 2, 3, 10 and 30, in both halves, equal the planes inserted one by one through `insert_plane_oversamp`
+    by one thread, word for word, lattice and density; the batch in reverse order differs. At the workflow's
+    sizes (`bytes/workflow_bytes.sh`, `bytes/wf_final2/`, `final_checks.log`): the digest of the corrected halves
+    is the base executable's at one thread (`scratch/keep/base_exec`) with 1, 2, 3, 10 and 30 threads, box 64
+    `0317B3A4CE82529C` and box 160 `E56C80C58D248FEB`, and `mode=agree` passes at each (stored and corrected
+    halves bit for bit against the GPU route). **The planted reverse order** (the slab loop's planes walked from
+    the last to the first, in a scratch copy: `logs/var_plant_diff.txt`) fails 15 of 183 assertions
+    (`bytes/host_var_plant.log`: 2,777 and 2,778 voxels of the two halves) and the agreement at box 64 (476,319
+    words of the stored halves; `bytes/agree_plant_small_10.log`).
+  - **The identity set** is Phase 0's bytes: 364 lines, SHA-256
+    `e2d65e8861d23ef7d731960e17269c6ecaed23fc46d735a1dc37f0bb4d33dba5` (*exact*), 14 invocations rc 0;
+    `check_toy_offstate.sh --exec` rc 0 (`identity/`, on the final build).
+  - **The floor is met** (*measured*; `timing_final.sh`, `timing_final.log`, `table/`): one part, `size=bench`, 10
+    threads, `mode=cpu`, the stage `insert_planes_batch` 0.4947 and 0.4937 s in the two invocations (the summary's
+    0.4942 s) against 0.722 s; the passes 0.5321 and 0.5318 s, 0.05 % apart (2.3 % allowed). On the final
+    executable once more (`confirm/`): 0.4949 and 0.4933 s, passes 0.5344 and 0.5313 s (0.58 %).
+  - **The common gate** on the final source (`logs/p1c_*`): Debug and Release from scratch with
+    `-DMLXF_WERROR=ON`, 0 warnings; the static gate and the fast gate 13 of 13 in both (Debug 35.25 s, Release
+    18.42 s; the phase's earlier builds 35.17 and 16.08 s, 37.47 and 15.34 s); installs rc 0; the formatters on
+    the four touched Fortran files (no rewrite); `scripts/check_tree.sh` passed after the last edit;
+    `MLXF_CTEST_BUDGET` is 13.
+  - **The report** names every number's origin, what would be lifted to SIMPLE and what was not measured
+    (`mlxf_insert_host_slabs_report.md`, section 3).
+- **The measurements** (all *measured*, Release, `run_workflow.sh`'s protocol, the one-minute load before each go
+  1.32 to 2.00; the stage is `insert_planes_batch`, two invocations each):
+  - Decision 2 (`timing_thick.sh`, `thick/`), one part, 10 threads: thickness 4: 0.5587, 0.5561 s; 6: 0.5477,
+    0.5491 s; 8: 0.4940, 0.4953 s. **`REC_SLAB_THICK = 8`** (9.8 % under 6, *derived*). Beside the plan's set,
+    reported: 12: 0.619 s; 16: 0.805 s.
+  - Decision 3, one part, one thread: the plane by plane loop (the final build) 2.693, 2.680 s; slabs (the build
+    whose slabs serve every team, `logs/var_m1t8_diff.txt`, `dec3_slabs/`) 4.512, 4.514 s: the plane by plane
+    loop is 1.68 times faster (*derived*; 1.30 asked). **The branch stays, `REC_SLAB_MIN_THR = 3`.** With two
+    threads, reported: 1.923 s against 2.287 s (`dec3_perplane/`, `dec3_slabs/`).
+  - Decision 7 (`table/BENCH/WORKFLOW_SUMMARY.md`, `table_small/BENCH/WORKFLOW_SUMMARY.md`), seconds per pass:
+
+    | `insert`, `nparts=3 nthr=10` | CPU route | With the GPU | CPU / GPU |
+    | --- | --- | --- | --- |
+    | `size=bench`, the pass | 0.2276, 0.2283 (0.228) | 0.3252, 0.3175, 0.3325 (0.3252) | **0.70** |
+    | `size=bench`, `insert_planes_batch` | 0.1998 | 0.2816 | 0.71 |
+    | `size=small`, the pass | 0.1282, 0.1273 (0.1277) | 0.2844, 0.2863 (0.2853) | **0.45** |
+
+    The GPU's first two invocations at `size=bench` were 2.4 % apart, so the script ran a third; all three are
+    reported. Summed median rates at `size=bench`: 27,077 and 26,758 plane copies per second on the CPU route,
+    19,329, 19,579 and 19,435 with the GPU (inside Part A's frozen range but the second, 0.2 % above it).
+  - Decision 5, the flags, reported: scaling 5.44 (ten threads of slabs over one thread of the plane by plane
+    loop: 2.686 / 0.4942, under 6.0); slabs over their own one thread 9.13 (*derived*); the slow-baseline flag
+    is gone (1.0 thread-millisecond per plane copy at three parts, *derived*, against 9).
+- **Decisions taken under delegation** (each with its reason in the report, section 4):
+  - `insert_plane_oversamp` calls the plane by plane loop directly on the host route (contract 3 at every team
+    size); `insert_host` is unedited and the slab loop repeats its arithmetic inline.
+  - The line cut's margin and threshold are the prototype's, private constants of the class.
+  - The tester's reference, its teams, and the reverse order both as a permanent control and as a planted line.
+  - CTest caps a team at four threads; the checks at 10 and 30 are shown outside CTest.
+  - The thickness rule (6 kept within 2.3 % of the fastest) and the timing scripts were fixed in the journal
+    before the timed passes; the variants are source copies differing in one constant.
+  - Thicknesses 12 and 16 and the two-thread comparison were measured beside the plan's and are reported only.
+  - The record's `forms` line was changed after the timed runs; the trees were rebuilt from scratch, the bytes
+    and the identity set checked again, and the floor's setting measured once more on the final executable.
+  - Page 12's row was updated and the review report added (the file table's rows extended first).
+  - `README.md` has no table of numbers, so decision 7's "the README's table" has nothing to take; unchanged.
+  - Page 13's rows of `match` and the GPU's one-part rate are Part A's and are said to be.
+- **What it means, in short:** the toy's CPU insertion now uses its team: ten threads insert a part's 6,000
+  planes in 0.49 s where they took 2.89 s, to the same bits, and the floor is met with room. The price is paid
+  only where it is not charged: one and two threads keep the old loop, which is faster there. With that CPU route
+  the workflow's ratio turns over: three parts of ten threads are 1.4 times faster on the CPU alone than with the
+  GPU they share (2.2 times at box 64), so Part A's 7.4 measured the unthreaded baseline, not the GPU's worth for
+  this step. The lift to SIMPLE is the loop's shape and two constants; SIMPLE's own insertion was not measured.

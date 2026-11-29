@@ -39,6 +39,9 @@ integer,      parameter :: NP16             = 64
 integer,      parameter :: NP_ADJ8          = 12
 integer,      parameter :: BATCH16          = 7
 integer,      parameter :: NTEAM            = 4
+! the teams of the host route's batch insertion held to the plane-by-plane loop (the environment's thread limit
+! caps a team)
+integer,      parameter :: SLAB_TEAMS(5)    = [1, 2, 3, 10, 30]
 ! the seed streams of the fixtures beside the planes': the adjoint's volume
 integer,      parameter :: ADJ_SEED         = 900
 ! a density within this factor of a floor is counted, not judged
@@ -132,6 +135,7 @@ contains
         call test_driver(fd)
         call test_adjoint(fd, N8)
         call test_host_team
+        call test_host_slabs
         call test_host_table
     end subroutine run_all_reconstructor_host_tests
 
@@ -716,7 +720,8 @@ contains
         end do
     end subroutine test_compress_on_oracle
 
-    ! the host route's team: NTEAM threads give the bits of one (the colours keep two threads off one voxel)
+    ! the host route's team: NTEAM threads give the bits of one (a voxel has one owner, or the colours keep two
+    ! threads off it)
     subroutine test_host_team
         type(form_dev)               :: fd
         type(ins_setup)              :: st
@@ -736,6 +741,55 @@ contains
         call assert_int(0, count(.not. (bits_equal(g1, g4) .and. bits_equal(d1, d4))), 'host route: a team of four '// &
             &'inserts the bits of one thread')
     end subroutine test_host_team
+
+    ! the host route's batch entry against SIMPLE's loop: the seeded fixture at n = 16 (seed 1, a twofold axis)
+    ! inserted plane by plane through insert_plane_oversamp by one thread is the reference; one batch, and batches of
+    ! BATCH16 planes, give its bits with every team of SLAB_TEAMS, in both halves; the negative control, the same
+    ! planes in reverse order, does not
+    subroutine test_host_slabs
+        type(form_dev)               :: fd
+        type(ins_setup)              :: st, sr
+        type(probe_case)             :: cc
+        type(reconstructor)          :: rec
+        complex(real32), allocatable :: g1(:), g(:)
+        real(real32),    allocatable :: d1(:), d(:)
+        integer                      :: it, half, np
+        write(*,'(a)') 'test_host_slabs'
+        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
+        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
+        np = size(st%os)
+        do half = 0, 1
+            st%half  = half
+            st%nthr  = 1
+            st%batch = 1
+            call run_toy(st, rec, g1, d1)
+            call assert_true(len(rec%message()) == 0, 'host route: the planes insert one by one: '//rec%message())
+            call rec%kill()
+            do it = 1, size(SLAB_TEAMS)
+                st%nthr  = SLAB_TEAMS(it)
+                st%batch = 0
+                call run_toy(st, rec, g, d)
+                call rec%kill()
+                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: one batch with '// &
+                    &'a team of '//int_str(SLAB_TEAMS(it))//' has the bits of the planes inserted one by one by one thread')
+                st%batch = BATCH16
+                call run_toy(st, rec, g, d)
+                call rec%kill()
+                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: batches of '// &
+                    &'seven planes with a team of '//int_str(SLAB_TEAMS(it))//' have the bits of the planes inserted '// &
+                    &'one by one by one thread')
+            end do
+            sr       = st
+            sr%os    = st%os(np:1:-1)
+            sr%fpls  = st%fpls(np:1:-1)
+            sr%nthr  = SLAB_TEAMS(size(SLAB_TEAMS) - 1)
+            sr%batch = 0
+            call run_toy(sr, rec, g, d)
+            call rec%kill()
+            call assert_true(count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))) > 0, 'host route: the batch in '// &
+                &'reverse order does not have the bits of the planes in order (the check sees the order)')
+        end do
+    end subroutine test_host_slabs
 
     ! the host route's table of the host fixture (what the off-state program writes, byte for byte)
     subroutine test_host_table

@@ -1148,6 +1148,10 @@ real(real32), parameter :: REC_DATA_TINY     = 1.e-10_real32
 real(real32), parameter :: REC_RHO_FLOOR     = 1.e-6_real32
 real(real32), parameter :: REC_ROT_TOL       = 1.e-5_real32
 integer,      parameter :: REC_GRAPH_TILE    = 50
+! the host route's batch insertion: the expanded lattice is cut along its last index into slabs of REC_SLAB_THICK
+! voxels, one owner each; a team of fewer than REC_SLAB_MIN_THR threads inserts plane by plane instead
+integer,      parameter :: REC_SLAB_THICK    = 8
+integer,      parameter :: REC_SLAB_MIN_THR  = 3
 ! how a form computes a coordinate h r1 + k r2 in single precision (the insertion fixture's references): one fma of
 ! the second product onto the rounded first, or each product and the sum rounded once
 integer,      parameter :: FIXTURE_COORD_FMA = 1

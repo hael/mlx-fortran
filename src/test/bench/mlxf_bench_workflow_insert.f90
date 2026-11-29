@@ -175,7 +175,8 @@ contains
             call rec%add('forms', 'insertion: the pull (8 x 8 x 8 voxels per threadgroup); compression, correction: '// &
                 &'graphs')
         else
-            call rec%add('forms', 'host route: SIMPLE''s loop in single precision, the colours of h lines under the team')
+            call rec%add('forms', 'host route: SIMPLE''s order in single precision; a batch by slabs of the lattice, one '// &
+                &'owner each (a team under three threads: plane by plane, the colours of h lines)')
         endif
         call rec%add('batch', itoa_l(MAXIMGBATCHSZ)//' planes')
         call rec%add('halves', itoa_l(self%nhalf(1))//' even, '//itoa_l(self%nhalf(2))//' odd planes')

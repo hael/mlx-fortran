@@ -182,7 +182,13 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
-     team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. It is the
+     team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. The batch
+     entry `insert_planes_batch`, an addition of the toy, is threaded over the batch on the host route: the expanded
+     lattice is cut along its last index into slabs of `REC_SLAB_THICK` voxels, each slab has one owner, and the
+     owner walks the batch in SIMPLE's order and adds only its slab's voxels, which gives the bits of the plane by
+     plane loop at every team size; a team of fewer than `REC_SLAB_MIN_THR` threads inserts plane by plane. SIMPLE
+     has no such loop at the pin (its `simple_matcher_3Drec` calls `insert_plane_oversamp` once per particle). The
+     host route is the
      float32 comparator of SIMPLE's order, which the device's pull reproduces bit for bit, and it is timed as the
      toy's CPU route of the workflow `insert` (`scripts/run_workflow.sh`; no speed of SIMPLE's is claimed from it);
      the off-state program writes its table (`mlxf_reconstructor_host_fixture`), which

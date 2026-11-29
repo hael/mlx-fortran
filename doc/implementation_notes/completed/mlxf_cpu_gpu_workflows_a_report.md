@@ -5,7 +5,9 @@ number with its log). Machine: the M5 Ultra, in the session, 2026-11-28. Base: `
 uncommitted formatter pass (31 files, ruling R1); nothing is committed, the change is the working tree. Diffs per
 phase: `/Users/hael/agent_runs/mlxf_workflows_a/review/phase_N.diff`. Rulings (`spec/rulings.md`): R1 (the base), R2
 (the idle condition: a load of at most 2.0), R3 (FFTW beside OpenMP, SIMPLE's precedent), R4 (`match`'s memoization is
-the toy's), R5 (the reproduction of Phase 0's dense rate accepted as shown), R6 (a file-table row).
+the toy's), R5 (the reproduction of Phase 0's dense rate accepted as shown), R6 (a file-table row). This is the run's
+one report: the run also wrote a shorter review report, `mlxf_cpu_gpu_workflows_report.md`, which repeated the
+sections below and was removed after the commit that the message at the end names.
 
 ## What was learned
 
