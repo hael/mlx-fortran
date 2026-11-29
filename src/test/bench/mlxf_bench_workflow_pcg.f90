@@ -213,6 +213,39 @@ contains
         self%ndiffer = 0
     end subroutine pcg_kill
 
+    module subroutine pcg_parts( self, l_on )
+        class(wf_pcg), intent(inout) :: self
+        logical,       intent(in)    :: l_on
+        integer :: h
+        do h = 1, size(self%recs)
+            call self%recs(h)%set_profile(l_on)
+        end do
+    end subroutine pcg_parts
+
+    ! end_accum's parts summed over the pass's half maps, beside the pass's end_accum (ts, this pass's stages)
+    module subroutine pcg_part_rows( self, ts, rec )
+        class(wf_pcg),      intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+        character(len=:), allocatable :: names(:)
+        real(real64),     allocatable :: s(:), tot(:)
+        character(len=24)             :: b
+        integer                       :: h, j
+        do h = 1, size(self%recs)
+            call self%recs(h)%profile_seconds(names, s)
+            if( .not. allocated(tot) ) allocate(tot(size(s)), source=0._real64)
+            tot = tot + s
+        end do
+        do j = 1, size(names)
+            write(b, '(es12.5)') tot(j)
+            call rec%add('parts end_accum '//trim(names(j))//' (s)', trim(adjustl(b)))
+        end do
+        write(b, '(es12.5)') sum(tot)
+        call rec%add('parts end_accum, the parts summed (s)', trim(adjustl(b)))
+        write(b, '(es12.5)') sum(ts(2::size(STAGES)))
+        call rec%add('parts end_accum, the stage in this pass (s)', trim(adjustl(b)))
+    end subroutine pcg_part_rows
+
     ! an integer as text (the submodule's own: a submodule calls no private procedure of its module)
     pure function itoa_g( i ) result(s)
         integer, intent(in) :: i

@@ -100,6 +100,19 @@ contains
         end select
     end subroutine end_accum_wait_mlx
 
+    module subroutine profile_eval_mlx( self, which, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: which
+        integer,                  intent(out)   :: status
+        status = 1
+        select type( ws => self%ws )
+            type is( reconstructor_pcg_workspace )
+                call ws%eval_part(which, status)
+            class default
+                self%msg = WRONG_WORK
+        end select
+    end subroutine profile_eval_mlx
+
     module subroutine update_lambda_from_density_mlx( self )
         class(reconstructor_pcg), intent(inout) :: self
         select type( ws => self%ws )
@@ -440,6 +453,14 @@ contains
         status   = 1
         self%msg = NO_MLX
     end subroutine end_accum_wait_mlx
+
+    module subroutine profile_eval_mlx( self, which, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: which
+        integer,                  intent(out)   :: status
+        status   = 1
+        self%msg = NO_MLX
+    end subroutine profile_eval_mlx
 
     module subroutine update_lambda_from_density_mlx( self )
         class(reconstructor_pcg), intent(inout) :: self

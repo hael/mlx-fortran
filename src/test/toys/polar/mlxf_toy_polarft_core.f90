@@ -346,6 +346,7 @@ contains
         integer,             intent(in)    :: state
         logical,             intent(in)    :: iseven
         complex(real32), allocatable :: refs_state(:,:,:)
+        real(real64)                 :: t0, t1, f0
         integer                      :: iref_from, iref_to, i
         if( .not. self%existence )then
             self%msg = 'vol_pad2ref_pfts_opt: refused: no calculator (new)'
@@ -370,15 +371,27 @@ contains
             call vol_pad2ref_pfts_opt_mlx(self, vol_pad, eulspace, state, iseven)
             return
         endif
+        t0 = 0._real64
+        t1 = 0._real64
+        f0 = 0._real64
+        if( self%l_prep_prof ) t0 = prep_clock()
         allocate(refs_state(self%pftsz, self%nk, self%nspace))
         call fproject_polar_batch_opt(vol_pad, eulspace, self%nspace, self, refs_state)
         if( len(vol_pad%message()) > 0 )then
             self%msg = vol_pad%message()
             return
         endif
+        if( self%l_prep_prof )then
+            t1 = prep_clock()
+            self%prep_s(PREP_GATHER) = self%prep_s(PREP_GATHER) + t1 - t0
+            f0 = self%prep_s(PREP_FLUSH)
+        endif
         do i = 1, self%nspace
             call self%set_ref_pft(iref_from + i - 1, cmplx(refs_state(:, :, i), kind=real64), iseven)
         end do
+        ! the setting's seconds less the flushes', which are the memos'
+        if( self%l_prep_prof ) self%prep_s(PREP_SET) = self%prep_s(PREP_SET) + prep_clock() - t1 - &
+            &(self%prep_s(PREP_FLUSH) - f0)
     end subroutine vol_pad2ref_pfts_opt
 
     pure module logical function ptcl_iseven( self, iptcl )

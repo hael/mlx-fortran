@@ -230,6 +230,42 @@ contains
 
     end subroutine reproject_stage
 
+    module subroutine reproject_parts( self, l_on )
+        class(wf_reproject), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+        call self%pftc%set_prep_profile(l_on)
+    end subroutine reproject_parts
+
+    ! the references' preparation in its parts over the pass (both halves), beside the pass's stages (ts): the
+    ! grouped rows prepare_references_total (the padded transforms, the expansions, the projections, the
+    ! memoization with its tiles) and projection_and_memoize (the projections and the memoization, which on the host
+    ! route the setters' flushes share)
+    module subroutine reproject_part_rows( self, ts, rec )
+        class(wf_reproject), intent(in)    :: self
+        real(real64),        intent(in)    :: ts(:)
+        type(bench_record),  intent(inout) :: rec
+        character(len=:), allocatable :: names(:)
+        real(real64),     allocatable :: s(:)
+        real(real64)                  :: proj
+        character(len=24)             :: b
+        integer                       :: j, k
+        call self%pftc%prep_profile_seconds(names, s)
+        do j = 1, size(names)
+            write(b, '(es12.5)') s(j)
+            call rec%add('parts references '//trim(names(j))//' (s)', trim(adjustl(b)))
+        end do
+        write(b, '(es12.5)') sum(s)
+        call rec%add('parts references, the parts summed (s)', trim(adjustl(b)))
+        proj = 0._real64
+        do k = 1, size(STAGES)
+            if( STAGES(k) == 'vol_pad2ref_pfts_opt' .or. STAGES(k) == 'memoize_refs' ) proj = proj + ts(k)
+        end do
+        write(b, '(es12.5)') sum(ts)
+        call rec%add('parts prepare_references_total (s)', trim(adjustl(b)))
+        write(b, '(es12.5)') proj
+        call rec%add('parts projection_and_memoize (s)', trim(adjustl(b)))
+    end subroutine reproject_part_rows
+
     ! every sample of half h by the stencil in double precision from the single-precision inputs and the host's
     ! expanded cube, its scale (8 times the sum of |w f| of its 27 terms), and whether a coordinate lies near a tie of the stencil's
     ! rounding (where the routes' stencils may differ; such a sample is counted, not judged)

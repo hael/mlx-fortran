@@ -150,7 +150,8 @@ end type tail_outputs
 ! tiles) of the reference list list_refs, gathered from refs and kept while blocks name the same list; pair_kernel
 ! and pair_tail the pair-list kernel and the fused tail of pair_cap pairs (the kernels are made again when a pair
 ! list outgrows the capacity, counted in pair_grown); maps the shift maps, and mstage_s their
-! profiled seconds: construction, mode, width, copy-out. It extends device_work, the opaque type a calculator holds
+! profiled seconds: construction, mode, width, copy-out; l_prep_prof and prep_s the profile of the references'
+! preparation (set_prep_profile). It extends device_work, the opaque type a calculator holds
 ! it as. Under the correlation (objfun) the tiles are two of (2nk, 2rt, pftsz+1, ntiles) in place of refs: refs_pow
 ! packs the memos' rows 1..nk (the squared modulus) and refs_cross their rows nk+1..2nk (the ring), conjugated
 ! and packed alike; pair_fn is the compiled pair stage of the classic blocks (scores and in-plane bests), made at
@@ -172,6 +173,8 @@ type, extends(device_work) :: polarft_workspace
     logical                      :: refuse_kernels = .false.
     real(real64)                 :: stage_s(5) = 0._real64
     real(real64)                 :: mstage_s(4) = 0._real64
+    logical                      :: l_prep_prof = .false.
+    real(real64)                 :: prep_s(6)   = 0._real64
     type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
     real(real32),     allocatable :: rows_host(:,:,:)
     type(mlx_array)              :: refs
@@ -213,6 +216,8 @@ type, extends(device_work) :: polarft_workspace
     procedure :: reduce_table  => polarft_workspace_reduce_table
     procedure :: message
     procedure :: stage_seconds
+    procedure :: set_prep_profile
+    procedure :: prep_seconds
     procedure :: prepare_maps  => polarft_workspace_prepare_maps
     procedure :: score_maps    => polarft_workspace_score_maps
     procedure :: kill_map      => polarft_workspace_drop_map
@@ -392,6 +397,19 @@ interface
         class(polarft_workspace), intent(in) :: self
         real(real64) :: t(5)
     end function stage_seconds
+
+    ! the profile of the references' preparation on (its seconds zeroed) or off, and its parts' seconds: the
+    ! sections' wait (evaluated apart under the profile only), the ring transforms' graph and wait, the tiles'
+    ! graph, the tail's construction and the tiles' wait
+    module subroutine set_prep_profile( self, l_on )
+        class(polarft_workspace), intent(inout) :: self
+        logical,                  intent(in)    :: l_on
+    end subroutine set_prep_profile
+
+    pure module function prep_seconds( self ) result(t)
+        class(polarft_workspace), intent(in) :: self
+        real(real64) :: t(6)
+    end function prep_seconds
 
     ! validates a block against the tiles and queues its graph in the block's slot (1 or 2); the particles'
     ! terms (2nk, pftsz+1, particles of the batch) are read at the block's batch slots; nothing is queued on a

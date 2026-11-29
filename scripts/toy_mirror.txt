@@ -58,6 +58,8 @@ mlxf_toy_polarft_calc polarft_calc%set_tail_form addition the dense score's tail
 mlxf_toy_polarft_calc polarft_calc%pair_kernel_refused addition inquiry: whether MLX refuses the pair-list kernel on the GPU (no source of its backend, or the fallback's test), so that the neighbourhood driver fills the cones by the list route; SIMPLE has no device kernels
 mlxf_toy_polarft_calc polarft_calc%set_ref_route addition the projected references through the host memos or resident on the device to the tiles; SIMPLE's bank is a host section of pfts_refs
 mlxf_toy_polarft_calc polarft_calc%kill_ref_tiles addition releases the device's tiles and keeps the host memos, so that a benchmark can change the tile plan or the device (memoize_refs makes them again)
+mlxf_toy_polarft_calc polarft_calc%set_prep_profile addition the profile of the references' preparation in its parts on or off, for the workflow benchmark's profile=parts pass; off, the preparation runs as without it
+mlxf_toy_polarft_calc polarft_calc%prep_profile_seconds addition inquiry: the preparation's parts and their seconds since set_prep_profile
 mlxf_toy_polarft_calc polarft_calc%ref_tiles_current addition inquiry: the reference tiles are those of the memoized references, tile plan and tail, which the driver requires (SIMPLE's kernels read the one memo and stop when it is not memoized)
 mlxf_toy_polarft_calc polarft_calc%message addition inquiry: the reason of the last refusal; a mirrored procedure has no status argument and SIMPLE stops where the toy refuses
 mlxf_toy_polarft_calc polarft_calc%set_block_variates addition the fixture owns each pair's keyed variate; SIMPLE draws them inside the scorer from the scope of set_rnd_scope
@@ -166,6 +168,8 @@ mlxf_toy_polarft_workspace polarft_workspace%collect_peaks addition waits for a 
 mlxf_toy_polarft_workspace polarft_workspace%reduce_table addition the device's reduction of a host table, for the tests' handmade tables
 mlxf_toy_polarft_workspace polarft_workspace%message addition inquiry: the reason of the last refusal or failure
 mlxf_toy_polarft_workspace polarft_workspace%stage_seconds addition inquiry: the profiled stages' accumulated seconds
+mlxf_toy_polarft_workspace polarft_workspace%set_prep_profile addition the device route's part of the preparation's profile on or off
+mlxf_toy_polarft_workspace polarft_workspace%prep_seconds addition inquiry: the device route's parts of the preparation and their seconds
 mlxf_toy_polarft_workspace polarft_workspace%prepare_maps addition one map's grid and resident data from one parity's reference memos
 mlxf_toy_polarft_workspace polarft_workspace%score_maps addition the maps of a block's pairs, built and reduced on the device to modes, widths and evidence
 mlxf_toy_polarft_workspace polarft_workspace%kill_map addition releases one map's resident data
@@ -253,6 +257,8 @@ mlxf_toy_reconstructor_pcg reconstructor_pcg%copy_volumes addition hands over th
 mlxf_toy_reconstructor_pcg reconstructor_pcg%message addition inquiry: the reason of the last refusal; a mirrored procedure has no status argument and SIMPLE stops where the toy refuses
 mlxf_toy_reconstructor_pcg reconstructor_pcg%stage_seconds addition inquiry: the seconds of the finalisation and the solve by stage, the benchmark's columns (SIMPLE's PCG_ASSEMBLE_BENCH phases)
 mlxf_toy_reconstructor_pcg reconstructor_pcg%host_waits addition inquiry: the host's waits for the device, the seam's count
+mlxf_toy_reconstructor_pcg reconstructor_pcg%set_profile addition the profile of end_accum in its parts on or off, for the workflow benchmark's profile=parts pass; off, end_accum runs as without it
+mlxf_toy_reconstructor_pcg reconstructor_pcg%profile_seconds addition inquiry: end_accum's parts and their seconds since set_profile
 mlxf_toy_reconstructor_pcg reconstructor_pcg%get_pcg_operator addition hands the operator the engine solves with to a caller that works on device vectors (a tester, a benchmark), as the opaque class(device_work); SIMPLE's adapter is private and its operator's procedures are host procedures
 
 # ---- the PCG engine (src/main/opt/simple_pcg_solver.f90) ----
@@ -290,6 +296,7 @@ mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%build_precond a
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%build_kernel addition the kernel spectrum from the density with the deposition envelope divided out
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%scale_kernel addition the kernel's calibration
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%finish addition the finalisation's one wait; releases the raw accumulators
+mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%eval_part addition under the profile only: the right-hand side or the preconditioner evaluated apart from the finalisation's wait
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%kernel_product addition the padded kernel product with its crop
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%precond_product addition the preconditioner's product
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%mask_mul addition the hard support on a device volume

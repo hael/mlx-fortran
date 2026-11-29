@@ -1,8 +1,10 @@
 # PCG assembly, reference preparation and a connected hybrid workflow
 
-Status: planned, 2026-11-29. Hans requested this next-batch plan with the existing accuracy requirements
-unchanged. Implementation has not started. This is the batch's one living contract, plan and progress record;
-the decisions below are proposed implementation defaults, not a claim that a run has been launched.
+Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part A, run `mlxf_hybrid_a`:
+[its report](../completed/mlxf_hybrid_workflow_batch_a_report.md), whose section "For the hold" lists what Hans
+rules); the M2's half of Phase 0 has not run, and Phases 1 to 4 have not started. Hans requested this next-batch
+plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
+progress record.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
 decisions 15 to 18 are ruled and change the order of the work, the insertion route, what is reported beside
 the one-process chain, and add a hold with a bar for each optimization and time boxes. Decisions 19 and 20 are
@@ -386,6 +388,7 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `src/test/toys/recon/mlxf_toy_reconstructor_pcg_mlx.f90`, `mlxf_toy_reconstructor_pcg_workspace.f90` in the same folder | If profiling requires an existing assembly wait/lifetime improvement. | 0, 1 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_pcg_tester.f90`, `mlxf_toy_reconstructor_pcg_tester_solve.f90` in the same folder | Intermediate, failure and thread checks; existing assertions retained. | 1 |
 | `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_memo.f90`, `mlxf_toy_polarft_memo_mlx.f90`, `mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90` in the same folder | Owned reference preparation, invalidation and layout. | 0, 2 |
+| `src/test/toys/polar/mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_core_mlx.f90` in the same folder | Added in Phase 0: the profile rows of `vol_pad2ref_pfts_opt`, which lives here (the host gather apart from the setting of the references; the device projection's graph, its wait and the sections' placement). | 0 |
 | `src/test/toys/projector/mlxf_toy_projector.f90` and its existing host/glue implementations, if needed | Padded-transform plan/buffer lifetime only; enumerate exact files before editing. | 2 |
 | `src/test/toys/projector/mlxf_toy_projector_tester.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc_tester.f90` | Changed-reference, parity, lifecycle and downstream-score checks. | 2 |
 | `src/test/toys/mlxf_toy_hybrid_cycle.f90` (new), `mlxf_toy_hybrid_cycle_tester.f90` (new) in the same folder | Host orchestration with explicit owned state; connection checks. | 3 |
@@ -395,7 +398,8 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new) | Thin workflow adapter, fixed work, full timing boundary and actual route record. | 3 |
 | `src/test/framework/mlxf_test_defs.f90`, `mlxf_test_registry.f90` in the same folder | Additive workload/request records and suite registration only; existing numerical constants are frozen. | 3 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | Named hybrid mode, one-process allocation, paired records, grouped rows and correct per-run caption. | 0, 3 |
-| `scripts/toy_seam.txt`, `scripts/toy_mirror.txt`, relevant `.inf` files, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
+| `scripts/toy_seam.txt`, relevant `.inf` files, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
+| `scripts/toy_mirror.txt` | Phase 0: the ledger's addition lines of the profile inquiries (rule `mirror`); Phase 3: the new driver's mirrored interfaces. | 0, 3 |
 | `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/13_cpu_and_gpu.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
 | `doc/policies/test_environment_policy.md` | Describe the added named benchmark and its failure/timing semantics. | 3, 4 |
 | `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | This plan: Progress, and a row of this table added before a necessary adjacent edit. | each |
@@ -447,3 +451,199 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   own row; Part A's report; the roadmap, the index and the history left to the M5 session). Decision 20's
   measurement runs in Phase 0 on that go; what follows from it, and decision 19, are ruled at the hold. The
   M2's half of Phase 0 starts from the same commit when Hans starts it at work.
+- **2026-11-29 12:20 to 13:30 EST, Part A (run `mlxf_hybrid_a`), Phase 0 on the M5 Ultra** (macOS 27.2.1, 30 cores
+  (10 "Super", 20 "Performance"), 96 GB; Homebrew GCC 16.2.0, CMake 4.5.1, MLX 0.32.4, mlx-c 0.8.0, FFTW 3.3.11
+  with `fftw3f_threads`; `MLX_ENABLE_TF32=0`). Base `9badaae4bc645c7fd4f2ff8618d3c6ef579f7861` (the commit that
+  holds this plan; its sources are `872cbb4`'s), working tree clean at the start. Evidence is under
+  `/Users/hael/agent_runs/mlxf_hybrid_a/scratch/keep` (written `keep/` below); every directory of raw records has its
+  manifest `keep/records/SHA256SUMS.<dir>`. The time box of four hours from the first build (12:21) was not reached.
+  - **Files changed.** The plan (this entry; the file table: a row for `mlxf_toy_polarft_core.f90` and
+    `mlxf_toy_polarft_core_mlx.f90`, phase 0, because `vol_pad2ref_pfts_opt`, whose parts the profile times, lives
+    there; `scripts/toy_mirror.txt` split from the phase-3 row into its own row, phases 0 and 3, because rule
+    `mirror` needs an addition line for each new profile inquiry). `scripts/toy_mirror.txt` (seven addition lines).
+    `src/test/bench/mlxf_bench_workflow.f90`, `_pcg.f90`, `_reproject.f90`; in `src/test/toys/recon/`
+    `mlxf_toy_reconstructor_pcg.f90`, `_pcg_mlx.f90`, `_pcg_workspace.f90`; in `src/test/toys/polar/`
+    `mlxf_toy_polarft_calc.f90`, `_core.f90`, `_core_mlx.f90`, `_memo.f90`, `_memo_mlx.f90`, `_workspace.f90`,
+    `_workspace_lifecycle.f90`. No file
+    under `src/core`, `src/defs` or `build/gen`; no new file in the repository.
+  - **What the instrumentation is.** A new key of `bench_workflow`, `profile=parts` (modes cpu and gpu), runs one
+    more pass after everything the record already holds has been read (the existing profile pass, its rows, the MLX
+    peak and cache): each stage ends evaluated, the toy times the parts inside its stages, and the record gains lines
+    beginning with `parts ` (never `stage `, so `workflow_summary.py` reads none of them). Without the key nothing of
+    the run changes: the toys' profile flags are off and every added statement is under them. PCG
+    (`reconstructor_pcg%set_profile`, `%profile_seconds`): `end_accum` as `stats_ridge` and `stats_floors` (the two
+    traversals of the density), `elementwise` and `transforms` (the host route's loops and its three FFTW
+    executions), `graphs` (the device graphs built on the host), `wait_density` (with the right-hand side's graph
+    before it), `wait_rhs`, `wait_precond`, `wait_kernel` (the device route's finalisation evaluated in three parts,
+    under the profile only, through `reconstructor_pcg_workspace%eval_part`). Reference preparation
+    (`polarft_calc%set_prep_profile`, `%prep_profile_seconds`, the device part through
+    `polarft_workspace%set_prep_profile`, `%prep_seconds`): host route `gather`, `set_refs` (the sections' copy
+    through double precision into the staging, less the flushes) and `flush_memos` (the memos' transforms of every
+    flush, also those of `memoize_refs`); device route `project` (the projector hands its bank over evaluated),
+    `wait_project`, `set_sections`, `wait_sections` (each bank evaluated again under the profile: about a microsecond,
+    which shows nothing was pending), `ring_graph`, `wait_ring`, `tiles_graph`, `tail`, `wait_tiles`; and the grouped
+    rows `parts prepare_references_total` (the pass's four stages: the padded transforms, the expansions, the
+    projections, the memoization with the device's tiles) and `parts projection_and_memoize`. The clock is the
+    toys' `system_clock` in seconds since the epoch: its quantum is about 1 microsecond (*exact*: the spacing of
+    real64 there), so a part below it reads 0.
+  - **Exit: base gates and existing failures recorded.** Debug and Release from scratch with `MLXF_WERROR=ON`, zero
+    warnings, fast gate 13 of 13 on both (`scratch/logs/base_build_{Debug,Release}.log`); `scripts/check_tree.sh`
+    passed (`scratch/logs/check_tree_base.log`); GPU devices 1 (`unit_core`); `mode=agree size=small nthr=10` of
+    `insert`, `match`, `reproject`, `pose`, `pcg`: 4 of 4 assertions each (`keep/records/agree_small_base`); the
+    identity set (14 invocations, status 0) and the off-state check passed (`keep/records/identity_base`). No failure
+    on the base. Base executables, SHA-256: `keep/base/mlxf_test_exec_release`
+    `b1f576551b12c1ff285bfe5a0b3a6d8ca8c4b6033b5889e33f1e6fb9a3dbccd5`, `keep/base/mlxf_test_exec_debug`
+    `3a2ff6a4155e76dd1cd7780dee79b6a9612923ee69e1bf9f1e70695773229406`.
+  - **Exit: immutable ledger and evidence hashes saved.** `keep/ledger`: `ledger_constants.txt` (every named constant
+    of `mlxf_test_defs.f90` with its value, 242 lines, among them the 16 `RECON_PCG_TOLERANCES`, `PCG_LAMBDA`,
+    `PCG_RHO_FLOOR_FRAC`, `PCG_RHO_SAMPLED_FRAC`, `PROJ_*_ERR`, `POLAR_*_TOL*`, `CARTFT_*`), the file itself,
+    `other_tolerance_constants.txt` (59 tolerance, error, floor and ceiling constants of other test files),
+    `fixtures_oracles.sha256` (21 files) and `base_sources.sha256` (281 files).
+  - **Exit: command lines verified.** Step 2: `MLXF_TEST_EXEC=<exe> scripts/run_workflow.sh <pcg|reproject>
+    nparts=3 nthr=10 size=<small|bench> passes=9 mode=both out=<dir>` (pcg runs as 1 x 30), through
+    `keep/tools/step2.sh`, each step wrapped by `keep/tools/timed.sh` (uptime, `OMP_*`/`MLX_*`, `pmset -g therm`, the
+    processes above 5 % CPU, before and after: the `.state` files). Steps 3 and 4: `keep/tools/step3_fftw.sh`,
+    `step3_workflows.sh`, `step4_ab.sh`, `step4_parts.sh` (the parts' profile: `RUN_PARTS_BENCH=bench_workflow
+    RUN_PARTS_SUITE=<wf> RUN_PARTS_UNIT=units scripts/run_parts.sh <exe> <nparts> <nthr> <dir> mode=<cpu|gpu>
+    size=<s> passes=9 profile=parts`).
+  - **Step 2, the November 29 workloads again** (`keep/records/step2_base`, 12:27 to 12:33, load 1.2 to 10;
+    `mediaanalysisd` at 125 to 190 % CPU throughout, a system process, recorded and not touched). Seconds a pass,
+    each invocation, the headline (median), the A/A spread (*measured*):
+    `pcg` small CPU 1.104, 1.110 (1.107, 0.48 %), GPU 0.2549, 0.2466, 0.2647 (0.2549, 7.34 %); `pcg` bench CPU
+    0.7780, 0.7775 (0.7778, 0.06 %), GPU 0.2564, 0.2505, 0.2575 (0.2564, 2.79 %); `reproject` small CPU 0.06555,
+    0.06877, 0.06645 (0.06645, 4.91 %), GPU 0.01298, 0.01843, 0.02088 (0.01843, 60.9 %); `reproject` bench CPU
+    0.6757, 0.6747 (0.6752, 0.15 %), GPU 0.1466, 0.1472 (0.1469, 0.41 %).
+  - **The `reproject` CPU pass of 0.845 against 0.665 s.** Both states appeared in this one session, from the base
+    executable: 0.675 s at 12:29 (step 2), 0.840 to 0.850 s at 12:59 to 13:02 (step 4, rounds B1 and B2), every part
+    alike, `pcg` meanwhile unchanged (0.778 and 0.769 s). The slow state spends 73 to 77 user-seconds a part where
+    the fast one spends 60 (`time -l` in each part's `time.log`), as did the run behind `benchmarks/M5_Nov29_26.md`
+    (`~/agent_runs/mlxf_workflows_b/scratch/keep/phase14`: 72 to 77 user-seconds, every record line of context the
+    same). So the difference is a state of the machine in which the threads of three processes of ten run the
+    gather 25 % slower, not the code; which state (cluster placement, clock) was not found within the hour, and
+    `pmset -g` shows low power mode off and no thermal warning (`keep/records/session_state_1255.txt`). Consequence:
+    only interleaved pairs compare; a number from another half-hour is not a base.
+  - **Step 3, decision 20's measurement.** Against FFTW alone (`keep/fftw_plan/fftw_plan_bench.f90`, the toys'
+    planner calls: single precision, out of place, dimensions reversed, the team's threads; median of nine after a
+    warm execution; `keep/records/step3_fftw`, 12:42 to 12:46). The pair r2c + c2r, seconds (*measured*): 128³ at 10
+    threads estimate 1.73e-3, measured 1.69e-3 then 1.32 to 1.37e-3 in four fresh plannings; 128³ at 30 estimate
+    1.52e-3, measured 1.29 to 1.32e-3; 320³ at 10 estimate 2.53e-2, measured 2.17e-2 to 2.86e-2 (five fresh
+    plannings do not settle on one speed); 320³ at 30 estimate 1.156e-2, measured 0.99e-2 to 1.16e-2. A measured
+    planning costs 1.1 s (128³, 10 threads) to 4.2 s (320³, 30) a plan; made again in the process with its wisdom, 0.3
+    to 2 ms. In a scratch copy whose cube plans are `FFTW_MEASURE` (`scratch/src_measure`, only the two cube planner
+    calls of `mlxf_test_fftw.f90`; executable `keep/fftw_plan/mlxf_test_exec_measure_release`), paired in step 4
+    with the base in the same window: `pcg` bench CPU 0.7183, 0.7256, 0.7193, 0.7254 (0.722 and 0.7224) against the
+    base's 0.7687 and 0.7687, 6.0 % less, the spreads 0.2 to 1.0 %; `end_accum` 0.1261/0.1251 against 0.1297/0.1295,
+    `solve_2` 0.1777/0.1781 against 0.1891/0.1897, `solve_5` 0.4107/0.4126 against 0.4456/0.4431. `reproject`
+    bench CPU 0.8373, 0.8374 against 0.8448, 0.8442 (within the spreads of 0.6 to 1.2 %; `pad_fft` 0.057 to 0.058 s
+    on both). An earlier unpaired pair (`keep/records/step3_measure`, 12:47) agrees: 0.7395 and 0.6532 s.
+  - **Step 4, the profiles** (`keep/records/step4_parts`, the instrumented executable, 13:02 to 13:06, two
+    invocations each, the slowest part's seconds; the parts sum to their stages within 0.1 % for the PCG and 0.5 %
+    for the references, the rest being the calculator's work between the parts). `end_accum` at bench, one
+    process of 30: CPU 0.1321/0.1297 = stats_ridge 0.0462/0.0465 + stats_floors 0.0324/0.0328 + elementwise
+    0.0167/0.0164 + transforms 0.0368/0.0340; GPU 0.1060/0.1061 = stats_ridge 0.0463 + stats_floors 0.0325 + graphs
+    0.0001 + wait_rhs 0.0068 + wait_precond 0.0069 + wait_kernel 0.0134. At small (24 half maps): CPU 0.1497 =
+    0.0305 + 0.0237 + 0.0416 + 0.0540; GPU 0.0852 = 0.0307 + 0.0238 + waits 0.0080, 0.0080, 0.0138. So the two
+    serial traversals are 61 % (CPU) and 74 % (GPU) of `end_accum` at bench (*derived*). Reference preparation at
+    bench, three processes of ten: CPU route `vol_pad2ref_pfts_opt` 0.731/0.734 = gather 0.610 + set_refs
+    0.032/0.034 + flush_memos 0.095; `prepare_references_total` 0.794/0.804. GPU route: project 0.0158/0.0105,
+    wait_project, set_sections, wait_sections about 2e-6 each, ring_graph 5e-5 to 7e-5, wait_ring 0.0323/0.0301,
+    tiles_graph 6e-5, tail 1e-4, wait_tiles 0.0328/0.0273; `memoize_refs` 0.065/0.051, `prepare_references_total`
+    0.130/0.126 (pad_fft 0.060/0.052 and expand_cmat 0.019/0.018 included). At small the shares are alike (GPU
+    0.0124/0.0106 total, of it ring 0.004/0.003 and tiles 0.004/0.003; CPU gather 0.058 of 0.084). The parts pass
+    differs from the profile pass by the added waits (GPU `end_accum` at small 0.085 against 0.074), never by work.
+  - **Step 4, nothing else moved.** The identity set of the instrumented executable (first build,
+    `keep/instr_v1/mlxf_test_exec_release`, `5c5719aca782b7c32ce9596ceed823bf7d22bee3e1bd18f7acedd16c136d9979`) equals the base's
+    byte for byte, off-state check included (`keep/records/identity_instr`); the agreement modes pass and `pcg`'s and
+    `reproject`'s print the same lines (`keep/records/agree_small_instr`); the maps with the profile on and off are
+    the same bits on both routes at 2 and 5 iterations (`keep/handoff/h0_profile_bits.out`, box 64); Debug and
+    Release with the final sources build without a warning and pass the fast gate (`scratch/logs/
+    instr_build2_{Debug,Release}.log`), `check_tree.sh` passes, both formatters were run on the 13 Fortran files.
+    Unprofiled passes, base (B) and instrumented (I) interleaved B I B I (`keep/records/step4_ab`, 12:49 to 13:02),
+    headlines: `pcg` small CPU B 1.107/1.101, I 1.106/1.101; GPU B 0.2503/0.2493, I 0.2529/0.2511; `pcg` bench CPU B
+    0.7687/0.7687, I 0.7671/0.7680; GPU B 0.2514/0.2516, I 0.2517/0.2515; `reproject` small CPU B 0.08352/0.08528,
+    I 0.08438/0.08563; GPU B 0.01298/0.01276, I 0.01259/0.01293; `reproject` bench CPU B 0.8448/0.8442, I
+    0.8316/0.8374; GPU B 0.1450/0.1469, I 0.1435/0.1451. Every I lies within the B pair's own range widened by its
+    spread in the same window, the largest step 1.0 % (`pcg` small GPU, whose A/A spread is 1.9 to 7.3 %); against
+    step 2's spreads, measured in the machine's fast state, `reproject` bench CPU's I is 1.2 % lower than B where step
+    2's A/A was 0.15 %: lower, in the slow state, where the base pair itself spread 1.1 to 1.2 %.
+  - **The review round, and the final executable.** An independent read of the diff found no statement with an
+    effect on the unprofiled path and none that moves a number under the profile, and four slips on the profile's
+    error paths, fixed: a failed profiled wait of the PCG now returns at once with its reason (before, the next
+    statistics pass cleared the message), and the glue's own refusal is no longer overwritten (`profile_wait` takes
+    a status); a failed profiled evaluation of the projected bank no longer goes on to place the sections, and the
+    status of that evaluation can no longer stand in for the placement's; a comment that had slipped from
+    `stage_seconds` is back above it; two comment lines rewrapped. The final executable
+    (`keep/instr/mlxf_test_exec_release`, `fcc382fa6c91daceec744403979117e938077d1469bc94a7effe543cb6565fcd`), built
+    from the final sources with the gate passing on Debug and Release (`scratch/logs/instr_build4_*.log`) and
+    `check_tree.sh` passing, was verified again: the identity set equals the base's byte for byte
+    (`keep/records/identity_final`), the agreement modes pass (`keep/records/agree_small_final`), the maps are the
+    same bits with the profile on and off (`keep/handoff/h0_profile_bits_final.out`), and its unprofiled passes,
+    interleaved with the base's B F B F at bench (`keep/records/step4_ab_final`, 13:20 to 13:27), are: `pcg` CPU B
+    0.7668/0.7740, F 0.7691/0.7769; GPU B 0.2519/0.2516, F 0.2515/0.2515; `reproject` CPU B 0.8383/0.8455, F
+    0.8434/0.8401; GPU B 0.1446/0.1463, F 0.1474/0.1459, each within the base pair's range and spread. One parts'
+    invocation of each at bench with it repeats the profile's shape (`end_accum` 0.1294 CPU and 0.106 GPU, the parts
+    summing to the stage). The profiles and the first A/B above are of the first build, whose profiled and
+    unprofiled code differs from the final one only on those error paths.
+  - **Step 5, the handoff table** (decision 5's chain; programs and outputs in `keep/handoff`, built by
+    `build_prog.sh` against `scratch/build_Release`'s modules and the test objects; H1, H5 on the oracles alone).
+
+    | Edge | Producer → consumer | Shape and kind | Scale and convention | Lifetime | Parity and identifiers | Check | State |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 1 | fixture (iteration 1) or PCG maps (iteration 2) → reference preparation (`projector%new`, `set_rmat`, `pad_fft`) | (N, N, N) real32 per half | real-space map; its absolute scale is the PCG's (row 6) and the Euclidean objective reads it unscaled (ruling: no rescaling) | host array until `set_rmat` | half = parity; state 1 | shape, finiteness, generation | open: the map's scale against the particles' (P3 question 4) |
+    | 2 | `vol_pad2ref_pfts_opt` + `memoize_refs` → matching (`polarft_calc` blocks) | memos (2nk, pftsz+1, nrefs) complex32; device tiles | as today | until the next setter; `ref_gen`, `ref_gen_tiles` | iref = (state − 1) nspace + i; `iseven` per half | existing projection-chain and polar tests | supported (existing) |
+    | 3 | one particle image → polar section (matching) and Cartesian transform (pose) | (pftsz, nk) complex32; (box_crop) Cartesian | polar: signed CTF, k/σ² weights, shifts in box pixels in the reference's frame; pose: \|CTF\|, 1/σ², shifts in box_crop pixels in the particle's frame | per batch | persistent particle id, parity | none possible today | **blocking P3**: no code makes both forms from one image (the match and pose fixtures are separate) |
+    | 4 | matching (ref, irot) → pose start | R (3, 3) real64, shift (2) | R_start = blockdiag(Mᵀ, 1) R_ref, M = `oracle_polar_frame(irot, nrots)`, i.e. ψ = 360° − (irot − 1) 360 / nrots; shift 0 (the 3D strategies search none), a shift map's shift u_ref enters the pose as Mᵀ u_ref scaled box_crop / box | per particle | reference index from `oris%ref` with its parity | `h5_inplane`: exact to 1e-15 for ψ on the grid of 48 rotations at 0, 7.5, 52.5, 150, 232.5°, the nearest rotation off it | supported on the oracles; the toys' conventions are the oracles' by their existing tests |
+    | 5 | pose (R, shift) → insertion planes | `ori` rmat real32, planes `fplane_type` (CTF·X, CTF²) | the shift applied in the plane; CTF from the particle | per batch | eo from the particle | none possible today | **blocking P3**: the workflow's planes are seeded random numbers; no code prepares planes from posed particles |
+    | 6 | insertion → PCG raw accumulators (decision 6) | insertion: packed (N/2+1, N, N) native grid; PCG: (N+1, 2N, 2N) padded lattice, complex32 + real32 | see H1, H2 below | until `end_accum` | per half | `h1_lattices`, `h2_numerator_scale` | **blocking P3**: not a reindexing (H1); the numerator's factor is an exact map scale (H2) |
+    | 7 | insertion route `insert=gpu` (decision 16) → the same accumulators | as the host route's | the pull hands over the packed numerator and density in one copy | — | — | `bench_workflow suite=insert mode=agree`: 0 differing words of 811,008 (small) and 12,441,600 (bench) | supported for the native form; no pull exists for the padded form of row 6 |
+    | 8 | PCG solve → next iteration's half maps (row 1) | (N, N, N) real32 per parity after the window | as row 1 | host | parity | finiteness, the solve's iteration counts | supported; scale open (row 1) |
+
+    H1 (`h1_lattices.out`, double precision, one fixture plane): at N = 8 and 16, planes 1 and 2, the gridding oracle
+    takes 64 and 220 pixels (k = −N/2 .. N/2 − 1, h² + k² ≤ (N/2)(N/2 + 1), k > 0 from the mate), the lattice oracle
+    49 and 197 (the disc h² + k² ≤ (N/2)², each mate its own); the numerator's totals differ by 1.557 to 1.583, not
+    2, and the density's by 0.742 to 0.837, not 1; reindexing the native density (h, k, l) to the padded (2h, 2k, 2l)
+    with the best scale leaves a relative residual of 0.42 to 0.64, and 67 % of the padded density lies on voxels
+    with an odd index, which no native voxel maps to (*measured*). The smallest case is N = 8, plane 1. H2
+    (`h2_numerator_scale.out`, the PCG toy at N = 32): the numerator 2b and b/2 with the density unchanged give 2x
+    and x/2 bit for bit on both routes at 2 and 5 iterations: the factor 4 against 8 is a map scale a connection can
+    carry exactly; the density's geometry is what does not match.
+  - **Rulings applied** (`spec/rulings.md`): decisions 15 to 18 as this plan holds them (Part A is Phase 0 alone and
+    ends in the hold; nothing of Phases 1 to 4 was built); the PCG judged at 2 and 5 iterations only (H0, H2); no
+    SIMPLE source was read, linked or copied, and no output names a time SIMPLE's.
+  - **Decisions taken under delegation.** (1) The parts are timed in an extra pass behind a new key rather than
+    inside the existing profile pass, whose rows, the record's other lines and the run's exit time thereby stay
+    what they were (adding waits inside that pass would have changed its stages' seconds). (2) The file table's two
+    additions above, within the phase's own scope. (3) The device parts are separated by evaluating intermediates
+    apart under the profile only; shown not to move a bit (H0) and, on the polar route, to be no-ops (about a
+    microsecond). (4) Step 3's scratch copy changes the two cube planners only: the memos' rank-1 plans can be made
+    on the caller's buffers, which a measured planning would overwrite, and they are not decision 20's object. (5)
+    The agreement modes at `nthr=10`. (6) The comparison of base and instrumented executables as run_workflow
+    invocations interleaved B I B I, with the measured-plan executable after each I at bench, so that decision 20's
+    pair shares the window. (7) The hunt for the 0.845 s stopped at about 25 minutes, once both states were in one
+    session. (8) The raw records' SHA-256 are listed per directory in manifests (3,511 files); the report lists the
+    manifests.
+  - **What it means, in short.** On this machine the PCG's assembly is mostly two serial host traversals of the
+    density (0.079 of 0.106 s with the GPU at bench), and the device's reference preparation is half ring transforms,
+    half the packing of the tiles, the projection itself a tenth; the host route's reference setting is 0.126 s of
+    its 0.73 s stage. Measured FFTW plans make the CPU `pcg` pass 6 % faster, not 4 times. The CPU `reproject` pass
+    has two machine states 25 % apart within one session. The insertion's accumulators cannot be handed to the PCG
+    by reindexing, so P3 waits on decision 6's ruling, on a common particle fixture and on plane preparation from the
+    posed particles. Phase 0 is done on the M5; the M2's half and the hold remain.
+- **2026-11-29, Part A fetched and reviewed in the M5 session.** The run's diff as delivered was rebuilt in a
+  scratch copy: Debug and Release from scratch with `MLXF_WERROR=ON`, no warning, the static gate passing and the
+  fast gate 13 of 13 on each. The read of the diff found nothing that touches a number or the unprofiled path, and
+  four slips of layout, fixed here before the diff went into the checkout: two comment lines of 158 and 185
+  columns rewrapped (`mlxf_toy_polarft_calc.f90`, `mlxf_toy_reconstructor_pcg.f90`); the parts' index constants
+  written one a line, which also gives `mlxf_toy_polarft_calc.f90`'s existing constants their columns back (a
+  line naming several constants makes the formatter drop the block's alignment); the two new components of
+  `polarft_calc` aligned with their neighbours; the arms of the inner `select type` of
+  `vol_pad2ref_pfts_opt_mlx` indented. No token changed. The checkout with these was rebuilt the same way (Debug
+  and Release from scratch, no warning, static gate, 13 of 13 on each), and `bench_workflow` was run at `small`
+  for `pcg` and `reproject` on both routes with and without `profile=parts`, and `mode=agree`: the `parts ` rows
+  appear only with the key and sum to their stage (`end_accum` with the GPU 0.085075 of 0.085080 s), and the
+  agreement modes pass 4 of 4. **Left as it is, noted:** the count of the device workspace's parts is written
+  twice, `NPREP_WS` in the calculator and `prep_s(6)` in the workspace, since the calculator's parent module
+  cannot import the workspace; the compiler holds the two to each other (the shapes are constant), and the shared
+  home would be `mlxf_test_defs.f90`, the file of the frozen ledger. The static gate checks neither the arms of a
+  `select` nor a comment's length; both checks are proposed, not added. **Not done:** the run's timings were not
+  repeated here; they are the run's records under its `scratch/keep`.

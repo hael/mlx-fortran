@@ -1,9 +1,11 @@
 !@descr: the workflow benchmark: a toy's workflow run in a part's share as SIMPLE runs it, on the toy's CPU route (mode=cpu) or with the GPU (mode=gpu), timed and written as a benchmark record; mode=agree compares the two
 ! mlxf_test_exec test=bench_workflow suite=<workflow> mode=cpu|gpu [nparts=1] [part=1] [nthr=1] [go=<file>]
-! [size=bench|small] [passes=9] | mode=agree [nthr=] [size=small]. A part makes its data, runs a warm pass, waits for
-! the go file, runs the timed passes, then one profile pass in which each stage ends evaluated, and appends its record
-! to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to ./bench_workflow.tsv (scripts/run_parts.sh reads
-! it). mode=cpu makes no MLX array; its record's MLX peak must be 0. A key the mode does not read stops the program.
+! [size=bench|small] [passes=9] [profile=parts] | mode=agree [nthr=] [size=small]. A part makes its data, runs a warm
+! pass, waits for the go file, runs the timed passes, then one profile pass in which each stage ends evaluated (with
+! profile=parts one more after it, which times the parts inside the stages of pcg and reproject), and appends its
+! record to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to ./bench_workflow.tsv (scripts/run_parts.sh
+! reads it). mode=cpu makes no MLX array; its record's MLX peak must be 0. A key the mode does not read stops the
+! program.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                 only: omp_get_num_procs
@@ -46,6 +48,7 @@ type :: workflow_cfg
     integer                       :: hi     = 0
     logical                       :: l_gpu  = .false.
     logical                       :: l_agree = .false.
+    logical                       :: l_parts = .false.
 end type workflow_cfg
 
 ! a part's row of ./bench_workflow.tsv: the work's unit and amount, the best and the median pass, MLX's peak and cache
@@ -76,6 +79,8 @@ contains
     procedure(wf_context),    deferred :: context
     procedure(wf_agree),      deferred :: agree
     procedure(wf_kill),       deferred :: kill
+    procedure                          :: set_parts => workflow_parts
+    procedure                          :: part_rows => workflow_part_rows
 end type workflow
 
 abstract interface
@@ -227,6 +232,8 @@ contains
     procedure :: context    => reproject_context
     procedure :: agree      => reproject_agree
     procedure :: kill       => reproject_kill
+    procedure :: set_parts  => reproject_parts
+    procedure :: part_rows  => reproject_part_rows
 end type wf_reproject
 
 ! the refinement of the poses of a part's batches against one state's two references, as SIMPLE's Cartesian
@@ -289,6 +296,8 @@ contains
     procedure :: context    => pcg_context
     procedure :: agree      => pcg_agree
     procedure :: kill       => pcg_kill
+    procedure :: set_parts  => pcg_parts
+    procedure :: part_rows  => pcg_part_rows
 end type wf_pcg
 
 type, extends(workflow) :: wf_null
@@ -509,6 +518,18 @@ interface
         class(wf_reproject), intent(inout) :: self
     end subroutine reproject_kill
 
+    ! the profile of the references' preparation in its parts on or off, and its rows
+    module subroutine reproject_parts( self, l_on )
+        class(wf_reproject), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+    end subroutine reproject_parts
+
+    module subroutine reproject_part_rows( self, ts, rec )
+        class(wf_reproject), intent(in)    :: self
+        real(real64),        intent(in)    :: ts(:)
+        type(bench_record),  intent(inout) :: rec
+    end subroutine reproject_part_rows
+
     ! a volume in a box of side n: seeded blobs inside a sphere plus the noise of half h inside it
     module function blob_volume( n, seed, h ) result(v)
         integer, intent(in) :: n, seed, h
@@ -614,6 +635,18 @@ interface
     module subroutine pcg_kill( self )
         class(wf_pcg), intent(inout) :: self
     end subroutine pcg_kill
+
+    ! the profile of end_accum in its parts on or off, and its rows
+    module subroutine pcg_parts( self, l_on )
+        class(wf_pcg), intent(inout) :: self
+        logical,       intent(in)    :: l_on
+    end subroutine pcg_parts
+
+    module subroutine pcg_part_rows( self, ts, rec )
+        class(wf_pcg),      intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+    end subroutine pcg_part_rows
 end interface
 
 contains
@@ -685,8 +718,16 @@ contains
             call check_keys(' mode nthr size ')
             cfg%size = arg_str('size', 'small')
         else
-            call check_keys(' mode nparts part nthr go size passes ')
+            call check_keys(' mode nparts part nthr go size passes profile ')
             cfg%size = arg_str('size', 'bench')
+            select case( arg_str('profile', '') )
+                case( '' )
+                case( 'parts' )
+                    cfg%l_parts = .true.
+                case default
+                    write(*,'(a)') 'bench_workflow: profile= is parts'
+                    error stop 2
+            end select
         endif
         cfg%nparts = arg_int('nparts', 1)
         cfg%part   = arg_int('part', 1)
@@ -775,7 +816,7 @@ contains
         class(workflow), allocatable  :: wf
         type(bench_record)            :: rec
         character(len=:), allocatable :: msg, unit
-        real(real64), allocatable     :: t(:), ts(:), tk(:,:)
+        real(real64), allocatable     :: t(:), ts(:), tk(:,:), tp(:)
         real(real64)                  :: tw, t_go, t_end, peak, cache, work, med, t1
         integer                       :: ip, k, ncores, st
         write(*,'(a)') '**** bench_workflow suite='//cfg%name//' mode='//cfg%mode//' size='//cfg%size//' ****'
@@ -857,6 +898,24 @@ contains
         call rec%add('profile pass (s)', es_str(sum(ts)))
         call rec%add('MLX peak (B)', es_str(peak))
         call rec%add('MLX cache (B)', es_str(cache))
+        ! the parts' profile pass (profile=parts), after all of the above is read: each stage ends evaluated, the
+        ! workflow times the parts inside its stages, and this pass's stages' seconds are its rows' context
+        if( cfg%l_parts )then
+            allocate(tp(wf%nstages()))
+            call wf%set_parts(.true.)
+            do k = 1, wf%nstages()
+                tp(k) = clock_s()
+                call wf%stage(cfg, k)
+                call wf%settle(cfg)
+                tp(k) = clock_s() - tp(k)
+            end do
+            do k = 1, wf%nstages()
+                if( first_of_name(wf, k) ) call rec%add('parts pass '//wf%stage_name(k)//' (s)', &
+                    &es_str(sum(named_sum(wf, k, reshape(tp, [size(tp), 1])))))
+            end do
+            call wf%part_rows(tp, rec)
+            call wf%set_parts(.false.)
+        endif
         if( len(wf%msg) > 0 )then
             call rec%add('status', 'refused: '//wf%msg)
         else if( .not. cfg%l_gpu .and. peak > 0._real64 )then
@@ -875,6 +934,18 @@ contains
         call assert_true(len(wf%msg) == 0, 'bench_workflow: every pass ran: '//wf%msg)
         call wf%kill()
     end subroutine run_mode
+
+    ! a workflow without parts to profile: profile=parts adds its stages' seconds alone
+    subroutine workflow_parts( self, l_on )
+        class(workflow), intent(inout) :: self
+        logical,         intent(in)    :: l_on
+    end subroutine workflow_parts
+
+    subroutine workflow_part_rows( self, ts, rec )
+        class(workflow),    intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+    end subroutine workflow_part_rows
 
     ! whether stage k is the first of its name
     logical function first_of_name( wf, k )

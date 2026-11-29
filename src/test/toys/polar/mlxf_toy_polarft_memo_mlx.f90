@@ -44,6 +44,33 @@ contains
         end select
     end subroutine memoize_refs_mlx
 
+    module subroutine set_prep_profile_mlx( self, l_on )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+        integer :: ieo
+        select type( ws => self%ws )
+            type is( polarft_workspace )
+                do ieo = 1, size(ws)
+                    call ws(ieo)%set_prep_profile(l_on)
+                end do
+            class default
+                self%msg = WRONG_WORK
+        end select
+    end subroutine set_prep_profile_mlx
+
+    module function prep_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(NPREP_WS)
+        integer      :: ieo
+        t = 0._real64
+        select type( ws => self%ws )
+            type is( polarft_workspace )
+                do ieo = 1, size(ws)
+                    t = t + ws(ieo)%prep_seconds()
+                end do
+        end select
+    end function prep_seconds_mlx
+
     module subroutine memoize_ref_tiles_mlx( self )
         class(polarft_calc), intent(inout) :: self
         type(polarft_tile_spec) :: spec
@@ -97,6 +124,18 @@ contains
         class(polarft_calc), intent(inout) :: self
         self%msg = NO_MLX
     end subroutine memoize_ref_tiles_mlx
+
+    module subroutine set_prep_profile_mlx( self, l_on )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+        self%msg = NO_MLX
+    end subroutine set_prep_profile_mlx
+
+    module function prep_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(NPREP_WS)
+        t = 0._real64
+    end function prep_seconds_mlx
 
 #endif
 end submodule mlxf_toy_polarft_memo_mlx

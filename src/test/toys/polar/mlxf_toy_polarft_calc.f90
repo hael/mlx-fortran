@@ -32,6 +32,20 @@ integer, parameter :: PLAN_PAIR      = 2
 ! the memoization's FFTW plans under l_fft: a section's rings forward (complex, in place), their real rings forward
 integer, parameter :: MEMO_C2C       = 1
 integer, parameter :: MEMO_R2C       = 2
+! the parts of the references' preparation a profile pass times (set_prep_profile; their names are the memo
+! submodule's): on the host route the gather (the projection, fproject_polar_batch_opt), the setting of the
+! sections (their copy through double precision into the staging) and the memos' transforms of the staging's
+! flushes; on the device route the projection (the projector hands its bank over evaluated), the wait for the bank
+! (evaluated again under the profile only, which shows that nothing was left pending), the sections' placement in
+! the parity's bank, then the workspace's NPREP_WS parts
+integer, parameter :: NPREP_CALC     = 6
+integer, parameter :: PREP_GATHER    = 1
+integer, parameter :: PREP_SET       = 2
+integer, parameter :: PREP_FLUSH     = 3
+integer, parameter :: PREP_PROJ      = 4
+integer, parameter :: PREP_WPROJ     = 5
+integer, parameter :: PREP_SECT      = 6
+integer, parameter :: NPREP_WS       = 6
 
 ! the host block kernel's work of one thread (SIMPLE's): the particle terms of every bin (2nk, PFTC_BLOCK_NB,
 ! pftsz+1), a tile's sums (PFTC_BLOCK_NB, PFTC_BLOCK_NR, pftsz+1), one pair's bins and their inverse transform,
@@ -175,6 +189,8 @@ type :: polarft_calc
     real(real64),             allocatable :: sm_shifts(:,:,:)
     character(len=:),         allocatable :: msg
     class(device_work),       allocatable :: ws(:)
+    logical        :: l_prep_prof             = .false.
+    real(real64)   :: prep_s(NPREP_CALC)      = 0._real64
   contains
     ! core
     procedure :: new
@@ -201,6 +217,8 @@ type :: polarft_calc
     procedure :: memoize_refs
     procedure :: memoize_ptcls
     procedure :: kill_ref_tiles
+    procedure :: set_prep_profile
+    procedure :: prep_profile_seconds
     procedure :: ref_tiles_current
     ! block scoring
     procedure :: score_block_posterior
@@ -422,6 +440,26 @@ interface
     module subroutine memoize_refs( self )
         class(polarft_calc), intent(inout) :: self
     end subroutine memoize_refs
+
+    ! the profile of the references' preparation on (its seconds zeroed, the workspaces' too) or off; off, the
+    ! preparation runs as it does without it
+    module subroutine set_prep_profile( self, l_on )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+    end subroutine set_prep_profile
+
+    ! the preparation's parts (the calculator's, then the device workspaces' summed over the parities) and their
+    ! seconds since set_prep_profile
+    module subroutine prep_profile_seconds( self, names, s )
+        class(polarft_calc),           intent(in)  :: self
+        character(len=:), allocatable, intent(out) :: names(:)
+        real(real64),     allocatable, intent(out) :: s(:)
+    end subroutine prep_profile_seconds
+
+    ! the clock of the preparation's profile, in seconds
+    module function prep_clock() result(t)
+        real(real64) :: t
+    end function prep_clock
 
     ! the particles set since the last call have their memos (the particle times its CTF, and the squared
     ! CTF), and every particle's weighted square sum and terms (2nk, pftsz+1) are made from its half's weights
@@ -789,6 +827,18 @@ interface
         class(polarft_calc), intent(inout) :: self
         integer,             intent(out)   :: status
     end subroutine new_mlx
+
+    ! the device workspaces' profile of the preparation on or off (set_prep_profile), and their parts' seconds
+    ! summed over the parities
+    module subroutine set_prep_profile_mlx( self, l_on )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+    end subroutine set_prep_profile_mlx
+
+    module function prep_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(NPREP_WS)
+    end function prep_seconds_mlx
 
     ! the device route of vol_pad2ref_pfts_opt: the projected bank stays on the device, with the parity's workspace
     module subroutine vol_pad2ref_pfts_opt_mlx( self, vol_pad, eulspace, state, iseven )

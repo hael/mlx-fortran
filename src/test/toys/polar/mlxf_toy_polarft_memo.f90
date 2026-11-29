@@ -12,6 +12,15 @@ use mlxf_test_defs, only: OBJFUN_CC
 use mlxf_test_fftw, only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
+! the names of the preparation's profiled parts: the calculator's, then the device workspace's per parity summed
+! (the sections' wait, the ring transforms' graph and wait, the tiles' graph, the tail's construction, the tiles'
+! wait)
+character(len=*), parameter :: PREP_CALC_NAMES(NPREP_CALC) = [character(len=14) :: 'gather', 'set_refs', &
+    &'flush_memos', 'project', 'wait_project', 'set_sections']
+
+character(len=*), parameter :: PREP_WS_NAMES(NPREP_WS) = [character(len=14) :: 'wait_sections', 'ring_graph', &
+    &'wait_ring', 'tiles_graph', 'tail', 'wait_tiles']
+
 contains
 
     module subroutine reallocate_ptcls( self, nptcls, pinds )
@@ -83,7 +92,7 @@ contains
             if( self%stage_ref(1, jj) == iref .and. self%stage_ref(2, jj) == ieo ) j = jj
         end do
         if( j == 0 )then
-            if( self%nref_staged == POLARFT_STAGE_N ) call flush_refs(self)
+            if( self%nref_staged == POLARFT_STAGE_N ) call timed_flush(self)
             self%nref_staged = self%nref_staged + 1
             j                = self%nref_staged
         endif
@@ -428,7 +437,7 @@ contains
             call memoize_refs_mlx(self)
             if( len(self%msg) > 0 ) return
         else
-            call flush_refs(self)
+            call timed_flush(self)
         endif
         ! from here the route is fixed: the memos of the references that waited exist on this route only; with none
         ! waiting the memos are unchanged, and so is their generation
@@ -445,6 +454,46 @@ contains
         endif
         self%ref_gen_tiles = self%ref_gen
     end subroutine memoize_refs
+
+    module subroutine set_prep_profile( self, l_on )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: l_on
+        self%l_prep_prof = l_on
+        self%prep_s      = 0._real64
+        if( self%l_mlx .and. allocated(self%ws) ) call set_prep_profile_mlx(self, l_on)
+    end subroutine set_prep_profile
+
+    module subroutine prep_profile_seconds( self, names, s )
+        class(polarft_calc),           intent(in)  :: self
+        character(len=:), allocatable, intent(out) :: names(:)
+        real(real64),     allocatable, intent(out) :: s(:)
+        allocate(character(len=len(PREP_CALC_NAMES)) :: names(NPREP_CALC + NPREP_WS))
+        names(1:NPREP_CALC)  = PREP_CALC_NAMES
+        names(NPREP_CALC+1:) = PREP_WS_NAMES
+        allocate(s(NPREP_CALC + NPREP_WS), source=0._real64)
+        s(1:NPREP_CALC) = self%prep_s
+        if( self%l_mlx .and. allocated(self%ws) ) s(NPREP_CALC+1:) = prep_seconds_mlx(self)
+    end subroutine prep_profile_seconds
+
+    module function prep_clock() result(t)
+        real(real64)   :: t
+        integer(int64) :: c, rate
+        call system_clock(c, rate)
+        t = real(c, real64) / real(rate, real64)
+    end function prep_clock
+
+    ! flush_refs, its seconds charged to the memos' transforms under the preparation's profile
+    subroutine timed_flush( self )
+        class(polarft_calc), intent(inout) :: self
+        real(real64) :: t0
+        if( .not. self%l_prep_prof )then
+            call flush_refs(self)
+            return
+        endif
+        t0 = prep_clock()
+        call flush_refs(self)
+        self%prep_s(PREP_FLUSH) = self%prep_s(PREP_FLUSH) + prep_clock() - t0
+    end subroutine timed_flush
 
     module subroutine memoize_ptcls( self )
         class(polarft_calc), intent(inout) :: self

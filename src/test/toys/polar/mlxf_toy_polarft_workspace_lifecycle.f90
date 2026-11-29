@@ -115,8 +115,11 @@ contains
         integer,                  intent(in)    :: nrefs
         integer,                  intent(out)   :: status
         type(mlx_function) :: f
+        real(real64)       :: t0
         integer            :: ierr
         status = 1
+        t0     = 0._real64
+        if( self%l_prep_prof ) t0 = map_clock()
         if( spec%tail == POLARFT_TAILS%metal )then
             call polarft_workspace_new_tail(self, spec, ierr)
             if( ierr /= 0 )then
@@ -129,11 +132,13 @@ contains
             f         = mlx_function(polar_tail_callback)
             self%tail = mlx_compile(f, shapeless=.false.)
         endif
+        if( self%l_prep_prof ) call prep_lap(self, 5, t0)
         if( spec%objfun == OBJFUN_CC )then
             call mlx_eval([self%refs_pow, self%refs_cross], status=ierr)
         else
             call mlx_eval(self%refs, status=ierr)
         endif
+        if( self%l_prep_prof ) call prep_lap(self, 6, t0)
         if( ierr /= 0 )then
             self%msg = 'polarft_workspace%new: the reference tiles could not be evaluated'
             call drop_tiles(self)
@@ -194,6 +199,7 @@ contains
         integer,                  intent(in)    :: pftsz, nk
         integer,                  intent(out)   :: status
         type(mlx_array) :: z, ring(2), full, a2, f(2)
+        real(real64)    :: t0
         status   = 1
         self%msg = ''
         if( .not. self%l_sections )then
@@ -203,6 +209,17 @@ contains
         if( pftsz * nk /= self%sec_npts )then
             self%msg = 'polarft_workspace%memoize_sections: refused: the sections are not pftsz nk points'
             return
+        endif
+        t0 = 0._real64
+        if( self%l_prep_prof )then
+            ! under the profile only, the sections evaluated apart
+            t0 = map_clock()
+            call mlx_eval(self%sections, status=status)
+            if( status /= 0 )then
+                self%msg = 'polarft_workspace%memoize_sections: the profiled sections failed to evaluate'
+                return
+            endif
+            call prep_lap(self, 1, t0)
         endif
         z       = reshape(self%sections, [pftsz, nk, self%sec_nrefs])
         ring(1) = z
@@ -216,7 +233,9 @@ contains
         f(1)    = mlx_permute(mlx_rfft(full, dim=1), [2, 1, 3])
         ! the host memos' layout (2nk, pftsz+1, nrefs): per shell the squared modulus's bins, then the ring's
         self%memo_terms = mlx_concatenate(f, dim=1)
+        if( self%l_prep_prof ) call prep_lap(self, 2, t0)
         call mlx_eval(self%memo_terms, status=status)
+        if( self%l_prep_prof ) call prep_lap(self, 3, t0)
         if( status /= 0 )then
             self%msg = 'polarft_workspace%memoize_sections: the memos could not be evaluated'
             call self%memo_terms%kill()
@@ -233,7 +252,10 @@ contains
         integer,                  intent(out)   :: status
         logical,        optional, intent(in)    :: refuse
         type(mlx_array) :: g(2), a, re, im, top(2), bottom(2), half(2)
+        real(real64)    :: t0
         integer         :: n1, nk2, nrefs, ntiles, npad
+        t0 = 0._real64
+        if( self%l_prep_prof ) t0 = map_clock()
         call drop_tiles(self)
         self%refuse_kernels = .false.
         if( present(refuse) ) self%refuse_kernels = refuse
@@ -273,6 +295,7 @@ contains
         half(1)   = mlx_concatenate(top, dim=2)
         half(2)   = mlx_concatenate(bottom, dim=2)
         self%refs = mlx_concatenate(half, dim=1)
+        if( self%l_prep_prof ) call prep_lap(self, 4, t0)
         call finish_tiles(self, spec, nrefs, status)
         if( status /= 0 ) return
         call self%memo_terms%kill()
@@ -298,6 +321,30 @@ contains
         call mlx_to(pft, reshape(mlx_slice(self%sections, [1, iref], [self%sec_npts, iref]), shape(pft)), status=status)
         if( status /= 0 ) self%msg = 'polarft_workspace%get_section: the section could not be copied'
     end subroutine get_section
+
+    module subroutine set_prep_profile( self, l_on )
+        class(polarft_workspace), intent(inout) :: self
+        logical,                  intent(in)    :: l_on
+        self%l_prep_prof = l_on
+        self%prep_s      = 0._real64
+    end subroutine set_prep_profile
+
+    pure module function prep_seconds( self ) result(t)
+        class(polarft_workspace), intent(in) :: self
+        real(real64) :: t(6)
+        t = self%prep_s
+    end function prep_seconds
+
+    ! under the preparation's profile: the seconds since t0 added to part ip, t0 read again
+    subroutine prep_lap( self, ip, t0 )
+        class(polarft_workspace), intent(inout) :: self
+        integer,                  intent(in)    :: ip
+        real(real64),             intent(inout) :: t0
+        real(real64) :: t
+        t                = map_clock()
+        self%prep_s(ip) = self%prep_s(ip) + t - t0
+        t0               = t
+    end subroutine prep_lap
 
     pure module logical function has_sections( self )
         class(polarft_workspace), intent(in) :: self

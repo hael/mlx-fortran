@@ -50,6 +50,7 @@ type, extends(device_work) :: reconstructor_pcg_workspace
     procedure :: build_kernel
     procedure :: scale_kernel
     procedure :: finish
+    procedure :: eval_part
     procedure :: kernel_product
     procedure :: precond_product
     procedure :: mask_mul
@@ -226,6 +227,21 @@ contains
         self%l_raw   = .false.
         self%l_final = .true.
     end subroutine finish
+
+    ! a profile's wait: the right-hand side (which = 1) or the preconditioner's spectrum (which = 2) evaluated apart
+    ! from the finalisation's one wait, which then has the rest; status non-zero on a failed evaluation
+    subroutine eval_part( self, which, status )
+        class(reconstructor_pcg_workspace), intent(inout) :: self
+        integer,                            intent(in)    :: which
+        integer,                            intent(out)   :: status
+        status = 1
+        select case( which )
+            case( 1 )
+                call mlx_eval(self%b_rhs, status=status)
+            case( 2 )
+                call mlx_eval(self%pre, status=status)
+        end select
+    end subroutine eval_part
 
     ! C^T F^-1 diag(Khat) F C u: the corner embedding through the transform's length, the corner crop
     function kernel_product( self, u ) result(hu)

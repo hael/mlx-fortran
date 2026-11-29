@@ -21,13 +21,31 @@ implicit none
 public :: reconstructor_pcg
 private
 
-real(real64),     parameter :: PI                       = acos(-1._real64)
+real(real64),     parameter :: PI        = acos(-1._real64)
 ! the soft window's edge beyond the mask radius (SIMPLE's mask3D_soft), in pixels
-real(real64),     parameter :: SOFT_EDGE                = 6._real64
+real(real64),     parameter :: SOFT_EDGE = 6._real64
 ! the density statistics: the native shells of the ridge's scale
 integer,          parameter :: DATA_SCALE_NATIVE_SHELLS = 6
 ! the stages timed: the density's statistics, the finalisation's graph and wait, the engine, the map's copy
-integer,          parameter :: NSTAGES                  = 4
+integer,          parameter :: NSTAGES   = 4
+! the parts of end_accum a profile pass times (set_profile): the two traversals of the density's statistics (the
+! ridge's scale, the shells' floors), the elementwise work on the host, the host's transforms, the device's graphs
+! made on the host, and the waits for the density (with the right-hand side's graph before it), the right-hand
+! side, the preconditioner and the kernel (each evaluated apart under the profile only)
+integer,          parameter :: NPARTS    = 9
+
+character(len=*), parameter :: PART_NAMES(NPARTS) = [character(len=12) :: 'stats_ridge', 'stats_floors', &
+    &'elementwise', 'transforms', 'graphs', 'wait_density', 'wait_rhs', 'wait_precond', 'wait_kernel']
+
+integer,          parameter :: P_RIDGE  = 1
+integer,          parameter :: P_FLOORS = 2
+integer,          parameter :: P_ELEM   = 3
+integer,          parameter :: P_FFT    = 4
+integer,          parameter :: P_GRAPH  = 5
+integer,          parameter :: P_WDENS  = 6
+integer,          parameter :: P_WRHS   = 7
+integer,          parameter :: P_WPRE   = 8
+integer,          parameter :: P_WKER   = 9
 
 ! what the host backend answers when asked for the operator on device vectors
 character(len=*), parameter :: NO_DEVICE_OPERATOR = 'refused: the host backend has no operator on device '// &
@@ -38,11 +56,12 @@ character(len=*), parameter :: NO_DEVICE_OPERATOR = 'refused: the host backend h
 ! padf**3, the window's half-width in taps, the deposition envelope of the padded lattice (offset from voxel 1),
 ! the hard support, the soft window. The reconstructor's: the ridge, absolute or relative to the data scale, the
 ! envelope and its guarded reciprocal on the native box, the state flags. The toy's own: msg, the reason of the
-! last refusal; nwaits, the host's waits; stage_s, the stages' seconds; l_mlx, the backend taken at new; ws, the
-! device state. The host backend's, under SIMPLE's names where it has them: nthr, the threads of its transforms;
-! plan_fwd and plan_bwd, the padded lattice's transforms; rwork and cwork, the padded work cube and its half
-! spectrum (SIMPLE's work image); b_work and acc_work, the raw accumulators until end_accum; Khat and precond, the
-! kernel's and the preconditioner's spectra; b_rhs, the right-hand side
+! last refusal; nwaits, the host's waits; stage_s, the stages' seconds; l_prof, part_s and t_part, the profile of
+! end_accum's parts and its clock; l_mlx, the backend taken at new; ws, the device state. The host backend's,
+! under SIMPLE's names where it has them: nthr, the threads of its transforms; plan_fwd and plan_bwd, the padded
+! lattice's transforms; rwork and cwork, the padded work cube and its half spectrum (SIMPLE's work image); b_work
+! and acc_work, the raw accumulators until end_accum; Khat and precond, the kernel's and the preconditioner's
+! spectra; b_rhs, the right-hand side
 type :: reconstructor_pcg
     private
     integer,                           public              :: box     = 0
@@ -70,6 +89,9 @@ type :: reconstructor_pcg
     logical                                                :: l_mlx     = .false.
     integer                                                :: nwaits    = 0
     real(real64)                                           :: stage_s(NSTAGES) = 0._real64
+    logical                                                :: l_prof    = .false.
+    real(real64)                                           :: part_s(NPARTS) = 0._real64
+    real(real64)                                           :: t_part    = 0._real64
     character(len=:),                  allocatable         :: msg
     class(device_work),                allocatable         :: ws
     integer                                                :: nthr      = 1
@@ -102,6 +124,8 @@ type :: reconstructor_pcg
     procedure          :: message
     procedure          :: stage_seconds
     procedure          :: host_waits
+    procedure          :: set_profile
+    procedure          :: profile_seconds
     procedure          :: get_pcg_operator
     procedure, private :: build_env
     procedure, private :: update_lambda_from_density
@@ -160,6 +184,13 @@ interface
         class(reconstructor_pcg), intent(inout) :: self
         integer,                  intent(out)   :: status
     end subroutine end_accum_wait_mlx
+
+    ! under the profile only: evaluates the right-hand side (which = 1) or the preconditioner (which = 2) apart
+    module subroutine profile_eval_mlx( self, which, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: which
+        integer,                  intent(out)   :: status
+    end subroutine profile_eval_mlx
 
     ! the ridge as the device applies it
     module subroutine update_lambda_from_density_mlx( self )
@@ -500,11 +531,17 @@ contains
             return
         endif
         t0 = clock_s()
+        if( self%l_prof ) self%t_part = t0
         if( self%l_mlx )then
             nullify(rho)
             status = 1
             call end_accum_mlx(self, rho, status)
             if( status /= 0 ) return
+            call tick(self, P_WDENS)
+            if( self%l_prof )then
+                call profile_wait(self, 1, P_WRHS, status)
+                if( status /= 0 ) return
+            endif
             call self%finalize_density_accum(rho, l_kernel)
             nullify(rho)
         else
@@ -513,6 +550,7 @@ contains
             call fold_and_ifft(self, z)
             call deapod_mul(self, z)
             call self%mask_mul(z)
+            call tick(self, P_ELEM)
             call move_alloc(z, self%b_rhs)
             call move_alloc(self%acc_work, dwork)
             call self%finalize_density_accum(dwork, l_kernel)
@@ -520,12 +558,15 @@ contains
         endif
         if( .not. self%l_precond ) return
         call self%finalize_khat()
+        call tick(self, merge(P_GRAPH, P_ELEM, self%l_mlx))
         self%stage_s(1) = self%stage_s(1) + clock_s() - t0
         if( self%l_mlx )then
             t0 = clock_s()
+            if( self%l_prof ) self%t_part = t0
             status = 1
             call end_accum_wait_mlx(self, status)
             self%nwaits = self%nwaits + 1
+            call tick(self, P_WKER)
             self%stage_s(2) = self%stage_s(2) + clock_s() - t0
             if( status /= 0 )then
                 self%msg = 'reconstructor_pcg%end_accum: the finalisation failed to evaluate'
@@ -594,10 +635,11 @@ contains
         real(real64), allocatable :: shsum(:)
         integer,      allocatable :: shcnt(:)
         real(real32), allocatable :: shfloor(:), shthr(:)
-        integer                   :: h, k, m, sh, rho_lim
+        integer                   :: h, k, m, sh, rho_lim, status
         self%msg = ''
         call self%update_lambda_from_density(rho_accum)
         if( len(self%msg) > 0 ) return
+        call tick(self, P_RIDGE)
         rho_lim = self%padf * self%Rnat
         allocate(shsum(0:rho_lim), shcnt(0:rho_lim), shfloor(0:rho_lim), shthr(0:rho_lim))
         shsum   = 0._real64
@@ -622,10 +664,17 @@ contains
                 shthr(sh)   = real(real(PCG_RHO_SAMPLED_FRAC, real64) * shsum(sh) / real(shcnt(sh), real64), real32)
             endif
         end do
+        call tick(self, P_FLOORS)
         if( self%l_mlx )then
             call finalize_density_accum_mlx(self, shthr, shfloor, rho_lim)
+            call tick(self, P_GRAPH)
+            if( self%l_prof )then
+                call profile_wait(self, 2, P_WPRE, status)
+                if( status /= 0 ) return
+            endif
         else
             call finalize_density_accum_host(self, rho_accum, shthr, shfloor, l_kernel)
+            call tick(self, P_ELEM)
         endif
         self%l_precond = .true.
         self%l_kernel  = l_kernel
@@ -834,8 +883,10 @@ contains
             end do
         end do
         !$omp end parallel do
+        call tick(self, P_ELEM)
         call self%plan_bwd%c2r_3d(self%cwork, self%rwork, status)
         call note_fftw(self, status)
+        call tick(self, P_FFT)
         allocate(z(box, box, box))
         !$omp parallel do collapse(2) default(shared) private(j, k, pj, pk) schedule(static) proc_bind(close)
         do k = 1, box
@@ -914,15 +965,19 @@ contains
             end do
         end do
         !$omp end parallel do
+        call tick(self, P_ELEM)
         call self%plan_bwd%c2r_3d(self%cwork, self%rwork, status)
         call note_fftw(self, status)
+        call tick(self, P_FFT)
         !$omp parallel do default(shared) private(k) schedule(static) proc_bind(close)
         do k = 1, self%boxpd
             call divide_deposition_plane(self%rwork, dep, k)
         end do
         !$omp end parallel do
+        call tick(self, P_ELEM)
         call self%plan_fwd%r2c_3d(self%rwork, self%cwork, status)
         call note_fftw(self, status)
+        call tick(self, P_FFT)
         !$omp parallel do collapse(3) default(shared) private(i, j, k) schedule(static) proc_bind(close)
         do k = 1, cdim(3)
             do j = 1, cdim(2)
@@ -1152,6 +1207,50 @@ contains
         class(reconstructor_pcg), intent(in) :: self
         host_waits = self%nwaits
     end function host_waits
+
+    ! the profile of end_accum's parts on (its seconds zeroed) or off; off, end_accum runs as it does without it
+    subroutine set_profile( self, l_on )
+        class(reconstructor_pcg), intent(inout) :: self
+        logical,                  intent(in)    :: l_on
+        self%l_prof = l_on
+        self%part_s = 0._real64
+    end subroutine set_profile
+
+    ! the parts' names and their seconds since set_profile
+    subroutine profile_seconds( self, names, s )
+        class(reconstructor_pcg),       intent(in)  :: self
+        character(len=:), allocatable,  intent(out) :: names(:)
+        real(real64),     allocatable,  intent(out) :: s(:)
+        allocate(character(len=len(PART_NAMES)) :: names(NPARTS))
+        names = PART_NAMES
+        s = self%part_s
+    end subroutine profile_seconds
+
+    ! under the profile: the seconds since the part clock's last reading added to part ip, the clock read again
+    subroutine tick( self, ip )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: ip
+        real(real64) :: t
+        if( .not. self%l_prof ) return
+        t              = clock_s()
+        self%part_s(ip) = self%part_s(ip) + t - self%t_part
+        self%t_part    = t
+    end subroutine tick
+
+    ! under the profile: the graph which (1 the right-hand side, 2 the preconditioner) evaluated apart, its wait
+    ! charged to part ip; status non-zero on a failure, whose reason is the glue's refusal or a failed evaluation
+    subroutine profile_wait( self, which, ip, status )
+        class(reconstructor_pcg), intent(inout) :: self
+        integer,                  intent(in)    :: which, ip
+        integer,                  intent(out)   :: status
+        character(len=:), allocatable :: before
+        before = self%message()
+        status = 1
+        call profile_eval_mlx(self, which, status)
+        if( status /= 0 .and. self%message() == before ) self%msg = 'reconstructor_pcg%end_accum: a profiled '// &
+            &'part failed to evaluate'
+        call tick(self, ip)
+    end subroutine profile_wait
 
     ! the operator the engine solves with, as the opaque device state, for a caller that works on device vectors
     ! (a tester, a benchmark): the glue's adapter, bound to this reconstructor, which must outlive it. The holder
