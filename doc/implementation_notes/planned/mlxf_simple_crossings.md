@@ -1,0 +1,271 @@
+# Two repositories: what is done in SIMPLE, what in mlx-fortran, and how work crosses
+
+Status: proposed, 2026-11-29, for Hans's ruling (Hans: "We need a careful plan about what should be done within
+SIMPLE and what should be done within mlx-fortran and we need some thought put into how to transfer the devs done
+in the respective packages to each other"). Ruled by Hans the same day: decision 6 (two runs in flight per
+repository), decision 11 (the M5 is the master and writes the plans), and that SIMPLE keeps its half of the
+division in a note of its own, in SIMPLE's repository. Decisions 1 to 5, 7 to 10 and 12 are recommended, not yet
+ruled: Hans is reading them.
+Written at mlx-fortran `1408fda`, with SIMPLE read at `0267ace9e` (its master, three commits ahead of its origin)
+and the live mirrors of SIMPLE's runs `rec_slabs` and `f32_pcg` as they stood at 11:20 that day. SIMPLE was read,
+never edited. This is not an implementation plan. Like the [roadmap](mlxf_roadmap.md), it says where work goes
+and in what order; an item becomes work only through its own plan, written by the rules of the repository that
+owns it.
+
+## 1. Why
+
+Four kinds of work now run at once, in two repositories, on five machines, from two sites:
+
+- the library and its toys in mlx-fortran (the roadmap's ranks 0 to 3 and 5);
+- CPU changes in SIMPLE that began as observations in the toys: two agent runs are in flight there, neither
+  tested on a Mac, neither committed;
+- SIMPLE's own development, which changes the classes the toys mirror;
+- SIMPLE's integration (rank 4), held by Hans until his review and the first Blackwell experiments.
+
+What crossed between the repositories in the last three days, and how each crossing fared:
+
+- **The slab insertion carried, with other constants.** The toy's form (rank 2j) is in SIMPLE's run `rec_slabs`:
+  on dell2 the batch entry gives the bytes of today's loop and takes 0.43 of its time at 16 threads, with 2 slabs
+  per thread and a fallback the toy does not have (*measured* there).
+- **The preconditioner observation did not carry, and its yardstick was wrong.** The toys' page 9 reports iterates
+  further from an exact solution with SIMPLE's preconditioner. SIMPLE's run `f32_pcg` built the comparison, found
+  its 200-iteration reference ill-posed, and kept the preconditioner (its rulings R9 and R10: the PCG overfits
+  from about ten iterations, so no long solve is a reference).
+- **One note for SIMPLE was wrong and is withdrawn.** The workflows' Part B said the reference gather costs more
+  per sample the more threads work. The stage it timed held a serial copy of the toy's own, and the machine has
+  two kinds of core (history, 2026-11-29).
+- **One finding came back the other way and questions three CPU baselines.** `f32_pcg` found SIMPLE's PCG
+  transforms 4.2 times slower when planned with `FFTW_ESTIMATE` than as production plans them. The toys' CPU
+  routes plan every transform with the estimate.
+- **The mirror is three days old.** The toys were read at SIMPLE `28c753993`. Five mirrored modules have changed
+  since, and the two runs in flight will change three more.
+- **Two sites wrote one plan file the same morning,** and the first merge conflict followed.
+
+None of this was recorded in one place. A crossing lived in a chat, in a sentence of a report, or in a plan of
+the other repository. This note is that place, and the rules that keep it true.
+
+## 2. The division
+
+| Kind of work | Repository | Who measures it, and on what |
+| --- | --- | --- |
+| The binding and the library: general operations, no SIMPLE name | mlx-fortran, `src/core` | the unit areas, on both devices |
+| A GPU form of a SIMPLE class: workspace, kernel sources (Metal, CUDA), graph twin | mlx-fortran, a toy | the toy's oracle and identity tests; the workflows, as parts sharing one GPU |
+| A toy's CPU route | mlx-fortran, the same toy | the same oracle; it is the comparator of the GPU form and nothing else |
+| The double-precision oracles | mlx-fortran, `src/test/oracles` | by construction: they share no code with a toy |
+| What the GPU adds to a job's processes and threads: the workflows, the connected hybrid benchmark | mlx-fortran | the M5 and the M2, in SIMPLE's `nparts` x `nthr` settings, on simulated data |
+| Any change of SIMPLE's code, its CPU loops included | SIMPLE, by SIMPLE's plan rules | SIMPLE's own tests and benchmarks, on the dell and dell2, then a Mac read |
+| Scientific validity on experimental data | SIMPLE | Hans reads it himself (`f32_pcg`, ruling R8) |
+| What SIMPLE costs today | SIMPLE | Hans's benchmark records of the latest code |
+| The seam in SIMPLE: the build option, the parameter's name, the glue submodules, the batch pipeline | SIMPLE, at rank 4 | SIMPLE's workflow gates, both backends |
+| Distributed execution, part files, project I/O | SIMPLE | SIMPLE |
+
+**The test for a new piece of work,** in this order:
+
+1. Does it need an MLX name? Then it is mlx-fortran's: the library if it is general, a toy if it has SIMPLE's
+   shape.
+2. Does it change a line SIMPLE runs? Then it is SIMPLE's, under a SIMPLE plan, whatever suggested it.
+3. Is it a CPU loop whose gain is unknown? It goes to the toy first only if the toy already holds that loop and
+   the new form will also be the toy's comparator. Otherwise it is prototyped standalone and planned in SIMPLE
+   directly (decision 8).
+4. Is it a measurement? Each repository measures its own code. No benchmark of mlx-fortran depends on SIMPLE, and
+   no time of SIMPLE is claimed from a toy.
+
+**What neither does.** mlx-fortran holds no SIMPLE source file and SIMPLE holds no toy. No session edits the other
+repository: a session in one reads the other (its files, its history, the mirrors of its runs) and writes only
+its own. There is no shared package, no submodule and no vendored copy; what crosses is a document, then a plan,
+then code written in the receiving repository by its rules.
+
+## 3. Four kinds of crossing
+
+| Kind | Direction | What crosses | The carrier | The receiver's duty | Closed when |
+| --- | --- | --- | --- | --- | --- |
+| **A, a lift** | mlx-fortran to SIMPLE | a loop form or a kernel layout proved in a toy | the toy run's report, with a section "For SIMPLE": the form in words, the SIMPLE routine it maps to and the SIMPLE commit that routine was read at, what was measured (in the toy only), what is not known | a SIMPLE plan that measures its premise in SIMPLE before launch and derives its own floors; then a Mac read before the commit | SIMPLE commits it or drops it, and the result is written back here |
+| **B, a finding** | either way | a number or an observation about the other repository's code | one ledger line, stated as a claim | to check it against its own code before acting on it | the receiver has measured it (confirmed, or withdrawn with the reason) |
+| **C, a catch-up** | SIMPLE to mlx-fortran | a change of a mirrored class: a layout, a signature, a constant, a call order | the SIMPLE commit; the mirror ledger's pin | a toy run that moves the pin and brings the toy to SIMPLE's form, with the toy's digests and baselines taken again | the pin has moved and rule `mirror` holds |
+| **D, the integration** | mlx-fortran to SIMPLE | a toy class's glue submodule, device module, kernel sources and tests, transcribed under SIMPLE's names | rank 4's plan, written by SIMPLE's rules, one class at a time | SIMPLE's workflow gates on both backends; the seam's bytes per part recorded (roadmap, decision 20) | the class runs in SIMPLE on both backends and the ledger records the toy commit and the SIMPLE commit of the transfer |
+
+Three things hold for every kind:
+
+- **A claim is not a result.** A crossing is entered as claimed and stays so until the receiving repository has
+  measured it. Of this week's claims about SIMPLE's CPU code, one carried, one did not and one was wrong.
+- **Nothing crosses as code before rank 4.** A lift is rewritten in SIMPLE against SIMPLE's arithmetic
+  (`rec_slabs` found that the prototype's fused multiply-adds are not SIMPLE's), and a catch-up is rewritten in
+  the toy.
+- **The result comes back.** A lift that fails in SIMPLE corrects the mlx-fortran page it came from; a lift that
+  succeeds with other constants opens a catch-up.
+
+## 4. The crossings today
+
+Numbered in the order they were found, never renumbered. States: *claimed*, *planned*, *in flight*, *awaits its
+Mac read*, *committed*, *dropped*, *withdrawn*, *open* (a catch-up or a check nobody has started).
+
+| No. | Kind | What | State on 2026-11-29 | Next, and whose |
+| --- | --- | --- | --- | --- |
+| 1 | A | **The slab insertion.** Toy: `insert_planes_batch`, rank 2j (5.8 times at ten threads on the M5, the bytes of the plane by plane loop). SIMPLE: run `rec_slabs` on dell2, base `0267ace9e`, `reconstructor%insert_planes_batch` beside the untouched `insert_plane_oversamp` | in flight: Phases 0 to 2 done, Phase 3 (the production caller) running; zero differing words; 0.434 of the per-plane loop's time at 16 threads, box 160 | the run's Phases 3 and 4; then its Mac read on the M5 (its decision 12) before any commit: Hans, or a SIMPLE session on the M5 |
+| 2 | C | **SIMPLE's batch entry differs from the toy's.** SIMPLE: slabs follow the team (2 per thread), the slab axis is chosen per batch, a batch the slabs cannot balance takes the old loop, the old loop under two threads. Toy: a fixed thickness of 8, the last index, the old loop under three threads; its ledger line is an `addition` | open; waits for crossing 1's commit | a toy run that mirrors SIMPLE's entry (the dummy list, the slab rule, the constants) and moves the pin; before the hybrid batch's Part B, whose chain inserts on the CPU |
+| 3 | A | **Float32 partial sums in SIMPLE's CPU hot loops** (pages 8, 9 and 11: float32 terms, partial sums added in double). SIMPLE: run `f32_pcg` on the dell, base `fa833e0e1` | in flight, stopped: Phases 0 to 3 done, then stopped by the driver's file fence (the status lists `simple_refine3D_strategy.f90` as changed, and the plan's table does not hold it); adopted so far: the exit iteration's preconditioner application skipped in refinement; restored: the threading and the line-partial inner product (15.8 % together, one frozen tolerance missed by a seed's spread) | Hans: rule the fence stop and the tolerance, then resume Phases 4 to 8 (the polar tail, the shift search, the continuous kernel) or end the run at Phase 3; then its Mac read (its decision 12) |
+| 4 | B | **SIMPLE's preconditioner makes the iterates worse** (page 9, on the fully covered fixture at N = 32) | measured in SIMPLE, not confirmed: `f32_pcg` kept the preconditioner; its reference was a 200-iteration solve, which overfits (R9, R10) | mlx-fortran: page 9's paragraph says what SIMPLE found and that a distance from an exact solution is not a map's quality; with the hybrid batch's Phase 4 |
+| 5 | B | **The PCG overfits from about ten iterations;** judge it at 2 and 5 (SIMPLE's policy; `f32_pcg`, R10) | applied here: the workflows and the hybrid plan solve 2 and 5 | none |
+| 6 | B | **The reference gather costs more per sample the more threads work** (workflows Part B, for SIMPLE's CPU code) | withdrawn, 2026-11-29 | none |
+| 7 | A | **The gather of a state's two halves in one pass** | dropped in the toy, 2026-11-29 (1.15 to 1.20 times on the pass, under the bar); never proposed to SIMPLE | none |
+| 8 | C | **The memo layout `ft_ref_terms`** (SIMPLE `23eb95cc2`) | committed here: rank 2e, the pin at `28c753993` | none |
+| 9 | C | **The pin has drifted.** Since `28c753993` SIMPLE changed `simple_strategy3D_srch` (34 lines), `simple_matcher_3Drec` (14), `simple_eul_prob_tab` and `_neigh` (3 each) and `simple_reconstructor_pcg` (2), in `d110e7c27` (circular shift bounds) and `d416d2898` (the state sweep) | open; small | read the five diffs against the toys' trimmed members; a change the toys carry joins crossing 2's run, the rest moves the pin only |
+| 10 | B | **How transforms are planned.** SIMPLE plans with `FFTW_MEASURE` in production and `FFTW_ESTIMATE` under a fixed seed; `f32_pcg` found the PCG's transforms 4.2 times slower under the estimate at box 128 on the dell. Every toy CPU route plans with the estimate | claimed for the toys' baselines; not measured on a Mac | the hybrid plan's decision 20: Phase 0 times both plans; the CPU routes of `pcg`, `reproject` and `pose` may be weaker than SIMPLE's code by a factor nobody knows |
+| 11 | B | **SIMPLE's PCG iterates differ between 1 and 24 threads at box 128,** and its `solve3D` does not reproduce itself at a fixed seed since `0754e25cc` (the symmetry-axis search) (`f32_pcg`, defects found, not fixed) | SIMPLE's own; recorded here because the toy's PCG host route mirrors that code | SIMPLE: Hans. mlx-fortran: the hybrid plan's Phase 1 already compares teams; it must say whether the toy's host route has the same dependence |
+| 12 | D | **SIMPLE's port note** (`planned/next_release/apple_silicon_gpu_port.md`, 2026-11-16) plans its own `iso_c_binding` module for mlx-c and the wrapping experiment | superseded in those two steps by mlx-fortran; its hot-spot analysis, gates and code map stand | SIMPLE: a status line in that note that names mlx-fortran as the binding and this note as the division: Hans |
+
+## 5. Machines and sites
+
+| Machine | Where | What it can do | Its part here |
+| --- | --- | --- | --- |
+| M5 Ultra | here | the only Apple GPU here; builds and times everything; 10 fast and 20 slower cores | the master (decision 11): the plans of both repositories' shared work are written here. mlx-fortran's GPU work and timings; the Mac read of every SIMPLE lift. One run at a time, idle for timings; a second flight that needs a Mac GPU goes to the M2 |
+| dell2 | here | Linux, 16 cores of three kinds, no GPU, agent runs only; builds mlx-fortran on MLX's CPU device; compiles CUDA sources | SIMPLE lifts (now `rec_slabs`); the toys' host-route work that needs no GPU (a catch-up); the static gate |
+| dell | here | Linux, 24 cores, no GPU; Hans's production machine with SIMPLE's data | SIMPLE runs whose bars are its own (now `f32_pcg`); an outlier for mlx-fortran's float-sensitive tests |
+| M2 Ultra | at work | a second Apple GPU; runs Claude and Codex | a collaborator: the second Mac GPU, so mlx-fortran's second GPU flight (decision 6); the second architecture of every mlx-fortran result and its half of the hybrid batch's phases; the hybrid plan was first written there and is written on the M5 from here on |
+| three Linux machines with Blackwell GPUs | at work | CUDA on PCIe cards | rank 5, Part C; what the seam's bytes cost over PCIe; later, SIMPLE on NVIDIA |
+| a fourth Linux machine | at work | testing | a collaborator as Hans assigns it; by its kind, a second CPU-only Linux for SIMPLE lifts, should the dell be busy |
+| two laptops | with Hans | Claude and Codex | a reserve: plans, reviews and documents; no timing and no gate rests on them |
+
+Two sites write the same repositories, through Hans's pushes and pulls. The first conflict came on the day this
+note was written (two history entries of one morning). What follows from it is decision 11: the M5 is the
+master, and the other machines are collaborators that Hans assigns as he sees fit.
+
+## 6. Decisions
+
+Decisions 6 and 11 are ruled (2026-11-29) and say so; the others are recommended. Never renumbered.
+
+1. **The division of section 2 stands,** with its test for new work. Alternative: let the toys' CPU routes grow
+   into the place where SIMPLE's CPU code is optimized. *Recommended: no.* A toy's arithmetic, compiler flags
+   and data are not SIMPLE's, and of three claims made from toys this week one carried.
+2. **A toy's number is never a floor in SIMPLE.** A lift's plan measures its premise in SIMPLE before launch, as
+   `rec_slabs` did with its Mac pre-read (its decision 15), and tags every floor it takes from a prototype as
+   *derived*, with a margin. Both plans in flight already do this; the decision makes it the rule.
+3. **Every statement about SIMPLE's code in an mlx-fortran report is a crossing.** It names the SIMPLE routine and
+   the SIMPLE commit it was read at, enters the ledger as *claimed*, and is called a finding only once SIMPLE has
+   measured it. A statement that names no routine does not go into a report.
+4. **The ledger becomes a file with a check.** Section 4 moves to `doc/collaboration/simple_crossings.md` (beside
+   the Apple questions, which have the same shape: numbered, with a state), and rule `crossings` of
+   `scripts/check_rules.py` holds its numbering unbroken and its states to the vocabulary, with a planted
+   violation shown to fail. SIMPLE's own note of the division (ruled, section 10) points to it. Until the ruling,
+   section 4 is the ledger.
+5. **A catch-up is triggered, not remembered.** `scripts/toy_mirror_drift.sh` (new) lists the SIMPLE commits since
+   the pin that touch a mirrored module, from a SIMPLE checkout when one is beside the repository; it is a tool
+   for the start of a toy run and for this ledger, not a gate (CI has no SIMPLE). A catch-up runs with the next
+   toy run that touches the class, and at the latest before rank 4 takes that class.
+6. **At most two runs in flight per repository** (ruled by Hans, 2026-11-29: "Two flights per repo at once is
+   manageable"; recommended had been two lifts in all). In SIMPLE a third lift waits for a commit: a lift is
+   closed by Hans's commit after a Mac read, and that, not machine time, is the narrow place. Crossings 1 and 3
+   fill SIMPLE's two places today. In mlx-fortran two runs may be out at once, on two machines, and they never
+   write the same files. Two that both need a Mac GPU take the M5 and the M2 (Hans, the same day: "if we need
+   two flights that use Mac GPUs we have the M5 master and the M2 at work"); the M2's run is started and
+   fetched by Hans at work.
+7. **The Mac read of a lift goes first in the M5's queue,** ahead of mlx-fortran's timing runs. It is short (a
+   scratch copy, a Release build, one benchmark table), it releases a SIMPLE commit, and that commit is what the
+   toys mirror next. It runs as its own one-phase run on the M5, from the command list the lift's report ends
+   with.
+8. **Toy first, or SIMPLE directly.** Toy first when the toy already holds the loop and the new form will be the
+   toy's comparator too (the slabs: the device pull reproduces that loop's bits). SIMPLE directly, from a
+   standalone prototype, when the form matters to SIMPLE's CPU code alone (the float32 partial sums). The
+   one-pass gather was the first kind and was rightly tried in the toy; it is also why the toy is tried first:
+   it failed cheaply.
+9. **After a class is integrated, its kernels are still developed in the toy.** The toy keeps the oracle, the
+   graph twin, the CUDA source and the multi-process timings; SIMPLE's copy of a device module changes only by a
+   crossing of kind D from the toy. SIMPLE's host class stays SIMPLE's, and its changes come back as kind C. So
+   after rank 4 each class has two ledger commits, the toy's and SIMPLE's, and a difference between them is
+   either a listed crossing or a defect.
+10. **What must be true before rank 4 takes a class,** once Hans lifts the hold: its kept GPU form and its host
+    route are delivered and committed; the connected hybrid benchmark has run and ranks the class's stage; no
+    catch-up of the class is open; no lift in flight edits the SIMPLE files of that class; the seam's bytes per
+    part are measured on the Mac. The classes go in the order of their stages' seconds in the connected CPU pass.
+11. **The M5 is the master, and a plan has one writing site** (ruled by Hans, 2026-11-29: "We are writing the
+    hybrid plan from here on the M5. I will treat this machine as the master but will use the others as
+    collaborators as I see fit"). Plans, the ledger and the roadmap are written in the M5 session. Another
+    machine collaborates on what Hans assigns it: it reads the plan, does its part, and its points and results
+    come back through Hans, as the M5 session's four points on the hybrid plan went the other way. Each site
+    pulls before it starts and leaves its work committed or named. History entries of one day from two sites
+    are both kept, the later first. Measurements carry their machine in the file name (`benchmarks/M2_...`,
+    `benchmarks/M5_...`).
+12. **The reserve is for words.** Which machine collaborates on what is Hans's call (decision 11). The laptops
+    and any machine that is not in a plan's measurement matrix may draft, review diffs and write documents; they
+    build nothing that is judged and time nothing.
+
+## 7. The order of work across both repositories
+
+Each step names its repository, its machine and what releases it. Steps on different machines run at once.
+
+| Step | Repository | Machine | What | Released by | Done when |
+| --- | --- | --- | --- | --- | --- |
+| 1 | SIMPLE | dell2 | `rec_slabs` ends: the production caller, the documents, the report | running | its report exists and the dell2 tables are in it |
+| 2 | SIMPLE | dell | `f32_pcg`: Hans rules the fence stop and the tolerance; the run resumes at Phase 4 or ends at Phase 3 | Hans | resumed, or its report written for Phases 0 to 3 |
+| 3 | mlx-fortran | M2 | the hybrid batch, Part A, the M2's half: Phase 0 with decision 20's two plans | Hans's ruling of this note and of the hybrid plan's amendments | the M2's profiles and spreads in the plan's Progress |
+| 4 | SIMPLE | M5 | the Mac read of `rec_slabs` (its decision 12), then Hans's commit | step 1 | SIMPLE holds `insert_planes_batch`, or the lift is dropped; crossing 1 closed |
+| 5 | mlx-fortran | M5 | the hybrid batch, Part A, the M5's half; then the hold | step 4 (the M5 is free) | the hold's rulings: the insertion to PCG mapping, decisions 19 and 20, the two bars |
+| 6 | mlx-fortran | dell2 | the catch-up of crossings 2 and 9: the toy reconstructor's batch entry in SIMPLE's form, the pin moved | step 4's commit; dell2 free after step 1 | rule `mirror` holds at the new pin; the host route's bytes are the plane by plane loop's; the M5 confirms the device pull's identity |
+| 7 | SIMPLE | M5 | the Mac read of `f32_pcg`'s adopted areas, then Hans's commit | step 2's end; the M5 between two mlx-fortran runs | crossing 3 closed |
+| 8 | mlx-fortran | M5 and M2 | the hybrid batch, Part B: the connected benchmark | steps 5 and 6 | the plan's Phase 3 exit, on both machines |
+| 9 | mlx-fortran | M5 and M2 | the hybrid batch, Part C: the optimizations the connected profile ranks, under their bars; the report | step 8 | the plan's Phase 4 exit |
+| 10 | mlx-fortran | a Blackwell machine | rank 5, Part C | Hans at work; nothing above | its plan's acceptance |
+| 11 | SIMPLE | Hans | the review that lifts rank 4's hold | steps 9 and 10 | a SIMPLE plan for the first class, by decision 10's order |
+
+What this order buys: the M5 does the short Mac read before the long hybrid runs, so SIMPLE's commit of the slab
+entry exists before the connected benchmark builds its insertion on it; the M2 and dell2 are never idle while the
+M5 is the narrow place; and no lift starts while two are open.
+
+## 8. Not in this note
+
+Any edit of SIMPLE. The design of the integration (rank 4's plan, in SIMPLE, by SIMPLE's rules). A change of the
+toy policy's text before the ruling. A package, a submodule or a vendored copy shared by the two repositories. A
+rule about how Hans commits or pushes. The decisions inside the two SIMPLE runs, which are their plans' and
+their rulings'.
+
+## 9. Files
+
+This change, in mlx-fortran:
+
+| File | What |
+| --- | --- |
+| `doc/implementation_notes/planned/mlxf_simple_crossings.md` | this note (new) |
+| `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | its decisions 15 to 20 and the evidence of the M5 session |
+| `doc/implementation_notes/planned/mlxf_roadmap.md` | rank 2k's row; a row for this note |
+| `doc/implementation_notes/README.md` | this note's row; the hybrid plan's row |
+| `doc/history/2026-11.md` | the entry |
+
+On the ruling, in mlx-fortran, as one change: `doc/collaboration/simple_crossings.md` (new, section 4 moved),
+rule `crossings` in `scripts/check_rules.py` with its planted violation, `scripts/toy_mirror_drift.sh` (new),
+section 5 of the toy policy (a toy run starts with the drift listing; a report's "For SIMPLE" section), a line
+in `CLAUDE.md` under "Where the decisions are", and the machines of section 5 in the skill `mlxf-agent-runs`.
+
+In SIMPLE: SIMPLE's own note of the division, drafted on 2026-11-29 on Hans's instruction as one untracked file,
+`doc/implementation_notes/planned/mlx_fortran_division_of_work.md` (it states SIMPLE's half with nine decisions
+of its own and points to the ledger here). Hans's or a SIMPLE session's: that note's index row; the status line
+of crossing 12; the crossing's number in
+each lift's report.
+
+## 10. What only Hans can settle
+
+Open:
+
+- `f32_pcg`: resume it at Phase 4 or end it at Phase 3 (step 2). Four of its five areas have not run. Hans is
+  looking into it (2026-11-29).
+
+Settled by Hans on 2026-11-29:
+
+- Where SIMPLE keeps its half of this division: "own note, written to the SIMPLE repo". Drafted there the same
+  day, untracked, for his read (section 9).
+- Who writes the hybrid plan: the M5 session, and the M5 is the master (decision 11). What the fourth Linux
+  machine and the laptops take is assigned by Hans case by case.
+- Decision 6's number: two runs in flight per repository.
+
+## Progress
+
+- 2026-11-29, M5 session, at `1408fda`: written after reading SIMPLE at `0267ace9e`, its two plans in flight
+  (`batch_threaded_plane_insertion.md`, `float32_kernels_and_pcg_precond.md`), the mirrors of their runs, its port
+  note of 2026-11-16, the roadmap, the toy policy and the hybrid plan. Twelve crossings found and listed; the
+  drift of crossing 9 read from SIMPLE's history between the pin and its head. Nothing in SIMPLE was changed, no
+  run was touched, nothing was built or timed for this note.
+- 2026-11-29, M5 session, later the same day: Hans's rulings entered (decisions 6 and 11; SIMPLE's own note;
+  section 10). He is reading the other decisions and looking into `f32_pcg` himself. SIMPLE's note is not
+  written.
+- 2026-11-29, M5 session, after Hans's "Yes, draft it in the SIMPLE checkout as an untracked file": SIMPLE's
+  note drafted (`mlx_fortran_division_of_work.md` under SIMPLE's planned notes, one new file, nothing else in
+  SIMPLE touched); the M2 entered as the second Mac GPU for a second mlx-fortran flight (decision 6).

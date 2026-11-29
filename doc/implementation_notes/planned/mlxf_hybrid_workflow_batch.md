@@ -3,6 +3,14 @@
 Status: planned, 2026-11-29. Hans requested this next-batch plan with the existing accuracy requirements
 unchanged. Implementation has not started. This is the batch's one living contract, plan and progress record;
 the decisions below are proposed implementation defaults, not a claim that a run has been launched.
+Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
+decisions 15 to 18 are ruled and change the order of the work, the insertion route, what is reported beside
+the one-process chain, and add a hold with a bar for each optimization and time boxes. Decisions 19 and 20 are
+proposed. Where an earlier decision or a phase's text differs from decisions 15 to 18, they stand. How this
+batch's results cross to SIMPLE, and what SIMPLE's runs in flight change here, is
+[the two repositories' note](mlxf_simple_crossings.md). From here on this plan is written in the M5 session
+(Hans, 2026-11-29: "We are writing the hybrid plan from here on the M5"); the M2 does its half of the phases
+and its points come back through Hans.
 
 Base: `872cbb4494d0f468c04025c3c928a95113784f46`. The worktree also contains the owner's untracked
 `benchmarks/M2_Nov29_26.md` and `workflow_runs/`; preserve both. Record the implementation base and its diff
@@ -24,9 +32,12 @@ a faster CPU insertion. They also identify work outside the accelerated kernels:
 | P2 | GPU reference memoization: 0.1048 s on M2, 0.06265 s on M5. With `pad_fft`, about 80% of summed reprojection profile-stage times (derived). | Less preparation, allocation and layout-conversion work, with explicit ownership and cache invalidation. |
 | P3 | GPU matching gains 10.55x/13.38x and pose 4.37x/4.95x on M2/M5; insertion ratios are 0.64/0.83. | An actual data-connected CPU/hybrid comparison, with CPU insertion and measured handoff costs. |
 
-P1 and P2 are separate deliverables, in that order. P0 checks the P3 interfaces early so a discovery there
-does not invalidate completed optimizations. P3 then establishes the combined result; standalone times are
-never added to claim a connected speedup. Neither report is a measurement of SIMPLE itself.
+The table names the deliverables; decision 15 sets the order they run in: P0, a hold, P3, and then P1 and P2
+in the order the connected profile gives them, each built only if it clears the bar frozen at the hold. The
+table ranks P1 and P2 by their share of their own workflow, and a share of a standalone workflow says nothing
+of an iteration: on the M5 they aim at 0.106 s and 0.063 s, beside a match pass of 0.52 s and a pose pass of
+1.18 s with the GPU (the M5 report). Only the connected run says what an iteration is made of. Standalone
+times are never added to claim a connected speedup. Neither report is a measurement of SIMPLE itself.
 
 Evidence snapshots read when this plan was written:
 
@@ -37,6 +48,13 @@ Evidence snapshots read when this plan was written:
   for the implementation baseline; do not infer compiler, precision mode or actual kernel route from a headline.
 - M5 CPU insertion spread is 24.42%, M5 CPU matching 9.80%, M2 GPU matching 7.13%. Preserve these observations;
   they are motivation for paired measurements, not grounds to reject a run automatically.
+- Added 2026-11-29 from the M5 session (history entry of that day, the one-pass gather): the Release executable
+  of `872cbb4` ran `reproject` again at three parts of ten. Its CPU pass took 0.665, 0.664 and 0.665 s where the
+  M5 report has 0.845 s; the GPU pass agrees (0.150 against 0.144 s). The difference is not explained, so the M5
+  report's `reproject` CPU row is not a baseline; Phase 0's repeat with its A/A control is. The M5's raw records
+  behind its report are not on the M5 (the report is the summary alone). Timed apart at that setting, the CPU
+  stage `vol_pad2ref_pfts_opt` is 0.465 s of gather and 0.123 s of setting and memoizing the references, whose
+  copies one thread makes: decision 3's premise, measured.
 
 ## 2. Contract
 
@@ -169,7 +187,83 @@ the same captured inputs so an upstream discrete decision difference cannot conc
     checks as named-only sub-suites in the same executable. Keep `MLXF_CTEST_BUDGET` at its base value (13).
     No test depends on timing, load, available core count or the existence of the owner's benchmark files.
 
+Ruled by Hans on 2026-11-29 ("I agree, please update the plan accordingly", on the M5 session's four points):
+
+15. **The order: P0, a hold, P3, then the optimizations the connected profile ranks.** Replaces the order
+    "P1 and P2, then P3" of section 1 and of the phase list. The phases keep their numbers and their content;
+    they run 0, 3, then 1 and 2 in the order of their stages' seconds in the connected hybrid pass at `bench`
+    (the larger first), then 4. A driver runs its phases in the order it is given and cannot reorder them, so
+    the batch is three runs, each from the commit that holds the previous one's verified result: **Part A**
+    (Phase 0, which ends in the hold of decision 18), **Part B** (Phase 3), **Part C** (Phases 1 and 2 in the
+    ranked order, each under decision 18's bar, then Phase 4). Phase 0's checks of the P3 interfaces stand as
+    written. Why: P1 and P2 were ranked by standalone shares; the connected pass is the only measurement of
+    what an iteration is made of, and it may rank a third stage above both.
+16. **The insertion's route is measured in the setting it runs in.** Amends decisions 5 and 9, which fix CPU
+    insertion. That choice rests on three processes sharing the GPU (M5: 0.228 s on the CPU route against
+    0.326 s, page 13); in one process of 30 threads the GPU's deterministic pull was the faster (0.412 against
+    0.497 s), and the connected chain is one process (decision 7). So `suite=hybrid` takes `insert=cpu|gpu`,
+    legal for this suite only, default `cpu` (SIMPLE's setting, several parts). The one-process report times
+    the chain with both routes and names the route of every number; neither is called the hybrid without its
+    route. The pull gives the host route's bits, so the handoff contract of decision 6 is checked once on the
+    host form and by identity on the device form. The parts' phase of decision 17 runs `insert=cpu`.
+17. **The parts' phase is reported beside the one-process chain.** Amends decision 7, whose one process
+    stays the connected benchmark and its correctness contract. Matching and pose refinement gain more when
+    parts share the GPU than in one process (M5: 10.1 against 14.0 times, and 3.1 against 5.0), so a number
+    at one process of 30 threads understates what SIMPLE's setting gives, and it is the one that will be
+    quoted. The report therefore also carries **the parts' phase**: reference preparation, matching, pose
+    refinement and insertion of the same fixed work, cut into `nparts` shares and run as `nparts` processes of
+    `nthr` threads on one go file (`scripts/run_parts.sh`, as the standalone workflows run), CPU and hybrid,
+    timed from go to the last exit, at three of eight on the M2 and three of ten on the M5. Each part prepares
+    all the references, as a SIMPLE part does. The parts hand nothing to each other and nothing to the PCG:
+    the transfer of accumulators between processes stays out of scope, and no iteration time is composed from
+    the parts' phase and a one-process PCG without the table saying that it is composed.
+18. **A hold after Phase 0, a bar for each optimization, and time boxes.**
+    - **The hold.** Part A ends with Progress holding the profiles of `end_accum` and of the reference
+      preparation in their parts, the A/A spreads on both machines, the handoff table, and every question
+      that blocks P3. Hans rules there: the insertion to PCG mapping (decision 6), decisions 19 and 20, and the
+      two thresholds below, which are frozen before any candidate is built.
+    - **Measured out.** After Part B, an optimization phase is built only if its ceiling on the connected
+      hybrid pass at `bench` is at least 1.05 (*guessed*; the ceiling is the pass's seconds over the pass's
+      seconds less the part of the stage the phase could remove, read from the profile pass on the machine
+      where it is larger). Below it the phase ends with the Progress entry "measured out" and no source edit.
+    - **Kept.** A candidate that replaces today's code is kept if the complete operation it serves
+      (`end_accum`; `prepare_references_total` with the first score that uses the references) takes at least
+      10 % less time and the gain exceeds twice that operation's A/A spread, on both machines, with no stage of
+      the connected pass slower beyond its spread (*guessed*, on the precedent of SIMPLE's `f32_pcg`, decision
+      6). A second code path beside today's needs the repository's 1.30 on the complete operation, its extra
+      preparation and memory included. Otherwise the candidate is removed and recorded with its mechanism.
+    - **Time boxes** (*guessed*; Part B of the workflows overran its timing box of 150 minutes by 37): Phase
+      0 four hours a machine; Phase 3 sixteen hours and its timing matrix three hours a machine; an
+      optimization phase six hours; Phase 4 three hours a machine. A box that is reached is written into
+      Progress with what is left; the run finishes the step in hand, and stops for a ruling if what is left
+      needs more than half the box again.
+
+Proposed in the M5 session, to be ruled at the hold:
+
+19. **The CPU route's reference setting belongs to P2.** `vol_pad2ref_pfts_opt` on the host route copies each
+    section through a double-precision temporary into the staging, one section at a time on one thread, and
+    memoizes every 64 (0.123 s of the stage's 0.59 s on the M5 at three of ten, *measured*). P2's words ("less
+    preparation, allocation and layout-conversion work") cover it; "unrelated CPU-baseline tuning" (section 6)
+    could be read to exclude it. *Recommended: in scope,* because the comparison's CPU side is weak there by
+    the toy's own doing (SIMPLE writes the gather straight into its reference array), and a weak baseline
+    flatters the hybrid. The bits of the memos must not move.
+20. **Phase 0 measures how the CPU routes' transforms are planned.** The toys plan every FFTW transform with
+    `FFTW_ESTIMATE` (`mlxf_test_fftw`: the same algorithm in every process). SIMPLE plans with `FFTW_MEASURE`
+    in production and with `FFTW_ESTIMATE` only under a fixed seed, and its run `f32_pcg` found the PCG's
+    transforms 4.2 times slower under the estimate at box 128 on the dell (*measured* there, in SIMPLE; crossing
+    10 of [the two repositories' note](mlxf_simple_crossings.md)). The CPU routes of `pcg`, of `reproject`'s
+    `pad_fft` and of `pose`'s `set_ref` are mostly transforms, so every CPU/GPU ratio that rests on them may
+    flatter the GPU by a factor nobody has measured on a Mac. Phase 0 times the padded cube's transform pair at
+    the `bench` and `small` sizes under both plans, on both machines, in a scratch build. *Recommended:* if the
+    measured plan is faster beyond the A/A spread, the CPU routes plan as SIMPLE's production does (measured,
+    with the estimate kept for the identity tests, which need one algorithm in every process), ruled at the
+    hold, and the standalone `pcg` and `reproject` rows of page 13 are measured again before anything is
+    compared with them.
+
 ## 4. Implementation phases and exits
+
+Run order (decision 15): Phase 0 and the hold; Phase 3; Phases 1 and 2 as the connected profile ranks them,
+each under decision 18's bar; Phase 4. The phases below are in their numbered order, not in run order.
 
 ### Phase 0 — Baseline and connection design, P0
 
@@ -338,3 +432,8 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   The owner's untracked results are preserved. Planning checks passed: `scripts/check_tree.sh`
   (`/tmp/mlxf_hybrid_plan_2026-11-29_static.log`), local link resolution and diff whitespace checks. Both
   benchmark-report hashes still match the evidence above. Only the plan, roadmap, index and history changed.
+- 2026-11-29, amended in the M5 session at `1408fda` after Hans's read: decisions 15 to 18 ruled (the order
+  P0, hold, P3, then the ranked optimizations, as three runs; the insertion's route measured in its setting;
+  the parts' phase beside the one-process chain; the hold, the two bars and the time boxes), decisions 19 and
+  20 proposed for the hold, the M5 session's `reproject` measurements added to the evidence. No phase text was
+  rewritten: where it differs from decisions 15 to 18, they stand. No implementation and no benchmark rerun.
