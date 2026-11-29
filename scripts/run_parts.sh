@@ -29,7 +29,8 @@
 #               first device CUDA_VISIBLE_DEVICES names, else device 0; never on macOS, where host memory is the
 #               GPU's) the card is guarded too: the parts' share of its memory, predicted the same way from the
 #               earlier splits' shares (each split's share over its processes), above RUN_PARTS_MEM_SHARE of the
-#               card's free memory now (nvidia-smi's total less used) is not run.
+#               card's free memory now (nvidia-smi's total less used) is not run. An earlier split that held
+#               nothing on the card (a CPU pass) is a measurement of 0 and predicts none.
 # Machine load is recorded, never gated. The user controls other work on the machine; an unrelated process
 # does not delay a launch or invalidate its measurements.
 # Exit status: 0 measured, 1 a process failed, 2 usage, 3 not run by the guard.
@@ -149,15 +150,18 @@ if [ "$NPARTS" -gt 1 ]; then
         exit 3
     fi
     if [ -n "$CUDA_GPU" ]; then
-        # the card: the earlier splits' shares of its memory (column 28) over their processes, the same prediction
+        # the card: the earlier splits' shares of its memory (column 28) over their processes, the same prediction;
+        # a share of 0 is a measurement (a pass that makes no array on the card predicts none)
         PRED_DEV=$(awk -F'\t' -v N="$NPARTS" '
-            NR > 1 && $5 == "ok" && $3 + 0 < N && $28 + 0 > 0 { f = $28 / $3; if (f > fp[$3 + 0]) fp[$3 + 0] = f }
+            NR > 1 && $5 == "ok" && $3 + 0 < N && $28 != "" {
+                f = $28 / $3; if (!(($3 + 0) in fp) || f > fp[$3 + 0]) fp[$3 + 0] = f }
             END {
                 a = 0; b = 0
                 for (n in fp) { n += 0; if (n > b) { a = b; b = n } else if (n > a) a = n }
                 if (b == 0) { print -1; exit }
                 f = fp[b]
                 if (a > 0) f = fp[a] + (fp[b] - fp[a]) * (1 / N - 1 / a) / (1 / b - 1 / a)
+                if (f < 0) f = 0
                 printf "%.0f\n", N * f
             }' "$TSV")
         if [ "$PRED_DEV" = -1 ]; then

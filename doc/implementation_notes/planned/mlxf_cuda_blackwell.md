@@ -436,6 +436,9 @@ Exit: the report exists and opens with its findings; the tarball's path is in Pr
 | `src/test/framework/mlxf_test_utils.f90` | decision 6's function; the session's classification, if needed | 1, 2 |
 | `src/test/framework/mlxf_test_defs.f90` | CUDA tolerances as constants of their own beside the Metal ones (decision 6) | 2 |
 | any other file under `src/`, `test/`, `scripts/` or `cmake/` | what a phase cannot finish without (decision 15): a row here first, with the reason | 1 to 8 |
+| `src/test/toys/projector/mlxf_toy_projector_tester.f90` | added 2026-11-29: the Release build stops under `MLXF_WERROR` on a `-Wuninitialized` false positive of GNU Fortran 15.2 in `test_chain_rows` (a reallocating assignment to an unallocated component); the component is allocated explicitly with the same values | 1 |
+| `src/core/runtime/mlxf_error.f90` | added 2026-11-29: the hard stop made by one thread (a named OpenMP critical section in `mlxf_fail`), decision 7 (c), ruled by Hans; library code a Mac build compiles | 1 |
+| `README.md` | added 2026-11-29: its sentence on the workflow driver's third invocation, which Hans's ruling removed from `scripts/run_workflow.sh` | 4 |
 | `benchmarks/<label>_<MonDD_YY>.md` | new: the workflows' record on the card (decision 16) | 4 |
 | `doc/code_base_map.md` | regenerated if a `!@descr:` line changed | 1, 2 |
 | `doc/implementation_notes/planned/mlxf_cuda_blackwell.md` | this document: Progress; a file-table row (section 7) | 0 to 9 |
@@ -554,3 +557,359 @@ maps_per_s_t24 =  2.05392E+04,  2.05274E+04
 ## Progress
 
 (one entry per phase, written by the session at work)
+
+### Phase 0, the machine (2026-11-29, `fwl-c143206`, base `2edf95f`, branch `cuda-blackwell`)
+
+Files changed: this document. Evidence: `build/cuda_blackwell/2026-11-29/phase0/` (`host.txt`, `gpu.csv`,
+`nvidia-smi*.txt`, `compute_apps.csv`, `toolkits.txt`, `tools.txt`, `libs.txt`, `sources.txt`), `cases/` (the
+appendix's two files, extracted from this document unchanged), `env.sh` (the session's environment, sourced by every
+command).
+
+The facts (*measured*, all of them):
+
+| | |
+| --- | --- |
+| Host | `fwl-c143206`, Red Hat Enterprise Linux 8.10, kernel 4.18.0-553, glibc 2.28, 251 GB, load 1.2 to 1.5 |
+| CPU | two Intel Xeon Platinum 8268 at 2.9 GHz, 24 cores each, two threads per core: **P = 48**, 96 logical (`nproc`) |
+| Card | one, NVIDIA RTX PRO 5000 Blackwell, 48,935 MiB, driver 580.105.08, `__nvcc_device_query` 120 (`sm_120a`) |
+| The card's link | PCIe 16x; the card can run generation 5, **the host's slot generation 3 at most** (generation 2 at idle) |
+| The card's other work | it drives the desktop: Xorg, gnome-shell and two graphics clients hold 1.4 to 1.6 GB and 11 to 14 % of it; no compute process |
+| Toolkits (modules) | CUDA 10.0, 10.2, 11.8, 12.0, 12.1, **12.8**, **13.0**; cuDNN 9.14.0 for CUDA 12 and for CUDA 13; none under `/usr/local/cuda` |
+| Compilers | GCC 15.2.0 (`gfortran`, `gcc`, `g++`; module `gcc/15.2.0`, with 14.3.0 and 16.x beside it); no `g++-14` by name |
+| Tools | CMake 3.26.5 (the floor is 3.25), GNU Make 4.2.1, no Ninja, GNU `time` at `/usr/bin/time` |
+| Python | `python3` is **3.6.8**, under the repository's floor of 3.7; `/usr/bin/python3.11` and `3.12` exist |
+| BLAS, LAPACK | OpenBLAS 0.3.15 (`openblas-devel`), which holds LAPACK and LAPACKE; no `lapack` package; `lapacke.h` and `cblas.h` are in `/usr/include/openblas` |
+| FFTW | 3.3.5 in single precision with `fftw3f_threads` and `fftw3f_omp`, found by `pkg-config fftw3f` |
+| MLX's sources | `~/src/mlx` cloned by the session (`v0.32.4`, `36969c0`); `~/src/mlx-c` is Hans's clone (`v0.8.0`, `a26f2d5`); GitHub is reachable |
+| The tree | `2edf95f`, clean, on the new branch `cuda-blackwell` (Hans, 2026-11-29: "we should create a separate branch cuda-blackwell that we do the work in") |
+
+Decisions taken:
+
+- **The toolkit: CUDA 13.0 (13.0.88, `/mnt/nasapps/production/cuda/13.0`) with cuDNN 9.14.0 for CUDA 13**
+  (`/mnt/nasapps/production/cudnn/9.14.0-cuda13`), by decision 3 (a). Both installed toolkits MLX accepts (12.8 and
+  13.0) pass rule (a) with this driver; 13.0 is taken because rule (b) names it for a driver of 580, and because
+  nvcc 13.0 accepts the GCC 15 that is loaded here, so that one compiler builds MLX, mlx-c and mlx-fortran (12.8
+  would need the module `gcc/14.3.0` as nvcc's host compiler beside it). It is the first build with 13.0: dell2
+  built 12.9 only.
+- **The card: device 0,** the only one (`CUDA_VISIBLE_DEVICES=0`). It is also the display's card; decision 4 asks
+  for no other *compute* process and there is none, so the timed phases run, and the desktop's share is recorded
+  beside every timing (the driver's "card processes before" lists compute processes only: the graphics clients are
+  in `phase0/nvidia-smi.txt`).
+- **The reference setting: `nparts=3 nthr=16`** (decision 5 at P = 48).
+- **Python:** the session puts `build/cuda_blackwell/2026-11-29/bin/python3`, a link to `/usr/bin/python3.11`,
+  first on `PATH`, since the scripts call `python3` and the host's is under the floor. No script is changed for it.
+- **LAPACKE's header:** MLX's configure looks for `lapacke.h` and `cblas.h` in `/usr/include` and
+  `/usr/local/include` only. `CMAKE_INCLUDE_PATH=/usr/include/openblas` in the environment of
+  `build_mlx_deps.sh --cuda` makes it find Red Hat's (configure's lines "Lapack include" and "Blas include" both
+  name `/usr/include/openblas`). No script is changed for it; it is a proposal for the setup guide's section 8.
+
+Stops of section 7 checked: the driver is 580 (not below 575); an acceptable toolkit is installed; MLX's configure
+reaches the network. None applies.
+
+What it means, in short: the machine has everything the session needs without an installation, on Red Hat 8 rather
+than the Ubuntu the scripts were prepared on, which shows in three places (the old `python3`, OpenBLAS's header
+directory, `nproc` counting hyperthreads where decision 5 counts cores). The card sits in a generation 3 slot, so
+Phase 3's bytes-per-second will be this host's, well under what the card could do in a newer machine.
+
+### Phase 1, bring-up, as far as the benchmark needs (2026-11-29, `fwl-c143206`, base `2edf95f`)
+
+Files changed: `src/test/toys/projector/mlxf_toy_projector_tester.f90` (a row added to the file table for it).
+Evidence: `phase1/build_mlx_deps.log`; `gate1/` and `gate2/` (the script's directories, each with `steps.tsv`,
+`E1/counts.tsv` and the transcripts); `phase1/smoke/`, `phase1/guards/` (the guard members by thread count, and
+`probe/`), `phase1/cuda_sources/check.log`, `phase1/check_tree_base.log`.
+
+1. **MLX and mlx-c built** (`CMAKE_INCLUDE_PATH=/usr/include/openblas scripts/build_mlx_deps.sh --cuda`): MLX
+   0.32.4 and mlx-c 0.8.0 with CUDA 13.0, cuDNN 9.14.0 and GCC 15.2.0 for `sm_120a`, the first build against 13.0;
+   `mlxf_deps.txt` holds the facts. On Red Hat 8 the libraries carry `RPATH`, not `RUNPATH` (the linker's default
+   there); both reach the toolkit and cuDNN.
+2. **The first gate (`gate1`) stopped at the Release build:** GNU Fortran 15.2 raises `-Wuninitialized` on a
+   reallocating assignment to an unallocated component in `test_chain_rows` (four diagnostics, one statement), which
+   the Mac's 16.2 does not; Debug built. Class (c) of decision 7 in the sense of the build: the component is now
+   allocated explicitly from the same section (`allocate(..., source=...)`), the remedy the repository uses for
+   this false positive. A Mac runs the same values: the assignment and the sourced allocation give the same bounds
+   and contents. Both builds have zero warnings since.
+3. **The second gate (`gate2`), both builds from scratch, on the card** (*measured*; the Debug counts are the
+   Release's, entry for entry):
+
+   | Entry | Groups | Assertions | Failed | Skips | |
+   | --- | --- | --- | --- | --- | --- |
+   | `unit_core` | 7 | 188 | 0 | 4 | |
+   | `unit_array` | 1 | 232 | 0 | 0 | |
+   | `unit_ops` | 8 | 3,132 | 0 | 0 | |
+   | `unit_linalg` | 5 | 714 | 0 | 0 | |
+   | `unit_fft` | 3 | 241 | 0 | 0 | |
+   | `unit_compile` | 1 | 63 | 0 | 0 | |
+   | `unit_transforms` | 2 | 308 | 0 | 0 | |
+   | `unit_random` | 1 | 486 | 0 | 0 | |
+   | `unit_io` | 2 | 930 | 0 | 1 | |
+   | `unit_distributed` | 1 | 55 | 0 | 0 | |
+   | `unit_kernels` | 23 | 6,573 | 2 | 0 | `cartft_pose_opt` |
+   | `unit_fast` | stopped | | 1, then a stop | 1 | classes (a) and (e) |
+   | `object_contracts` | 34 members | | 5 members | 0 | class (c) |
+   | named: `recovery_half`, `polar_shiftmap_accuracy`, `reconstructor_pcg_n32`, `kernel_sources` | | 0, 144, 20, 48 | 0 | 1 | all pass |
+
+   The six skip lines are all "Metal-only check on a CUDA build" (the allocator's limits and keys, a Metal capture,
+   a threadgroup above the device's limit, the recovery gate). The fast gate took 183 s in Release against its
+   budget of 60 s (reported, never gated here).
+4. **The failures by class (decision 7):**
+   - (a) *expected,* `unit_fast`: "a negative integer parameter compiles" (Apple question 40), as predicted.
+   - (e) *a Metal assumption,* `unit_fast`, `fast_layers`, `test_fused_attention`: MLX's CUDA backend refuses
+     `force_fused` attention for the test's shapes ("neither the cuDNN attention nor the vector attention kernel
+     supports this configuration"), and the refusal is a hard stop, so `unit_fast` ends there. **Not acted on yet:**
+     no workflow uses it (decision 16).
+   - (b) *rounding, past decision 6's factor,* `unit_kernels`, `cartft_pose_opt`: the fused pose evaluation under
+     the correlation objective on the noisy fixture, seed 1: rotation 1.630e-06 against Metal's frozen 1.102e-07
+     (**14.8 times**), shift 1.169e-06 against 2.673e-07 (4.4 times); the gate is four times the frozen value. One
+     particle takes 8 passes where the graph form takes 6. Seeds 2 and 3 and every other fused case pass. By
+     decision 6 a value past ten times Metal's is not frozen: **a finding for Hans, open.** The `pose` workflow's
+     routes agree (below).
+   - (c) *ours,* `object_contracts`: `guard_openmp_region`, `guard_region_empty_eval`, `guard_region_live_count`,
+     `guard_region_last_error`, `guard_region_private` end with SIGSEGV or SIGABRT (exit 139 or 134) instead of the
+     hard-error status, at every thread count from 2 to 96, every time. The message is printed first. The cause is
+     not MLX's: `phase1/guards/probe/` holds two seven-line programs, and the one in which every thread of a region
+     executes `error stop` at once crashes the same way as soon as the CUDA MLX's libraries are merely linked (5 of
+     5; exit 77, as asked, without them, and with them when one thread stops). glibc 2.28's `exit` is not safe for
+     concurrent callers and the libraries' exit handlers meet. The fix is in `mlxf_fail`
+     (`src/core/runtime/mlxf_error.f90`): a named OpenMP critical section around the stop. **Ruled** (Hans,
+     2026-11-29: "Fix here, after the benchmark").
+   - *The session's own:* the CUDA source check of `gate2` refused because `~/src/mlx`, cloned by the session, stood
+     at MLX's main (0.33.0) and the check reads the working tree. With the clone at `v0.32.4`:
+     `check_cuda_sources: 18 records x 2 architectures, compiled with NVRTC, not run: every one as expected`.
+5. **Every kept kernel runs on the card** (item 4 of the phase): the only refusal lines of the transcripts are the
+   six of the tests that force one (`test_fused_refusals`, `test_pairs_refusal`, `test_fused_refusal` and the
+   specs without a CUDA source). The fused tail's rows, distances and drawn rotations are those of the compiled
+   tail bit for bit on the three seeds.
+
+Not done yet in this phase: the fixes of classes (c) and (e), the gate after them, item 5 (the header comment of
+`build_mlx_deps.sh`). They follow the benchmark (decision 16).
+
+What it means, in short: MLX's CUDA backend runs the library, its suite and all six CUDA kernel sources on a
+Blackwell card at the first attempt. Of 13,137 assertions evaluated three fail, one of them known beforehand; one
+test stops its suite on a refusal Metal does not make, and five guard members crash where they should stop.
+
+### Phase 1, the rest (2026-11-29, `fwl-c143206`, after the benchmark)
+
+Files changed: `src/core/runtime/mlxf_error.f90`, `src/core/fast/mlxf_fast_layers_tester.f90`,
+`scripts/build_mlx_deps.sh`. Evidence: `gate3/`, `phase1/gate3.log`, `patches/before_gate3.diff`,
+`phase1/check_tree_final.log` and `check_tree_report.log` (the static gate passes on the changed tree).
+
+- **Class (c), the hard stop:** `mlxf_fail` writes and stops inside `!$omp critical (mlxf_hard_stop)`. In `gate3`
+  `object_contracts` passes in both builds: "34 guard members stopped with the hard-error status". For a Mac: one
+  thread executes the same three statements; several at once give one message, not one each, and the same status.
+- **Class (e), the fused attention:** MLX's CUDA backend has a vector kernel (head dimensions 64, 96, 128, under 4
+  query positions, no array mask) and a cuDNN kernel (float16 and bfloat16 only), read in MLX's
+  `mlx/backend/cuda/scaled_dot_product_attention.{cpp,cu}` at `v0.32.4`. The test's unmasked and causal cases
+  therefore run fused on the card and pass; only its array-mask case is refused, and that case alone is now under
+  `metal_check_runs('fused attention with an array mask')` (three skip lines, one a seed). `unit_fast` runs to its
+  end: 149 assertions, one failed, the expected one of class (a).
+- **Item 5:** the header of `build_mlx_deps.sh` says that NVRTC opens `libnvrtc-builtins` by name. *Not verified
+  here:* every run of the session had the toolkit's `lib64` on `LD_LIBRARY_PATH`; the sentence is the setup
+  guide's.
+- **`gate3`, the fast gate in both builds:** 11 of 13 entries pass; `unit_fast` (class (a)) and `unit_kernels`
+  (`cartft_pose_opt`, two assertions, open for Hans) do not. Acceptance 1 is met but for the open item.
+
+### Phase 9, the record of the first visit (2026-11-29)
+
+The report: [`completed/mlxf_cuda_blackwell_report.md`](../completed/mlxf_cuda_blackwell_report.md), opening with
+its findings for the M5. `commands.txt` holds every command; `patches/before_gate3.diff` every change but the
+report and these last entries. The evidence is packed as `build/cuda_blackwell/2026-11-29.tar.gz` (no build trees,
+no MLX caches). Every file changed since the base is in the file table. Not reached: the report's section 9.
+
+### Phase 2, item 2: the workflows' agreement (2026-11-29, `fwl-c143206`)
+
+Files changed: none. Evidence: `phase2/agree/<workflow>/agree.log` (`reproject_2`, `reproject_3`, `insert_2`: the
+repeats), `phase2/repro/complex_divide.c` and its log, `phase2/accuracy/projector_*/run.log`. Command:
+`mlxf_test_exec test=bench_workflow suite=<workflow> mode=agree size=small nthr=48`, Release.
+
+| Workflow | Result | The numbers (*measured*) |
+| --- | --- | --- |
+| `match` | agree | rows differ by 3.802e-07 (bound 9.589e-07); minimising rotation differs in 64, drawn rotation in 59 of 18,000,000 pairs |
+| `pose` | agree | refined poses differ by 8.340e-08 rad and 7.469e-07 pixels (bounds 1.221e-06 and 2.110e-06); no transaction refused of 48,000 |
+| `pcg` | agree | the maps differ by 5.9e-06 to 9.0e-06 in the relative 2-norm (bound 3.346e-05) |
+| `insert` | **disagree** | stored halves: 0 words differ (the pull is the host route's sums bit for bit, as on Metal); corrected halves: 102,426 of 811,008 words differ |
+| `reproject` | **disagree** | against the stencil in double: CPU 8.092e-06, GPU 2.975e-05, gate 2.903e-05; 1 of 6,907,962 judged samples is beyond the gate; the routes differ by 2.835e-05 (bound 5.806e-05) |
+
+Both disagreements repeat to the digit (three runs of `reproject`, two of `insert`).
+
+- **`insert`: MLX's CUDA backend divides a complex64 array by a real one differently.** The correction is
+  `cmat / rho` in the graph and `(re/rho, im/rho)` on the host. `phase2/repro/complex_divide.c` (mlx-c alone, a
+  million seeded quotients): on the GPU stream 702,576 of 2,000,000 words differ from the float quotient, by 2 ulp
+  at most; on the CPU stream of the same build none does. Class (d): the test stays as it is and is counted apart;
+  a question for the MLX team goes into the report. **Ruled** (Hans, 2026-11-29: "Time it, record apart").
+- **`reproject`: one sample, 2.5 % past a gate that was calibrated elsewhere.** The gate is `POLAR_ROW_FACTOR`
+  times `PROJ_BENCH_ERR`, frozen on the projector benchmark's accuracy fixture (box 160, 16 directions). On the
+  card that fixture gives 1.449e-05 with the graph gather and 1.416e-05 with the fused one, against Metal's frozen
+  1.4516e-05, so decision 6's re-measurement yields no larger CUDA value. At the workflow's small size (box 64,
+  2,000 directions in one tile, the fused gather) the M5 measured 1.40e-05 on its GPU and the card gives 2.975e-05.
+  **Ruled** (Hans, 2026-11-29: "Time it, diagnose after"): the sample is to be located with a temporary
+  diagnostic after the benchmark.
+
+### Phase 4, items 1 and 2: the driver on Linux and the benchmark (2026-11-29, `fwl-c143206`)
+
+Files changed: `scripts/run_parts.sh` (a file in flight on the M5, decision 15: the change is the card's guard
+alone, four lines of awk and two comments). Evidence: `phase4/dry_run.log` with `phase4/dry_run_1_refused/` (the
+first dry run), `phase4/dry_run_2.log` with `workflows_small/` (the second), `phase4/before_benchmark.txt`,
+`phase4/benchmark.log` with `workflows/` (the benchmark).
+
+- **The first dry run refused every split.** `run_workflow.sh` seeds a series with one part on the first mode's
+  route, the CPU's, which holds nothing on the card; the card's guard of `run_parts.sh` took a share of 0 for no
+  measurement ("no measured split on the card ... not run", exit 3), for the CPU splits too. Class (c): the guard
+  now reads a recorded share of 0 as a measurement that predicts none (and a prediction below 0 as 0). A Mac never
+  reaches the branch (`CUDA_GPU` is empty on macOS).
+- **What the fix leaves:** in `mode=both` the series is seeded on the CPU route, so the card's guard predicts 0 for
+  the first GPU split and cannot refuse it; a split the card cannot hold fails in MLX instead. A proposal for the
+  M5 (a seed per mode), not changed here.
+- **The second dry run** (`all nparts=2 nthr=24 size=small`; 24 threads and not the plan's 2, with which `match`
+  runs for about an hour): 29 invocations, every one measured. Every stage of every record has a time; the 22 CPU
+  records' MLX peak is 0; the 46 records' resident size is above 0 (on Linux the footprint column repeats it); the
+  card's columns are filled. Five of the ten settings needed a third invocation at this size.
+- **Decision 5 amended for this host** (Hans, 2026-11-29, while the benchmark ran at `nparts=3 nthr=16`: "it is
+  rarely useful to run more than 10 threads ... it doesn't scale very well above 6-8 OpenMP threads. The idea with
+  this development is to stay as close as possible to SIMPLE's distributed parallelization model and let multiple
+  distributed jobs hit the same GPU"). Decision 5's `nthr = P / nparts` gives 16 threads a part at P = 48, past
+  what OpenMP uses well. And the hyperthreads count (Hans, the same hour: "htop shows 96 cores and you actually get
+  speedups from hyperthreading with SIMPLE"), where decision 5 counted cores. **The record here is taken at 8
+  threads a part in two settings, `nparts=6` (the 48 cores) and `nparts=12` (the 96 logical cores, as SIMPLE would
+  fill this node),** both into one output directory, so that one summary holds both and shows what the
+  hyperthreads give; the run at 3 x 16 is kept as evidence and is not the record. For Phase 5 the series of parts
+  keeps 8 threads a part at every count (1, 2, 3, 4, 6 and 12 parts) instead of `P / nparts`, so that it measures
+  the parts' sharing of the card and not OpenMP's scaling (*chosen* by the session from the two rulings).
+- **The automatic third invocation is removed** (Hans, 2026-11-29: "we need to remove the stringent restart
+  procedure based on runtime variations. It will be up to the person doing benchmarking to run repeats. When we
+  are in developer mode, as we are now, this is just an inconvenience"). It ran for 5 of the 10 settings of the dry
+  run and 5 of the 10 at 3 x 16. `scripts/run_workflow.sh` no longer asks `workflow_summary.py --within-spread`
+  and runs each mode twice; the summary still gives each mode's spread and marks one beyond 2.3 %; a second run
+  into the same directory adds its invocations. `README.md`'s sentence on it is corrected (a row added to the file
+  table). Left for the M5: the same sentence in `doc/policies/test_environment_policy.md` (section 4, the
+  workflow driver), and `--within-spread` of `scripts/workflow_summary.py`, which nothing calls now.
+- **The run at 3 x 16** (`workflows/`, 29 invocations, all measured, 46 minutes; kept as evidence, *measured*):
+
+  | Workflow | CPU (s per pass) | GPU (s per pass) | CPU / GPU | The parts' share of the card |
+  | --- | --- | --- | --- | --- |
+  | `insert` | 0.7505 | 0.5948 | 1.26 | 4.3 GB |
+  | `match` | 18.14 | 1.193 | 15.20 | 14.6 GB |
+  | `reproject` | 1.629 | 0.4454 | 3.66 | 30.2 GB |
+  | `pose` | 14.71 | 4.128 | 3.56 | 12.3 GB |
+  | `pcg` (one process, 48 threads) | 55.97 | 0.7886 | 70.98 | |
+
+- **`pcg`'s CPU route does not use 48 threads:** 56 s a pass here against 0.79 s on the M5 with 30 threads (its
+  record), the process at about 770 % of a CPU. At the small size a pass takes 4.0 s with 4 threads
+  (`phase4/pcg_cpu_denormals/plain`) and 5.3 s with 48 (the dry run): more threads make it slower. Denormal
+  arithmetic is not the cause (3.7 s with flush-to-zero preloaded, the same directory's `daz`). The ratio of 71 is
+  therefore this host's thread count, not the card. For the record `pcg` is run as one process of 8 threads
+  (`run_workflow.sh pcg nparts=1 nthr=8`), the count the ruling above names as OpenMP's useful range; the driver's
+  rule (all the threads of the setting in one process) is not changed.
+- **The record's runs:** `passes=3`, not 9 (the driver's key; a `pcg` CPU invocation at nine passes is ten
+  minutes). A first start with `all` at 6 x 8 was stopped by the session after `insert`
+  (`phase4/record_aborted_1/`), to take `pcg` out of the two settings.
+- **The record: `benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md`** (acceptance 0; the default label, the model
+  `nvidia-smi` prints without its spaces), the driver's `workflows_ref/BENCH/WORKFLOW_SUMMARY.md` copied unchanged
+  (`cmp` agrees). Bench size, 8 threads a part, `passes=3`, two invocations a mode, no compute process on the card
+  before (`phase4/before_record.txt`), the tree as built for `gate2` with the two scripts' edits, uncommitted.
+  `insert` and `reproject` are in it by Hans's rulings of Phase 2, their agreement's misses stated there. Seconds a
+  pass, *measured*:
+
+  | Workflow | Parts | CPU | GPU | CPU / GPU | The M5 at 3 x 10 | |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `insert` | 6 | 0.7262 | 0.6237 | 1.16 | 0.83 | |
+  | `insert` | 12 | 0.5415 | 0.6786 | 0.80 | | the CPU's slabs gain from the hyperthreads, the card does not |
+  | `match` | 6 | 18.04 | 0.9287 | 19.42 | 13.38 | 12 parts refused by the guard |
+  | `reproject` | 4 | 2.615 | 0.5544 | 4.72 | 5.86 | the largest count the card holds (38.6 to 39.1 GB) |
+  | `reproject` | 6, 12 | 3.113, 4.261 | failed | | | the card's memory |
+  | `pose` | 6 | 14.49 | 3.319 | 4.37 | 4.95 | 12 parts refused by the guard |
+  | `pcg` | 1 x 8 | 4.361 | 0.7907 | 5.52 | 3.13 (1 x 30) | |
+
+  The M5's column is `benchmarks/M5_Nov29_26.md`: another machine, another commit, nine passes. Not in the record
+  file: the CPU route at 12 parts for the two workflows the guard refused (`workflows_cpu12/`, `mode=cpu`):
+  `match` 12.91 s (18.04 s at 6 parts: the hyperthreads give 1.40), `pose` 21.71 s (14.49 s at 6 parts: with them a pass is half as
+  long again). `reproject`'s CPU route slows with the parts (2.615, 3.113, 4.261 s at 4, 6 and 12; *guessed*: each
+  part transforms the whole volume, so more parts do more work in all).
+- **The card's memory bounds the number of jobs** (the record's runs, *measured*; the parts' share of the card
+  from the series tables, the desktop's 1.5 to 1.8 GB beside it, 47 to 48 GB free):
+
+  | Workflow | 3 parts | 6 parts | Per part | 12 parts |
+  | --- | --- | --- | --- | --- |
+  | `insert` | 4.3 GB | measured, see the record | about 1.4 GB | ran |
+  | `match` | 14.6 GB | 28.4 GB | 4.7 to 4.9 GB | refused by the guard (62 GB predicted); about 57 GB by the per-part figure |
+  | `pose` | 12.3 GB | 24.3 GB | 4.1 GB | refused by the guard (53 GB predicted); about 49 GB by the per-part figure |
+  | `reproject` | 30.2 GB | failed | 10.1 GB | failed |
+
+  A part's memory on the card does not shrink with its share of the work: twice the parts hold twice the memory.
+  `reproject` with the GPU fails at 6 parts with a message and no crash (three parts: "polarft_workspace%new: the
+  reference tiles could not be evaluated", exit 2; the others were ready and were stopped by the driver); the guard
+  could not refuse it, having only the CPU seed to predict from. At 12 parts the guard refused `match` and `pose`
+  from the 6-part GPU rows, **and their CPU invocations with them:** it does not tell the modes apart. A finding
+  for the M5, the first of the report: on a 48 GB card SIMPLE's model of many jobs on one GPU holds 4 `reproject`
+  jobs, 9 `match` jobs or 11 `pose` jobs at box 160, whatever the cores.
+- **For the report, no decision taken (Hans, 2026-11-29: "We should document these levers somewhere. No decision
+  needs to be done right now"): what could make the insertion faster on a GPU.**
+  - *What it is now.* The CPU route inserts a batch by slabs of 8 voxels with one owner each. The GPU's form is
+    the pull, a voxel-driven gather with a stencil pre-pass, the deterministic pattern of GPU cryo-EM
+    reconstruction (a survey Hans brought names Strelák et al. and Xmipp for it; not checked here). It is the host
+    route's sums bit for bit on Metal and on this card.
+  - *What NUFFT libraries do instead.* cuFINUFFT (points sorted on the device by the bin of their centre, padded
+    subgrids in shared memory, dense bins split) and gpuNUFFT (sectors, the lookup made once on the CPU) spread with
+    atomic additions inside a block and again into the grid (the same survey). Neither keeps an order, so neither
+    keeps the bit identity; on Metal the atomic kernel measured slower than the pull (the pull at 0.69 to 0.70 of
+    its seconds, page 7). The survey's figures for NVIDIA (a gather 1.5 to 2.5 times slower than an atomic scatter)
+    carry no source and are not measured here.
+  - *Lever 1, culling.* A compact list of the plane copies that reach each tile. Made on the host it was 7 to 8 %
+    faster than the walk on Metal (page 7's 0.93 and 0.92) and lost to the 30 % rule; built on the GPU in
+    threadgroup memory it removes the same work, so its ceiling is about that.
+  - *Lever 2, the upload.* The kernels take the packed planes and two rotation rows per copy and compute the
+    coordinates on the device, so only the planes cross: about 52 MB a batch of 500 at box 160. On the M5 the
+    upload alone was 0.012 of a batch's 0.037 s. On a PCIe card it crosses the bus (generation 3 here); its share
+    on this card is the split of the next entry.
+  - *Lever 3, the planes made on the GPU.* If an integration computes the CTF-multiplied plane transforms on the
+    device, nothing is uploaded.
+  - *Lever 4, the share of the card.* With several jobs the GPU saturates for this stage (the M5: 13,600 plane
+    copies a second at one process, 23,000 to 27,600 summed at six) while the CPU's slabs scale with the cores; the
+    record's two settings show it on this card.
+  - *Lever 5, giving up the order.* Atomic scatter, or colouring with a deterministic reduction inside a block,
+    costs the bit identity the hybrid design leans on. Whether NVIDIA's atomics make it faster than the pull is
+    open: the atomic kernel is a measurement instrument and may have no CUDA source.
+  - *Lever 6, the host's memory traffic: the largest on this host, and the first to try* (Hans, 2026-11-29:
+    "document the host memory finding with the levers"; the numbers are the split's, the next entry). On this
+    Linux host 78 % of an insertion pass with the GPU is spent in the form that inserts nothing, and the pull's
+    kernels take 22 % (0.038 s a batch of 500, against the M5's 0.025 s). What the 78 % holds, *measured*: the
+    kernel giving fresh pages to host arrays that every pass allocates and frees (a third of the whole pass: glibc
+    returns large blocks to the system when they are freed, so the next pass faults them in again, 806,001 page
+    faults a process against 16,777 when it keeps them); the host's packing of the planes (0.047 s a half); the
+    upload (0.029 s a half, about 3.6 GB a second); the kernel objects made again for every half (0.021 s); and
+    about 0.16 s a half outside the driver's stages, *not attributed yet* (the candidates, *guessed*: the copies of
+    the planes' derived-type arrays in the toy's batch entry, the accumulator's allocation and release, the copy of
+    the stored half into the part's arrays). The same passes cost the M5 a twelfth, so this is the platform, not
+    the algorithm: a Mac design that allocates per batch or per pass is cheap there and expensive on Linux.
+    What would address it, none decided: buffers that live as long as the object (the packed planes, the stored
+    half's host copy, the kernel objects) instead of per batch or per half; pinned host memory for what is
+    uploaded; the allocator's settings where the code cannot change (`MALLOC_TRIM_THRESHOLD_`,
+    `MALLOC_MMAP_THRESHOLD_`, `MALLOC_TOP_PAD_`: no code changed, 0.278 s to 0.186 s a half). It is not specific
+    to the insertion or to the GPU: every stage that allocates large host arrays per pass pays it on Linux, on
+    both routes, and so most likely does SIMPLE there. Whether the other workflows and the CPU route gain as much
+    is measured for `insert` at 6 x 8 and open for the rest: with the allocator keeping its memory
+    (`phase7/insert_split/workflow_malloc_keep`, the record's setting otherwise) the CPU route's pass goes from
+    0.726 s to 0.577 s (21 % less) and the GPU route's from 0.624 s to 0.603 s (3 % less), so in the workflow of six
+    jobs it is the CPU route that gains, and the ratio falls from 1.16 to 0.96.
+- **The insertion's time on the card, split** (Hans, 2026-11-29: "yes, split the 0.36 s after the record run";
+  `phase7/insert_split/`, `mlxf_test_exec test=bench_reconstructor suite=driver device=gpu form=<null|pull|graph>`,
+  one process, a pass is one half of 1,000 plane copies in two batches, the median of 6 passes, two invocations;
+  *measured*; the M5's column is page 7's, another machine and commit):
+
+  | Form | Seconds per half | Per batch of 500 | The M5, per batch |
+  | --- | --- | --- | --- |
+  | `null`, the batch packed and uploaded, nothing inserted | 0.2789, 0.2817 | 0.139 | 0.0117, 0.0115 |
+  | `pull` | 0.3554, 0.3606 | 0.178 | 0.0367, 0.0369 |
+  | `graph` | 0.9425, 0.9445 (from the rates 1,061 and 1,059 copies a second) | 0.47 | |
+
+  The pull's kernels, pull less null, are 0.077 s a half (0.038 s a batch, 22 % of the pass; the M5's 0.025 s a
+  batch). The other 78 % is in the form that inserts nothing, twelve times the M5's, and it is the host, not the
+  card: the driver's stages give 0.047 s to the host's packing, 0.029 s to the submission (the upload of about 104
+  MB, so about 3.6 GB a second), 0.021 s to making the kernel objects, 0.007 s and 0.011 s to compression and the
+  copy out, and leave about 0.16 s outside them. A third of the whole is the kernel giving fresh pages to host
+  arrays that are allocated and freed in every pass: with glibc told to keep its memory (`MALLOC_TRIM_THRESHOLD_`,
+  `MALLOC_MMAP_THRESHOLD_`, `MALLOC_TOP_PAD_` in the environment, no code changed) the `null` half takes 0.186 s
+  instead of 0.278 s, the process's system time falls from 2.31 s to 0.75 s and its page faults from 806,001 to
+  16,777. The pull is 2.65 times the graph form's rate at one process (Phase 7's row for K6, early).
+- **Seen in the dry run, for the report:** the records' `cores` is 96, the logical count; a CPU pass's "parts'
+  share" of the card is not always 0 (up to 0.7 GB): the card drives the desktop and its graphics clients' memory
+  moves under the measurement.

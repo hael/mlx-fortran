@@ -46,12 +46,17 @@ contains
         last_message = c_string_copy(msg)
     end subroutine record_mlx_error
 
-    ! stops with the library's hard-error status: mlxf: <procedure>: <message>
+    ! stops with the library's hard-error status: mlxf: <procedure>: <message>. One thread stops the process: when
+    ! every thread of a parallel region arrives at once (the one-thread guard), the others wait at the critical
+    ! section while the first one exits. A C library whose exit is not safe for concurrent callers otherwise lets
+    ! the exit handlers of the loaded libraries meet, and the process ends on a signal instead of this status
     subroutine mlxf_fail( proc, msg )
         character(len=*), intent(in) :: proc, msg
+        !$omp critical (mlxf_hard_stop)
         write(error_unit,'(a)') 'mlxf: '//proc//': '//msg
         flush(error_unit)
         error stop MLXF_HARD_ERROR_STATUS, quiet = .true.
+        !$omp end critical (mlxf_hard_stop)
     end subroutine mlxf_fail
 
     ! an mlx-c status: 0 passes; otherwise the status is returned when the caller asked for it, else a stop
