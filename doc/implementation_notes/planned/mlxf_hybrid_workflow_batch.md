@@ -647,3 +647,29 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   home would be `mlxf_test_defs.f90`, the file of the frozen ledger. The static gate checks neither the arms of a
   `select` nor a comment's length; both checks are proposed, not added. **Not done:** the run's timings were not
   repeated here; they are the run's records under its `scratch/keep`.
+- **2026-11-29, the M2's half of Phase 0 made one command** (M5 session; Hans: "what do you need me to run on the
+  M2?"). The run's step scripts and its FFTW probe were outside the repository, with the M5's paths and thread
+  counts written in. They are now `scripts/hybrid_phase0/`, with the machine's setting as variables:
+  `K=<dir outside the repository> NT=8 scripts/hybrid_phase0/run_half.sh` exports the two pinned commits (`2edf95f`
+  the base, `719123c` with the profile rows), builds the three Release executables and the probe, runs steps 2 to
+  4 and writes one text file, `K/PHASE0_TABLES.txt`, which is what comes back from the M2. **Run through on the M5
+  at the M2's setting** (three parts of eight, `pcg` as one process of 24; 17:03 to 17:25 EST, 21.5 minutes; load
+  1.2 before): all 50 timed steps returned 0. *Measured* there, at bench, in seconds a pass:
+  - the base against the instrumented executable, unprofiled: `pcg` CPU 0.855 and 0.857 against 0.850 and 0.849,
+    GPU 0.2514 and 0.2521 against 0.2504 and 0.2504; `reproject` CPU 0.758 and 0.774 against 0.757 and 0.763, GPU
+    0.1450 and 0.1474 against 0.1473 and 0.1458. The profile rows cost nothing that shows when they are off.
+  - **measured plans, `pcg` CPU:** 0.769, 0.777, 0.769 against the base's 0.852, 0.855, 0.857: 10 % faster at one
+    process of 24 (6 % at one of 30 in Part A).
+  - **measured plans, `reproject` CPU:** 0.929, 0.946, 0.955 against the base's 0.750, 0.758, 0.774: 23 to 25 %
+    **slower**, in seven invocations against ten of the base and the instrumented executable, interleaved. The
+    transform's own stage did not move (`pad_fft` 0.063 against 0.064); the time is in the references' stage
+    (`vol_pad2ref_pfts_opt` 0.826 against 0.67 to 0.70), which makes no cube transform. The size is that of the
+    machine's two states Part A met (0.845 against 0.665). So here the slow state came with the executable that
+    plans by measurement, and Part A's "unchanged" for `reproject` compared two runs that were both in it. The
+    cause is not found; that the measured planning's threads change where the pass's threads then run is a guess,
+    not a result.
+  - against FFTW alone, the pair at 320: 0.0311 (estimate) against 0.0271 to 0.0306 (measured) at 8 threads,
+    0.0138 against 0.0113 to 0.0116 at 24.
+  **For the hold, decision 20:** the M5 session's agreement with the run's lean to measured plans is withdrawn
+  until the M2's half shows the same pair of rows and the slow state's cause is known; a measured plan that is 10 %
+  faster in one workload and comes with a pass 24 % slower in another is not a setting to adopt.

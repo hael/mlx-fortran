@@ -1,0 +1,25 @@
+--- a/src/test/framework/mlxf_test_fftw.f90
++++ b/src/test/framework/mlxf_test_fftw.f90
+@@ -19,6 +19,8 @@
+ #ifdef MLXF_HAVE_FFTW
+ ! the planner's flags: the estimate (no measurement, so the same plan in every process) and the input kept
+ integer(c_int), parameter :: FFTW_ESTIMATE       = 64
++! scratch copy for decision 20's measurement only: the cube plans measured
++integer(c_int), parameter :: FFTW_MEASURE        = 0
+ integer(c_int), parameter :: FFTW_PRESERVE_INPUT = 16
+ ! the sign of the forward transform's exponent
+ integer(c_int), parameter :: FFTW_FORWARD        = -1
+@@ -456,11 +458,11 @@
+         ! FFTW's dimensions are C's, the last the fastest: Fortran's (n1, n2, n3) is C's [n3][n2][n1]
+         if( kind == KIND_R2C3 )then
+             self%p = fftwf_plan_dft_r2c_3d(int(n(3), c_int), int(n(2), c_int), int(n(1), c_int), c_loc(r), c_loc(c), &
+-                &FFTW_ESTIMATE)
++                &FFTW_MEASURE)
+             self%align = [int(fftwf_alignment_of(c_loc(r))), int(fftwf_alignment_of(c_loc(c)))]
+         else
+             self%p = fftwf_plan_dft_c2r_3d(int(n(3), c_int), int(n(2), c_int), int(n(1), c_int), c_loc(c), c_loc(r), &
+-                &FFTW_ESTIMATE)
++                &FFTW_MEASURE)
+             self%align = [int(fftwf_alignment_of(c_loc(c))), int(fftwf_alignment_of(c_loc(r)))]
+         endif
+ #if defined(MLXF_FFTW_THREADS)

@@ -229,4 +229,6 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
   - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=
 - **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state and release checks
+  - **hybrid_phase0/** — the hybrid batch's Phase 0 measurements as one run per machine, by hand: the compared executables, the baseline, the FFTW planner's flag, base against instrumented, the parts' profile, and the tables to carry back
+    - `fftw_plan_bench.f90` — a probe by hand: the padded cube's FFTW transform pair, planned with the estimate or measured, timed against FFTW alone
   - **probes/** — C programs that probe MLX behaviour and accuracy through mlx-c, run by hand; their findings are recorded where the wrappers depend on them
