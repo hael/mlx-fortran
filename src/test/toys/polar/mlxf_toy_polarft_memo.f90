@@ -99,6 +99,7 @@ contains
         self%stage_ref(:, j)    = [iref, ieo]
         self%pfts_refs(:, :, j) = pft
         self%l_refs_pending     = .true.
+        if( self%l_rings ) self%refs_rings(:, :, iref, ieo) = cmplx(pft, kind=real32)
     end subroutine set_ref_pft
 
     module subroutine get_ref_pft( self, iref, iseven, pft )
@@ -293,6 +294,7 @@ contains
         self%pfts_ptcls(:, :, j) = pft
         self%l_stage_pft(j)      = .true.
         self%l_ptcl_set(i)       = .true.
+        if( self%l_rings ) self%ptcl_rings(:, :, i) = pft
         do k = self%kfromto(1), self%kfromto(2)
             self%kshell_sqsums_ptcls(k, i) = sum(abs(cmplx(pft(:, k), kind=real64))**2)
         end do
@@ -322,6 +324,7 @@ contains
         self%msg              = ''
         self%ctfmats(:, :, j) = ctfmat
         self%ptcl_gen         = self%ptcl_gen + 1_int64
+        if( self%l_rings ) self%ptcl_ctfs(:, :, i) = ctfmat
     end subroutine set_ptcl_ctfmat
 
     ! the staged particles whose sections came become their memos; those that still wait for their sections

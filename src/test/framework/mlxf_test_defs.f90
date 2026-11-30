@@ -1377,4 +1377,146 @@ integer,      parameter :: WORKFLOW_INSERT_SEED    = 1000
 real(real64), parameter :: WORKFLOW_REF_INSERT     = 9.e-3_real64
 integer,      parameter :: WORKFLOW_REF_INSERT_BOX = 160
 
+! the polar continuous solve: its three solves (two shifts at a grid rotation; and the fractional rotation index; and
+! the two tilts of the drawn reference's view; the oracle alone also solves the view objective with the in-plane
+! rotation inside the frame), SIMPLE's defaults of opt_lm's problem (maxits_sh, factr, pgtol), the
+! bound of the tilts 2 sqrt(4 pi / nspace) at a bank of 1,000 directions, the shift bound (the pose workflow's), the
+! distance at which the engine fed the oracle's terms ends from the oracle's own solve, and the fixtures' seed base
+type :: polar_cont_solve_kinds
+    integer :: shift   = 1
+    integer :: joint   = 2
+    integer :: view    = 3
+    integer :: inframe = 4
+end type polar_cont_solve_kinds
+type(polar_cont_solve_kinds), parameter :: POLAR_CONT_SOLVES = polar_cont_solve_kinds()
+
+integer,      parameter :: POLAR_CONT_MAXITS = 60
+real(real64), parameter :: POLAR_CONT_FACTR  = 1.e7_real64
+real(real64), parameter :: POLAR_CONT_PGTOL  = 1.e-5_real64
+integer,      parameter :: POLAR_CONT_NSPACE = 1000
+
+real(real64), parameter :: POLAR_CONT_TILT_BOUND = 2._real64 * sqrt(4._real64 * acos(-1._real64) / &
+                                                   real(POLAR_CONT_NSPACE, real64))
+
+real(real64), parameter :: POLAR_CONT_TRS         = real(CARTFT_TRS, real64)
+real(real64), parameter :: POLAR_CONT_SOLVE_TOL   = 1.e-10_real64
+integer,      parameter :: POLAR_CONT_SEED_BASE   = 9101
+! the evaluation points a particle of a fixture is judged at
+integer,      parameter :: POLAR_CONT_NPOINT      = 3
+! the ceilings a frozen measure may not pass (the small fixture, the middle and bench ones), and the measures of the
+! host's sections against the oracle frozen on seed 1 (the section, its tilt derivatives; the largest absolute error
+! over the fixture's samples over the largest magnitude), judged on seeds 2 and 3 at POLAR_ROW_FACTOR times them
+real(real64), parameter :: POLAR_CONT_CEIL_SMALL  = 1.e-5_real64
+real(real64), parameter :: POLAR_CONT_CEIL_SIZES  = 1.e-4_real64
+real(real64), parameter :: POLAR_CONT_SECT_ERR(2) = [4.63e-7_real64, 4.04e-7_real64]
+
+! the measures of the host's evaluations against the oracle frozen on seed 1: per solve (POLAR_CONT_SOLVES: shift,
+! joint, view) the objective, the gradient and the matrix
+real(real64), parameter :: POLAR_CONT_TERM_ERR(3, 3) = reshape([5.01e-8_real64, 1.09e-7_real64, 4.07e-8_real64, &
+    1.85e-7_real64, 1.52e-7_real64, 5.78e-8_real64, 1.91e-7_real64, 3.13e-7_real64, 2.63e-7_real64], [3, 3])
+
+! the recovery of planted poses by the host route's solves, judged against the oracle's reference solve from the
+! planted pose on every seed: the ceilings (shift in pixels, rotation in cells, tilts in rad; guessed), the bound of
+! the oracle's objective at a solution above its minimum (eight single-precision epsilons of an objective of order
+! one, what the toy's arithmetic resolves), and per solve (shift, joint, view) seed 1's largest errors, reported and
+! gating nothing (zero where the solve has no such variable)
+real(real64), parameter :: POLAR_CONT_REC_CEIL(3) = [1.e-3_real64, 1.e-3_real64, 1.e-4_real64]
+real(real64), parameter :: POLAR_CONT_REC_OBJ_TOL = 1.e-6_real64
+! the oracle's reference solve a route's recovery is judged against: from the planted pose, stops tight enough that
+! its own distance from the minimum is negligible beside the ceilings (pgtol 0)
+real(real64), parameter :: POLAR_CONT_REF_FACTR   = 10._real64
+integer,      parameter :: POLAR_CONT_REF_MAXITS  = 200
+
+real(real64), parameter :: POLAR_CONT_REC_ERR(3, 3) = reshape([1.40e-7_real64, 0._real64, 0._real64, &
+    8.87e-6_real64, 3.72e-6_real64, 0._real64, 1.57e-5_real64, 9.45e-6_real64, 1.02e-5_real64], [3, 3])
+
+! the middle fixture's measures frozen on seed 1 (POLAR_CONT_CEIL_SIZES their ceiling): the sections, the terms per
+! solve, the recovery per solve
+real(real64), parameter :: POLAR_CONT_N64_SECT_ERR(2) = [2.37e-6_real64, 2.06e-6_real64]
+
+real(real64), parameter :: POLAR_CONT_N64_TERM_ERR(3, 3) = reshape([1.39e-7_real64, 2.43e-7_real64, 7.32e-8_real64, &
+    4.72e-7_real64, 2.39e-7_real64, 7.03e-8_real64, 1.45e-6_real64, 6.55e-7_real64, 2.06e-7_real64], [3, 3])
+
+real(real64), parameter :: POLAR_CONT_N64_REC_ERR(3, 3) = reshape([1.86e-7_real64, 0._real64, 0._real64, &
+    2.22e-4_real64, 1.91e-4_real64, 0._real64, 4.08e-4_real64, 6.15e-5_real64, 1.60e-5_real64], [3, 3])
+
+! a fixture of the polar continuous solve: the volume (the pose fixture's), the drawn references' rotations and
+! their bank rings (the sections at zero tilt), the noise variances by shell and half, and per particle its
+! reference, half, planted pose (shift x, shift y, rotation index, tilt x, tilt y), half ring and CTF modulus; the
+! single-precision values are rounded once from double precision
+type :: polar_cont_fixture
+    integer                      :: box        = 0
+    integer                      :: pftsz      = 0
+    integer                      :: kfromto(2) = 0
+    integer                      :: seed       = 0
+    integer                      :: solve      = 0
+    integer                      :: nrefs      = 0
+    integer                      :: nptcls     = 0
+    real(real32),    allocatable :: vol(:,:,:)
+    real(real64),    allocatable :: rref(:,:,:)
+    complex(real32), allocatable :: rings(:,:,:)
+    real(real32),    allocatable :: sigma2(:,:)
+    integer,         allocatable :: iref(:)
+    integer,         allocatable :: half(:)
+    real(real64),    allocatable :: planted(:,:)
+    complex(real32), allocatable :: ptcls(:,:,:)
+    real(real32),    allocatable :: ctf(:,:,:)
+end type polar_cont_fixture
+
+! one evaluation of the polar continuous solve: the objective, the gradient and the matrix (the solve's first n of 5)
+type :: polar_cont_terms
+    real(real64) :: f       = 0._real64
+    real(real64) :: g(5)    = 0._real64
+    real(real64) :: c(5, 5) = 0._real64
+end type polar_cont_terms
+
+! a bounded solve of the oracle of the polar continuous solve: the solve (POLAR_CONT_SOLVES), the grid rotation of the
+! shift solve, the box of the variables (shift x, shift y, rotation index, tilt x, tilt y; the solve's first ones are
+! read), SIMPLE's maxits, factr and pgtol
+type :: oracle_polar_cont_spec
+    integer      :: mode     = 3
+    integer      :: irot     = 1
+    real(real64) :: lower(5) = 0._real64
+    real(real64) :: upper(5) = 0._real64
+    integer      :: maxits   = POLAR_CONT_MAXITS
+    real(real64) :: factr    = POLAR_CONT_FACTR
+    real(real64) :: pgtol    = POLAR_CONT_PGTOL
+end type oracle_polar_cont_spec
+
+! what a solve of that oracle did: the objective at the start and at the returned point, the iterations, accepted
+! steps and evaluations (the start's included), and whether a stopping test ended it
+type :: oracle_polar_cont_outcome
+    real(real64) :: f0        = 0._real64
+    real(real64) :: f         = 0._real64
+    integer      :: niter     = 0
+    integer      :: naccepted = 0
+    integer      :: nevals    = 0
+    logical      :: converged = .false.
+end type oracle_polar_cont_outcome
+
+! a batch of solves of the polar continuous solve: per entry the particle, its reference (the shift and joint
+! solves) or its drawn reference's rotation (the view solve, state 1 of the particle's half), the seed's grid
+! rotation and shift (the optimizer's frame); whether a result's shift is rotated to the reference's frame; and
+! what each solve returned: its rotation (the shift solve's 0: no better shift), score and shift, fractional
+! rotation index, validity, improvement, the seed's cost, the point (the solution when improved, else the seed),
+! and its evaluations (the start's included), engine iterations and accepted steps
+type :: polar_cont_solve_batch
+    integer,      allocatable :: iptcl(:)
+    integer,      allocatable :: iref(:)
+    real(real64), allocatable :: rref(:,:,:)
+    integer,      allocatable :: irot(:)
+    real(real32), allocatable :: xy(:,:)
+    logical                   :: sh_rot = .false.
+    integer,      allocatable :: irot_out(:)
+    real(real32), allocatable :: cxy(:,:)
+    real(real64), allocatable :: rotind_frac(:)
+    logical,      allocatable :: valid(:)
+    logical,      allocatable :: improved(:)
+    real(real64), allocatable :: initial_cost(:)
+    real(real64), allocatable :: xsol(:,:)
+    integer,      allocatable :: nevals(:)
+    integer,      allocatable :: niter(:)
+    integer,      allocatable :: naccepted(:)
+end type polar_cont_solve_batch
+
 end module mlxf_test_defs

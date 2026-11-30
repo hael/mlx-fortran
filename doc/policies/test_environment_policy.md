@@ -185,6 +185,19 @@ both devices and the fused form on the GPU; the numbers are frozen on seed 1 (`C
 and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4 set it.
 `unit_kernels suite=cartft_calc_n64` is named-only: the middle fixture (box 64, shells 2 to 25) and the
 accumulation tables of both forms.
+The polar continuous solve has three sub-suites. `oracle_polar_cont` asserts the oracle's 20 self-checks (the
+frame, the sections and their tilt derivatives against differences and Friedel mates, the grid objective by three
+routes, the Fourier interpolation, the gradients against differences, the identities between the three solves,
+SIMPLE's matrices against the Hessian where it is exact, and the oracle's bounded solve). `polarft_cont_calc` holds
+the host's sections, tilt derivatives and the shift, joint and view evaluations (objective, gradient, matrix) to the
+oracle on seeded fixtures built through its public interface (`mlxf_polar_cont_fixture`), with the cache's rule, the
+frame, a team of four against one thread bit for bit, and the refusals. `pftc_shsrch_grad` checks the engine with
+the bounded problem fed the oracle's terms against the oracle's own solve, the recovery of planted poses against the
+oracle's minimiser of the same objective (within fixed ceilings and an objective bound on every seed, the minimiser's
+distance from the planted pose printed as the definition's bias), the transaction's branches bit for bit, and
+repeatability alone, in a batch of 64 and on teams of one and four. The evaluations' numbers are frozen on seed 1
+(`POLAR_CONT_*`) and judged on seeds 2 and 3 at twice. `unit_kernels suite=pftc_shsrch_grad_n64` is named-only: the
+middle fixture (box 64, 72 samples a half ring, shells 2 to 25).
 `oracle_gridding` asserts the gridding oracle's 13 self-checks. `reconstructor` checks the toy gridding
 `reconstructor` on the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the correction
 on the oracle's own accumulators and the adjoint identity at n = 8; `reconstructor_n16` on 64 seeded planes at
@@ -313,6 +326,13 @@ driver for `scripts/run_parts.sh` (`test=bench_cartft unit=evals`; `form=graph|f
 per fused threadgroup and quantum, `suite=stages` splits a pass, `suite=accuracy` holds the calculator to the oracle
 at box 160 (`CARTFT_BENCH_*`); the rows add SIMPLE's units (transactions per second, passes per solve, ns per
 pixel-evaluation). A key a suite does not read stops it.
+
+`bench_polar_solve` times the polar continuous solve's host route at its bench fixture (box 160, 182 samples a half
+ring, shells 2 to 62, 1,000 references). `suite=time` runs `nsolve=` solves of `solve=shift|joint|view` in one batch
+on a team of `nthr=` and prints the solves a second, the evaluations a solve and the sections a solve;
+`suite=stages` times on one thread (`reps=`) each evaluation with and without its matrix, the cut and the transforms
+of a view evaluation, and prints the break-even ratios and the shares of a view evaluation. A key a suite does not
+read stops it.
 
 ## 2. What a test is
 

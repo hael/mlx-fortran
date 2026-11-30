@@ -1,0 +1,611 @@
+!@descr: tests of the toy continuous polar searches: the engine fed the oracle's terms against the oracle's solve, the recovery of planted poses, the transaction's branches, repeatability and independence of the batch and the team, the middle fixture
+! The engine with the bounded problem and opt_lm's stops, fed the oracle's terms, ends where the oracle's solve ends.
+! pftc_shsrch_grad on the host calculators of the small fixtures recovers the planted poses (on every seed within the
+! ceilings of the oracle's minimiser, and the oracle's objective there within POLAR_CONT_REC_OBJ_TOL of its minimum),
+! returns the seed in each of the transaction's branches bit for bit, and
+! gives every solve the same bits alone, in a batch of 64 and under teams of one and four. The named-only sub-suite
+! holds the middle fixture's sections, terms and recovery to their frozen measures. Host only.
+module mlxf_toy_pftc_shsrch_grad_tester
+use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+!$ use omp_lib,                 only: omp_get_max_threads, omp_set_num_threads
+use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_MAXITS, &
+                                      POLAR_CONT_FACTR, POLAR_CONT_PGTOL, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, &
+                                      POLAR_CONT_SOLVE_TOL, POLAR_CONT_REC_CEIL, POLAR_CONT_REC_OBJ_TOL, &
+                                      POLAR_CONT_REC_ERR, POLAR_CONT_CEIL_SIZES, POLAR_CONT_N64_SECT_ERR, &
+                                      POLAR_CONT_N64_TERM_ERR, POLAR_CONT_N64_REC_ERR, POLAR_ROW_FACTOR, &
+                                      ELEM_SEED_CALIBRATION, polar_cont_fixture, oracle_polar_cont_spec, &
+                                      oracle_polar_cont_outcome, polar_cont_solve_batch, POLAR_CONT_REF_FACTR, &
+                                      POLAR_CONT_REF_MAXITS
+use mlxf_toy_lm_solver,         only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_polarft_calc,      only: polarft_calc
+use mlxf_toy_cartft_calc,       only: cartft_calc
+use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad, bounded_problem, bounded_lm_options
+use mlxf_oracle_polar_cont,     only: oracle_polar_cont
+use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_oracle_particle, &
+                                      polar_cont_host_calcs, polar_cont_measure_sections, polar_cont_measure_terms
+use mlxf_test_reduce,           only: nan_max, nan_maxval
+use mlxf_test_utils,            only: assert_true, assert_int, bits_equal, family_seeds, digest_bits
+implicit none
+private
+public :: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests
+
+! the displacement of a start from the planted pose (shift x, shift y, rotation index, tilt x, tilt y), and the lower
+! shift bound's distance above the planted shift in the start on a bound
+real(real64),     parameter :: DISPLACE(5)    = [0.6_real64, -0.45_real64, 0.7_real64, 0.03_real64, -0.025_real64]
+real(real64),     parameter :: BOUND_ABOVE    = 0.5_real64
+! per solve (POLAR_CONT_SOLVES) its variables, and the names of the solves and of the recovery's measures
+integer,          parameter :: NVARS(3)       = [2, 3, 5]
+character(len=*), parameter :: SOLVE_NAMES(3) = [character(len=5) :: 'shift', 'joint', 'view']
+character(len=*), parameter :: REC_NAMES(3)   = [character(len=8) :: 'shift', 'rotation', 'tilts']
+character(len=*), parameter :: TERM_NAMES(3)  = [character(len=9) :: 'objective', 'gradient', 'matrix']
+! the starts of the recovery: the planted shift displaced by START_SHIFT, the planted grid rotation, zero tilts;
+! the repeatability's batch: every particle from NSTART starts about it, the shift displaced on a circle
+real(real64),     parameter :: START_SHIFT(2) = [0.6_real64, -0.45_real64]
+integer,          parameter :: NSTART         = 8
+real(real64),     parameter :: START_RADIUS   = 0.6_real64
+! the transaction's cases: the prior's variance (so heavy that no gain is material), the margin of a shift bound
+! inside the planted shift, the disk inside the planted shift, the seed's distance in cells from the planted rotation
+real(real32),     parameter :: HEAVY_SIGMA2   = 1.e-8_real32
+real(real64),     parameter :: BOUND_INSIDE   = 0.3_real64
+real(real32),     parameter :: SMALL_DISK     = 0.25_real32
+integer,          parameter :: FAR_CELLS      = 3
+
+contains
+
+    subroutine run_all_pftc_shsrch_grad_tests
+        integer, allocatable :: seeds(:)
+        integer              :: is
+        write(*,'(a)') '**** running all pftc_shsrch_grad tests ****'
+        call test_engine_fed_oracle(POLAR_CONT_SOLVES%shift)
+        call test_engine_fed_oracle(POLAR_CONT_SOLVES%joint)
+        call test_engine_fed_oracle(POLAR_CONT_SOLVES%view)
+        seeds = family_seeds()
+        do is = 1, size(seeds)
+            call test_recovery(POLAR_CONT_SOLVES%shift, seeds(is), .false.)
+            call test_recovery(POLAR_CONT_SOLVES%joint, seeds(is), .false.)
+            call test_recovery(POLAR_CONT_SOLVES%view, seeds(is), .false.)
+        end do
+        call test_transaction
+        call test_repeatability(POLAR_CONT_SOLVES%shift)
+        call test_repeatability(POLAR_CONT_SOLVES%joint)
+        call test_repeatability(POLAR_CONT_SOLVES%view)
+    end subroutine run_all_pftc_shsrch_grad_tests
+
+    ! the middle fixture (box 64, 72 samples a half ring, shells 2 to 25): its sections, the three solves' terms and
+    ! their recovery, each held to its frozen measure; named only (a fixture's oracle transforms a 128-cube)
+    subroutine run_all_pftc_shsrch_grad_n64_tests
+        integer, allocatable :: seeds(:)
+        integer              :: is
+        write(*,'(a)') '**** running all pftc_shsrch_grad_n64 tests ****'
+        seeds = family_seeds()
+        do is = 1, size(seeds)
+            call test_middle(POLAR_CONT_SOLVES%shift, seeds(is))
+            call test_middle(POLAR_CONT_SOLVES%joint, seeds(is))
+            call test_middle(POLAR_CONT_SOLVES%view, seeds(is))
+        end do
+    end subroutine run_all_pftc_shsrch_grad_n64_tests
+
+    ! per particle of the small fixture of seed 1, from the displaced start and from a start on the lower shift bound
+    ! (the bound above the planted shift, so the gradient points outward): the engine's solution within
+    ! POLAR_CONT_SOLVE_TOL of the oracle's, the same accepted steps, and the bound's coordinate kept on the bound
+    subroutine test_engine_fed_oracle( solve )
+        integer, intent(in) :: solve
+        type(oracle_polar_cont)         :: prob
+        type(polar_cont_fixture)        :: fx
+        type(oracle_polar_cont_spec)    :: spec
+        type(oracle_polar_cont_outcome) :: out
+        type(bounded_problem)           :: problem
+        real(real64)                    :: x0(5), xo(5), worst, moved
+        integer                         :: i, start, n, nsteps(2), nmiss, ntotal
+        logical                         :: frozen
+        write(*,'(a,i0)') 'test_engine_fed_oracle solve ', solve
+        fx = polar_cont_small_fixture(prob, solve, 1)
+        n  = NVARS(solve)
+        worst  = 0._real64
+        moved  = 0._real64
+        nmiss  = 0
+        ntotal = 0
+        frozen = .true.
+        do i = 1, fx%nptcls
+            call polar_cont_oracle_particle(fx, prob, i)
+            spec%mode   = solve
+            spec%irot   = nint(fx%planted(3, i))
+            spec%lower  = [-POLAR_CONT_TRS, -POLAR_CONT_TRS, real(spec%irot - 2, real64), -POLAR_CONT_TILT_BOUND, &
+                          &-POLAR_CONT_TILT_BOUND]
+            spec%upper  = [POLAR_CONT_TRS, POLAR_CONT_TRS, real(spec%irot + 2, real64), POLAR_CONT_TILT_BOUND, &
+                          &POLAR_CONT_TILT_BOUND]
+            spec%maxits = POLAR_CONT_MAXITS
+            spec%factr  = POLAR_CONT_FACTR
+            spec%pgtol  = POLAR_CONT_PGTOL
+            do start = 1, 2
+                x0 = fx%planted(:, i) + DISPLACE
+                if( start == 2 )then
+                    spec%lower(1) = fx%planted(1, i) + BOUND_ABOVE
+                    x0(1)         = spec%lower(1)
+                endif
+                xo = x0
+                call prob%solve(spec, xo, out)
+                call engine_solve(prob, spec, x0(1:n), problem, nsteps(1))
+                nsteps(2) = out%naccepted
+                ntotal    = ntotal + nsteps(1)
+                moved     = nan_max(moved, nan_maxval(abs(problem%x - x0(1:n))))
+                worst = nan_max(worst, nan_maxval(abs(problem%x - xo(1:n))))
+                if( nsteps(1) /= nsteps(2) ) nmiss = nmiss + 1
+                if( start == 2 ) frozen = frozen .and. bits_equal(problem%x(1), spec%lower(1)) .and. &
+                    &bits_equal(xo(1), spec%lower(1))
+            end do
+        end do
+        write(*,'(a,es10.3,a,i0,a,i0,a,es10.3)') '    largest distance from the oracle''s solution ', worst, &
+            &', solves with other accepted steps ', nmiss, ', accepted steps ', ntotal, ', largest move ', moved
+        call assert_true(worst <= POLAR_CONT_SOLVE_TOL, 'the engine fed the oracle''s terms ends within 1e-10 of the '// &
+            &'oracle''s solve')
+        call assert_int(0, nmiss, 'the engine fed the oracle''s terms takes the oracle''s accepted steps')
+        call assert_true(ntotal > 2 * fx%nptcls .and. moved > 0.1_real64, 'the solves move from their starts')
+        call assert_true(frozen, 'a start on a bound whose gradient points outward stays on it')
+        call prob%kill()
+    end subroutine test_engine_fed_oracle
+
+    ! the engine's solve from x0 within spec's box, every requested point's terms the oracle's; the solution in
+    ! problem%x and the accepted steps in naccepted
+    subroutine engine_solve( prob, spec, x0, problem, naccepted )
+        type(oracle_polar_cont),      intent(in)    :: prob
+        type(oracle_polar_cont_spec), intent(in)    :: spec
+        real(real64),                 intent(in)    :: x0(:)
+        type(bounded_problem),        intent(inout) :: problem
+        integer,                      intent(out)   :: naccepted
+        type(lm_state) :: st
+        real(real64)   :: f, gc(size(x0), size(x0) + 1)
+        integer        :: n, req
+        logical        :: ok
+        n = size(x0)
+        call problem%start(x0, spec%lower(1:n), spec%upper(1:n))
+        call oracle_terms(prob, spec, problem%x, f, gc)
+        ok = lm_begin(st, bounded_lm_options(n, spec%maxits, spec%factr, spec%pgtol), f, gc(:, 1), gc(:, 2:))
+        call assert_true(ok, 'the engine begins from the oracle''s terms at the start')
+        do
+            call lm_advance(st, problem, req)
+            if( req == LM_REQUEST_NONE ) exit
+            if( req == LM_REQUEST_TRIAL )then
+                call oracle_terms(prob, spec, problem%trial, f, gc)
+            else
+                call oracle_terms(prob, spec, problem%x, f, gc)
+            endif
+            call lm_answer(st, problem, f, gc(:, 1), gc(:, 2:))
+        end do
+        naccepted = st%outcome%naccepted
+    end subroutine engine_solve
+
+    ! the oracle's objective f, gradient gc(:, 1) and matrix gc(:, 2:) of spec's solve at x
+    subroutine oracle_terms( prob, spec, x, f, gc )
+        type(oracle_polar_cont),      intent(in)  :: prob
+        type(oracle_polar_cont_spec), intent(in)  :: spec
+        real(real64),                 intent(in)  :: x(:)
+        real(real64),                 intent(out) :: f, gc(:,:)
+        real(real64) :: g(size(x)), c(size(x), size(x))
+        select case( spec%mode )
+            case( POLAR_CONT_SOLVES%shift )
+                call prob%shift_eval(spec%irot, x, f, g)
+                call prob%shift_matrix(spec%irot, c)
+            case( POLAR_CONT_SOLVES%joint )
+                call prob%joint_eval(x, f, g)
+                call prob%joint_matrix(x, c)
+            case default
+                call prob%view_eval(x, f, g)
+                call prob%view_matrix(x, c)
+        end select
+        gc(:, 1)  = g
+        gc(:, 2:) = c
+    end subroutine oracle_terms
+
+    ! ---- the optimizer -----------------------------------------------------------------------------------------------
+
+    ! every particle of the solve's fixture of seed from a displaced start (the planted shift displaced, the planted grid
+    ! rotation, zero tilts) in one batch of the host route: the solution against the oracle's tight solve of the same
+    ! objective in the same box from the planted pose (shift in pixels, rotation in cells, tilts in rad) within the
+    ! ceilings, and the oracle's objective at the solution within POLAR_CONT_REC_OBJ_TOL of its minimum, on every seed.
+    ! Printed, gated by nothing: seed 1's frozen values beside the measures, the oracle's minimiser's distance from the
+    ! planted pose with the objective at both (the bias of the definition), and the evaluations a solve takes
+    subroutine test_recovery( solve, seed, middle )
+        integer, intent(in) :: solve, seed
+        logical, intent(in) :: middle
+        type(oracle_polar_cont)             :: prob
+        type(polar_cont_fixture)            :: fx
+        type(polarft_calc),         target  :: pftc
+        type(cartft_calc),          target  :: cftc
+        type(polarft_cont_calc),    target  :: cont
+        type(pftc_shsrch_grad)              :: obj
+        type(polar_cont_solve_batch)        :: batch
+        type(oracle_polar_cont_spec)        :: spec
+        type(oracle_polar_cont_outcome)     :: out
+        real(real64)                        :: err(3), frozen(3), bias(3), fbias(2), x(5), xt(5), ft, gt(5), excess
+        integer                             :: i, q, nbad
+        character(len=:), allocatable       :: label
+        label = trim(SOLVE_NAMES(solve))
+        if( middle ) label = 'middle '//label
+        write(*,'(a,a,a,i0)') 'test_recovery ', label, ' seed ', seed
+        if( middle )then
+            fx = polar_cont_middle_fixture(prob, solve, seed)
+        else
+            fx = polar_cont_small_fixture(prob, solve, seed)
+        endif
+        call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
+        call new_search(fx, pftc, cont, obj)
+        call make_batch(fx, 1, batch)
+        call run_batch(obj, batch, 1, solve)
+        err   = 0._real64
+        bias  = 0._real64
+        fbias  = 0._real64
+        excess = 0._real64
+        nbad   = 0
+        do i = 1, fx%nptcls
+            ! the oracle's minimiser of the same objective in the toy's box, from the planted pose
+            call polar_cont_oracle_particle(fx, prob, i)
+            spec%mode   = solve
+            spec%irot   = batch%irot(i)
+            spec%lower  = [-POLAR_CONT_TRS, -POLAR_CONT_TRS, real(batch%irot(i) - 2, real64), -POLAR_CONT_TILT_BOUND, &
+                          &-POLAR_CONT_TILT_BOUND]
+            spec%upper  = [POLAR_CONT_TRS, POLAR_CONT_TRS, real(batch%irot(i) + 2, real64), POLAR_CONT_TILT_BOUND, &
+                          &POLAR_CONT_TILT_BOUND]
+            spec%maxits = POLAR_CONT_REF_MAXITS
+            spec%factr  = POLAR_CONT_REF_FACTR
+            spec%pgtol  = 0._real64
+            x = fx%planted(:, i)
+            call prob%solve(spec, x, out)
+            bias(1)  = nan_max(bias(1), nan_maxval(abs(x(1:2) - fx%planted(1:2, i))))
+            fbias(1) = nan_max(fbias(1), out%f0)
+            fbias(2) = nan_max(fbias(2), out%f)
+            err(1)   = nan_max(err(1), nan_maxval(abs(real(batch%cxy(2:3, i), real64) - x(1:2))))
+            ! the oracle's objective at the route's solution above its minimum
+            xt      = x
+            xt(1:2) = real(batch%cxy(2:3, i), real64)
+            select case( solve )
+                case( POLAR_CONT_SOLVES%shift )
+                    call prob%shift_eval(batch%irot(i), xt(1:2), ft, gt(1:2))
+                case( POLAR_CONT_SOLVES%joint )
+                    xt(3) = batch%rotind_frac(i)
+                    call prob%joint_eval(xt(1:3), ft, gt(1:3))
+                case default
+                    xt(3)   = batch%rotind_frac(i)
+                    xt(4:5) = batch%xsol(4:5, i)
+                    call prob%view_eval(xt, ft, gt)
+            end select
+            excess = nan_max(excess, ft - out%f)
+            if( solve == POLAR_CONT_SOLVES%shift )then
+                if( batch%irot_out(i) /= batch%irot(i) ) nbad = nbad + 1
+            else
+                if( .not. batch%improved(i) ) nbad = nbad + 1
+                bias(2) = nan_max(bias(2), abs(x(3) - fx%planted(3, i)))
+                err(2)  = nan_max(err(2), abs(batch%rotind_frac(i) - x(3)))
+                if( solve == POLAR_CONT_SOLVES%view )then
+                    bias(3) = nan_max(bias(3), nan_maxval(abs(x(4:5) - fx%planted(4:5, i))))
+                    err(3)  = nan_max(err(3), nan_maxval(abs(batch%xsol(4:5, i) - x(4:5))))
+                endif
+            endif
+        end do
+        write(*,'(a,a,a,i0,a,3es10.2,a,2es10.2)') '    bias of the definition, ', label, ' seed ', seed, &
+            &': the oracle''s minimiser from the planted pose (px, cells, rad)', bias, &
+            &', the largest objective at the planted pose and at the minimiser', fbias
+        write(*,'(a,a,a,i0,a,f6.2,a,i0)') '    evaluations a solve, ', label, ' seed ', seed, ': mean ', &
+            &real(sum(batch%nevals), real64) / real(fx%nptcls, real64), ', largest ', maxval(batch%nevals)
+        call assert_int(0, nbad, 'every '//label//' solve of a planted pose improves on its start')
+        frozen = POLAR_CONT_REC_ERR(:, solve)
+        if( middle ) frozen = POLAR_CONT_N64_REC_ERR(:, solve)
+        do q = 1, merge(1, merge(2, 3, solve == POLAR_CONT_SOLVES%joint), solve == POLAR_CONT_SOLVES%shift)
+            write(*,'(a,a,a,i0,a,es16.9,a,es10.3,a,f6.3,a,es10.3)') '    recovery ', label//' '//trim(REC_NAMES(q)), &
+                &' seed ', seed, ': error ', err(q), ' ceiling ', POLAR_CONT_REC_CEIL(q), ' (', &
+                &err(q) / POLAR_CONT_REC_CEIL(q), ' of it), seed 1''s frozen ', frozen(q)
+            call assert_true(err(q) <= POLAR_CONT_REC_CEIL(q), 'pftc_shsrch_grad recovery '//label//' '// &
+                &trim(REC_NAMES(q))//' within its ceiling')
+        end do
+        write(*,'(a,a,a,i0,a,es10.3,a,es10.3)') '    recovery ', label, ' seed ', seed, &
+            &': the largest objective above the oracle''s minimum ', excess, ' bound ', POLAR_CONT_REC_OBJ_TOL
+        call assert_true(excess <= POLAR_CONT_REC_OBJ_TOL, 'pftc_shsrch_grad recovery '//label//': the oracle''s '// &
+            &'objective at the solution within its bound of the minimum')
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_recovery
+
+    ! the transaction's branches on handmade cases of seed 1's joint fixture, each returning the seed's cell, shift and
+    ! score bit for bit: a seed no solve improves materially (a prior so heavy that any gain is below the material
+    ! one), a solution pinned to a shift bound, a minimum beyond the rotation's bound two cells from the seed, a
+    ! non-finite cost (a particle with a NaN sample), a solution outside the disk
+    subroutine test_transaction
+        type(oracle_polar_cont)             :: prob
+        type(polar_cont_fixture)            :: fx
+        type(polarft_calc),         target  :: pftc
+        type(cartft_calc),          target  :: cftc
+        type(polarft_cont_calc),    target  :: cont
+        type(pftc_shsrch_grad)              :: obj
+        complex(real32), allocatable        :: ring(:,:)
+        real(real32)                        :: lims(3, 2), cxy(3), xy(2)
+        real(real64)                        :: rotind_frac, cost0
+        integer                             :: i, irot, irot_in
+        logical                             :: valid, improved
+        write(*,'(a)') 'test_transaction'
+        fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%joint, ELEM_SEED_CALIBRATION)
+        call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
+        i = 1
+        lims(1:2, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(1:2, 2) =  real(POLAR_CONT_TRS, real32)
+        lims(3, :)   = [1._real32, real(2 * fx%pftsz, real32)]
+        ! a heavy prior centred at a displaced seed: no gain is material
+        call obj%new_joint(pftc, lims, POLAR_CONT_MAXITS)
+        call obj%set_shift_prior(HEAVY_SIGMA2, 1._real32)
+        call obj%set_indices(fx%iref(i), i)
+        xy      = real(fx%planted(1:2, i) + START_SHIFT, real32)
+        irot_in = nint(fx%planted(3, i))
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in)
+        call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], rotind_frac, cost0), &
+            &'a seed no solve improves materially returns its cell, shift and score')
+        ! a shift bound inside the planted shift: the solution pinned to it is refused
+        lims(1, 2) = real(fx%planted(1, i) - BOUND_INSIDE, real32)
+        call obj%new_joint(pftc, lims, POLAR_CONT_MAXITS)
+        call obj%set_indices(fx%iref(i), i)
+        xy = real(fx%planted(1:2, i) - [1._real64, 0._real64], real32)
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in)
+        call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], rotind_frac, cost0), &
+            &'a solution pinned to a shift bound is refused: the seed returns')
+        lims(1, 2) = real(POLAR_CONT_TRS, real32)
+        ! the minimum FAR_CELLS cells below the seed lies beyond the rotation's bound: the solution on it is refused
+        call obj%new_joint(pftc, lims, POLAR_CONT_MAXITS)
+        call obj%set_indices(fx%iref(i), i)
+        xy      = real(fx%planted(1:2, i), real32)
+        irot_in = 1 + modulo(nint(fx%planted(3, i)) + FAR_CELLS - 1, 2 * fx%pftsz)
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in)
+        call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], rotind_frac, cost0), &
+            &'a minimum beyond the rotation''s bound two cells from the seed is out of reach: the seed returns')
+        ! a solution outside the disk is invalid
+        irot_in = nint(fx%planted(3, i))
+        xy      = [0._real32, 0._real32]
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in, disk_radius=SMALL_DISK)
+        call assert_true(norm2(fx%planted(1:2, i)) > 2._real64 * real(SMALL_DISK, real64), &
+            &'the disk''s case plants a shift outside the disk')
+        call assert_true(.not. valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], &
+            &rotind_frac, cost0), 'a solution outside the disk is invalid: the seed returns')
+        ! a particle with a NaN sample: the costs are not finite, the solve is invalid, the seed's score is zero
+        ring = fx%ptcls(:, :, i)
+        ring(1, fx%kfromto(1)) = cmplx(ieee_value(1._real32, ieee_quiet_nan), 0._real32, real32)
+        call pftc%set_ptcl_pft(i, ring)
+        call pftc%memoize_ptcls()
+        xy = real(fx%planted(1:2, i), real32)
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in)
+        call assert_true(.not. valid .and. .not. improved .and. bits_equal(cxy(1), 0._real32) .and. &
+            &all(bits_equal(cxy(2:3), xy)) .and. irot == irot_in, 'a non-finite cost is invalid: the seed returns '// &
+            &'with score zero')
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_transaction
+
+    ! every solve of a batch of 64 (each particle of the solve's small fixture of seed 1 from NSTART starts) alone on one
+    ! thread, in the batch on a team of one, twice on a team of four: the same bits; the digest of the results printed
+    ! (equal over invocations). The team is set before the calculators are made and restored after
+    subroutine test_repeatability( solve )
+        integer, intent(in) :: solve
+        type(oracle_polar_cont)             :: prob
+        type(polar_cont_fixture)            :: fx
+        type(polarft_calc),         target  :: pftc
+        type(cartft_calc),          target  :: cftc
+        type(polarft_cont_calc),    target  :: cont
+        type(pftc_shsrch_grad)              :: obj
+        type(polar_cont_solve_batch)        :: alone, one, four, again
+        integer                             :: e, nthr0, nbad
+        integer(int64)                      :: digest
+        write(*,'(a,a)') 'test_repeatability ', trim(SOLVE_NAMES(solve))
+        nthr0 = 1
+        !$ nthr0 = omp_get_max_threads()
+        !$ call omp_set_num_threads(4)
+        fx = polar_cont_small_fixture(prob, solve, ELEM_SEED_CALIBRATION)
+        call polar_cont_host_calcs(fx, 4, pftc, cftc, cont)
+        call new_search(fx, pftc, cont, obj)
+        call make_batch(fx, NSTART, alone)
+        one   = alone
+        four  = alone
+        again = alone
+        ! each solve alone: a batch of one
+        call solve_alone(obj, cont, fx, alone)
+        call run_batch(obj, one, 1, solve)
+        call run_batch(obj, four, 4, solve)
+        call run_batch(obj, again, 4, solve)
+        !$ call omp_set_num_threads(nthr0)
+        nbad = 0
+        do e = 1, size(alone%iptcl)
+            if( .not. same_result(alone, one, e) ) nbad = nbad + 1
+            if( .not. same_result(alone, four, e) ) nbad = nbad + 1
+            if( .not. same_result(four, again, e) ) nbad = nbad + 1
+        end do
+        digest = 88172645463325252_int64
+        do e = 1, size(alone%iptcl)
+            call digest_bits(digest, transfer(alone%cxy(:, e), [0_int32]))
+            call digest_bits(digest, transfer(alone%xsol(:, e), [0_int32]))
+            call digest_bits(digest, [int(alone%irot_out(e), int32), int(alone%nevals(e), int32)])
+        end do
+        write(*,'(a,a,a,z16.16)') '    digest of the ', trim(SOLVE_NAMES(solve)), ' solves ', digest
+        call assert_int(0, nbad, 'every '//trim(SOLVE_NAMES(solve))//' solve gives the same bits alone, in a batch of 64 '// &
+            &'and on teams of one and four, twice')
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_repeatability
+
+    ! the middle fixture of solve and seed: its sections (the view fixture), the solve's terms and its recovery
+    subroutine test_middle( solve, seed )
+        integer, intent(in) :: solve, seed
+        type(oracle_polar_cont)          :: prob
+        type(polar_cont_fixture)         :: fx
+        type(polarft_calc),      target  :: pftc
+        type(cartft_calc),       target  :: cftc
+        type(polarft_cont_calc), target  :: cont
+        real(real64)                     :: err(3)
+        integer                          :: q
+        write(*,'(a,a,a,i0)') 'test_middle ', trim(SOLVE_NAMES(solve)), ' seed ', seed
+        fx = polar_cont_middle_fixture(prob, solve, seed)
+        call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
+        if( solve == POLAR_CONT_SOLVES%view )then
+            call polar_cont_measure_sections(fx, prob, cont, err(1:2))
+            call judge('middle section', err(1), [POLAR_CONT_N64_SECT_ERR(1), POLAR_ROW_FACTOR], POLAR_CONT_CEIL_SIZES, &
+                &seed)
+            call judge('middle tilt derivatives', err(2), [POLAR_CONT_N64_SECT_ERR(2), POLAR_ROW_FACTOR], &
+                &POLAR_CONT_CEIL_SIZES, seed)
+        endif
+        call polar_cont_measure_terms(fx, prob, pftc, cont, err)
+        do q = 1, 3
+            call judge('middle '//trim(SOLVE_NAMES(solve))//' '//trim(TERM_NAMES(q)), err(q), &
+                &[POLAR_CONT_N64_TERM_ERR(q, solve), POLAR_ROW_FACTOR], POLAR_CONT_CEIL_SIZES, seed)
+        end do
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+        call test_recovery(solve, seed, .true.)
+    end subroutine test_middle
+
+    ! ---- helpers ---------------------------------------------------------------------------------------------------
+
+    ! the search object of fx's solve on the calculators: shifts within POLAR_CONT_TRS, the rotation's bound set by
+    ! each solve from its seed, tilts within POLAR_CONT_TILT_BOUND
+    subroutine new_search( fx, pftc, cont, obj )
+        type(polar_cont_fixture), intent(in)            :: fx
+        type(polarft_calc),       target, intent(in)    :: pftc
+        type(polarft_cont_calc),  target, intent(in)    :: cont
+        type(pftc_shsrch_grad),   intent(inout)         :: obj
+        real(real32) :: lims(5, 2)
+        lims(1:2, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(1:2, 2) =  real(POLAR_CONT_TRS, real32)
+        lims(3, :)   = [1._real32, real(2 * fx%pftsz, real32)]
+        lims(4:5, 1) = -real(POLAR_CONT_TILT_BOUND, real32)
+        lims(4:5, 2) =  real(POLAR_CONT_TILT_BOUND, real32)
+        select case( fx%solve )
+            case( POLAR_CONT_SOLVES%shift )
+                call obj%new_fixed(pftc, lims(1:2, :), maxits=POLAR_CONT_MAXITS)
+            case( POLAR_CONT_SOLVES%joint )
+                call obj%new_joint(pftc, lims(1:3, :), POLAR_CONT_MAXITS)
+            case default
+                call obj%new_joint_view(pftc, cont, lims, POLAR_CONT_MAXITS)
+        end select
+        call assert_true(len(obj%message()) == 0, 'the '//trim(SOLVE_NAMES(fx%solve))//' search is made: '//obj%message())
+    end subroutine new_search
+
+    ! the batch of fx: every particle from nstart starts, the first the planted shift displaced by START_SHIFT, the others
+    ! displaced by START_RADIUS on a circle; the planted grid rotation; the drawn references
+    subroutine make_batch( fx, nstart, batch )
+        type(polar_cont_fixture),     intent(in)  :: fx
+        integer,                      intent(in)  :: nstart
+        type(polar_cont_solve_batch), intent(out) :: batch
+        real(real64) :: phi, d(2)
+        integer      :: n, i, k, e
+        n = fx%nptcls * nstart
+        allocate(batch%iptcl(n), batch%iref(n), batch%irot(n), batch%xy(2, n), batch%rref(3, 3, n))
+        do i = 1, fx%nptcls
+            do k = 1, nstart
+                e   = (i - 1) * nstart + k
+                phi = 2._real64 * acos(-1._real64) * real(k - 1, real64) / real(nstart, real64)
+                d   = START_SHIFT
+                if( k > 1 ) d = START_RADIUS * [cos(phi), sin(phi)]
+                batch%iptcl(e)     = i
+                batch%iref(e)      = fx%iref(i)
+                batch%irot(e)      = nint(fx%planted(3, i))
+                batch%xy(:, e)     = real(fx%planted(1:2, i) + d, real32)
+                batch%rref(:, :, e) = fx%rref(:, :, fx%iref(i))
+            end do
+        end do
+    end subroutine make_batch
+
+    ! the batch's solves of solve by the search's batch entry on a team of nthr
+    subroutine run_batch( obj, batch, nthr, solve )
+        type(pftc_shsrch_grad),       intent(inout) :: obj
+        type(polar_cont_solve_batch), intent(inout) :: batch
+        integer,                      intent(in)    :: nthr, solve
+        character(len=:), allocatable :: msg
+        if( solve == POLAR_CONT_SOLVES%shift )then
+            call obj%minimize_batch(batch, nthr)
+        else
+            call obj%minimize_joint_batch(batch, nthr)
+        endif
+        msg = obj%message()
+        call assert_true(len(msg) == 0, 'the batch is carried out: '//msg)
+    end subroutine run_batch
+
+    ! each solve of the batch alone, by the mirrored minimize or minimize_joint on the calling thread (the view solve's
+    ! drawn reference set first), with the outputs of the batch entries
+    subroutine solve_alone( obj, cont, fx, batch )
+        type(pftc_shsrch_grad),       intent(inout) :: obj
+        type(polarft_cont_calc),      intent(inout) :: cont
+        type(polar_cont_fixture),     intent(in)    :: fx
+        type(polar_cont_solve_batch), intent(inout) :: batch
+        integer :: n, e, irot
+        n = size(batch%iptcl)
+        allocate(batch%irot_out(n), batch%cxy(3, n), batch%rotind_frac(n), batch%valid(n), batch%improved(n), &
+            &batch%initial_cost(n), batch%xsol(5, n), batch%nevals(n), batch%niter(n), batch%naccepted(n))
+        batch%rotind_frac  = 0._real64
+        batch%valid        = .false.
+        batch%improved     = .false.
+        batch%initial_cost = 0._real64
+        batch%xsol         = 0._real64
+        do e = 1, n
+            call obj%set_indices(batch%iref(e), batch%iptcl(e))
+            if( fx%solve == POLAR_CONT_SOLVES%shift )then
+                irot = batch%irot(e)
+                batch%cxy(:, e) = obj%minimize(irot, sh_rot=batch%sh_rot, xy_in=batch%xy(:, e))
+            else
+                if( fx%solve == POLAR_CONT_SOLVES%view ) call cont%set_view_ref(1, fx%half(batch%iptcl(e)) == 1, &
+                    &batch%rref(:, :, e))
+                batch%cxy(:, e) = obj%minimize_joint(irot, batch%xy(:, e), batch%sh_rot, batch%rotind_frac(e), &
+                    &evaluation_valid=batch%valid(e), improved=batch%improved(e), &
+                    &initial_cost_out=batch%initial_cost(e), irot_in=batch%irot(e), &
+                    &xsol=batch%xsol(1:NVARS(fx%solve), e))
+            endif
+            batch%irot_out(e) = irot
+            call obj%get_solve_counts(batch%nevals(e), batch%niter(e), batch%naccepted(e))
+        end do
+    end subroutine solve_alone
+
+    ! whether entry e of two batches holds the same results, bit for bit
+    pure logical function same_result( a, b, e ) result(same)
+        type(polar_cont_solve_batch), intent(in) :: a, b
+        integer,                      intent(in) :: e
+        same = a%irot_out(e) == b%irot_out(e) .and. all(bits_equal(a%cxy(:, e), b%cxy(:, e))) .and. &
+            &bits_equal(a%rotind_frac(e), b%rotind_frac(e)) .and. all(bits_equal(a%xsol(:, e), b%xsol(:, e))) .and. &
+            &(a%valid(e) .eqv. b%valid(e)) .and. (a%improved(e) .eqv. b%improved(e)) .and. a%nevals(e) == b%nevals(e)
+    end function same_result
+
+    ! whether a transaction returned its seed: the seed's cell (irots = [returned, seed]) and continuous index, its
+    ! shift, and the score of its cost, bit for bit
+    pure logical function seed_returned( cxy, xy, irots, rotind_frac, cost0 ) result(ok)
+        real(real32), intent(in) :: cxy(3), xy(2)
+        integer,      intent(in) :: irots(2)
+        real(real64), intent(in) :: rotind_frac, cost0
+        ok = irots(1) == irots(2) .and. bits_equal(rotind_frac, real(real(irots(2), real32), real64)) .and. &
+            &all(bits_equal(cxy(2:3), xy)) .and. bits_equal(cxy(1), real(exp(-max(0._real64, cost0)), real32))
+    end function seed_returned
+
+    ! a measure printed; on seed 1 held to its ceiling, on the judged seeds to limit(2) times its frozen value limit(1)
+    ! (none before it is frozen)
+    subroutine judge( label, err, limit, ceiling, seed )
+        character(len=*), intent(in) :: label
+        real(real64),     intent(in) :: err, limit(2), ceiling
+        integer,          intent(in) :: seed
+        character(len=200) :: line
+        write(line,'(a,i0,a,es16.9)') '    calibrate pftc_shsrch_grad '//label//' seed ', seed, ': error ', err
+        write(*,'(a)') trim(line)
+        if( seed == ELEM_SEED_CALIBRATION ) call assert_true(err <= ceiling, 'pftc_shsrch_grad '//label// &
+            &' on seed 1 below its ceiling')
+        write(line,'(a,f0.1,a)') 'pftc_shsrch_grad '//label//' within ', limit(2), ' times its frozen value'
+        if( limit(1) > 0._real64 ) call assert_true(err <= limit(2) * limit(1), trim(line))
+    end subroutine judge
+
+end module mlxf_toy_pftc_shsrch_grad_tester

@@ -121,7 +121,9 @@ procedures (`fproject_polar_batch_opt`, `vol_pad2ref_pfts_opt`) brought public p
   `arity` reads the ledger for the exemption; that change enters with rule `mirror` (section 4).
 - **A driver per strategy, under the strategy's name** (`eul_prob_tab` with `fill_tab_range` for the dense
   table; `eul_prob_tab_neigh`, which extends it as SIMPLE's does, for the neighbourhood fill; `cartft_pose_opt`
-  with `refine_pose` and its lockstep `refine_pose_batch` for continuous refinement; SIMPLE's classic strategies
+  with `refine_pose` and its lockstep `refine_pose_batch` for continuous refinement; `pftc_shsrch_grad` with SIMPLE's
+  shift, joint and view searches under `lm` and its batch entries `minimize_batch` and `minimize_joint_batch` for the
+  polar continuous refinement, on the sections `polarft_cont_calc` cuts; SIMPLE's classic strategies
   `strategy3D_greedy` and `strategy3D_shc` with their search object `strategy3D_srch` and `extract_peak_ori(s)`
   for the best pair, the best peaks and the hill climb, run per particle by `strategy3D_batch`, an addition standing
   for `refine3D_exec`'s loop), trimmed like the calculators. An extension in another module reads its parent's components, so a driver that is extended
@@ -221,6 +223,17 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      timed as the toy's CPU route of the workflow `pose`; no speed of SIMPLE's is claimed from it. The
      optimizer's resumable engine `mlxf_toy_lm_solver` (SIMPLE's `lm_solve` with the evaluation the caller's)
      runs without MLX in the off-state program on a quadratic (`mlxf_toy_cartft_lm_quadratic`).
+   - The polar continuous solve has a host route. `polarft_cont_calc` cuts a section and its two tilt derivatives
+     from the Cartesian calculator's host references (`gather_ref`) in single precision, one section cache per
+     thread of the team at `new`, cut again only when a tilt changes. The polar calculator's continuous evaluators
+     are SIMPLE's in its order and precision: FFTW's ring transforms in single precision on each thread's own
+     buffers, the series evaluated in double precision, the matrices' direct sums in double precision. They read
+     rings kept resident only after `new_grad_work`, so no other use of the calculator changes. `pftc_shsrch_grad`
+     solves on the engine of the pose optimizer with `opt_lm`'s bounded problem and SIMPLE's transaction; its batch
+     entries carry each solve to its end on one thread of a team, so that a solve's result depends neither on its
+     batch nor on the team. Without FFTW the evaluators are refused with a message, and the searches evaluate
+     nothing. The route is held to the polar continuous oracle (`mlxf_oracle_polar_cont`) and timed by
+     `bench_polar_solve`; no speed of SIMPLE's is claimed from it.
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
      team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. The batch

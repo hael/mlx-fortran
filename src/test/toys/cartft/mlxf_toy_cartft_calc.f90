@@ -81,6 +81,8 @@ type :: cartft_calc
     procedure          :: kill
     procedure          :: set_ref
     procedure          :: ref_exists
+    procedure          :: get_box
+    procedure          :: gather_ref
     procedure          :: set_sigma2
     procedure          :: set_ptcl_cc
     procedure          :: set_ptcl_euclid
@@ -393,6 +395,35 @@ contains
         if( state < 1 .or. state > self%nstates ) return
         ref_exists = self%ref_set(merge(1, 2, iseven), state)
     end function ref_exists
+
+    ! the box of particles and references
+    pure integer function get_box( self )
+        class(cartft_calc), intent(in) :: self
+        get_box = self%box
+    end function get_box
+
+    ! the B-spline gather of one reference at one point q of the native (unpadded) Fourier lattice: the value and
+    ! its gradient per native lattice unit (the gather at padf q, its slopes times padf); the point query of the
+    ! continuous view refinement on polar sections. The host backend's references only: NaN without one, or for a
+    ! point outside the expanded table. Writes nothing, so a team may query concurrently
+    subroutine gather_ref( self, state, iseven, q, val, grad )
+        class(cartft_calc), intent(in)  :: self
+        integer,            intent(in)  :: state
+        logical,            intent(in)  :: iseven
+        real(real32),       intent(in)  :: q(3)
+        complex(real32),    intent(out) :: val, grad(3)
+        real(real32) :: loc(3), nan
+        integer      :: l
+        nan  = ieee_value(nan, ieee_quiet_nan)
+        val  = cmplx(nan, nan, real32)
+        grad = val
+        if( .not. self%ref_exists(state, iseven) .or. .not. allocated(self%cmat_exp) ) return
+        loc = real(self%padf, real32) * q
+        l   = self%boxpd / 2 + 1
+        if( any(abs(nint(loc)) > l - 1) ) return
+        call gather(self, ref_index(state, iseven), loc, val, grad)
+        grad = real(self%padf, real32) * grad
+    end subroutine gather_ref
 
     ! PARTICLES
 

@@ -322,6 +322,12 @@ All ruled as recommended by Hans on 2026-11-29 ("Rule as recommended"). Never re
    its own plan on this ruling and does not wait for the PorF verdict. Alternative: wait for the verdict.
    *Recommended: do not wait*; the three-variable solve is in every mode, and SIMPLE's ruling of 2026-11-27
    makes the view solve the default of local refinement once the read is in.
+   **Outcome, 2026-11-30:** planned as rank 2m (`mlxf_kernel_k9.md`); its host route is built and judged (run
+   `mlxf_kernel_k9a`, [report](../completed/mlxf_kernel_k9a_report.md)). The three solves match the double-precision
+   oracle on the host, and the polar objective's minimum at a pose a quarter cell off the grid lies up to 3e-2 pixels
+   and cells from that pose on the small fixture (the definition's bias, which the device phase's probe of the
+   in-frame objective weighs). On the host at box 160 a view evaluation takes 0.45 ms (0.65 ms with its matrix) and
+   cuts a new section at almost every evaluation (0.48 ms). The device and the workflows wait for the hold.
 8. **No FLEX toy until a run's logged stage seconds exist.** If the coupled solve leads, it is taken first, as
    MLX operations with a component axis on the PCG toy, no custom kernel. If the scatters lead, the family's
    verdict on a shared GPU is measured again at 65 channels a tap before anything is built.

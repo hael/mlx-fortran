@@ -9,7 +9,9 @@
 ! refusals. The gridding reconstructor: 100 cycles of new_accumulator and kill per backend leave the count and the
 ! active memory, and its refusals (a batch before new_accumulator, an odd box, rows that are not a rotation's, a
 ! plane of another box). The classic reductions: 100 cycles of a classic block on both objectives, a calculator
-! made again under the other objective, a block killed in flight, all leave the count; their refusals.
+! made again under the other objective, a block killed in flight, all leave the count; their refusals. The polar
+! continuous solve's sections and searches hold no device object: 1,000 cycles leave the count, the host cut refuses a
+! Cartesian calculator whose references are on the device, and their refusals.
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
@@ -18,7 +20,8 @@ use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, ml
 use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, NEIGH_ORDERS, &
                                        OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
-                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING
+                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING, &
+                                       polar_cont_solve_batch
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -30,6 +33,8 @@ use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
 use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
 use mlxf_toy_reconstructor,      only: reconstructor
+use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 use mlxf_test_fftw,              only: fftw_available
 implicit none
@@ -104,6 +109,7 @@ contains
             call test_reconstructor_pcg(devs(i))
             call test_cartft(devs(i))
             call test_reconstructor(devs(i))
+            call test_polar_cont(devs(i))
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_seam_tests
@@ -1011,5 +1017,77 @@ contains
             &'another box is refused: '//rec%message())
         call rec%kill()
     end subroutine test_reconstructor
+
+    ! ---- the polar continuous solve -----------------------------------------------------------------------------
+
+    ! the sections and the searches on the MLX backend's calculators: 1,000 cycles of new and kill leave the live handles
+    ! (they hold no device object), the host cut refuses a Cartesian calculator whose references are on the device, and
+    ! the refusals of a calculator that does not exist, a prior without a positive variance, an empty batch and a batch
+    ! of another solve
+    subroutine test_polar_cont( dev )
+        integer, intent(in) :: dev
+        type(polarft_calc),     target :: pftc, none
+        type(cartft_calc),      target :: cftc
+        type(polarft_cont_calc)        :: cont
+        type(pftc_shsrch_grad)         :: srch
+        type(polar_cont_solve_batch)   :: batch
+        complex(real32)                :: sect(C_PFTSZ, C_NK), dsect(C_PFTSZ, C_NK, 2)
+        real(real32)                   :: lims(3, 2)
+        real(real64)                   :: eye(3, 3)
+        character(len=:), allocatable  :: msg
+        integer                        :: live0, nbad, i
+        write(*,'(a)') 'test_polar_cont'
+        eye = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, 1._real64], &
+              &[3, 3])
+        lims(:, 1) = [-1._real32, -1._real32, 1._real32]
+        lims(:, 2) = [1._real32, 1._real32, real(2 * C_PFTSZ, real32)]
+        nbad = 0
+        call small_cartft(cftc, .true., nbad, .true.)
+        call pftc%new(parameters(pftsz=C_PFTSZ, box=CF_N, l_mlx=.true.), 1, [1, 1], [1, C_NK])
+        call pftc%new_grad_work()
+        msg = pftc%message()
+        call assert_true(nbad == 0 .and. len(msg) == 0, device_name(dev)//': the continuous evaluators are set up on '// &
+            &'the MLX backend''s calculator: '//msg)
+        live0 = mlx_live_count()
+        do i = 1, NCYCLES
+            call cont%new(pftc, cftc)
+            call cont%kill()
+            call srch%new_joint(pftc, lims, 10)
+            call srch%kill()
+        end do
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': 1,000 cycles of polarft_cont_calc and '// &
+            &'pftc_shsrch_grad leave the live handles as they were')
+        call cont%new(pftc, cftc)
+        call cont%set_view_ref(1, .true., eye)
+        call cont%cut_section(1, [0._real64, 0._real64], sect, dsect)
+        msg = cont%message()
+        call assert_true(index(msg, 'reference is absent on the host') > 0, device_name(dev)//': the host cut refuses '// &
+            &'a Cartesian calculator whose references are on the device: '//msg)
+        call cont%new(none, cftc)
+        msg = cont%message()
+        call assert_true(index(msg, 'does not exist') > 0, device_name(dev)//': polarft_cont_calc refuses a polar '// &
+            &'calculator that does not exist: '//msg)
+        call srch%new_joint(none, lims, 10)
+        msg = srch%message()
+        call assert_true(index(msg, 'does not exist') > 0, device_name(dev)//': pftc_shsrch_grad refuses a polar '// &
+            &'calculator that does not exist: '//msg)
+        call srch%new_joint(pftc, lims, 10)
+        call srch%set_shift_prior(0._real32, 1._real32)
+        msg = srch%message()
+        call assert_true(index(msg, 'positive variance') > 0, device_name(dev)//': a prior without a positive '// &
+            &'variance is refused: '//msg)
+        call srch%minimize_joint_batch(batch, 1)
+        msg = srch%message()
+        call assert_true(index(msg, 'needs a team and its entries') > 0, device_name(dev)//': an empty batch is '// &
+            &'refused: '//msg)
+        call srch%minimize_batch(batch, 1)
+        msg = srch%message()
+        call assert_true(index(msg, 'not of the solve') > 0, device_name(dev)//': a batch of another solve is '// &
+            &'refused: '//msg)
+        call srch%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+    end subroutine test_polar_cont
 
 end module mlxf_toy_seam_tester

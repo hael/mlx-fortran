@@ -62,6 +62,9 @@ use mlxf_toy_seam_tester,               only: run_all_seam_tests
 use mlxf_toy_polarft_host_tester,       only: run_all_polarft_host_tests
 use mlxf_toy_polarft_objfun_tester,     only: run_all_polarft_objfun_tests
 use mlxf_toy_strategy3D_tester,         only: run_all_strategy3D_tests
+use mlxf_oracle_polar_cont_tester,      only: run_all_oracle_polar_cont_tests
+use mlxf_toy_pftc_shsrch_grad_tester,   only: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests
+use mlxf_toy_polarft_cont_calc_tester,  only: run_all_polarft_cont_calc_tests
 use mlxf_abi_tester,                    only: run_all_abi_tests
 use mlxf_bench_polar_table,             only: run_bench_polar_table
 use mlxf_bench_recon_pcg,               only: run_bench_recon_pcg
@@ -71,6 +74,7 @@ use mlxf_bench_blas,                    only: run_bench_blas
 use mlxf_bench_kernel_forms,            only: run_bench_kernel_forms
 use mlxf_bench_user_costs,              only: run_bench_user_costs
 use mlxf_bench_cartft,                  only: run_bench_cartft
+use mlxf_bench_polar_solve,             only: run_bench_polar_solve
 use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n16_tests, &
                                               run_all_reconstructor_host_tests, run_all_oracle_gridding_tests
 use mlxf_bench_reconstructor,           only: run_bench_reconstructor
@@ -94,12 +98,12 @@ character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array'
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
 
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(10) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
-    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow']
+character(len=*), parameter :: BENCHES(11) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
+    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(6) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
-    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64']
+character(len=*), parameter :: NAMED_ONLY(7) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64']
 
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips)
@@ -244,6 +248,10 @@ contains
                 ! strategy3D: above 0.5 s in Release: the same oracle tables for gate D, and every reduction, peak
                 ! count and team of the classic strategies on three seeds and two objectives
                 call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
+                call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
+                call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
+                call run_suite('pftc_shsrch_grad', run_all_pftc_shsrch_grad_tests, suite, ran)
+                call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
             case default
                 found = .false.
                 return
@@ -297,6 +305,8 @@ contains
                 call run_bench_reconstructor(mode, found)
             case('workflow')
                 call run_bench_workflow(mode, found)
+            case('polar_solve')
+                call run_bench_polar_solve(mode, found)
         end select
     end subroutine run_bench
 

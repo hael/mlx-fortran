@@ -117,6 +117,7 @@ contains
         call kill_block_work(self)
         call kill_memo_work(self)
         call kill_ptcls(self)
+        call kill_grad_work(self)
         self%nptcls        = 1
         self%nrefs         = 1
         self%nrots         = 0
@@ -186,6 +187,13 @@ contains
         self%ft_ptcl_ctf         = cmplx(0._real32, 0._real32, real32)
         self%ft_ctf2             = cmplx(0._real32, 0._real32, real32)
         self%ft_ptcl_wterms      = cmplx(0._real32, 0._real32, real32)
+        ! the continuous evaluators' resident particles: no section yet, the CTF at 1 until one is set
+        if( self%l_rings )then
+            allocate(self%ptcl_rings(self%pftsz, self%kfromto(1):self%kfromto(2), self%nptcls), &
+                &self%ptcl_ctfs(self%pftsz, self%kfromto(1):self%kfromto(2), self%nptcls))
+            self%ptcl_rings = cmplx(0._real32, 0._real32, real32)
+            self%ptcl_ctfs  = 1._real32
+        endif
     end subroutine alloc_ptcls
 
     module subroutine kill_ptcls( self )
@@ -200,6 +208,8 @@ contains
         if( allocated(self%pfts_ptcls) ) deallocate(self%pfts_ptcls)
         if( allocated(self%ctfmats) ) deallocate(self%ctfmats)
         if( allocated(self%l_ptcl_set) ) deallocate(self%l_ptcl_set)
+        if( allocated(self%ptcl_rings) ) deallocate(self%ptcl_rings)
+        if( allocated(self%ptcl_ctfs) ) deallocate(self%ptcl_ctfs)
     end subroutine kill_ptcls
 
     module subroutine set_eo( self, iptcl, is_even )

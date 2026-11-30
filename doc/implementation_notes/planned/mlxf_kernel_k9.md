@@ -1,6 +1,8 @@
 # K9: the polar continuous solve: sections cut on polar samples, and the shift, joint and view solves in lockstep (runs `mlxf_kernel_k9a` and `mlxf_kernel_k9b`, on the M5 Ultra)
 
-Status, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
+Status, 2026-11-30: Part A delivered by run `mlxf_kernel_k9a` ([report](../completed/mlxf_kernel_k9a_report.md);
+rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the checkout by the M5 session; the
+hold for the maintainer's read is open, and Part B waits for it. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
 [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
 launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
@@ -254,6 +256,19 @@ reads "ruled".
     on seed 1 (*guessed* before: 1e-3 pixels, 1e-3 cells, 1e-4 rad) and judged at four times (K5's ruling R3).
     The transaction's branches on handmade cases, exactly: a seed that cannot be improved returns the seed's
     bits; a solution on a bound is refused; a non-finite cost is refused; the disk. *Recommended.*
+    **Amended by ruling R1** (Hans, 2026-11-30, on Phase 4's stop): a route's solution is judged against the
+    oracle's reference solve of the same objective, started from the planted pose with stops tight enough that its
+    own distance from the minimum is negligible beside the ceilings, for all three solves. The ceilings stay the
+    guesses above on the small and the middle fixture; seed 1's values are frozen before seeds 2 and 3, which are
+    judged at four times. The distance of the oracle's minimiser from the planted pose, with the objective at both, is
+    reported and gated by nothing: the bias of the definition (the objective interpolated over the rotation against
+    the in-frame model), read with decision 8's probe and H5.
+    **Amended by ruling R2** (Hans, 2026-11-30, on Phase 4's second stop), for recovery only: every seed's recovery
+    against the oracle's reference solve is judged against the ceilings alone; seed 1's measured values stay in
+    `mlxf_test_defs.f90` as reported numbers that gate nothing. The objective is judged as well, on every seed and
+    solve: the oracle's objective at the route's solution is above its value at the oracle's minimiser by at most
+    1e-6 (*derived*: eight single-precision epsilons of an objective of order one). The largest position numbers and
+    excess of each fixture, seed and build are recorded with how close each comes to its ceiling.
 13. **Three workflows,** `shift`, `joint` and `view`, rows of the workflow table at `size=small` (the middle
     fixture's geometry) and `size=bench`: per particle ten candidate solves, one solve and three solves
     (SIMPLE's `npeaks_inpl`, the committed pose, `topk`). The CPU route is the host backend, one solve a thread;
@@ -338,7 +353,9 @@ one-minute load of at most 4, with `uptime` in Progress.
 3. The three evaluations' terms within decision 11 on the host, in the graph form on both devices, and in each
    fused form built.
 4. The engine fed the oracle's terms reproduces the oracle's solve (decision 12).
-5. Planted poses are recovered by every route within decision 12; the transaction's branches are exact.
+5. Planted poses are recovered by every route within decision 12, judged against the oracle's reference solve from
+   the planted pose (ruling R1), every seed against the ceilings and the objective's excess (ruling R2); the
+   transaction's branches are exact.
 6. Decision 17 holds for every route and form.
 7. The seam: the new classes' cycles and refusals in sub-suite `seam`; the off-state program asks each for the
    MLX backend.
@@ -500,16 +517,16 @@ a commit message without an attribution line that names every new file.
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90` (new) | host: the bounded problem (Phase 1), type `pftc_shsrch_grad` (Phase 4), its lockstep batch (Phase 11) | 1, 4, 11 |
 | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_calc_mlx.f90` | `gather_ref`, `gather_ref_batch` | 2, 11 |
 | `src/test/toys/cartft/mlxf_toy_cartft_workspace.f90`, `mlxf_toy_cartft_workspace_fused.f90` | the batched cut on the bank; F1 | 11, 13 |
-| `src/test/toys/polar/mlxf_toy_polarft_cont_calc.f90` (new) | host: type `polarft_cont_calc` | 2, 11 |
+| `src/test/toys/polar/mlxf_toy_polarft_cont_calc.f90` (new) | host: type `polarft_cont_calc` (from Phase 3: `eval`, which calls the evaluator) | 2, 3, 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_cont_calc_mlx.f90` (new) | glue | 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_calc.f90` | the interfaces of the six evaluators and of their batched additions | 3, 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_grad.f90` (new) | host submodule: the six evaluators | 3 |
 | `src/test/toys/polar/mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_memo.f90`, `mlxf_toy_polarft_memo_mlx.f90`, `mlxf_toy_polarft_core_mlx.f90` | the per-thread buffers of the evaluators; the request that keeps the rings and the particles' terms on the device | 3, 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90` | the resident rings and terms; the interfaces of the batched evaluations | 11, 13 |
 | `src/test/toys/polar/mlxf_toy_polarft_workspace_grad.f90` (new) | device submodule: the batched evaluations; F2 | 11, 13 |
-| `src/test/toys/polar/mlxf_polar_cont_fixture.f90` (new) | test support: the fixtures of decision 10 through the oracle's public interface | 1, 2, 3, 4, 11 |
+| `src/test/toys/polar/mlxf_polar_cont_fixture.f90` (new) | test support: the fixtures of decision 10 through the oracle's public interface (from Phase 5: the bench fixture the host's times use) | 1, 2, 3, 4, 5, 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_cont_calc_tester.f90` (new) | sub-suite `polarft_cont_calc` | 2, 3, 11, 13 |
-| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` and `pftc_shsrch_grad_n64` | 4, 11, 13 |
+| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` (from Phase 1: the engine fed the oracle's terms) and `pftc_shsrch_grad_n64` | 1, 4, 11, 13 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the new cycles and refusals | 4, 11 |
 | `src/test/toys/polar/mlxf_toy_*.f90`, `src/test/toys/cartft/mlxf_toy_*.f90` (new, decision 18) | submodules past the size rule | 2, 3, 4, 11, 13 |
 | `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 5, 12 |
@@ -519,7 +536,7 @@ a commit message without an attribution line that names every new file.
 | `src/test/bench/bench.inf`, `src/test/toys/polar/polar.inf`, `src/test/toys/cartft/cartft.inf` | the folders' descriptions | 2, 4, 5, 12, 14 |
 | `doc/code_base_map.md` | regenerated in each phase that adds a Fortran file or edits a folder's description | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `test/offstate/CMakeLists.txt`, `test/offstate/mlxf_offstate_exec.f90`, `test/offstate/offstate.inf` | the new host files and checks | 4, 11 |
-| `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 2, 3, 4, 11, 13 |
+| `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 1, 2, 3, 4, 11, 13 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | the three workflows' names where the scripts list them | 14 |
 | `doc/algorithms/` (a new page, its index, `13_cpu_and_gpu.md`) | the method and its numbers | 15 |
 | `doc/implementation_notes/completed/mlxf_kernel_families.md` | the family's rows | 5, 15 |
@@ -577,3 +594,794 @@ maintainer places it.
 (one entry per phase, written by the run: date, machine, base, `uptime` before each timed step, files changed,
 each exit item and how it was met, log paths, the frozen numbers, the planted violations and the check each
 failed)
+
+- **Phase 0, the base and the premises** (run `mlxf_kernel_k9a`, 2026-11-30 05:58 to 06:16, the M5 Ultra: 30
+  cores, Homebrew GCC 16.2.0, CMake 4.5.1, MLX 0.32.4, `MLX_ENABLE_TF32=0`; GPU devices: 1, Apple M5 Ultra
+  `applegpu_g17d`). Base `332c64228651b6e16091105487c27eba8c9b3636`, with the launch's edits of five documents in
+  the working tree, kept. Logs and records are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/` (below, `keep/`).
+  Files changed: this note only. The rulings file repeats the plan's decisions and adds nothing that changes one,
+  so no ruling needed recording.
+  - **The builds** (`keep/build_base.sh`, `keep/logs/p0_build_base.log`). Debug and Release built from scratch in
+    hand-configured trees with warnings as errors, 0 warnings in each. Debug took 7 s, Release 19 s, with 12 jobs
+    (*measured*). The fast gate passed 13 of 13 in both: 43.3 s Debug and 16.2 s Release by CTest, with
+    `unit_kernels` taking 43.27 s and 16.21 s (*measured*; the one-minute load was about 4.5 from the builds
+    themselves). `scripts/check_tree.sh` passed on the base (`keep/logs/p0_check_tree.log`).
+  - **The counts** (*measured*, equal in Debug and Release: `keep/logs/p0_subsuites_{debug,release}.sorted`, 58
+    lines). The areas, as assertions: `unit_array` 232, `unit_compile` 63, `unit_core` 223, `unit_distributed`
+    55, `unit_fast` 152, `unit_fft` 241, `unit_io` 932, `unit_kernels` 6,639 in 23 groups, `unit_linalg` 714,
+    `unit_ops` 3,132, `unit_random` 486, `unit_transforms` 308, and `object_contracts` (34 guard members). The
+    sub-suites of `unit_kernels` this plan reads, in Release: `polarft_calc` 339 (0.32 s), `polarft_tail` 55,
+    `oracle_polar` 46, `seam` 190 (0.69 s), `polarft_host` 65, `oracle_pose` 33, `cartft_calc` 411 (0.61 s),
+    `cartft_pose_opt` 606 (1.15 s) and `polarft_objfun` 177 (1.52 s). The named-only sub-suites, in Release (log
+    `keep/logs/p0_measure_part1.log`) and in Debug (`keep/logs/p0_measure2.log`), with equal counts:
+    `recovery_half` 12, `kernel_sources` 20, `polar_shiftmap_accuracy` 48, `cartft_calc_n64` 182 (43 s Release,
+    118 s Debug) and `reconstructor_pcg_n32` 144 (264 s, Release only). `distributed_ring` fails its one check
+    outside the ring launcher ("MLX_RANK and MLX_HOSTFILE are set"). The test policy says it is started on the
+    ring backend; this is a base condition, recorded and not judged.
+  - **The identity set, twice** (`keep/tools/identity.sh`, copied from run `mlxf_hybrid_a` with its inputs;
+    `keep/p0_measure2.sh`; records in `keep/records/identity_base_{1,2}/`). All 16 invocations returned 0, and
+    the off-state program passed `--exec`. The two `identity.txt` files are equal byte for byte: 370 lines,
+    SHA-256 `4b824d7997157208c02ec951a0c555715094e73b6b673b2c20b63d4fe0c441ff` (*measured*). With the two
+    Cartesian blocks set aside, they also equal the hybrid batch's final record. The invocations that touch the
+    two toys:
+    - the polar calculator: `polar_time_graph`, `polar_time_metal`, `polar_acc_cpu`, `polar_acc_gpu`,
+      `polar_acc_metal`, `polar_shiftmap`, `polar_2500_4_graph` and `polar_2500_4_metal` (`bench_polar_table`);
+      `proj_time_fused`, `proj_time_graph`, `proj_chain_dev` and `proj_chain_host` (`bench_projector`, which
+      fills `polarft_calc`); the table `polarft_host`; and the off-state table;
+    - the Cartesian calculator: `cartft_time_graph` (digest `9A2BF81A6F89024E`) and `cartft_time_fused`
+      (`FF9F1DA402AC2D26`), both `bench_cartft suite=time passes=1 nthr=30`; and the off-state program's
+      refusals of `cartft_calc`.
+
+    `recon_P` and `recon_R` touch neither toy. They stay in the set, and their bytes are compared like the
+    others.
+  - **Section 2's findings re-read at `211c6a24d`** (`git show` only; the dummy lists of every mirrored
+    procedure were read). Findings 1 to 5, 7, 9 and 10 are confirmed. Findings 6 and 8 are corrected:
+    - **6.** `lm_optimizer_report.md` records `lm`'s excess in thread-seconds over L-BFGS-B as 34, 20, 17 and 13 %
+      (iterations 1 to 4). L-BFGS-B therefore costs about 11 to 25 % fewer thread-seconds, not "13 to 34 % fewer".
+      The evaluation counts of decision 19 are confirmed.
+    - **8.** The joint mode under `lm` on the Euclidean objective always loosens `factr`, not only from the
+      temperature (`simple_pftc_shsrch_grad.f90` lines 981 to 987):
+      - `rel_tol` = 0.1 x 1e-4 = 1e-5;
+      - with a positive `beta_temp`, `rel_tol` = min(`rel_tol`, 0.01 / `beta_temp`);
+      - `factr` = max(`factr0`, `rel_tol` / epsilon), so the relative stops are 1e-5 or tighter instead of 2.2e-9.
+
+      The view mode keeps `factr0`. The toy's joint problem follows these lines (Phases 1 and 4).
+
+    Details that findings 5, 8 and 9 do not state, and that an exact transaction needs:
+    - The final cost is the single-precision `lowest_cost` converted to double.
+    - The start is taken from the single-precision `ospec%x`, and the limits are single precision.
+    - The limits' test allows 64 x epsilon(single) x max(1, |limit|).
+    - With `rotind_seed`, an invalid solve whose initial cost is at least -1e-2 returns the seed as valid.
+    - The view solve starts at tilts (0, 0).
+    - The shift evaluator divides by the memo `wsqsums_ptcls`, the angle evaluators by `wsqsum_ptcl_now`.
+
+    Two defaults differ from SIMPLE's:
+    - SIMPLE's `nspace` default is 2,500, so the plan's 1,000 for the tilt bound is the toy's choice, the
+      `cont_view` bank's size;
+    - SIMPLE's shift bound is the program's `trs` (default 0), so the toy takes the pose workflow's.
+  - **The dummy lists, and the arity they bring.** With the five-dummy limit, five of the mirrored procedures
+    keep SIMPLE's longer lists under the ledger's exemption: `polarft_cont_calc%eval` (6),
+    `gen_sect_euclid_grad_at_angle` (9), `gen_raw_euclid_grad_at_angle` (7), `gen_joint_curv_at_angle` (6) and
+    `gen_shift_curv_for_rot_8_aln` (8). So do the procedures of `pftc_shsrch_grad`, `new_fixed` (7) and
+    `minimize_joint` (12), and `cartft_calc%gather_ref` (6).
+
+    The toy declares three differences in its ledger lines and in the report:
+    - `new_fixed`'s `lims_init` and `coarse_init` have no role under `lm`;
+    - `cut` (9) is private, so it is not mirrored;
+    - `gather_ref` applies the padding factor inside, as SIMPLE's does.
+
+    The six evaluators live in SIMPLE's submodule `simple_polarft_corr` of `simple_polarft_calc`, so their
+    ledger lines stand beside `simple_polarft_calc` (rule `mirror`'s stem). `simple_lm_solver.f90` is at
+    `src/utils/math/`, as the ledger's header already says.
+  - **SIMPLE after the pin** (`keep/logs/p0_simple_log.txt`). HEAD is `d860f264e` (2026-11-30). On the mirrored
+    files and their helpers, `git log 211c6a24d..HEAD` lists one commit, `df7810e2f`. It changes
+    `euclid_dists_from_crvec` in `simple_polarft_corr.f90`, splits `pose_normal_terms` and adds a pass in
+    `simple_cartft_calc.f90`, and moves the gather's body into a private routine of
+    `simple_cartesian_fourier.f90` with the same signature and arithmetic. None of the six evaluators,
+    `gather_ref`, `polarft_cont_calc`, `pftc_shsrch_grad`, `opt_lm` or `lm_solve` changes. The pin stays.
+    Between the ledger's pin `28c753993` and `211c6a24d`, only `simple_pftc_shsrch_grad.f90` differs: 26 lines
+    from `d110e7c27`, the disk.
+  - **Section 9's premises, taken as found:**
+    - `WORKFLOW_SIZES` has 24 rows: `null`, `insert`, `match`, `reproject`, `pose` and `pcg` at `small` and
+      `bench`, plus `match`'s twelve 2D sizes. `run_workflow.sh` lists `insert match reproject pose pcg`, and its
+      `size=` takes `bench|small` and `match`'s 2D sizes. Decision 13's rows are added to this table in Part B.
+    - The fast gate has 13 entries; the counts are above.
+    - The Cartesian toy, finding 11 confirmed:
+      - `cartft_calc%set_ref(self, state, iseven, volume)`;
+      - the host gather is the private `gather(self, iref, loc, val, dval)`;
+      - in the workspace, `set_ref(self, iref, rpad, status)`, `ensure_bank(self, status)` and the device's
+        `gather(self, loc, rbase, v, dv)`.
+    - The engine: `lm_problem` has `limit_step`, `propose` and `accept` (deferred), and `free`, `penalty`,
+      `observable` and `negligible_step` with defaults. `lm_options` has `maxits`, `predicted_tol`,
+      `accepted_tol`, `stationary_tol`, `scale` and `active`. `opt_lm`'s problem can set all of them without a
+      change of the engine, so `mlxf_toy_lm_solver.f90` is expected to stay untouched.
+    - The polar toy refuses a shifted row (`gen_objfun_vals`, "zero shift only").
+    - The rules `kcontract`, `xfail` and `scriptargs` are present in `scripts/check_rules.py`, and
+      `scripts/mlxf_former_settings.sh` exists. Part A adds no script.
+  - **Rules `mirror`, `seam` and `arity`, read for decision 16 and Part B:**
+    - The ledger's header test accepts any comment line naming "SIMPLE ... commit <hash>", so a second line naming
+      `211c6a24d` keeps the rule satisfied.
+    - Rule `seam` forbids a device file to import a host or glue module of a toy class, and does not forbid one
+      device module importing another. The polar device workspace may therefore read the Cartesian bank by
+      importing `mlxf_toy_cartft_workspace` (device), so the import question of Phase 10 has a form within the
+      rule.
+    - No static rule checks that an oracle imports no `mlxf` and no toy module. Phases 1 and 4 check it with a
+      search of the oracle's `use` lines and record it.
+    - Rule `size` binds only `src/core` and `src/defs`; the toys' files are not held to it (`mlxf_toy_cartft_calc.f90`
+      has 1,357 lines). Decision 18's "size rule" is read as the 1,000-line limit of the compile-time policy, as
+      guidance for the new files.
+  - **Decisions taken under delegation:**
+    - The identity tool gains two invocations of the Cartesian toy, `cartft_time_graph` and `cartft_time_fused`.
+      The inherited set has no invocation that prints the Cartesian toy's numbers, and Phase 2 edits
+      `mlxf_toy_cartft_calc.f90`. Both are deterministic: the digests were equal twice.
+    - The Debug run of the named-only `reconstructor_pcg_n32` was left out. It takes 264 s in Release, lies
+      outside this plan's files, and a count does not depend on the configuration.
+    - The engine's file is expected to stay untouched (above).
+  - **Exit:**
+    - The counts and bytes are above.
+    - Every finding is confirmed or corrected: findings 6 and 8 are corrected, and none contradicts a decision.
+      The corrected `factr` rule is what the decisions' "`factr` 1e7" becomes in the joint mode, as SIMPLE has
+      it.
+    - No stop holds: the base is green, the identity bytes are stable, and SIMPLE after the pin changes nothing
+      mirrored.
+    - The tree is unchanged but for this note: `git status` shows the five documents of the launch, and this
+      note's diff is this entry.
+  - **What it means, in short.** The base builds clean and is stable bit for bit, and SIMPLE's code says what the
+    plan says except two details, both now recorded. Phase 1 can write the oracle and the bounded problem
+    against the engine as it is, with the joint mode's looser `factr` and the transaction's single-precision
+    roundings taken from SIMPLE.
+- **Phase 1, the oracle and the bounded problem** (run `mlxf_kernel_k9a`, 2026-11-30 06:17 to 06:45, the M5 Ultra,
+  base `332c642`). Logs are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p1/` (below, `p1/`).
+  - **Files.**
+    - New: `src/test/oracles/mlxf_oracle_polar_cont.f90` and its tester, `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90`
+      (the bounded problem only), `mlxf_polar_cont_fixture.f90` and `mlxf_toy_pftc_shsrch_grad_tester.f90`.
+    - Edited: `mlxf_test_defs.f90`, `mlxf_test_registry.f90`, `oracles.inf`, `scripts/toy_mirror.txt`,
+      `scripts/toy_seam.txt` and `doc/code_base_map.md` (regenerated).
+    - The file table gained Phase 1 in two rows, before their edits. The ledgers belong there because rules `mirror`
+      and `seam` require lines for a new toy module in the change that adds it. The optimizer's tester belongs there
+      because acceptance 4's test is a test of the bounded problem.
+  - **The oracle.** It follows decision 9:
+    - The frame and the left Jacobian come from their power series.
+    - The section and its tilt derivatives come from the pose oracle's gather on the pose oracle's prepared cube.
+    - The grid objective and its shift and tilt derivatives are direct sums over the grid rotations. The objective
+      is the polar pair's loss: the self-check holds the direct sums to `pair_dist` and to `pair_dists_by_rings`.
+    - A fractional rotation is the direct Fourier interpolation of the N grid values, with the Nyquist term once.
+    - SIMPLE's three Gauss-Newton matrices are direct sums. The ring derivative is a direct DFT with SIMPLE's sign
+      for the Nyquist frequency, and the CTF squared is interpolated linearly at r + tau.
+    - The in-frame objective of decision 8 has no series: the section is cut at the rotated angles. Its solve takes
+      central differences for the gradient and the view matrix.
+    - A bounded reference solve follows `lm_solve` and `spec_problem`, written out again.
+  - **Acceptance 1, the oracle's self-check** (sub-suite `oracle_polar_cont`, 21 assertions: 20 checks and their
+    count, each printed with its error and limit; `p1/final_{debug,release}_oracle_polar_cont.log`). All *measured*
+    in Release; Debug agrees within the limits.
+
+    | Check | Error | Limit |
+    | --- | --- | --- |
+    | Counts | 0 | 0 |
+    | Frame series against Rodrigues | 3.3e-16 | 1e-12 |
+    | Jacobian against differences | 1.9e-11 | 1e-7 |
+    | Section's Friedel mates | 9.4e-16 | 1e-12 |
+    | Tilt derivatives against central differences (samples off the B-spline's knots) | 1.1e-10 | 1e-7 |
+    | Grid objective by three routes | 1.2e-15 | 1e-12 |
+    | Interpolation at the grid | 7.8e-16 | 1e-12 |
+    | View gradient against differences | 9.0e-11 | 1e-7 |
+    | Joint gradient against differences | 4.5e-11 | 1e-7 |
+    | Shift gradient against differences | 2.4e-11 | 1e-7 |
+    | Joint = view at zero tilt | 0 | 1e-12 |
+    | Shift = joint at the grid (objective, gradient, matrix) | 1.5e-15 | 1e-12 |
+    | In-frame = grid at every grid rotation | 5.2e-16 | 1e-12 |
+    | Zero residual at the planted pose | 6.3e-15 | 1e-12 |
+    | Shift matrix against the finite-difference Hessian at the minimum | 1.8e-9 | 1e-7 |
+    | Joint matrix against the Hessian (reported) | 6.2e-6 | none |
+    | View matrix against the Hessian (reported) | 3.5e-6 | none |
+    | Reference solve recovers the planted poses | 1.2e-7 | 1e-6 |
+    | A start on a bound with outward gradient stays on it | 0 | 0 |
+    | Solutions in their box, objective not above the start's | 0 | 0 |
+
+    The limits are *derived*:
+    - 1e-12 is a double-precision route;
+    - 1e-7 is the error of a central difference at step 1e-5;
+    - 1e-6 is the reference solve at stops tightened to factr 10 and pgtol 0;
+    - 0 marks the exact checks.
+
+    The shift matrix is the exact Hessian at a zero residual, so it is held to a limit. The joint and view matrices
+    follow SIMPLE's rule, which is not a derivative of the interpolated objective, so their distance is reported
+    (decision 9).
+  - **One check corrected before it was ever judged.** At a zero-residual grid rotation, the objective and its
+    shift and tilt derivatives vanish. The rotation derivative does not: it is the slope of the Fourier
+    interpolation. The check "zero residual at the planted pose" therefore excludes that component. Its limit is
+    unchanged.
+  - **An independent review of the oracle against SIMPLE's code** (a reading agent given the code, not these
+    conclusions):
+    - The matrices, the series, the rotation's direction, the section and the frame agree term by term.
+    - Two edge rules of `lm_solve` were missing from the oracle's solve and were added: a trial with a non-finite
+      gradient or matrix is rejected, and a start with non-finite terms ends the solve.
+    - The oracle's solve has no shift prior and no rotation callback. The callback belongs to the alternating mode,
+      which is out of scope; the prior is Phase 4's, and is judged on handmade cases.
+  - **Acceptance 4, the engine fed the oracle's terms** (sub-suite `pftc_shsrch_grad`, 60 assertions;
+    `p1/final_{debug,release}_pftc_shsrch_grad.log`):
+    - The setup: the resumable engine with the bounded problem and `bounded_lm_options` (maxits 60, factr 1e7,
+      pgtol 1e-5) takes the oracle's terms. It runs on the small fixture of seed 1, eight particles, from a displaced
+      start and from a start on a lower shift bound set 0.5 pixel above the planted shift, for each of the three
+      solves.
+    - The result: the engine ends exactly where the oracle's own solve ends, a largest distance of 0 (*measured*,
+      ceiling 1e-10 *guessed*, decision 12), with the same accepted steps in every solve: 56, 78 and 107 over the
+      16 solves of the shift, joint and view solves. The largest moves from the start are 0.60, 1.08 and 1.08.
+    - The bound's coordinate stays on the bound, to the bit, in both solves.
+  - **Builds and gates** (`p1/final.log`, Debug and Release from scratch with warnings as errors):
+    - 0 warnings in each, and the fast gate 13 of 13 in both (38.0 s and 15.6 s).
+    - `scripts/check_tree.sh` passes (`p1/check_tree.log`).
+    - The two new sub-suites take 0.02 s and 0.06 s in Release, within decision 15's 3.0 s.
+  - **The counts** (`p1/final_subsuites_{debug,release}.sorted` against Phase 0's):
+    - Every area and sub-suite has the base's count, plus `oracle_polar_cont` (21) and `pftc_shsrch_grad` (60), so
+      `unit_kernels` has 6,720 assertions in 25 groups.
+    - The pose sub-suites keep their counts: `oracle_pose` 33, `cartft_calc` 411, `cartft_pose_opt` 606. They keep
+      their bits as well: their frozen assertions pass, and the identity set's Cartesian digests are unchanged.
+    - Debug's `registry` sub-suite of `unit_core` reported 35 checks against Phase 0's 37. On repeated runs of one
+      binary it reports 35, 36 or 37, because some of its assertions depend on whether an address is reused. This
+      is a base property, recorded and not judged.
+  - **The identity set** (`keep/records/identity_p1/`, `p1/identity.log`) equals the base's byte for byte (SHA-256
+    `4b824d79...41ff`). The off-state program, which now also compiles the new host file, passed `--exec`.
+  - **Frozen numbers:** none. Phase 1 has no ceiling of decision 11. **Planted violations:** none; section 6 assigns
+    none to Phase 1.
+  - **Decisions taken under delegation:**
+    - The oracle imports `mlxf_test_defs` (its records and constants, as rule `defs` requires and as three
+      existing oracles do) and `mlxf_test_reduce`, beyond decision 9's three oracles. It imports no `mlxf` and no
+      toy module (searched).
+    - One vocabulary, `POLAR_CONT_SOLVES` (shift, joint, view), serves the toys and the oracle; the oracle alone
+      also has `inframe`.
+    - The bounded problem is the addition `bounded_problem`. Rule `mirror` allows the mirrored name `spec_problem`
+      only in a module beside `simple_opt_lm`. Its five bindings and `bounded_lm_options` have ledger lines that
+      cite `spec_problem`.
+    - The mirror ledger's header gained its second commit line now (decision 16), since this module's rules were
+      read at `211c6a24d`. The pin does not move.
+    - Acceptance 4's test lives in the optimizer's tester, sub-suite `pftc_shsrch_grad`, which Phase 4 extends.
+    - The fixture's volume is the pose fixture's volume of the same seed (`cartft_terms_fixture`,
+      `cartft_middle_fixture`). The references, particles and starts do not depend on the solve, so the three
+      solves of one seed share them.
+    - `mlxf_toy_lm_solver.f90` is untouched: the engine's options carry everything `opt_lm` sets.
+  - **What it means, in short.** The oracle is the double-precision definition of all three polar evaluations and
+    of SIMPLE's matrices, and it checks itself against other routes and against differences. The engine,
+    driven by a problem that obeys `opt_lm`'s box rules, reproduces the oracle's bounded solve exactly. Phase 2 can
+    cut sections on the host and judge them against the oracle.
+- **Phase 2, the cut on the host** (run `mlxf_kernel_k9a`, 2026-11-30 06:47 to 06:56, the M5 Ultra, base `332c642`).
+  Logs are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p2/` (below, `p2/`).
+  - **Files.**
+    - New: `src/test/toys/polar/mlxf_toy_polarft_cont_calc.f90` (host) and its tester (sub-suite `polarft_cont_calc`).
+    - Edited:
+      - `mlxf_toy_cartft_calc.f90`: `gather_ref` and `get_box`, both mirrored with SIMPLE's dummy lists;
+      - `mlxf_test_defs.f90`: the ceilings and the frozen measures;
+      - `mlxf_test_registry.f90`: the sub-suite's row;
+      - `scripts/toy_mirror.txt`: ten lines;
+      - `scripts/toy_seam.txt`: one host line;
+      - `polar.inf`, `cartft.inf`, and `doc/code_base_map.md` (regenerated).
+    - No row of the file table changed.
+  - **What the class is.** `polarft_cont_calc` keeps SIMPLE's `new(self, pftc, cftc)`, `kill`, `set_view_ref`,
+    `get_counts` and `view_frame`, and their dummy lists. It keeps SIMPLE's single-precision cut, the closed-form
+    frame and left Jacobian with their Taylor forms below 1e-4 rad, one cache per thread of the team at `new`, and
+    the rule that a section is cut again only when a tilt's bits differ. The differences, which the ledger
+    declares:
+    - **`cut_section`** is an addition. It answers the query SIMPLE's tester makes through the private `section`,
+      reading the thread's cached section, which is cut unless cached.
+    - **`message`** is an addition: a refusal is kept in the thread's cache and the outputs are NaN, where SIMPLE
+      stops.
+    - **`eval`** comes in Phase 3, with the evaluators it calls.
+    - **SIMPLE's private `cut`** (nine dummies) is a private procedure of four that works in the thread's cache.
+  - **`gather_ref`** gathers at the padding factor times q and scales the slopes by it, on the host backend's
+    expanded references. It returns NaN without a host reference or outside the table, and writes nothing, so a
+    team may query it concurrently.
+  - **Acceptance 2 on the host** (`p2/judged_{debug,release}.log`, `p2/final_*_polarft_cont_calc.log`). Every
+    reference of the small fixture (eight, the view solve's particles) is cut at three tilts: zero, its particles'
+    planted tilts, and 0.1 rad in a direction that turns with the reference. Each section and its two tilt
+    derivatives are compared with the oracle's.
+
+    | Seed | Section, Debug | Section, Release | Derivatives, Debug | Derivatives, Release |
+    | --- | --- | --- | --- | --- |
+    | 1 (frozen) | 4.62e-7 | 4.62e-7 | 4.03e-7 | 4.03e-7 |
+    | 2 | 3.19e-7 | 2.94e-7 | 5.71e-7 | 5.43e-7 |
+    | 3 | 3.12e-7 | 2.88e-7 | 5.69e-7 | 5.69e-7 |
+
+    All are *measured*. The ceiling is 1e-5 (*guessed*, decision 11). Seeds 2 and 3 are judged at twice the frozen
+    values, 9.26e-7 and 8.08e-7.
+  - **The frozen values.** `POLAR_CONT_SECT_ERR = [4.63e-7, 4.04e-7]` (*measured*, seed 1: the larger of the two
+    builds, rounded up at the third digit). They were written into `mlxf_test_defs.f90` before seeds 2 and 3 ever
+    ran (`p2/calib_{debug,release}_seed1.log`; the sub-suite's seed list held seed 1 alone until then).
+    `POLAR_CONT_CEIL_SMALL` = 1e-5 and `POLAR_CONT_CEIL_SIZES` = 1e-4 (*guessed*, decision 11) are written beside
+    them.
+  - **The cache's rule.** The counters say so, and the section after a change of tilt is the oracle's section at
+    the new tilts:
+    - the same tilts twice cut one section;
+    - a change of either tilt cuts again;
+    - a return to the earlier tilts cuts again;
+    - a drawn reference set again empties the cache.
+  - **The frame's closed forms against the oracle's series:** 1.2e-16 at five tilts, from 0 through the Taylor
+    range to 0.8 rad (limit 1e-13, *derived*).
+  - **Refusals.** The sub-suite has 25 assertions. These queries are refused with NaN and their message:
+    - a query before `set_view_ref`;
+    - a query of the other half;
+    - a query of an absent state;
+    - a calculator without references;
+    - `new` with shells beyond the Cartesian references' Nyquist shell.
+
+    A valid query after the refusals is answered.
+  - **Planted violations** (`keep/plants/p2_plant.py`, `p2_plants.sh`; logs `p2/plant_*.log`, each in a scratch
+    copy of the tree, built in Debug and run; the copy deleted afterwards):
+    - **The tilt derivative with `v_a x q` exchanged for `q x v_a`** fails "tilt derivatives on seed 1 below its
+      ceiling" (error 2.0) and the three judged seeds.
+    - **The frame's Jacobian replaced by the identity** fails the same checks (error 4.9e-2). The error comes from
+      the sections at 0.1 rad and at the planted tilts.
+    - **The section cached across a change of tilt** fails four checks of the cache's rule, the section's and the
+      derivatives' measures on every seed, and "the section after a change of tilt is the section at the new
+      tilts".
+
+    The first run of this plant reused the previous plant's object file: `rsync -a` keeps the restored file's old
+    time stamp. That run's log is kept as `plant_cache_across_tilt.stale_object.log`, and the plant was run again
+    with the file touched.
+  - **Builds and gates** (`p2/final.log`, Debug and Release from scratch with warnings as errors):
+    - 0 warnings, and the fast gate 13 of 13 in both (42.1 s and 15.7 s).
+    - The new sub-suite takes 0.03 s in Release; the three new sub-suites together take 0.11 s, within decision
+      15's 3.0 s.
+    - `scripts/check_tree.sh` passes (`p2/check_tree.log`).
+    - The counts are Phase 1's plus `polarft_cont_calc` (25). Debug's `registry` read 37 this time, which is within
+      its known spread.
+    - The identity set equals the base byte for byte, the Cartesian toy's digests included, and the off-state
+      program passed `--exec` with the new host file (`keep/records/identity_p2/`).
+  - **Decisions taken under delegation:**
+    - The middle fixture's section measure (ceiling 1e-4) is judged in the named-only `pftc_shsrch_grad_n64` of
+      Phase 4, beside the middle fixture's terms. The fast gate's sub-suite holds the small fixture, and a middle
+      fixture there would cost seconds.
+    - The frozen value is the larger of Debug's and Release's on seed 1. The single-precision cut contracts
+      differently in the two builds, and one constant judges both.
+    - A refusal on a query is kept per thread, because a query runs inside a team, and its outputs are NaN.
+    - `cut_section` is the tester's query of the thread's section.
+  - **What it means, in short.** The host cuts SIMPLE's sections and their tilt derivatives within 6e-7 of the
+    double-precision oracle. It cuts again exactly when a tilt changes, and each of the three planted defects is
+    caught. Phase 3 can write the evaluators on these sections.
+- **Phase 3, the evaluators on the host** (run `mlxf_kernel_k9a`, 2026-11-30 06:56 to 07:12, the M5 Ultra, base
+  `332c642`). Logs are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p3/` (below, `p3/`).
+  - **Files.**
+    - New: `src/test/toys/polar/mlxf_toy_polarft_grad.f90`, the host submodule of the six evaluators.
+    - Edited:
+      - `mlxf_toy_polarft_calc.f90`: the interfaces, the per-thread work type, and the resident rings and SIMPLE's
+        argument transfer constants;
+      - `mlxf_toy_polarft_core.f90`: teardown, and the particles' resident rings with the batch;
+      - `mlxf_toy_polarft_memo.f90`: the setters keep the rings once they are requested;
+      - `mlxf_toy_polarft_cont_calc.f90`: the mirrored `eval`;
+      - its tester;
+      - `mlxf_test_defs.f90`: the frozen terms;
+      - `scripts/toy_mirror.txt` (eight lines), `scripts/toy_seam.txt` (one host line), and `doc/code_base_map.md`
+        (regenerated).
+    - The file table's row of `mlxf_toy_polarft_cont_calc.f90` gained Phase 3 before its edit, because `eval` calls
+      the new evaluator.
+  - **What was built.** The six evaluators keep SIMPLE's names, dummy lists, loop order and precision:
+    - single-precision columns extended to the full ring;
+    - FFTW's forward transforms in batches of 3 nk and nk complex columns and nk real ones, as SIMPLE's
+      `plan_fwd3_many`, `plan_fwd1_many` and `plan_mem_r2c_many`;
+    - products with the particle's memos (`ft_ptcl_ctf`, `ft_ctf2`, `ft_ptcl_wterms`), summed over shells in
+      single precision;
+    - the series evaluated at the fractional rotation in double precision;
+    - the matrices' direct sums in double precision;
+    - de Moivre's shift matrices from `argtransf` and `argtransf_shellone`;
+    - the shift search's residual loop in double precision.
+
+    The differences, which the ledger and the report declare:
+    - **`new_grad_work`** is an addition. SIMPLE makes the per-thread work, the plans and `argtransf` in `new`
+      and keeps `pfts_refs`, `pfts_ptcls` and `ctfmats` resident. The toy's arrays of those names are staging that
+      the memoization reuses, so the resident rings are new members (`refs_rings`, `ptcl_rings`, `ptcl_ctfs`)
+      that the setters fill once `new_grad_work` has run. It is an opt-in, so no existing use of the calculator
+      changes: the identity bytes are the base's.
+    - **SIMPLE's private `term_sums`** (BLAS `cdotc` per bin) is a plain loop in single precision.
+    - **SIMPLE's `gen_euclid_residual_grad`** (seven dummies) is a private function of five.
+    - **A refused evaluation** (no work, a thread beyond the team, stale memos, no weights, a correlation
+      objective, another reference loaded) returns NaN and writes nothing shared, where SIMPLE stops. A team calls
+      these.
+  - **Acceptance 3 on the host** (`p3/judged_{debug,release}.log`, `p3/final_*_polarft_cont_calc.log`):
+    - The setup: each solve's small fixture, all eight particles at three points (the planted pose and two
+      displacements; the shift solve at the planted grid rotation and the next two). The objective, gradient and
+      matrix are each compared with the oracle's.
+    - Seed 1 (*measured*, Debug / Release): shift 5.0e-8, 1.1e-7, 4.1e-8; joint 1.5e-7 / 1.8e-7, 1.4e-7 / 1.5e-7,
+      5.8e-8; view 1.8e-7 / 1.9e-7, 2.9e-7 / 3.1e-7, 2.6e-7.
+    - The ceiling is 1e-5 (*guessed*, decision 11). Seeds 2 and 3 are within twice the frozen values in both
+      builds. The closest is the joint objective on seed 2, 3.21e-7 against 3.70e-7.
+  - **The frozen values.** `POLAR_CONT_TERM_ERR` (*measured*, seed 1, the larger of the two builds rounded up at
+    the third digit), written into `mlxf_test_defs.f90` before seeds 2 and 3 ever ran
+    (`p3/calib_{debug,release}_seed1.log`):
+
+    | Solve | Objective | Gradient | Matrix |
+    | --- | --- | --- | --- |
+    | Shift | 5.01e-8 | 1.09e-7 | 4.07e-8 |
+    | Joint | 1.85e-7 | 1.52e-7 | 5.78e-8 |
+    | View | 1.91e-7 | 3.13e-7 | 2.63e-7 |
+  - **A team of four against one thread.** Every evaluation of the three solves (72) is equal bit for bit, and an
+    assertion confirms that the team had four threads.
+    - The first final pass failed this test under CTest, which sets `OMP_NUM_THREADS=1` (log
+      `p3/final_first_team_failed.log`). `polarft_cont_calc`, as SIMPLE's, has one section cache per thread of the
+      team at `new` (`omp_get_max_threads`), and the test made a team of four by a `num_threads` clause only.
+    - The test now sets the team before the calculators are made, as SIMPLE's programs do, and restores the
+      caller's after. The class is unchanged.
+  - **Planted violations** (`keep/plants/p3_plant.py`, `p3_plants.sh`; logs `p3/plant_*.log`; each in a scratch
+    copy, Debug):
+
+    | Plant | Fails | Error on seed 1 |
+    | --- | --- | --- |
+    | The Nyquist bin counted twice in the series | the joint and view objectives (seed 1's ceiling, and twice the frozen values on all three seeds) | 1.4e-4 |
+    | The particle's self-term left out | the same checks | 0.58 |
+    | The matrices' factor 2 for the Friedel half left out | the shift, joint and view matrices | 0.50 |
+    | The CTF squared read at the nearest rotation | the joint and view matrices | 2.4e-3 |
+  - **Builds and gates** (`p3/final.log`, Debug and Release from scratch with warnings as errors):
+    - 0 warnings, and the fast gate 13 of 13 in both (39.4 s and 16.1 s).
+    - `polarft_cont_calc` has 75 assertions and takes 0.11 s in Release. With the other two new sub-suites the
+      total is 0.18 s, within decision 15's 3.0 s.
+    - `scripts/check_tree.sh` passes (`p3/check_tree.log`).
+    - The counts are Phase 2's, with `polarft_cont_calc` at 75. `registry` reads 35 and 36, within its spread.
+  - **The identity bytes are the base's** (`keep/records/identity_p3/`), the polar toy's memoization edits
+    included. The off-state program passed `--exec` with the new submodule.
+  - **Decisions taken under delegation:**
+    - The resident rings are an opt-in (`new_grad_work`), not part of `new`. That keeps every existing use of the
+      calculator byte for byte, and keeps a build without FFTW refusing only the evaluators.
+    - The evaluators' work is sized by the calculator's team (`params%nthr`). `polarft_cont_calc` keeps SIMPLE's
+      `omp_get_max_threads` at `new`, and a driver sets the team before it makes the two.
+    - The tests run the host evaluators with FFTW's memoization (`l_fft`), SIMPLE's route.
+  - **What it means, in short.** On the host, all three of SIMPLE's evaluations are within 3.2e-7 of the
+    double-precision oracle. The values are the same on a team as on one thread, and each of the four planted
+    defects is caught. Phase 4 can build the optimizer on them.
+- **Phase 4, the optimizer on the host: stopped** (run `mlxf_kernel_k9a`, 2026-11-30 07:13 to 07:40, the M5 Ultra,
+  base `332c642`). Logs are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p4/` (below, `p4/`). **The stop**
+  is section 7's first: the recovery of the planted joint and view poses on the small fixture is above decision 12's
+  guessed ceilings. The cause is the objective's definition, not the code: the toy ends within 1.6e-5 of the
+  oracle's own minimiser in every case. Everything else of the phase is built and passes; the ruling is the one open
+  item.
+  - **Files.**
+    - The search: `mlxf_toy_pftc_shsrch_grad.f90` gained the type `pftc_shsrch_grad`, its batch entries and their
+      record.
+    - The fixture module gained the host calculators of a fixture, its evaluation points, the toy's and the oracle's
+      terms of an entry, and the measures of sections and terms. They moved from `polarft_cont_calc`'s tester, whose
+      results did not change by a bit (`p4/refactor_cont_calc.log`).
+    - `mlxf_toy_pftc_shsrch_grad_tester.f90` gained recovery, the transaction, repeatability, and the named-only
+      `pftc_shsrch_grad_n64`.
+    - `polarft_cont_calc`'s tester now calls the fixture's measures.
+    - The seam tester gained the new classes' cycles and refusals, and the off-state program their refusals.
+    - `mlxf_test_defs.f90` gained the batch record, `polar_cont_terms`, `POLAR_CONT_NPOINT`, the recovery's ceilings
+      and factor, and the middle fixture's frozen measures. The registry gained the row and the named-only name.
+    - `scripts/toy_mirror.txt` gained 15 lines; `polar.inf` and `doc/code_base_map.md` were updated.
+  - **What the search is.** `pftc_shsrch_grad` keeps SIMPLE's names, its transaction's constants and order, and its
+    rounding:
+    - the start through single precision, as `ospec%x`;
+    - the prior's centre as a stored shift, and its weight w = 1 / (2 sigma2 T);
+    - the rotation bounded to two cells either side of the seed;
+    - the first evaluation's cost kept as the seed's;
+    - the joint mode's relative stops at 1e-5 (factr 4.5e10);
+    - `lowest_cost` in single precision;
+    - the validity tests (finite, inside the limits within 64 epsilon(single), inside the disk, not below -1e-2), the
+      material improvement, and the demotion of a solution within 1e-3 of a bound's range.
+
+    The solve is the resumable engine on the bounded problem, with `opt_lm`'s stops. The differences, which the
+    ledger and the report declare:
+    - **The constructors take the calculators** instead of the builder: `new_fixed(pftc, lims, maxits)`,
+      `new_joint(pftc, lims, maxits)`, `new_joint_view(pftc, cont, lims, maxits)`. They drop `lims_init`,
+      `coarse_init` and `solver`, since the solver is always `lm`.
+    - **`minimize`** is the fixed-angle mode only (no discrete angle, no coarse grid). The seed's score `exp(-L)`
+      comes from the shift evaluator's loss, the same residual sum as SIMPLE's `gen_corr_for_rot_8_aln`.
+    - **The toy holds no posterior temperature**, so the joint mode's stops take SIMPLE's untempered branch.
+    - **No correlation route, no alternating mode, no L-BFGS-B.**
+    - **Additions:** `minimize_batch` and `minimize_joint_batch` (each solve to its end on one thread of a team, from
+      a copy of the object; a view solve sets its drawn reference on its own thread first), `get_solve_counts` and
+      `message`.
+  - **Acceptance 5, the transaction's branches: exact.** These pass in both builds (`p4/final_*_pftc_shsrch_grad.log`).
+    Each case returns the seed's cell, continuous index, shift and score bit for bit:
+    - a seed no solve improves materially (a prior of variance 1e-8 centred at a displaced seed);
+    - a solution pinned to a shift bound set 0.3 pixel inside the planted shift;
+    - a minimum three cells below the seed, beyond the rotation's bound;
+    - a solution outside a disk of 0.25 pixel, which is invalid;
+    - a particle with a NaN sample: invalid, score zero.
+  - **Acceptance 5, the recovery of planted poses: the stop.** The measures are against the planted pose, on seed 1
+    (*measured*, Debug and Release alike, `p4/first_debug.log`, `p4/final_*_pftc_shsrch_grad.log`):
+
+    | Solve | Shift | Rotation | Tilts |
+    | --- | --- | --- | --- |
+    | Shift | 1.3e-7 px | | |
+    | Joint | 3.65e-3 px | 4.52e-3 cells | |
+    | View | 4.06e-3 px | 5.51e-3 cells | 1.39e-3 rad |
+
+    Every solve improved on its start.
+    - **The ceilings** are *guessed* (decision 12): 1e-3 px, 1e-3 cells, 1e-4 rad.
+    - **The diagnostic** (`keep/diag/p4_recovery_diag.py`, run in a scratch copy, `p4/diag_recovery.log`). For each
+      particle it runs the oracle's own solve of SIMPLE's objective from the planted pose with tight stops (factr
+      10, pgtol 0).
+      - The oracle's minimiser lies 3.6e-4 to 3.65e-3 px, 1.6e-4 to 4.51e-3 cells and 1.2e-4 to 1.40e-3 rad from the
+        planted pose.
+      - The objective there is 7e-6 to 3.2e-4, not zero.
+      - The toy ends within 8.9e-6 px, 3.7e-6 cells (joint) and 1.6e-5 px, 5.9e-6 cells, 1.0e-5 rad (view) of the
+        oracle's minimiser.
+    - **The smallest case:** seed 1's joint fixture, particle 6. The oracle's minimiser is 3.65e-3 px and 4.51e-3
+      cells from the planted pose, with f = 3.2e-4 there; the toy is 8.9e-6 px from the oracle.
+    - **The cause.** The particle is planted a quarter cell off the grid with the in-plane rotation inside the frame
+      (the in-frame model). SIMPLE's objective at a fractional rotation is the Fourier interpolation of the grid's
+      objective (finding 3), whose minimum is not that pose.
+    - **On the middle fixture** (72 samples a half ring instead of 16) the same measure is 3.2e-4 px and 2.9e-4 cells
+      (joint), and 4.9e-4 px, 3.5e-4 cells and 2.2e-5 rad (view): within the guessed ceilings, so the gap shrinks
+      with the ring's sampling.
+    - Seeds 2 and 3 of the recovery were not run, and no recovery measure is frozen: `POLAR_CONT_REC_ERR` and
+      `POLAR_CONT_N64_REC_ERR` are zero. The middle fixture's recovery runs on seed 1 only until the ruling.
+  - **What the maintainer needs to decide** (the options):
+    - **(a) Recommended.** Judge a route's recovery against the oracle's reference solve of the same objective from
+      the planted pose. Decision 9 gives the oracle that solve "for recovery". Keep the guessed ceilings, freeze
+      seed 1's values, and judge seeds 2 and 3 at four times. Seed 1 measures 1.6e-5 or less, inside 1e-3 / 1e-3 /
+      1e-4. The gap between the oracle's minimiser and the planted pose is reported as the definition's (it bears on
+      decision 8 and H5).
+    - **(b)** Plant the joint and view particles at grid rotations, so that SIMPLE's minimum is the planted pose, and
+      keep recovery against it. This loses the fractional rotation that decision 12's quarter cell is there to
+      exercise.
+    - **(c)** Keep recovery against the planted pose with ceilings measured on seed 1. That means ceilings above the
+      guesses (about 5e-3 px and cells, 1.4e-3 rad on the small fixture), which only a ruling can set.
+
+    The recommendation is (a): the gate judges the route, its reference is the oracle's independent code, and the
+    quarter cell stays.
+  - **Acceptance 6** (decision 17) **holds on the host** (`p4/final_*_pftc_shsrch_grad.log`):
+    - Every solve of a batch of 64 (eight particles, eight starts) gives the same bits alone, in the batch on a team
+      of one, and twice on a team of four, for each of the three solves.
+    - The digests are equal over two invocations of the Release executable (`p4/digest_release_{1,2}.txt`): shift
+      D18C575019EDFCE7, joint 1D1A9A3B951B491B, view F8E36FDCD566046E.
+    - The engine fed the oracle's terms still ends at the oracle's solve bit for bit.
+  - **Acceptance 7 holds.**
+    - Sub-suite `seam` has 206 checks, 190 before. On each device: 1,000 cycles of the two classes leave the live
+      handles; the host cut refuses a Cartesian calculator whose references are on the device; and these are
+      refused with their messages: a calculator that does not exist, a prior without a positive variance, an empty
+      batch, a batch of another solve.
+    - `scripts/check_toy_offstate.sh --exec` passed in Debug and Release (`p4/offstate.log`). In a build without MLX
+      and FFTW, the sections report the MLX backend's refusal and the Cartesian calculator's, the evaluators are
+      refused for want of FFTW alone, and the search evaluates nothing.
+  - **The middle fixture** (`pftc_shsrch_grad_n64`, named only; `p4/n64_{debug,release}_seed1.log` and
+    `p4/n64_judged_{debug,release}.log`). The sections' and terms' measures were frozen on seed 1, before seeds 2 and 3
+    ran (*measured*; the larger of the two builds, rounded up at the third digit; ceiling 1e-4):
+
+    | Measure | Shift | Joint | View |
+    | --- | --- | --- | --- |
+    | Section | | | 2.37e-6 |
+    | Tilt derivatives | | | 2.06e-6 |
+    | Objective | 1.39e-7 | 4.72e-7 | 1.45e-6 |
+    | Gradient | 2.43e-7 | 2.39e-7 | 6.55e-7 |
+    | Matrix | 7.32e-8 | 7.03e-8 | 2.06e-7 |
+
+    Seeds 2 and 3 pass at twice these in both builds, in 64 s in Debug and 26 s in Release.
+  - **H2: evaluations a solve** (*measured*, the start's included):
+
+    | Fixture | Shift solve | Joint solve | View solve |
+    | --- | --- | --- | --- |
+    | Small | 4 | 4 | mean 7.6, largest 16 |
+    | Middle | 4 | mean 5.8, largest 13 | mean 9.6, largest 35 |
+
+    The shift bound of 7 holds. The view bound of 10 holds in the mean and not in the largest.
+  - **Planted violations** (`keep/plants/p4_plant.py`, `p4_plants.sh`, `p4/plants.log`):
+    - the rotation's bound taken from the grid's ends fails "a minimum beyond the rotation's bound two cells from the
+      seed is out of reach";
+    - the improvement test without the bound's test fails "a solution pinned to a shift bound is refused" (and the
+      rotation's case);
+    - a frozen coordinate released fails "the engine fed the oracle's terms ends within 1e-10 of the oracle's solve"
+      and its accepted steps (eight solves);
+    - a ledger line removed fails rule `mirror`;
+    - `use mlxf` in the search's host file fails rule `seam`.
+  - **Builds and gates** (`p4/final.log`, `p4/gate_{Debug,Release}.log`, from scratch with warnings as errors):
+    - 0 warnings in each.
+    - The fast gate fails 12 of 13 in both: `unit_kernels`, by exactly the five recovery assertions above (on seed 1
+      against the guessed ceilings) and nothing else.
+    - `scripts/check_tree.sh` passes (`p4/check_tree.log`).
+    - The identity set equals the base byte for byte (`keep/records/identity_p4/`).
+  - **Decisions taken under delegation:**
+    - The fixture module holds the measures and the host calculators, as the Cartesian fixture holds its own, so
+      that the named-only sub-suite and the fast one share them rather than copy them.
+    - The batch entries copy the search object once per thread before the team starts.
+    - The middle fixture's recovery stays on seed 1 until the ruling.
+  - **What it means, in short.** SIMPLE's three searches run on the host with its transaction and reproduce the
+    oracle's solves within 1.6e-5. They give the same bits alone, in a batch and on a team, and they refuse what
+    they should. The only open question is what a planted pose's solution is judged against: SIMPLE's objective
+    does not have its minimum at a pose planted a quarter cell off the grid.
+- **Phase 4, continued under ruling R1: stopped again** (2026-11-30 07:55 to 08:25, the M5 Ultra).
+  - **R1 is applied.** It is recorded in decision 12 and acceptance 5.
+    - Each route's recovery is judged against the oracle's reference solve of the same objective, in the toy's box,
+      from the planted pose. Its stops are factr 10, pgtol 0 and maxits 200 (`POLAR_CONT_REF_FACTR`,
+      `POLAR_CONT_REF_MAXITS`). The three solves are judged the same way, the shift solve included.
+    - The bias of the definition is printed per fixture and seed and gated by nothing: the minimiser's distance from
+      the planted pose, with the largest objective at both (`p4/r1_*.log`).
+  - **Seed 1, the frozen values** (`POLAR_CONT_REC_ERR`, `POLAR_CONT_N64_REC_ERR`; *measured*, the larger of the two
+    builds rounded up at the third digit; written before seeds 2 and 3 ran; logs `p4/r1_calib_{debug,release}_seed1.log`
+    and `p4/r1_n64_calib_{debug,release}_seed1.log`):
+
+    | Fixture | Shift solve | Joint solve | View solve |
+    | --- | --- | --- | --- |
+    | Small | 1.40e-7 px | 8.87e-6 px, 3.72e-6 cells | 1.57e-5 px, 9.45e-6 cells, 1.02e-5 rad |
+    | Middle | 1.86e-7 px | 2.22e-4 px, 1.91e-4 cells | 4.08e-4 px, 6.15e-5 cells, 1.60e-5 rad |
+
+    All are within R1's ceilings (1e-3 px, 1e-3 cells, 1e-4 rad).
+  - **The bias of the definition** (the oracle's minimiser against the planted pose; *measured*, the largest over
+    the fixture):
+
+    | Fixture, seed | Shift solve | Joint solve | View solve |
+    | --- | --- | --- | --- |
+    | Small, 1 | 5.7e-9 px | 3.65e-3 px, 4.51e-3 cells | 4.06e-3 px, 5.51e-3 cells, 1.40e-3 rad |
+    | Small, 2 | | 5.9e-4 px, 1.66e-3 cells | 9.5e-4 px, 1.92e-3 cells, 5.2e-4 rad |
+    | Small, 3 | | 2.59e-2 px, 3.37e-2 cells (objective 7.9e-4 at the planted pose, 7.3e-4 at the minimiser) | 2.69e-2 px, 3.09e-2 cells, 3.4e-3 rad |
+    | Middle, 1 | | 1.65e-4 px, 2.87e-4 cells | 2.94e-4 px, 3.46e-4 cells, 2.2e-5 rad |
+    | Middle, 2 | | 1.3e-4 px, 3.5e-4 cells | 2.5e-4 px, 5.2e-4 cells, 3.0e-5 rad |
+    | Middle, 3 | | 9.1e-5 px, 3.9e-4 cells | 7.5e-5 px, 3.1e-4 cells, 1.8e-5 rad |
+
+    The shift solve's minimiser is the planted pose to 8e-9 px on every fixture and seed, with an objective of 2e-15.
+  - **Seeds 2 and 3, the stop** (`p4/r1_judged_{debug,release}.log`, `p4/r1_n64_judged_{debug,release}.log`). Every
+    recovery number is within R1's ceilings. Several are above four times seed 1's frozen values, the judgement R1
+    fixed:
+
+    | Case | Build | Measured | 4 × frozen |
+    | --- | --- | --- | --- |
+    | Small joint, seed 2 | | 4.9e-5 px, 2.03e-4 cells | 3.5e-5, 1.49e-5 |
+    | Small joint rotation, seed 3 | | 2.39e-5 cells | 1.49e-5 |
+    | Small view, seed 2 | Release | 1.35e-4 px, 3.73e-4 cells, 7.27e-5 rad | 6.3e-5, 3.8e-5, 4.1e-5 |
+    | Small view, seed 3 | Debug | 2.73e-4 px, 4.48e-4 cells, 4.9e-5 rad | |
+    | Small view, seed 3 | Release | 1.4e-5 px, 9.4e-6 cells, 7.4e-6 rad | |
+    | Middle view rotation, seed 2 | | 3.53e-4 cells | 2.46e-4 |
+
+    Debug fails 9 checks of `pftc_shsrch_grad` and Release 6, and each build fails one of `pftc_shsrch_grad_n64`.
+    Nothing else fails.
+  - **The diagnostic** (`keep/diag/p4_r1_diag.py`, a scratch copy, Release, `p4/r1_diag.log`, 72 solves). The
+    oracle's objective at the toy's solution exceeds its value at the oracle's minimiser by at most 2.7e-9; most
+    exceed it by less than 1e-11.
+    - The toy forms the objective in single precision, as one plus the series (SIMPLE's self-term), so it resolves
+      the objective to about 1e-7. The toy is at the minimum to its arithmetic's resolution.
+    - Where the minimum is flat (the objective near 2e-6 at the minimiser), that resolution leaves the position free
+      by up to about 1e-4 cells. How far a solve lands therefore varies by particle and by build (single-precision
+      contraction).
+    - Seed 1's particles had sharp minima, so its frozen values are not representative of seeds 2 and 3.
+  - **The smallest case:** the small view fixture, seed 2, particle 8, Release. The objective at the minimiser is
+    2.0e-6, and the toy's solution exceeds it by 2.7e-9. The toy is 1.35e-4 px, 3.73e-4 cells and 7.27e-5 rad from the
+    minimiser, against 4 × frozen 6.3e-5, 3.8e-5 and 4.1e-5, and inside the ceilings.
+  - **What the maintainer needs to decide** (the options):
+    - **(a)** Judge recovery on every seed against R1's ceilings alone, with seed 1's values kept as reported
+      numbers. Every seed passes; the largest are 4.48e-4 cells and 7.27e-5 rad on the small fixture and 5.02e-4
+      cells on the middle one.
+    - **(b) Recommended, with (a).** Also judge the objective: the oracle's objective at the route's solution above
+      its value at the oracle's minimiser by at most 1e-6. That bound is *derived*: eight single-precision epsilons
+      of an objective of order one, the resolution of the toy's arithmetic. The measured largest is 2.7e-9. This
+      judges what a solve can determine, and keeps the positions' ceilings from being the only guard where a minimum
+      is flat.
+    - **(c)** Keep the four-times judgement, calibrated on further seeds that are not judged. This changes the
+      seeds, so it needs a ruling.
+
+    The recommendation is (b) with (a): the positions within the ceilings, and the objective within what single
+    precision resolves.
+  - **Sound:** everything else of Phase 4, as recorded in the first entry. The transaction is exact, repeatability
+    holds, the seam and the off-state checks pass, the middle fixture's sections and terms are frozen and judged, the
+    planted violations fail, and the identity bytes equal the base's.
+- **Phase 4, finished under ruling R2** (2026-11-30 08:05 to 08:15, the M5 Ultra). R2 is recorded in decision 12 and
+  acceptance 5.
+  - **The tester's judgement.** Every seed's recovery against the oracle's reference solve is held to the ceilings
+    alone. The oracle's objective at each solution is held within `POLAR_CONT_REC_OBJ_TOL` = 1e-6 of its minimum
+    (*derived*: eight single-precision epsilons of an objective of order one), on every seed and solve. Seed 1's
+    values stay in `POLAR_CONT_REC_ERR` and `POLAR_CONT_N64_REC_ERR`; they are printed beside each measure and gate
+    nothing.
+  - **The largest numbers** (*measured*; `p4/r2_{debug,release}.log`, `p4/r2_n64_{debug,release}.log`, gathered in
+    `p4/r2_table.txt`). Each is the largest over the fixture's particles; in brackets, the share of its ceiling.
+
+    | Fixture, solve | Seed | Debug | Release | Objective excess (Debug / Release) |
+    | --- | --- | --- | --- | --- |
+    | Small shift | 1, 2, 3 | 1.4e-7, 1.6e-7, 1.3e-7 px | the same | at most 1.6e-14 |
+    | Small joint | 1 | 8.9e-6 px, 3.7e-6 cells | the same | 7.1e-11 / 7.1e-11 |
+    | Small joint | 2 | 4.9e-5 px, 2.03e-4 cells (0.20) | the same | 2.3e-9 / 2.3e-9 |
+    | Small joint | 3 | 2.7e-5 px, 2.4e-5 cells | the same | 2.9e-10 / 2.9e-10 |
+    | Small view | 1 | 1.2e-5 px, 9.4e-6 cells, 6.3e-6 rad | 1.6e-5 px, 5.9e-6 cells, 1.0e-5 rad | 2.4e-10 / 5.8e-10 |
+    | Small view | 2 | 8.4e-5 px, 1.60e-4 cells, 4.55e-5 rad (0.46) | 1.35e-4 px, 3.73e-4 cells, 7.27e-5 rad (0.73) | 1.6e-9 / 2.7e-9 |
+    | Small view | 3 | 2.73e-4 px, 4.48e-4 cells (0.45), 4.87e-5 rad (0.49) | 1.4e-5 px, 9.4e-6 cells, 7.4e-6 rad | 1.2e-8 / 1.2e-10 |
+    | Middle shift | 1, 2, 3 | 1.8e-7, 2.0e-7, 2.0e-7 px | 1.9e-7, 2.0e-7, 2.0e-7 px | at most 2.4e-14 |
+    | Middle joint | 1 | 2.22e-4 px, 1.91e-4 cells | the same | 2.9e-8 / 3.0e-8 |
+    | Middle joint | 2 | 2.1e-5 px, 3.9e-5 cells | the same | 9.7e-11 / 9.7e-11 |
+    | Middle joint | 3 | 3.36e-4 px, 5.02e-4 cells (0.50) | 3.53e-4 px, 5.02e-4 cells (0.50) | 4.5e-8 / 8.7e-8 |
+    | Middle view | 1 | 4.08e-4 px, 6.1e-5 cells, 1.6e-5 rad | 4.07e-4 px, 6.1e-5 cells, 1.6e-5 rad | 3.4e-8 / 3.4e-8 |
+    | Middle view | 2 | 2.18e-4 px, 3.53e-4 cells, 2.6e-5 rad | the same | 9.5e-9 / 9.5e-9 |
+    | Middle view | 3 | 1.5e-5 px, 1.5e-5 cells, 2.3e-6 rad | 1.5e-5 px, 1.2e-5 cells, 2.4e-6 rad | 7.6e-11 / 6.2e-11 |
+
+    - The closest to a ceiling is the small view fixture's tilts on seed 2 in Release, 7.27e-5 of 1e-4 (0.73). Part
+      B's devices are judged by the same ceilings.
+    - The largest objective excess is 8.7e-8 (middle joint, seed 3, Release), 0.087 of its bound.
+  - **R2's planted violation.** A solve stopped after one iteration of the engine (`early_stop` in
+    `keep/plants/p4_plant.py`; Debug; `p4/plant_early_stop.log`) fails "the oracle's objective at the solution within
+    its bound of the minimum" for every solve and seed, with excesses of 3.9e-3 to 0.43. The positions' ceilings fail
+    too.
+  - **Builds and gates** (`p4/final.log`, Debug and Release from scratch with warnings as errors):
+    - 0 warnings in each, and the fast gate 13 of 13 in both (39.4 s and 18.9 s).
+    - The three new sub-suites take 0.30 s in Release, within decision 15's 3.0 s.
+    - `scripts/check_tree.sh` passes (`p4/check_tree.log`).
+    - `pftc_shsrch_grad_n64` passes all three seeds in both builds (104 s and 38 s).
+    - The counts are Phase 3's with `pftc_shsrch_grad` at 148 and `seam` at 206; `registry` reads 37, within its
+      spread.
+    - The identity set equals the base byte for byte, and the off-state program passed `--exec`
+      (`keep/records/identity_p4/`).
+  - **Exit:**
+    - Acceptance 5 on the host: the transaction's branches are exact (first entry), and the planted poses are
+      recovered against the oracle's minimiser within the ceilings and the objective's bound on every seed (R1, R2).
+    - Acceptance 6 on the host (first entry).
+    - Acceptance 7 (first entry).
+    - `scripts/check_toy_offstate.sh --exec` passes.
+    - H2's numbers are in the first entry: shift 4, joint 4 to 5.8, view mean 7.6 to 9.6 with a largest of 16 to 35.
+    - All Part A's planted violations of Phase 4 fail their named checks, R2's among them.
+  - **What it means, in short.** The host route of all three solves is complete. Each recovers the oracle's
+    minimiser to within what single precision resolves, and it gives the same bits whether a solve runs alone, in
+    a batch or on a team. SIMPLE's interpolated objective puts that minimiser up to 3e-2 px from a quarter-cell
+    planted pose on the small fixture, the bias Part B's decision 8 probe will weigh.
+- **Phase 5, the host's times and the hold** (run `mlxf_kernel_k9a`, 2026-11-30 08:18 to 08:50, the M5 Ultra, base
+  `332c642`). Logs are under `~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p5/` (below, `p5/`).
+  - **Files.**
+    - New: `src/test/bench/mlxf_bench_polar_solve.f90` (`bench_polar_solve`, suites `time` and `stages`) and the report
+      `doc/implementation_notes/completed/mlxf_kernel_k9a_report.md`.
+    - Edited:
+      - `mlxf_polar_cont_fixture.f90`: the bench fixture, box 160, 182 samples a half ring, shells 2 to 62, 1,000
+        references, 64 particles;
+      - `mlxf_test_registry.f90`: the bench's name and branch;
+      - `bench.inf` and `doc/code_base_map.md`;
+      - the families note (section 2a's row, section 8's row K9);
+      - the modes note (decision 7's outcome);
+      - `doc/policies/toy_example_policy.md` and `doc/policies/test_environment_policy.md`.
+    - The fixture module's file-table row gained Phase 5 before its edit; the bench fixture is the timings'.
+    - The roadmap, the index and the history are the controller's; their text is in the report.
+  - **The timed steps** (Release only, `keep/p5_timed.sh`; each invocation's log `p5/timed/run1_*.log` holds `uptime`
+    and the processes above 5 % CPU before and after; summary `p5/timed_run1.log`). Every step started at a one-minute
+    load of at most 4: one waited 30 s, the others none; the largest load at a start was 4.07. No step is marked
+    loaded, so none was repeated. Nothing else of the run's own ran meanwhile, and the fixture (about 70 s a step) is
+    made before each clock.
+  - **Solves a second on the host backend at the bench fixture** (*measured*, one invocation each):
+
+    | Solve | 1 thread | 10 threads | 30 threads | Evaluations a solve | Sections a solve |
+    | --- | --- | --- | --- | --- | --- |
+    | Shift (19,200 solves) | 9,903 | 88,594 | 192,118 | 4.0 (largest 4) | none |
+    | Joint (1,920 solves) | 533 | 4,668 | 11,046 | 6.80 (largest 18) | none |
+    | View (1,920 solves) | 71.0 | 541 | 1,159 | 11.64 (largest 61) | 11.64 |
+
+    The shift solve's 30-thread run lasts 0.10 s.
+  - **Each evaluation with and without its matrix** (*measured*, one thread, 200 repetitions, `p5/timed/run1_stages.log`):
+
+    | Evaluation | Without the matrix | With the matrix | Ratio |
+    | --- | --- | --- | --- |
+    | Shift | 18.1 us | 25.0 us | 1.38 |
+    | Joint | 218 us | 247 us | 1.13 |
+    | View (cached section) | 454 us | 653 us | 1.44 |
+
+    - The joint matrix's per-sample terms cost 133 us once a solve.
+    - The view's cut costs 483 us.
+    - The ratio of an evaluation with the matrix to one without is decision 19's break-even.
+  - **The shares of a view evaluation** (H1):
+    - The transforms, timed on FFTW's plans of the evaluation's shapes, take 352 us: 0.77 of an evaluation without
+      the matrix. The products and sums take the other 0.23.
+    - The cut is 0.52 of an evaluation that cuts.
+    - The matrix is 0.30 of an evaluation with it.
+    - A view solve cuts a section at almost every evaluation (11.64 sections for 11.64 evaluations), because the
+      tilts change at every trial. The cut is therefore half of nearly every evaluation, not of the first alone.
+  - **H6:** the matrix adds 44 % to a view evaluation (*measured*; *derived* at most 30 %) and 38 % to a shift
+    evaluation when it is formed (*derived* under 10 %).
+    - The shift solve forms it once per rotation, so a solve of 4 evaluations pays about 10 % (*derived*).
+    - By SIMPLE's recorded counts (view 53 to 56 evaluations under L-BFGS-B against 10 to 15 under `lm`; joint 19
+      against 4), `lm` stays the cheaper solver of the view and joint solves on the host.
+    - The shift solve is decided by the evaluations a solve (5.5 to 7.2 against 5.3 to 11.5).
+  - **Gates** (`p5/gates.log`):
+    - Debug and Release from scratch with warnings as errors, 0 warnings in each, and the fast gate 13 of 13 in both
+      (39.7 s and 16.9 s; the three new sub-suites take 0.26 s in Release, within decision 15's 3.0 s)
+      (`p5/gates_build.log`).
+    - `scripts/check_embed.sh` passed (`p5/gates_check_embed.log`).
+    - `scripts/check_toy_offstate.sh --exec` passed (`p5/gates_offstate.log`).
+    - `scripts/check_install.sh build_release --require-gpu` passed (`p5/gates_check_install.log`).
+    - `scripts/release_gate.sh --allow-dirty` passed: `332c642-dirty`, Debug and Release on the M5 Ultra, 139 s
+      (`p5/gates_release_gate.log`). Its ignored build tree in the checkout was deleted afterwards.
+    - `scripts/check_tree.sh` passed (`p5/check_tree.log`).
+    - The counts are Phase 4's (`registry` within its spread).
+    - The identity set equals the base byte for byte (`keep/records/identity_p5/`).
+    - `git status` shows file-table paths only.
+  - **Decisions taken under delegation:**
+    - The bench's sizes: 19,200 shift solves and 1,920 joint and view solves, so that a run lasts about a second or
+      more on 30 threads. The shift solve's 30-thread run lasts 0.10 s even so.
+    - The transforms' share of a view evaluation is timed on FFTW plans of its shapes in the bench, so that no timer
+      enters the toy.
+    - The release gate's ignored build tree was deleted from the checkout.
+  - **Exit:**
+    - The report exists with what the hold needs: the interfaces, the differences from SIMPLE, the times and shares,
+      the break-even ratios, H1, H2 and H6, and the questions reserved to the maintainer.
+    - Every gate of section 5 passes.
+    - `git status` shows file-table paths only.
+  - **What it means, in short.** The host route of the polar continuous solve is complete, judged and timed. A view
+    solve on one thread takes about 14 ms, half of it in cutting sections, which move at every trial. The matrix
+    costs a third more an evaluation, far less than L-BFGS-B's recorded extra evaluations would.

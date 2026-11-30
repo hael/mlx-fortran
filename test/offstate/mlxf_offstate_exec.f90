@@ -10,7 +10,8 @@
 ! fixture), which a team of four fills with the same bytes. The classic strategies run on the host route for both
 ! objectives and every reduction, write their lines, find a team's bytes, and the MLX backend's batch reports its
 ! calculator's refusal. The host transform's stub refuses a plan, the polar calculator FFTW's transform (l_fft), and
-! the projector its host backend, for want of FFTW alone.
+! the projector its host backend, for want of FFTW alone. The polar continuous solve's sections and searches report
+! their calculators' refusals and evaluate nothing.
 ! Exit status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
@@ -27,6 +28,8 @@ use mlxf_toy_cartft_calc,            only: cartft_calc
 use mlxf_toy_cartft_pose_opt,        only: cartft_pose_opt
 use mlxf_toy_lm_solver,              only: lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_cartft_lm_quadratic,    only: cartft_lm_quadratic
+use mlxf_toy_polarft_cont_calc,      only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,       only: pftc_shsrch_grad
 use mlxf_toy_reconstructor,          only: reconstructor
 use mlxf_toy_matcher_3drec,          only: calc_3Drec
 use mlxf_reconstructor_host_fixture, only: make_reconstructor_host_builder, write_reconstructor_host_table
@@ -56,6 +59,12 @@ type(cartft_calc)          :: cftc
 type(cartft_pose_opt)      :: popt
 type(cartft_pose_batch)    :: pb
 type(cartft_lm_quadratic)  :: quad
+type(polarft_cont_calc)    :: pcont
+type(pftc_shsrch_grad)     :: psrch
+real(real32)               :: pcxy(3), plims(3, 2)
+real(real64)               :: prot
+integer                    :: pirot
+logical                    :: pvalid
 type(lm_state)             :: lst
 type(lm_options)           :: lopt
 real(real64)               :: qa(5, 5), qf, qg(5)
@@ -171,6 +180,32 @@ pb%shift  = reshape([0._real64, 0._real64], [2, 1])
 call popt%refine_pose_batch(cftc, pb)
 call check(pb%passes(1) == 0, 'cartft_pose_opt evaluates nothing on a refused calculator')
 call popt%kill()
+call cftc%kill()
+! the polar continuous solve: its sections refuse the MLX backend's polar calculator (refused here) and a Cartesian
+! calculator refused for want of FFTW, the continuous evaluators are refused for want of FFTW alone, and the searches,
+! made without MLX, evaluate nothing on a calculator without them
+call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.true.), 2, [1, 2], [1, 2])
+call pcont%new(pftc, cftc)
+call check(index(pcont%message(), 'does not exist') > 0, 'polarft_cont_calc reports the MLX backend''s refusal: '// &
+    &pcont%message())
+call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.false.), 2, [1, 2], [1, 2])
+call pftc%new_grad_work()
+call check(index(pftc%message(), 'need FFTW') > 0, 'the continuous evaluators are refused only for want of FFTW: '// &
+    &pftc%message())
+call cftc%new(1, 16, 2, params=parameters(l_mlx=.false.))
+call pcont%new(pftc, cftc)
+call check(index(pcont%message(), 'does not exist') > 0, 'polarft_cont_calc reports the Cartesian calculator''s '// &
+    &'refusal: '//pcont%message())
+plims(:, 1) = [-1._real32, -1._real32, 1._real32]
+plims(:, 2) = [1._real32, 1._real32, real(2 * PH_PFTSZ, real32)]
+call psrch%new_joint(pftc, plims, 10)
+call check(len(psrch%message()) == 0, 'pftc_shsrch_grad is made without MLX: '//psrch%message())
+call psrch%set_indices(1, 1)
+pcxy = psrch%minimize_joint(pirot, [0._real32, 0._real32], .false., prot, evaluation_valid=pvalid, irot_in=1)
+call check(.not. pvalid .and. pirot == 1, 'pftc_shsrch_grad evaluates nothing without the continuous evaluators')
+call psrch%kill()
+call pcont%kill()
+call pftc%kill()
 call cftc%kill()
 ! the resumable solve on a quadratic 1/2 (x - m)^T A (x - m) evaluated here, from the origin
 qa = QOFF

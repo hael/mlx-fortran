@@ -24,12 +24,15 @@ mlxf_toy_eul_prob_tab_utils host
 mlxf_toy_lm_solver host
 mlxf_toy_pcg_solver host
 mlxf_toy_pcg_solver_mlx device
+mlxf_toy_pftc_shsrch_grad host
 mlxf_toy_polarft_block host
 mlxf_toy_polarft_block_mlx glue
 mlxf_toy_polarft_calc host
+mlxf_toy_polarft_cont_calc host
 mlxf_toy_polarft_core host
 mlxf_toy_polarft_core_mlx glue
 mlxf_toy_polarft_corr host
+mlxf_toy_polarft_grad host
 mlxf_toy_polarft_memo host
 mlxf_toy_polarft_memo_mlx glue
 mlxf_toy_polarft_shiftmap host

@@ -76,6 +76,22 @@ type :: polarft_memo_work
     complex(real32), pointer, contiguous :: rc(:,:) => null()
 end type polarft_memo_work
 
+! one thread's work of the continuous evaluators (SIMPLE's heap_vars with cmat_joint_many, cmat2_many and
+! crmat1_many), the transform buffers allocated by FFTW: the full rings of 3 nk columns (the shifted ring and its two
+! shift columns), of nk columns, and the real rings with their bins; the series' coefficients, the shift matrices in
+! single and double precision, the joint matrix's terms of the loaded reference (joint_curv_8) and the shift
+! search's reference in double precision (pft_ref_aln_8), each with the reference and parity it holds
+type :: polarft_grad_work
+    complex(real32), pointer, contiguous :: cjoint(:,:) => null()
+    complex(real32), pointer, contiguous :: cmat(:,:)   => null()
+    real(real32),    pointer, contiguous :: r(:,:)      => null()
+    complex(real32), pointer, contiguous :: rc(:,:)     => null()
+    complex(real32), allocatable         :: coeffs(:,:), vcoeffs(:,:), shmat(:,:)
+    complex(real64), allocatable         :: shmat_8(:,:), shvec(:), pft_ref_aln_8(:,:)
+    real(real64),    allocatable         :: joint_curv_8(:,:,:)
+    integer                              :: jc_iref = 0, jc_ieo = 0, aln_iref = 0, aln_ieo = 0
+end type polarft_grad_work
+
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. pfts_refs, pfts_ptcls and ctfmats are
 ! staging of POLARFT_STAGE_N sections: they hold what the setters were given (stage_ref: the reference and its
 ! parity; stage_ptcl: the batch slot; l_stage_pft: the section came) until the staging fills or the next
@@ -191,6 +207,17 @@ type :: polarft_calc
     class(device_work),       allocatable :: ws(:)
     logical        :: l_prep_prof             = .false.
     real(real64)   :: prep_s(NPREP_CALC)      = 0._real64
+    ! the continuous evaluators': SIMPLE's argument transfer constants (all shells and shell one), the resident
+    ! rings they read (references by parity, the batch's particles and CTFs), kept from new_grad_work on, and each
+    ! thread's work with the plans the team shares (GRAD_C2C3, GRAD_C2C1, GRAD_R2C)
+    real(real64),            allocatable :: argtransf(:,:)
+    real(real64),            allocatable :: argtransf_shellone(:)
+    logical                              :: l_rings                 = .false.
+    complex(real32),         allocatable :: refs_rings(:,:,:,:)
+    complex(real32),         allocatable :: ptcl_rings(:,:,:)
+    real(real32),            allocatable :: ptcl_ctfs(:,:,:)
+    type(polarft_grad_work), allocatable :: gwork(:)
+    type(fftw_plan),         allocatable :: gplans(:)
   contains
     ! core
     procedure :: new
@@ -240,6 +267,14 @@ type :: polarft_calc
     procedure :: stage_seconds
     ! correlations
     procedure :: gen_objfun_vals
+    ! continuous evaluations
+    procedure :: new_grad_work
+    procedure :: gen_sect_euclid_grad_at_angle
+    procedure :: gen_raw_euclid_grad_at_angle
+    procedure :: load_ref_joint_curv_8
+    procedure :: gen_joint_curv_at_angle
+    procedure :: load_ref_aln_8
+    procedure :: gen_shift_curv_for_rot_8_aln
     ! shift maps
     procedure :: new_shiftmap
     procedure :: setup_shiftmaps
@@ -814,6 +849,76 @@ interface
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(4)
     end function shiftmap_seconds
+
+    ! ---- continuous evaluations ----
+
+    ! the continuous evaluators' set-up on the host (serial, before any evaluation): the argument transfer
+    ! constants, the resident rings (the setters keep references, particles and CTFs from here on) and one work per
+    ! thread of the team, with FFTW's plans; refused without FFTW or with references already set
+    module subroutine new_grad_work( self )
+        class(polarft_calc), intent(inout) :: self
+    end subroutine new_grad_work
+
+    ! the work and plans released; the resident rings and the constants with them
+    module subroutine kill_grad_work( self )
+        class(polarft_calc), intent(inout) :: self
+    end subroutine kill_grad_work
+
+    ! the Euclidean loss of particle iptcl against a supplied section and its two tilt derivatives, at the shift
+    ! shvec and the fractional rotation index rotind_frac: f, its gradient (shift x, shift y, rotation, tilt x, tilt
+    ! y) and, when present, the Gauss-Newton matrix; NaN when refused
+    module subroutine gen_sect_euclid_grad_at_angle( self, iptcl, sect, dsect, shvec, rotind_frac, f, grad, curv )
+        class(polarft_calc),    target, intent(inout) :: self
+        integer,                intent(in)            :: iptcl
+        complex(real32),        intent(in)            :: sect(self%pftsz, self%kfromto(1):self%kfromto(2))
+        complex(real32),        intent(in)            :: dsect(self%pftsz, self%kfromto(1):self%kfromto(2), 2)
+        real(real64),           intent(in)            :: shvec(2), rotind_frac
+        real(real64),           intent(out)           :: f, grad(5)
+        real(real64), optional, intent(out)           :: curv(5, 5)
+    end subroutine gen_sect_euclid_grad_at_angle
+
+    ! the Euclidean loss of particle iptcl against reference iref of its half at the shift shvec and the fractional
+    ! rotation index rotind_frac, and its gradient (shift x, shift y, rotation); NaN when refused
+    module subroutine gen_raw_euclid_grad_at_angle( self, iref, iptcl, shvec, rotind_frac, f, grad )
+        class(polarft_calc), target, intent(inout) :: self
+        integer,             intent(in)            :: iref, iptcl
+        real(real64),        intent(in)            :: shvec(2), rotind_frac
+        real(real64),        intent(out)           :: f, grad(3)
+    end subroutine gen_raw_euclid_grad_at_angle
+
+    ! the joint matrix's per-sample terms of reference iref of particle iptcl's half (|u|**2, Im(conj(u) u'),
+    ! |u'|**2 with u' the ring derivative) into the calling thread's work, once per solve
+    module subroutine load_ref_joint_curv_8( self, iref, iptcl )
+        class(polarft_calc), target, intent(inout) :: self
+        integer,             intent(in)            :: iref, iptcl
+    end subroutine load_ref_joint_curv_8
+
+    ! the joint objective's Gauss-Newton matrix at the shift and fractional rotation index, from the terms
+    ! load_ref_joint_curv_8 loaded for this reference; NaN when they are another reference's
+    module subroutine gen_joint_curv_at_angle( self, iref, iptcl, shvec, rotind_frac, curv )
+        class(polarft_calc), target, intent(inout) :: self
+        integer,             intent(in)            :: iref, iptcl
+        real(real64),        intent(in)            :: shvec(2), rotind_frac
+        real(real64),        intent(out)           :: curv(3, 3)
+    end subroutine gen_joint_curv_at_angle
+
+    ! reference iref of particle iptcl's half, in double precision, into the calling thread's work for the shift
+    ! search
+    module subroutine load_ref_aln_8( self, iref, iptcl )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: iref, iptcl
+    end subroutine load_ref_aln_8
+
+    ! the shift search's loss at grid rotation irot and shift shvec against the loaded reference, its gradient and,
+    ! when present, its matrix (which does not depend on the shift); NaN when the loaded reference is another
+    module subroutine gen_shift_curv_for_rot_8_aln( self, iref, iptcl, shvec, irot, f, grad, curv )
+        class(polarft_calc),    target, intent(inout) :: self
+        integer,                intent(in)            :: iref, iptcl
+        real(real64),           intent(in)            :: shvec(2)
+        integer,                intent(in)            :: irot
+        real(real64),           intent(out)           :: f, grad(2)
+        real(real64), optional, intent(out)           :: curv(2, 2)
+    end subroutine gen_shift_curv_for_rot_8_aln
 end interface
 
 ! MLX: the glue procedures, private to the class. A host procedure's whole knowledge of the device is a guarded
