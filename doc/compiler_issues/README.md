@@ -1,7 +1,8 @@
 # Compiler issues the library works around
 
 Reproducers of gfortran defects the repository works around: issues 1 to 5 bear on the handle model
-(`doc/policies/binding_contract_policy.md`, "Lifetime", the unsupported uses), issue 6 on test code. Each `.f90` file stands alone and states
+(`doc/policies/binding_contract_policy.md`, "Lifetime", the unsupported uses), issue 6 on test code, issue 7 on a
+warning of GNU Fortran 14.0 to 14.2. Each `.f90` file stands alone and states
 the standard's requirement, the expected output and the output observed, with the date and the compiler. The
 library depends on no fix, and no gate pins a defect: a compiler that fixes one must not fail the build.
 
@@ -145,6 +146,26 @@ C4 (1000 rounds of `[a, exp(b)]`, `[a, b*2.0]` or `v = exp(a)` keep 1000 handles
   assumed-size actual draws a compile-time warning, an error under `-Werror`). When the compiler is fixed, the
   guard stops failing: that is the signal to revisit this entry. The binding policy's section 4 states the limit.
 
+### 7. GNU Fortran 14.0 to 14.2 warn of uninitialized bounds where an unallocated component is assigned
+
+- **File:** `gfortran_uninitialized_alloc_component_assignment.f90` (found 2026-11-29 on GitHub's Ubuntu 24.04
+  runner, GNU Fortran 14.2.0, whose build with warnings as errors stopped there; reproduced the same day on
+  Ubuntu 26.04, x86-64, with that compiler's packages unpacked beside 14.3.0 and 15.2.0).
+- **Standard:** F2018 10.2.1.3: an intrinsic assignment to an unallocated allocatable variable, here a
+  component of a function result, allocates it with the shape of the expression. Nothing is read before it is
+  set.
+- **Expected:** no warning; the program prints `bounds: 1 2 3 4`.
+- **Observed:** the program prints the same, and 14.2.0 reports `'spec.lower.dim[0].lbound' is used
+  uninitialized [-Wuninitialized]` and the like for the upper bound and the offset of each component, at `-O0`
+  and at `-O3`. 14.3.0 and 15.2.0 report nothing at either. A compile-time diagnostic only: no wrong code.
+- **Related:** not searched; nothing to file, later releases of the same series being silent.
+- **Where the repository meets it:** everywhere a record is filled, 38 lines of 15 files on 2026-11-29, four of
+  them in the library (`section` of `mlxf_ops_index.f90`, `norm_spec` of `mlxf_linalg_matrix.f90`,
+  `sample_spec` of `mlxf_random.f90`). `cmake/CompilerConfig.cmake` adds `-Wno-uninitialized` for a GNU
+  Fortran older than 14.3 and for no other; the code keeps the plain assignment. GNU Fortran 15.2 raises the
+  same diagnosis in a few places of its own (a component assigned again inside a loop): those are cleared in
+  the code, with an explicit allocation.
+
 ## Trunk check and proposed reports, 2026-11-22
 
 The five standalone files were compiled and executed on Compiler Explorer's x86-64 Linux gfortran trunk,
@@ -248,3 +269,4 @@ ASSIGNED finalization tracker. The owner files reports; none has been filed by t
 | 4 | Fixed on tested trunk snapshot | (none needed for this case) | | |
 | 5 | Related to PR 128856; file as new | (pending) | | |
 | 6 | Not yet searched | (pending) | | |
+| 7 | Not raised by 14.3 and later; nothing to file | (none needed) | | |

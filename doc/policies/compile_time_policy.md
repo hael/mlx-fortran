@@ -20,7 +20,10 @@ SIMPLE fast.
   (`cmake/CompilerConfig.cmake`); nothing is written into `CMAKE_Fortran_FLAGS*` with `FORCE`, so a user or
   an embedding project keeps its own flags.
 - **No per-file compile options** for library sources. Warnings are fixed in the code; the tree builds with
-  zero warnings in Debug and Release; `MLXF_WERROR` turns them into errors for the CI.
+  zero warnings in Debug and Release; `MLXF_WERROR` turns them into errors for the CI. A warning is turned off
+  only where the compiler is wrong about standard code the tree writes everywhere, in `mlxf_build_flags`, with
+  the reason beside it: `-Wno-maybe-uninitialized` in every build, and `-Wno-uninitialized` for GNU Fortran
+  before 14.3 alone (`doc/compiler_issues`, issue 7), which later compilers keep.
 - **Release is `-O3`.** The Fortran side is glue around MLX; a new global optimisation flag needs a
   run-time benchmark that shows a gain.
 - **Lean imports.** Import with `use ..., only:` and only what the module itself needs; an import used

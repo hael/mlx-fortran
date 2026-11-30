@@ -52,6 +52,11 @@ set(_mlxf_fortran_options
     $<$<BOOL:${MLXF_WERROR}>:-Werror>
     $<$<CONFIG:Release>:-O3>
     $<$<CONFIG:Debug>:-O0;-g;-fbacktrace;-Wuninitialized;-Wunused>
+    # GNU Fortran before 14.3 reports the intrinsic assignment to an unallocated allocatable component of a
+    # local variable or function result as a use of the component's uninitialized bounds, wherever one is
+    # written (doc/compiler_issues, issue 7); 14.3 and later do not and keep the warning. After the Debug
+    # options, which name it.
+    $<$<VERSION_LESS:${CMAKE_Fortran_COMPILER_VERSION},14.3>:-Wno-uninitialized>
     # On macOS the GFortran 16 debug runtime has crashed under pointer and array-temps checks on
     # C-interoperable pointers (SIMPLE); bounds, do and mem stay on there.
     $<$<AND:$<CONFIG:Debug>,$<PLATFORM_ID:Darwin>>:-fcheck=bounds,do,mem>
