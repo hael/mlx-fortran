@@ -22,7 +22,9 @@ admission rules; `doc/architecture_principles.md`, section 7).
 - A planted violation must exercise the rule it targets: a gate whose expected value the code reaches by
   another path (a draw that lands on the first minimum by itself) passes a broken rule. Plant where only the
   rule decides the outcome, and show the plant fails.
-- Every random draw from a fixed seed (`set_fixed_seed`, and MLX's own key for MLX draws).
+- Every random draw from a fixed seed, and from the test library's own generator: `seeded_random` after
+  `set_fixed_seed` (`mlxf_test_random`), never the intrinsic `random_number`, whose sequence belongs to the
+  runtime library the program loads (rule `ownrandom`); MLX's own key for MLX draws.
 - A fixture is the same in every build type: compute its single-precision values in double precision and
   round once (`real(a + b*x, real32)` with `a`, `b`, `x` real64). Single-precision `a + b*x` is contracted to
   a fused multiply-add at `-O3` and not at `-O0`, so the fixture, and any bound calibrated on it, would

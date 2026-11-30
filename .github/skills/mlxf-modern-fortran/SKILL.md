@@ -85,7 +85,8 @@ holds is `doc/architecture_principles.md`; `scripts/check_tree.sh` checks what r
   case (Fortran is case-insensitive: `MLXF_VERSION_STRING` against `mlxf_version_string` broke the first
   build). Rename on import where a dummy would shadow a constant.
 - No module-level mutable state beyond the register's list (the handle registry, the last error, the
-  initialisation flag; the test library's totals): `check_rules.py`, rule `state`, with its ledger.
+  initialisation flag; the test library's totals and its random sequence): `check_rules.py`, rule `state`,
+  with its ledger.
 - Before writing a small helper, look for its owner: a second copy of a routine is a defect.
 
 ## Naming
