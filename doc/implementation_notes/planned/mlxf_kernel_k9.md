@@ -2,11 +2,17 @@
 
 Status, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
-[the modes note](mlxf_modes_and_integration.md); it waits for its commit and the go. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
+[the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
+launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
 GPU and the only machine that builds the library), one at a time: Part A, the oracle and the host route, then a
 hold for the maintainer's read; Part B, the device and the workflows. Base: the commit that holds this plan (each
 run pins its hash in its first phase); the draft was checked against `11449a4` (the merge `e52746a` of the same
-evening, the Blackwell session's branch, touches no file of this plan's table but `README.md`). SIMPLE is read at `211c6a24d`
+evening, the Blackwell session's branch, touches no file of this plan's table but `README.md`). The commit
+that holds the plan, `afae8d1`, also holds the Blackwell follow-up, which was read against this plan on
+2026-11-29: it rewrote the CUDA source of the fused pose kernel in `mlxf_toy_cartft_workspace_fused.f90` under a
+new rule of the static gate, `kcontract`, added the rule `xfail` with its list in `mlxf_test_defs.f90`, a tester
+of the test utilities in the registry, and a series file and a seed per mode in `scripts/run_workflow.sh`. None
+of it changes a decision; section 9's table names what Part B does with the two rules. SIMPLE is read at `211c6a24d`
 with `git -C ~/src/SIMPLE show 211c6a24d:<path>` only and never edited. The mirror ledger's pin is `28c753993`;
 of the SIMPLE files this plan reads, only `simple_pftc_shsrch_grad.f90` differs between the two commits (26
 lines), and `simple_lm_solver.f90`, `simple_opt_lm.f90`, `simple_polarft_cont_calc.f90`, `simple_polarft_corr.f90`,
@@ -486,7 +492,7 @@ a commit message without an attribution line that names every new file.
 | `src/test/oracles/mlxf_oracle_polar_cont.f90` (new) | the oracle of decision 9 | 1 |
 | `src/test/oracles/mlxf_oracle_polar_cont_tester.f90` (new) | sub-suite `oracle_polar_cont` | 1 |
 | `src/test/oracles/oracles.inf` | the folder's description | 1 |
-| `src/test/framework/mlxf_test_defs.f90` | the records of the solves and their batch, the entries, the frozen values, the workflows' rows | 1, 2, 3, 4, 11, 13, 14 |
+| `src/test/framework/mlxf_test_defs.f90` | the records of the solves and their batch, the entries, the frozen values, the bench's records, the workflows' rows | 1, 2, 3, 4, 5, 11, 13, 14 |
 | `src/test/toys/cartft/mlxf_toy_lm_solver.f90` | only if the bounded problem needs a default the type lacks; the pose problem's behaviour unchanged | 1 |
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90` (new) | host: the bounded problem (Phase 1), type `pftc_shsrch_grad` (Phase 4), its lockstep batch (Phase 11) | 1, 4, 11 |
 | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_calc_mlx.f90` | `gather_ref`, `gather_ref_batch` | 2, 11 |
@@ -503,12 +509,12 @@ a commit message without an attribution line that names every new file.
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` and `pftc_shsrch_grad_n64` | 4, 11, 13 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the new cycles and refusals | 4, 11 |
 | `src/test/toys/polar/mlxf_toy_*.f90`, `src/test/toys/cartft/mlxf_toy_*.f90` (new, decision 18) | submodules past the size rule | 2, 3, 4, 11, 13 |
-| `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 12 |
+| `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 5, 12 |
 | `src/test/bench/mlxf_bench_polar_solve.f90` (new) | `bench_polar_solve` | 5, 12, 13 |
 | `src/test/bench/mlxf_bench_workflow.f90` | the three workflows' names and types | 14 |
 | `src/test/bench/mlxf_bench_workflow_solve.f90` (new) | the three workflows' drivers | 14 |
 | `src/test/bench/bench.inf`, `src/test/toys/polar/polar.inf`, `src/test/toys/cartft/cartft.inf` | the folders' descriptions | 2, 4, 5, 12, 14 |
-| `doc/code_base_map.md` | regenerated in each phase that adds a Fortran file or edits an `.inf` | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
+| `doc/code_base_map.md` | regenerated in each phase that adds a Fortran file or edits a folder's description | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `test/offstate/CMakeLists.txt`, `test/offstate/mlxf_offstate_exec.f90`, `test/offstate/offstate.inf` | the new host files and checks | 4, 11 |
 | `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 2, 3, 4, 11, 13 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | the three workflows' names where the scripts list them | 14 |
@@ -540,9 +546,19 @@ maintainer places it.
 | `WORKFLOW_SIZES`, the bench's keys, `run_workflow.sh`'s size and workflow lists | rank 2l, the hybrid batch | the table's extent and the scripts' lists; decision 13's rows are added to what is found |
 | The fast gate 13 entries; `unit_kernels`' counts; the registry's tables | rank 2l (none planned), the hybrid batch | the counts and the time |
 | The Cartesian toy's bank, gather and fused kernel | the hybrid batch (reference preparation, its P2) | `set_ref`, `ensure_bank`, the gather's dummy lists; a changed preparation is taken as found, since the oracle prepares its own reference |
+| The static gate's rules `kcontract` and `xfail` (added by `afae8d1`) | the Blackwell work | F1 and F2 are written under `kcontract`: a kernel whose Metal source turns contraction off builds its CUDA source from named character constants and writes each multiply that feeds an add or subtract as `__fmul_rn`. No line enters the list of failures expected on CUDA from a run: it needs an open question to the MLX team and the maintainer's word |
 | SIMPLE at `211c6a24d` | SIMPLE (the PorF read, a change of `SHSRCH_JOINT_SOLVER`, the ruling that `refine3D_local` requires `cont_view`) | `git -C ~/src/SIMPLE log 211c6a24d..HEAD` on the mirrored files; a change is recorded and the pin stays unless the hold moves it |
 
 ## Progress
+
+- **Before Part A's launch** (2026-11-29, M5 session). Committed in `afae8d1`; Hans's "Go" of the same evening
+  launched rank 2l first (run `mlxf_match2d`), so Part A starts from the commit that holds that run's result. The
+  plan was read against `afae8d1` (the header and section 9's table say what it brought). Run `mlxf_kernel_k9a`
+  is prepared, and its fence was read phase by phase, which corrected the file table in three places: the
+  registry and `mlxf_test_defs.f90` are also Phase 5's, since the bench that times the host route is named and
+  described there, and a row's description no longer reads as a file name. The controller's notes are those of
+  rank 2l's launch: hand-configured build trees, a way on for a timed step on a busy machine, and the roadmap,
+  the index and the history kept with the controller.
 
 (one entry per phase, written by the run: date, machine, base, `uptime` before each timed step, files changed,
 each exit item and how it was met, log paths, the frozen numbers, the planted violations and the check each

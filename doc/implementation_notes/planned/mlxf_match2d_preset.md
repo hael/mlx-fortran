@@ -1,12 +1,16 @@
 # The workflow `match` at 2D sizes: the dense fill, the keyed prefix and the classic reductions on a bank of classes (run `mlxf_match2d`, on the M5 Ultra)
 
 Status, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3. Drafted the same
-day on the ruling of decision 5 of [the modes note](mlxf_modes_and_integration.md); it waits for its commit and
-the go. Run `mlxf_match2d` on the M5 Ultra (30 cores, 103.1 GB,
+day on the ruling of decision 5 of [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1` and
+launched the same evening on Hans's go. Run `mlxf_match2d` on the M5 Ultra (30 cores, 103.1 GB,
 the only GPU and the only machine that builds the library), one run at a time, on a quiet machine. Base: the
 commit that holds this plan (the run pins its hash in Phase 0); the draft was checked against `11449a4`, and after
 the merge `e52746a` of the same evening (the Blackwell session's branch, which changed `scripts/run_workflow.sh`
-and `scripts/run_parts.sh` among the files named here) the launcher's lines cited below were read again. SIMPLE is
+and `scripts/run_parts.sh` among the files named here) the launcher's lines cited below were read again. The
+launch's base is `afae8d1`, which holds this plan and also the Blackwell follow-up's changes to the launcher (a
+series file and a seed per mode, the key `one_nthr=`) and to `scripts/workflow_summary.py` (no `--within-spread`);
+the two places below that depend on them were corrected at the launch: the launcher's line number in section 2
+and the series file's name in decision 10. SIMPLE is
 read at `211c6a24d` with `git -C ~/src/SIMPLE show 211c6a24d:<path>` only and never edited; this plan mirrors no
 SIMPLE name, so the mirror ledger's pin (`28c753993`) does not move. Supersedes: none. Roadmap rank 2l. Depends on:
 - the workflow framework and the workflow `match` (validated: yes, runs `mlxf_workflows_a` and `mlxf_workflows_b`,
@@ -64,7 +68,7 @@ question of crossing 13.
    box, work count, batch, references a half, `pftsz`, `kfrom`, `kto`. `match` has `small` (box 64, 18,000
    particles, 1,000 references, 72 bins, shells 2 to 25) and `bench` (box 160, 6,000 particles, 2,500 references,
    182 bins, shells 2 to 62). A size is found by name (`size_index`); `run_workflow.sh` accepts the literal
-   `bench|small` (its line 51) and `workflow_summary.py` groups by (workflow, size, parts, threads) with the size
+   `bench|small` (its line 56 at `afae8d1`) and `workflow_summary.py` groups by (workflow, size, parts, threads) with the size
    as free text.
 2. **The GPU's tile plan is two constants,** `WORKFLOW_MATCH_BT` = 64 and `WORKFLOW_MATCH_RT` = 250; a GPU block is
    a whole half of the part at `size=bench` and at most 128 particles at `size=small`. The CPU route scores blocks
@@ -165,7 +169,9 @@ keeps its recommendation's wording, and "*Recommended*" below now reads "ruled".
    a stop: the forms are not measured on a calculator that is wrong there. *Recommended.*
 10. **The launcher and the summary carry the form.** `scripts/run_workflow.sh` accepts the twelve size names and
     the keys `form=` and `keep=` for `match` (arguments, never environment variables), passes them through, and
-    names the series file `<workflow>_<size>_<form>[<keep>].tsv`; the record carries a line `form`, and
+    names the series file `<workflow>_<size>_<form>[<keep>]_<mode>.tsv` (corrected at the launch: the base's
+    launcher keeps a table per mode, `<workflow>_<size>_<mode>.tsv`, which stays the name without `form=`); the
+    record carries a line `form`, and
     `workflow_summary.py` adds it to a setting when it is present, so that records without it group as before.
     *Recommended.*
 11. **Every form stays in the bench.** They are a measurement's keys, not second code paths of a toy, so the 30 %
@@ -356,6 +362,16 @@ The order among the three is the maintainer's; recommended: this run first (the 
 crossover is a number the modes note's decision 1 waits for.
 
 ## Progress
+
+- **The launch** (2026-11-29, M5 session, on Hans's "Go"). Run `mlxf_match2d` on the M5, Phases 0 to 4, from
+  `afae8d1`, the commit that holds this plan. The plan was read against that commit first: its launcher keeps a
+  series file and a seed per mode and `workflow_summary.py` lost `--within-spread`, so the line number in section 2
+  and the file name in decision 10 were corrected (the header says where). The fence was read phase by phase and
+  allows what the file table says. Three notes of the controller's, open to the review: the builds are
+  hand-configured trees in the run's scratch, as in every earlier run; a timed step that finds the machine above
+  the load of section 5 for 30 minutes is run, marked "loaded" and repeated once, since another session works on
+  the M5 (a SIMPLE test held two cores at the launch); the roadmap, the index and the history stay the
+  controller's, and the run writes their text into its report, because other sessions edit them meanwhile.
 
 (one entry per phase, written by the run: date, machine, base, `uptime` before each timed step, files changed,
 each exit item and how it was met, log paths, the frozen numbers, the planted violations and the check each
