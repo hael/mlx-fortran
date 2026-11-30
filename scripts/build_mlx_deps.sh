@@ -239,24 +239,54 @@ gcc_major() {
     echo "$v"
 }
 
-# site_versions NAME: the directories <root>/NAME/<version> of a site that keeps its software so, one per line. A root
-# is read from the tools the shell already has: an entry <root>/<tool>/<version>/(bin|lib|lib64) of PATH or of the
-# loader's path names <root> (a compiler at /apps/gcc/15.2.0/bin names /apps); nothing else is assumed about a site.
-site_versions() {
-    local name="$1" d root v entries seen=":"
+# site_roots: the roots of a site that keeps its software as <root>/<name>/<version>, one per line. A root is read
+# from the tools the shell already has: an entry <root>/<tool>/<version>/(bin|lib|lib64) of PATH or of the loader's
+# path names <root> (a compiler at /apps/gcc/15.2.0/bin names /apps). An entry is read as it is written, without
+# the slash a module file may leave at its end, and as the file system resolves it, so that a link to such a
+# directory names its root too; nothing else is assumed about a site.
+site_roots() {
+    local d p root entries seen=":"
     IFS=: read -r -a entries <<< "${PATH:-}:${LD_LIBRARY_PATH:-}"
     for d in ${entries[@]+"${entries[@]}"}; do
-        case "$d" in
-            /*/bin|/*/lib|/*/lib64) ;;
-            *) continue ;;
-        esac
-        root="$(dirname "$(dirname "$(dirname "$d")")")"
-        if [[ "$root" == / || "$seen" == *":$root:"* ]]; then continue; fi
-        seen="$seen$root:"
-        for v in "$root/$name"/*/; do
-            if [[ -d "$v" ]]; then echo "${v%/}"; fi
+        if [[ "$d" != /* || ! -d "$d" ]]; then continue; fi
+        while [[ "$d" == */ && "$d" != / ]]; do d="${d%/}"; done
+        for p in "$d" "$(cd "$d" 2>/dev/null && pwd -P)"; do
+            case "$p" in
+                /*/bin|/*/lib|/*/lib64) ;;
+                *) continue ;;
+            esac
+            root="$(dirname "$(dirname "$(dirname "$p")")")"
+            if [[ "$root" == / || "$seen" == *":$root:"* ]]; then continue; fi
+            seen="$seen$root:"
+            echo "$root"
         done
     done
+}
+
+# site_versions NAME: the directories <root>/NAME/<version> under the site's roots, one per line
+site_versions() {
+    local root v
+    while read -r root; do
+        for v in "$root/$1"/*/; do
+            if [[ -d "$v" ]]; then echo "${v%/}"; fi
+        done
+    done < <(site_roots)
+}
+
+# site_looked NAME SEEN: for a refusal, what the search of the site saw: the roots, and SEEN, a line for every
+# <root>/NAME/<version> that was not taken with the reason
+site_looked() {
+    local roots
+    roots="$(site_roots | tr '\n' ' ')"
+    if [[ -z "$roots" ]]; then
+        echo "build_mlx_deps.sh: no site's $1 was looked for: no directory on PATH or LD_LIBRARY_PATH has the form" \
+            "<root>/<tool>/<version>/bin (or lib, lib64). PATH is ${PATH:-empty}" >&2
+    elif [[ -z "$2" ]]; then
+        echo "build_mlx_deps.sh: no <root>/$1/<version> under the roots read from PATH and LD_LIBRARY_PATH: $roots" >&2
+    else
+        echo "build_mlx_deps.sh: of <root>/$1/<version> under the roots read from PATH and LD_LIBRARY_PATH" \
+            "(${roots% }) none was taken:$2" >&2
+    fi
 }
 
 # cuda_setup: what a --cuda build takes from the system, checked before anything is configured or removed: the
@@ -265,7 +295,7 @@ site_versions() {
 # 1 when libcuda.so.1 loads) and the run path of the installed libraries (RUNPATH)
 cuda_setup() {
     local gcc_max c major best=-1 asked="$HOST_CXX" hdr decl clash="" minor inc="" lib d dirs re='^[0-9]+[a-z]?(;[0-9]+[a-z]?)*$'
-    local v from="CUDA_HOME" named="" other=""
+    local v from="CUDA_HOME" named="" other="" searched=0 seen=""
     local fix='s/^(extern .*[[:space:]](rsqrtf?|sinpif?|cospif?)\((double|float) x\));/\1 noexcept (true);/'
     if [[ -z "${CUDA_HOME:-}" ]]; then
         CUDA_HOME="${CUDA_PATH:-}"
@@ -275,13 +305,23 @@ cuda_setup() {
             from="the nvcc on PATH"
         fi
         if [[ -z "$CUDA_HOME" && ! -x /usr/local/cuda/bin/nvcc ]]; then
-            # the site's: the newest release this build takes (12.8, 12.9 and 13.0 compare as 128, 129 and 130)
+            # the site's: the newest release this build takes (12.8, 12.9 and 13.0 compare as 128, 129 and 130).
+            # Every nvcc there is asked, an old one too: it gets no input (the list of candidates is this loop's)
+            # and one that fails is passed over
+            searched=1
             while read -r d; do
-                [[ -x "$d/bin/nvcc" ]] || continue
-                v="$("$d/bin/nvcc" --version 2>/dev/null | sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p')"
+                if [[ ! -x "$d/bin/nvcc" ]]; then
+                    seen="$seen"$'\n'"    $d: no bin/nvcc"
+                    continue
+                fi
+                v="$("$d/bin/nvcc" --version < /dev/null 2>/dev/null \
+                    | sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p' | head -n 1 || true)"
                 case "$v" in
                     12.8|12.9|13.0) ;;
-                    *) continue ;;
+                    "") seen="$seen"$'\n'"    $d: its nvcc names no release"
+                        continue ;;
+                    *)  seen="$seen"$'\n'"    $d: CUDA $v, not one this build takes"
+                        continue ;;
                 esac
                 if [[ ${v/./} -gt $best ]]; then
                     best=${v/./}
@@ -296,9 +336,12 @@ cuda_setup() {
             from="the default place"
         fi
     fi
-    [[ -x "$CUDA_HOME/bin/nvcc" ]] || die "no CUDA toolkit found (no nvcc in $CUDA_HOME/bin; looked at CUDA_HOME," \
-        "CUDA_PATH, the nvcc on PATH, /usr/local/cuda and <root>/cuda/<version> beside the tools on PATH): load" \
-        "the site's CUDA module or set CUDA_HOME to the toolkit (12.8, 12.9 or 13.0)"
+    if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
+        if [[ $searched -eq 1 ]]; then site_looked cuda "$seen"; fi
+        die "no CUDA toolkit found (no nvcc in $CUDA_HOME/bin; looked at CUDA_HOME," \
+            "CUDA_PATH, the nvcc on PATH, /usr/local/cuda and <root>/cuda/<version> beside the tools on PATH): load" \
+            "the site's CUDA module or set CUDA_HOME to the toolkit (12.8, 12.9 or 13.0)"
+    fi
     CUDA_HOME="$(cd "$CUDA_HOME" && pwd -P)"
     echo "build_mlx_deps.sh: CUDA toolkit $CUDA_HOME ($from)"
     NVCC_LINE="$("$CUDA_HOME/bin/nvcc" --version | grep 'release' || true)"
@@ -373,15 +416,20 @@ cuda_setup() {
         if [[ -z "$inc" ]]; then
             # the site's: cuDNN 9, one named for this CUDA (9.14.0-cuda13) before one whose name says no CUDA, the
             # newest of them; one named for another CUDA is not taken
+            searched=2
+            seen=""
             while read -r d; do
-                [[ -f "$d/include/cudnn_version.h" ]] || continue
-                [[ -d "$d/lib" || -d "$d/lib64" ]] || continue
-                grep -Eq '^#define CUDNN_MAJOR +9$' "$d/include/cudnn_version.h" || continue
-                case "$(basename "$d")" in
-                    *cuda"${CUDA_VERSION%%.*}"*) named="$named$d"$'\n' ;;
-                    *cuda[0-9]*) ;;
-                    *) other="$other$d"$'\n' ;;
-                esac
+                if [[ ! -f "$d/include/cudnn_version.h" ]] || [[ ! -d "$d/lib" && ! -d "$d/lib64" ]]; then
+                    seen="$seen"$'\n'"    $d: no include/cudnn_version.h with lib/"
+                elif ! grep -Eq '^#define CUDNN_MAJOR +9[[:space:]]*$' "$d/include/cudnn_version.h"; then
+                    seen="$seen"$'\n'"    $d: not cuDNN 9"
+                else
+                    case "$(basename "$d")" in
+                        *cuda"${CUDA_VERSION%%.*}"*) named="$named$d"$'\n' ;;
+                        *cuda[0-9]*) seen="$seen"$'\n'"    $d: named for another CUDA than ${CUDA_VERSION%%.*}" ;;
+                        *) other="$other$d"$'\n' ;;
+                    esac
+                fi
             done < <(site_versions cudnn)
             CUDNN="$(printf '%s' "${named:-$other}" | sort -V | tail -n 1)"
             if [[ -n "$CUDNN" ]]; then
@@ -399,6 +447,7 @@ cuda_setup() {
         [[ -f "$inc/cudnn_version.h" && -d "$lib" ]] || die "cudnn=$CUDNN holds no include/cudnn_version.h and lib/"
         CUDNN_ARGS=(-DCUDNN_INCLUDE_PATH="$inc" -DCUDNN_LIBRARY_PATH="$lib")
     else
+        if [[ -z "$inc" && $searched -eq 2 ]]; then site_looked cudnn "$seen"; fi
         [[ -n "$inc" ]] || die "no cuDNN found (cudnn_version.h): load the site's cuDNN module, name" \
             "cuDNN 9 for CUDA ${CUDA_VERSION%%.*} (include/, lib/) with cudnn= or install it (Ubuntu: libcudnn9-dev-cuda-${CUDA_VERSION%%.*})"
         CUDNN_ARGS=()
