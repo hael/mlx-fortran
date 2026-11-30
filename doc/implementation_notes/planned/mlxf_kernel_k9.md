@@ -5,9 +5,12 @@ rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the
 committed in `e75045a`; the hold was ruled as recommended by Hans the same day (rulings R3 to R7, at the end of
 section 3), and Part B, run `mlxf_kernel_k9b`, was launched on the M5 from that commit and **delivered the same day**
 ([report](../completed/mlxf_kernel_k9b_report.md); ruling R8 on its one stop, in decision 11), rebuilt and merged into
-the checkout by the M5 session, not committed yet. One measurement is open after the merge: the tile was swept on the
-view solve alone, and the shift and joint solves' device passes are 2.5 and 2.0 times faster with a tile of 256 (the
-last Progress entry), so the plan stays in `planned/` until the maintainer has read that. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
+the checkout by the M5 session and committed in `33b0b37`. One measurement is open after the merge: the tile was swept
+on the view solve alone, and the shift and joint solves' device passes are 2.5 and 2.0 times faster with a tile of 256
+(the last Progress entry). [Part C](mlxf_kernel_k9c.md), run `mlxf_kernel_k9c` (Hans, 2026-11-30: "commit and do the
+short run you suggested"), gives every solve and form its tile and takes the table and decision 7's verdicts again;
+it amends Phase 12's one tile and the tile of decision 7's verdict, and this plan stays in `planned/` until it is
+delivered. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
 [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
 launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
