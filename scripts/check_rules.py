@@ -252,6 +252,9 @@ SCRIPT_ARGUMENTS = {
         'CUDA_PATH': "NVIDIA's: the toolkit, where CUDA_HOME is not set",
         'LD_LIBRARY_PATH': "the loader's: read for the cuDNN of a site's module",
         'CMAKE_INCLUDE_PATH': "CMake's: extended for OpenBLAS's headers on Red Hat's family",
+        'MODULEPATH': "the site's module system's: where the modules cuda/<version> and cudnn/<version> are",
+        'MODULES_CMD': "Environment Modules': its command, asked what a module adds to the paths",
+        'LMOD_CMD': "Lmod's: its command, asked the same",
     },
     'scripts/check_cuda_sources.sh': {
         'CUDA_HOME': "NVIDIA's: the toolkit",

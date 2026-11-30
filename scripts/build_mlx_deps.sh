@@ -21,8 +21,8 @@
 #   --jobs    the build's job count (default CMAKE_BUILD_PARALLEL_LEVEL, CMake's variable, else the CPUs)
 # Its settings are these arguments and options: it reads no environment variable of its own, an unknown argument
 # is an error, and a relative path is taken from the current directory. The variables it reads belong to others
-# and are named where they act: CUDA_HOME and CUDA_PATH (NVIDIA's), LD_LIBRARY_PATH (the loader's),
-# CMAKE_BUILD_PARALLEL_LEVEL and CMAKE_INCLUDE_PATH (CMake's).
+# and are named where they act: CUDA_HOME and CUDA_PATH (NVIDIA's), LD_LIBRARY_PATH (the loader's), MODULEPATH,
+# MODULES_CMD and LMOD_CMD (the site's module system's), CMAKE_BUILD_PARALLEL_LEVEL and CMAKE_INCLUDE_PATH (CMake's).
 # --cpu-only builds MLX without the Metal backend (MLX_BUILD_METAL=OFF): no Xcode, no GPU; it allocates on the CPU.
 # mlx-c v0.8.0 pins MLX v0.32.4 in its own CMakeLists.txt, hence the default pair. MLX's configure
 # fetches its own dependencies (metal-cpp, json, fmt) and needs the network, and the Metal toolchain unless
@@ -33,15 +33,20 @@
 # --cuda (Linux) builds MLX with its CUDA backend into <repo>/.deps/install-cuda (work: .deps/work-cuda), MLX and
 # mlx-c with nvcc's host compiler:
 #   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8, 12.9 or 13.0 (MLX 0.32.4 refuses 13.1); unset: CUDA_PATH
-#                (NVIDIA's too), then the toolkit of the nvcc on PATH (a site's module), then /usr/local/cuda,
+#                (NVIDIA's too), then the toolkit of the nvcc on PATH (a loaded module), then /usr/local/cuda,
 #                then the site's (below)
 #   cudnn=       cuDNN 9 for that CUDA (include/, lib/), passed to MLX and mlx-c; not given: the one whose library
-#                directory is on LD_LIBRARY_PATH (the loader's variable, as a site's module sets it), then the
+#                directory is on LD_LIBRARY_PATH (the loader's variable, as a loaded module sets it), then the
 #                system's, then the site's
-#                The site's: where a tool the shell already has sits at <root>/<tool>/<version>/bin (a compiler at
-#                /apps/gcc/15.2.0/bin), the newest <root>/cuda/<version> this build takes and the newest cuDNN 9
-#                among <root>/cudnn/<version>, one named for that CUDA (9.14.0-cuda13) before one without a name.
-#                Nothing is loaded or named on such a host; what was found is printed
+#                The site's, with no module loaded and nothing named: the newest toolkit this build takes and the
+#                newest cuDNN 9, one named for that CUDA (9.14.0-cuda13) before one without a name, among
+#                - the site's modules cuda/<version> and cudnn/<version>: the module files under MODULEPATH (the
+#                  module system's variable) are read for the directories they name, and the module is asked what
+#                  it adds to PATH and the loader's path (the shell's module function, else MODULES_CMD of
+#                  Environment Modules or LMOD_CMD of Lmod); nothing stays loaded
+#                - <root>/cuda/<version> and <root>/cudnn/<version>, where a tool the shell already has sits at
+#                  <root>/<tool>/<version>/bin (a compiler at /apps/gcc/15.2.0/bin)
+#                What was found is printed, and a refusal says what was looked at
 #   host_cxx=    the host compiler, a g++ (default: the newest g++-N or g++ nvcc accepts, GCC 14 for 12.x and 15
 #                for 13.0); the gcc beside it compiles their C
 #   --cuda-arch  MLX_CUDA_ARCHITECTURES, 100a (B200), 120a (RTX-class Blackwell) or '100a;120a'; default the GPU's
@@ -273,20 +278,73 @@ site_versions() {
     done < <(site_roots)
 }
 
-# site_looked NAME SEEN: for a refusal, what the search of the site saw: the roots, and SEEN, a line for every
-# <root>/NAME/<version> that was not taken with the reason
+# module_adds MODULE: the entries a module of the site adds to PATH and to the loader's path, one per line, read in
+# a shell of its own that loads it (the shell's module function, else the command of Environment Modules or of
+# Lmod); nothing where the shell has no module system or the load fails, and nothing stays loaded here
+module_adds() {
+    (
+        set +eu
+        before=":${PATH:-}:${LD_LIBRARY_PATH:-}:"
+        if declare -F module > /dev/null; then
+            module load "$1" > /dev/null 2>&1
+        elif [[ -x "${MODULES_CMD:-}" ]]; then
+            eval "$("$MODULES_CMD" bash load "$1" 2> /dev/null)" > /dev/null 2>&1
+        elif [[ -x "${LMOD_CMD:-}" ]]; then
+            eval "$("$LMOD_CMD" bash load "$1" 2> /dev/null)" > /dev/null 2>&1
+        else
+            exit 0
+        fi
+        IFS=: read -r -a after <<< "${PATH:-}:${LD_LIBRARY_PATH:-}"
+        for d in "${after[@]}"; do
+            if [[ -n "$d" && "$before" != *":$d:"* ]]; then echo "$d"; fi
+        done
+    ) < /dev/null 2> /dev/null || true
+}
+
+# site_candidates NAME PROBE: where the site keeps NAME (cuda, cudnn), a line "<label>|<directory>|<how found>" each,
+# the directories holding PROBE (bin/nvcc, include/cudnn_version.h), each once. First the site's modules
+# NAME/<version>, the files of that name under MODULEPATH (the module system's variable): every absolute path the
+# module file names and every entry the module adds to PATH and the loader's path, with its parent (a module names
+# <directory>/bin and <directory>/lib64); the label is the module's version, and a module that leads to no such
+# directory gives a line without one. Then <root>/NAME/<version> under the site's roots, whatever they hold, the
+# label the directory's name.
+site_candidates() {
+    local name="$1" probe="$2" d f m t c found dirs taken=":"
+    IFS=: read -r -a dirs <<< "${MODULEPATH:-}"
+    for d in ${dirs[@]+"${dirs[@]}"}; do
+        for f in "$d/$name"/*; do
+            if [[ ! -f "$f" || ! -r "$f" ]]; then continue; fi
+            m="${f##*/}"
+            m="${m%.lua}"
+            found=0
+            while read -r t; do
+                while [[ "$t" == */ && "$t" != / ]]; do t="${t%/}"; done
+                for c in "$t" "$(dirname "$t")"; do
+                    if [[ ! -e "$c/$probe" ]]; then continue; fi
+                    found=1
+                    if [[ "$taken" == *":$c:"* ]]; then continue; fi
+                    taken="$taken$c:"
+                    echo "$m|$c|the site's module $name/$m"
+                done
+            done < <(grep -oE '/[A-Za-z0-9._+/-]+' "$f" 2> /dev/null || true; module_adds "$name/$m")
+            if [[ $found -eq 0 ]]; then echo "$m||the site's module $name/$m"; fi
+        done
+    done
+    while read -r d; do
+        if [[ "$taken" == *":$d:"* ]]; then continue; fi
+        taken="$taken$d:"
+        echo "${d##*/}|$d|<root>/$name/<version> beside the tools on PATH"
+    done < <(site_versions "$name")
+}
+
+# site_looked NAME SEEN: for a refusal, what the search of the site saw: the module path, the roots, and SEEN, a
+# line for everything that was not taken with the reason
 site_looked() {
     local roots
     roots="$(site_roots | tr '\n' ' ')"
-    if [[ -z "$roots" ]]; then
-        echo "build_mlx_deps.sh: no site's $1 was looked for: no directory on PATH or LD_LIBRARY_PATH has the form" \
-            "<root>/<tool>/<version>/bin (or lib, lib64). PATH is ${PATH:-empty}" >&2
-    elif [[ -z "$2" ]]; then
-        echo "build_mlx_deps.sh: no <root>/$1/<version> under the roots read from PATH and LD_LIBRARY_PATH: $roots" >&2
-    else
-        echo "build_mlx_deps.sh: of <root>/$1/<version> under the roots read from PATH and LD_LIBRARY_PATH" \
-            "(${roots% }) none was taken:$2" >&2
-    fi
+    echo "build_mlx_deps.sh: the site's $1 was looked for in the modules $1/<version> under MODULEPATH" \
+        "(${MODULEPATH:-not set: this shell has no module system}) and as <root>/$1/<version> under the roots read" \
+        "from PATH and LD_LIBRARY_PATH (${roots:-none: no entry has the form <root>/<tool>/<version>/bin}).${2:+ Not taken:$2}" >&2
 }
 
 # cuda_setup: what a --cuda build takes from the system, checked before anything is configured or removed: the
@@ -295,7 +353,7 @@ site_looked() {
 # 1 when libcuda.so.1 loads) and the run path of the installed libraries (RUNPATH)
 cuda_setup() {
     local gcc_max c major best=-1 asked="$HOST_CXX" hdr decl clash="" minor inc="" lib d dirs re='^[0-9]+[a-z]?(;[0-9]+[a-z]?)*$'
-    local v from="CUDA_HOME" named="" other="" searched=0 seen=""
+    local v from="CUDA_HOME" named="" other="" searched=0 seen="" label how
     local fix='s/^(extern .*[[:space:]](rsqrtf?|sinpif?|cospif?)\((double|float) x\));/\1 noexcept (true);/'
     if [[ -z "${CUDA_HOME:-}" ]]; then
         CUDA_HOME="${CUDA_PATH:-}"
@@ -309,7 +367,11 @@ cuda_setup() {
             # Every nvcc there is asked, an old one too: it gets no input (the list of candidates is this loop's)
             # and one that fails is passed over
             searched=1
-            while read -r d; do
+            while IFS='|' read -r label d how; do
+                if [[ -z "$d" ]]; then
+                    seen="$seen"$'\n'"    $how: leads to no directory with bin/nvcc"
+                    continue
+                fi
                 if [[ ! -x "$d/bin/nvcc" ]]; then
                     seen="$seen"$'\n'"    $d: no bin/nvcc"
                     continue
@@ -326,9 +388,9 @@ cuda_setup() {
                 if [[ ${v/./} -gt $best ]]; then
                     best=${v/./}
                     CUDA_HOME="$d"
-                    from="found beside the tools on PATH, as <root>/cuda/<version>; CUDA_HOME names another"
+                    from="$how; CUDA_HOME names another"
                 fi
-            done < <(site_versions cuda)
+            done < <(site_candidates cuda bin/nvcc)
             best=-1
         fi
         if [[ -z "$CUDA_HOME" ]]; then
@@ -339,8 +401,9 @@ cuda_setup() {
     if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
         if [[ $searched -eq 1 ]]; then site_looked cuda "$seen"; fi
         die "no CUDA toolkit found (no nvcc in $CUDA_HOME/bin; looked at CUDA_HOME," \
-            "CUDA_PATH, the nvcc on PATH, /usr/local/cuda and <root>/cuda/<version> beside the tools on PATH): load" \
-            "the site's CUDA module or set CUDA_HOME to the toolkit (12.8, 12.9 or 13.0)"
+            "CUDA_PATH, the nvcc on PATH, /usr/local/cuda, the site's modules cuda/<version> and" \
+            "<root>/cuda/<version> beside the tools on PATH): load the site's CUDA module or set CUDA_HOME to the" \
+            "toolkit (12.8, 12.9 or 13.0)"
     fi
     CUDA_HOME="$(cd "$CUDA_HOME" && pwd -P)"
     echo "build_mlx_deps.sh: CUDA toolkit $CUDA_HOME ($from)"
@@ -418,23 +481,25 @@ cuda_setup() {
             # newest of them; one named for another CUDA is not taken
             searched=2
             seen=""
-            while read -r d; do
-                if [[ ! -f "$d/include/cudnn_version.h" ]] || [[ ! -d "$d/lib" && ! -d "$d/lib64" ]]; then
+            while IFS='|' read -r label d how; do
+                if [[ -z "$d" ]]; then
+                    seen="$seen"$'\n'"    $how: leads to no directory with include/cudnn_version.h"
+                elif [[ ! -f "$d/include/cudnn_version.h" ]] || [[ ! -d "$d/lib" && ! -d "$d/lib64" ]]; then
                     seen="$seen"$'\n'"    $d: no include/cudnn_version.h with lib/"
                 elif ! grep -Eq '^#define CUDNN_MAJOR +9[[:space:]]*$' "$d/include/cudnn_version.h"; then
                     seen="$seen"$'\n'"    $d: not cuDNN 9"
                 else
-                    case "$(basename "$d")" in
-                        *cuda"${CUDA_VERSION%%.*}"*) named="$named$d"$'\n' ;;
+                    case "$label" in
+                        *cuda"${CUDA_VERSION%%.*}"*) named="$named$d|$how"$'\n' ;;
                         *cuda[0-9]*) seen="$seen"$'\n'"    $d: named for another CUDA than ${CUDA_VERSION%%.*}" ;;
-                        *) other="$other$d"$'\n' ;;
+                        *) other="$other$d|$how"$'\n' ;;
                     esac
                 fi
-            done < <(site_versions cudnn)
-            CUDNN="$(printf '%s' "${named:-$other}" | sort -V | tail -n 1)"
+            done < <(site_candidates cudnn include/cudnn_version.h)
+            c="$(printf '%s' "${named:-$other}" | sort -V | tail -n 1)"
+            CUDNN="${c%%|*}"
             if [[ -n "$CUDNN" ]]; then
-                echo "build_mlx_deps.sh: cuDNN $CUDNN (found beside the tools on PATH, as" \
-                    "<root>/cudnn/<version>; cudnn= names another)"
+                echo "build_mlx_deps.sh: cuDNN $CUDNN (${c#*|}; cudnn= names another)"
             fi
         fi
     fi

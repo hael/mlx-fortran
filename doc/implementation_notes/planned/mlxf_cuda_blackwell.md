@@ -636,7 +636,10 @@ recommended, open to his read.
       no toolkit: its shell has the site's GCC on `PATH` and no CUDA module): where a tool of the shell sits at
       `<root>/<tool>/<version>/(bin|lib|lib64)`, the newest `<root>/cuda/<version>` of 12.8, 12.9 or 13.0 and
       the newest cuDNN 9 of `<root>/cudnn/<version>`, one named for that CUDA before one without a name, each
-      printed when taken. No toolkit stops the configure with that list, never a silent CPU-only MLX on a host
+      printed when taken; and before the tree, the site's modules `cuda/<version>` and `cudnn/<version>` under
+      `MODULEPATH`, read and asked but never left loaded (added the same day, after the host's shell turned out
+      to take its compiler from Red Hat's `gcc-toolset-15`, so that nothing on `PATH` led into the site's tree).
+      No toolkit stops the configure with what was looked at, never a silent CPU-only MLX on a host
       with a card
       (`-DMLXF_BUILD_MLX=CPU` asks for one). Linux without a driver: CPU-only into `.deps/install-cpu`, said in
       a status line.

@@ -311,13 +311,17 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
 - **MLX and mlx-c:** built by the first `./compile_clean.sh` of a clone on a host with the driver (section 2), with
   the toolkit and cuDNN of the shell: a site's modules are enough (the toolkit of the `nvcc` on `PATH`, the cuDNN
   whose library directory is on `LD_LIBRARY_PATH`), else the toolkit of `CUDA_HOME` (or `CUDA_PATH`, both NVIDIA's
-  variables, or `/usr/local/cuda`) and the system's cuDNN. Last, the site's own tree: where a tool the shell
+  variables, or `/usr/local/cuda`) and the system's cuDNN. Last, the site's, with nothing loaded: its modules
+  `cuda/<version>` and `cudnn/<version>` (the module files under `MODULEPATH`, the module system's variable, are
+  read for the directories they name, and the module is asked what it adds to `PATH` and the loader's path, in a
+  shell of its own, so that nothing stays loaded), then the site's own tree: where a tool the shell
   already has sits at `<root>/<tool>/<version>/bin` (a compiler at `/apps/gcc/15.2.0/bin`; a `lib` or `lib64` on
-  `LD_LIBRARY_PATH` counts too), the script takes the newest `<root>/cuda/<version>` whose `nvcc` is 12.8, 12.9 or
-  13.0 and the newest cuDNN 9 among `<root>/cudnn/<version>`, one named for that CUDA (`9.14.0-cuda13`) before one
-  whose name says no CUDA, never one named for another. So on a host whose compiler comes from the site's tree
-  nothing is loaded or named; the script prints the toolkit and the cuDNN it took and where from, and `CUDA_HOME`
-  or `cudnn=` names another. Without a toolkit the configure stops and says so; it
+  `LD_LIBRARY_PATH` counts too), `<root>/cuda/<version>` and `<root>/cudnn/<version>`. Of what these give, the
+  script takes the newest toolkit whose `nvcc` is 12.8, 12.9 or 13.0 and the newest cuDNN 9, one named for that
+  CUDA (`9.14.0-cuda13`) before one whose name says no CUDA, never one named for another. So on a host with a
+  module system or a site tree nothing is loaded or named; the script prints the toolkit and the cuDNN it took
+  and where from, a refusal lists what it looked at and why each was passed over, and `CUDA_HOME` or `cudnn=`
+  names another. Without a toolkit the configure stops and says so; it
   never builds a CPU-only MLX on a host with a card unless asked (`-DMLXF_BUILD_MLX=CPU`). By hand:
   `scripts/build_mlx_deps.sh --cuda` (into `.deps/install-cuda`, which the next configure finds; both took 9
   minutes on dell2's 16 cores, and MLX's configure needs the network), with `cudnn=<dir>` for a cuDNN that is in

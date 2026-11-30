@@ -182,11 +182,12 @@ The pinned pair is built CPU-only there into `.deps/install-cpu`; MLX's CPU back
 compiled graphs with `g++` at run time, as on a Mac. Every test runs on the CPU device; the GPU-only checks skip.
 
 On Linux with an NVIDIA GPU, MLX is built with its CUDA backend into `.deps/install-cuda`: CUDA 12.8, 12.9 or 13.0
-and cuDNN 9, taken from a site's modules (the `nvcc` on `PATH`, the cuDNN on `LD_LIBRARY_PATH`), the toolkit
-from `CUDA_HOME` (NVIDIA's variable), or found beside the tools on `PATH` where a site keeps its software as
-`<root>/<name>/<version>` (a compiler at `/apps/gcc/15.2.0/bin` leads to `/apps/cuda/13.0` and
-`/apps/cudnn/9.14.0-cuda13`), so that nothing is loaded or named there. By hand, for a cuDNN outside the modules or a card the build host does not
-have: `scripts/build_mlx_deps.sh --cuda cudnn=<dir>`, `--cuda-arch 100a` or `120a` (Blackwell).
+and cuDNN 9, taken from loaded modules (the `nvcc` on `PATH`, the cuDNN on `LD_LIBRARY_PATH`), the toolkit
+from `CUDA_HOME` (NVIDIA's variable), or found on the site with nothing loaded or named: through its modules
+`cuda/<version>` and `cudnn/<version>` (read under `MODULEPATH`, never left loaded), or beside the tools on `PATH`
+where a site keeps its software as `<root>/<name>/<version>` (a compiler at `/apps/gcc/15.2.0/bin` leads to
+`/apps/cuda/13.0` and `/apps/cudnn/9.14.0-cuda13`). By hand, for a cuDNN outside the modules or a card the build
+host does not have: `scripts/build_mlx_deps.sh --cuda cudnn=<dir>`, `--cuda-arch 100a` or `120a` (Blackwell).
 The library and its tests build against it and have run on one card (an RTX PRO 5000 Blackwell, CUDA 13.0, Red Hat
 8.10). The test gate was not green there: one failure is MLX's and is now counted apart, two are a kernel's whose
 fix has not run on a card yet. Until it has, expect the compile scripts to install nothing on CUDA and give the

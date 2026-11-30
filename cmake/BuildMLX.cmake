@@ -110,8 +110,9 @@ function(mlxf_build_mlx out_prefix)
         set(_args --cuda)
         string(CONCAT _needs
             "  A CUDA build needs the toolkit (12.8, 12.9 or 13.0), cuDNN 9 for it and a g++ that nvcc accepts. They\n"
-            "  are taken from the site's modules (the nvcc on PATH, the cuDNN on LD_LIBRARY_PATH), from the system, or\n"
-            "  from <root>/cuda/<version> and <root>/cudnn/<version> beside a tool already on PATH\n"
+            "  are taken from loaded modules (the nvcc on PATH, the cuDNN on LD_LIBRARY_PATH), from the system, from\n"
+            "  the site's modules cuda/<version> and cudnn/<version> under MODULEPATH without loading them, or from\n"
+            "  <root>/cuda/<version> and <root>/cudnn/<version> beside a tool already on PATH\n"
             "  (<root>/<tool>/<version>/bin). If none of these has them, load the modules and configure again.\n"
             "  A toolkit elsewhere is named by CUDA_HOME (NVIDIA's variable); a cuDNN or a g++ elsewhere by\n"
             "  the script's arguments, once and by hand, and the next configure finds what it built:\n"
