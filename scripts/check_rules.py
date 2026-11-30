@@ -87,7 +87,8 @@ Rules:
              the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_REF, MLXC_REF) and the CI's
              (.github/workflows/ci.yml), so that a build by hand, the CI's and the configure's are one pair
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
-             headers (MLXC_ROOT, .deps/install, Homebrew, or the build's prototype list when no header is
+             headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
+             system's, each only with its include/mlx/c; or the build's prototype list when no header is
              found), each with a known class (mlx-c PARITY_MLXC_VERSION is the minimum: headers of an older
              release fail, a newer release's added or removed names are printed as warnings); a public line's Fortran name is in the public block of mlxf.f90
              (for T%b, the type T is); a line is public or plumbing exactly when the library (src/core,
@@ -1246,7 +1247,11 @@ def mlxc_prototypes(root):
     cands = []
     if os.environ.get('MLXC_ROOT'):
         cands += [os.path.join(os.environ['MLXC_ROOT'], 'include'), os.environ['MLXC_ROOT']]
-    cands += [os.path.join(root, '.deps', 'install', 'include'), '/opt/homebrew/include', '/usr/local/include']
+    # the configure's search (cmake/Dependencies.cmake), in its order. A prefix counts only with mlx-c's own
+    # directory, mlx/c, under its include/: a system include directory holds other packages' headers
+    cands += [os.path.join(c, 'mlx', 'c') for c in (
+        os.path.join(root, '.deps', 'install', 'include'), os.path.join(root, '.deps', 'install-cuda', 'include'),
+        '/opt/homebrew/include', '/usr/local/include', os.path.join(root, '.deps', 'install-cpu', 'include'))]
     for cand in cands:
         d = namespace['header_dir'](cand) if os.path.isdir(cand) else None
         if d:
