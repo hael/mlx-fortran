@@ -93,6 +93,9 @@ Skills live in `.claude/skills/` (a symlink to `.github/skills/`, shared with Co
   (`brew install mlx-c`); it must be the shared library.
 - The library reads no environment variable of its own; MLX's (`MLX_ENABLE_TF32`) are MLX's, and CTest sets
   `MLX_ENABLE_TF32=0`.
+- A script's settings are its arguments (`key=value`, as `scripts/run_workflow.sh`; CMake's options as
+  `-D<option>=<value>` to the compile scripts); no script reads an environment variable of its own, and the
+  variables of others a script may read are listed in rule `scriptargs`.
 - Python the build or the gate runs uses the standard library and nothing newer than 3.7.
 - A plan for an agent follows `doc/how2s/how2write_agent_plans.md`: pinned base, numbered quantified
   decisions, an exit per phase, floors tagged by origin and frozen before the run they judge, a file

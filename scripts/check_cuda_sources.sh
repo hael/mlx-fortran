@@ -2,7 +2,7 @@
 # scripts/check_cuda_sources.sh -- the CUDA sources of the tree's custom kernels, compiled as MLX compiles them, on
 # a machine without a GPU (Linux, a CUDA toolkit; never registered with CTest).
 #
-#   scripts/check_cuda_sources.sh BUILD [--plant]
+#   scripts/check_cuda_sources.sh BUILD mlx=<tree|archive> [archs="sm_100a sm_120a"] [--plant]
 #
 # BUILD's mlxf_test_exec writes one record per kernel application of the tests (test=unit_fast suite=kernel_sources
 # records=<dir>: the spec, and the dtypes and ranks of its inputs). Any build whose mlxf_test_exec runs here serves (on
@@ -14,23 +14,30 @@
 # headers) for each architecture: compiled, not run. A record that expects no compilation must fail to compile. A
 # failure MLX causes is reported as MLX's only when the same source compiles under a valid function name: a negative
 # integer template argument puts '-' into the name MLX gives the function (doc/collaboration/apple_questions.md,
-# item 40), and on a GPU that application fails until MLX changes. The wrapping is MLX 0.32.4's: another MLX, in
-# MLX_SRC or under the build's mlx-c, is refused until the wrapping here is compared with its source. --plant adds a
+# item 40), and on a GPU that application fails until MLX changes. The wrapping is MLX 0.32.4's: another MLX, named
+# by mlx= or under the build's mlx-c, is refused until the wrapping here is compared with its source. --plant adds a
 # record expected to compile whose source does not: the check must then fail.
-#   CUDA_HOME   the toolkit (default /usr/local/cuda): libnvrtc, its builtins and the CUDA headers
-#   MLX_SRC     MLX's source tree at the pinned tag, or GitHub's archive of the tag: its device headers
-#   CUDA_ARCHS  the architectures (default "sm_100a sm_120a")
+#   mlx=     MLX's source tree at the pinned tag, or GitHub's archive of the tag (the configure keeps it as
+#            .deps/downloads/mlx-<version>.tar.gz): its device headers
+#   archs=   the architectures (default "sm_100a sm_120a")
+# The toolkit (libnvrtc, its builtins and the CUDA headers) is CUDA_HOME's, NVIDIA's variable (default
+# /usr/local/cuda); no environment variable of the script's own is read.
 # MLX's CCCL (include/cccl, absent from a CPU-only prefix: then the toolkit's) and mlx-c's dtype codes come from the
 # mlx-c BUILD was configured with. Python 3.7, standard library only.
 set -euo pipefail
 WRAPPED_MLX=0.32.4
 BUILD=""
 PLANT=0
+MLX_SOURCE=""
+ARCHS="sm_100a sm_120a"
 for arg in "$@"; do
     case "$arg" in
         --plant) PLANT=1 ;;
-        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
-        -*) echo "check_cuda_sources: unknown option: $arg (see --help)" >&2; exit 2 ;;
+        mlx=?*) MLX_SOURCE="${arg#*=}" ;;
+        archs=?*) ARCHS="${arg#*=}" ;;
+        mlx=|archs=) echo "check_cuda_sources: $arg names nothing (see --help)" >&2; exit 2 ;;
+        -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+        -*|*=*) echo "check_cuda_sources: unknown argument: $arg (see --help)" >&2; exit 2 ;;
         *) BUILD="$arg" ;;
     esac
 done
@@ -45,21 +52,22 @@ MLXC_PREFIX="$(cd "$MLXC_DIR/../../.." && pwd)"
 CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
 NVRTC=$(ls "$CUDA_HOME"/lib64/libnvrtc.so.[0-9]* 2>/dev/null | head -n 1 || true)
 [[ -n "$NVRTC" ]] || { echo "check_cuda_sources: no libnvrtc under $CUDA_HOME/lib64: set CUDA_HOME to the toolkit" >&2; exit 2; }
-[[ -n "${MLX_SRC:-}" ]] || { echo "check_cuda_sources: set MLX_SRC to MLX's source tree or its tag's archive" >&2; exit 2; }
+[[ -n "$MLX_SOURCE" ]] || { echo "check_cuda_sources: name MLX's source tree or its tag's archive: mlx=<tree|archive>" >&2; exit 2; }
+[[ -e "$MLX_SOURCE" ]] || { echo "check_cuda_sources: no $MLX_SOURCE (mlx=)" >&2; exit 2; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/check_cuda_sources.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
-if [[ -f "$MLX_SRC" ]]; then
+if [[ -f "$MLX_SOURCE" ]]; then
     mkdir -p "$WORK/mlx"
-    tar -xzf "$MLX_SRC" -C "$WORK/mlx" --strip-components=1 --wildcards '*/mlx/backend/cuda/device/*' '*/mlx/version.h'
+    tar -xzf "$MLX_SOURCE" -C "$WORK/mlx" --strip-components=1 --wildcards '*/mlx/backend/cuda/device/*' '*/mlx/version.h'
     MLX_TREE="$WORK/mlx"
 else
-    MLX_TREE="$(cd "$MLX_SRC" && pwd)"
+    MLX_TREE="$(cd "$MLX_SOURCE" && pwd)"
 fi
-[[ -f "$MLX_TREE/mlx/backend/cuda/device/utils.cuh" ]] || { echo "check_cuda_sources: no MLX device headers in $MLX_SRC" >&2; exit 2; }
+[[ -f "$MLX_TREE/mlx/backend/cuda/device/utils.cuh" ]] || { echo "check_cuda_sources: no MLX device headers in $MLX_SOURCE (mlx=)" >&2; exit 2; }
 SRC_VERSION=$(awk '/#define MLX_VERSION_(MAJOR|MINOR|PATCH) /{v = v (v == "" ? "" : ".") $3} END {print v}' "$MLX_TREE/mlx/version.h")
 LINKED_VERSION=$(sed -n 's/^set(PACKAGE_VERSION "\(.*\)")$/\1/p' "$MLXC_PREFIX/share/cmake/MLX/MLXConfigVersion.cmake" 2>/dev/null || true)
 for v in "$SRC_VERSION" "$LINKED_VERSION"; do
-    [[ "$v" == "$WRAPPED_MLX" ]] || { echo "check_cuda_sources: MLX $v (MLX_SRC $SRC_VERSION, linked ${LINKED_VERSION:-unknown});" \
+    [[ "$v" == "$WRAPPED_MLX" ]] || { echo "check_cuda_sources: MLX $v (mlx= $SRC_VERSION, linked ${LINKED_VERSION:-unknown});" \
         "the wrapping here is MLX $WRAPPED_MLX's: compare it with mlx/backend/cuda/custom_kernel.cpp first" >&2; exit 2; }
 done
 mkdir -p "$WORK/records" "$WORK/run"
@@ -70,7 +78,7 @@ grep -E 'kernel applications recorded|PASS|FAIL' "$WORK/records.log" | sed 's/^/
 CCCL="$MLXC_PREFIX/include/cccl"
 [[ -d "$CCCL" ]] || CCCL=""
 LD_LIBRARY_PATH="$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 -I - "$WORK/records" "$NVRTC" \
-    "$MLX_TREE" "$MLXC_PREFIX" "$CCCL" "$CUDA_HOME" "${CUDA_ARCHS:-sm_100a sm_120a}" "$PLANT" <<'PYEOF'
+    "$MLX_TREE" "$MLXC_PREFIX" "$CCCL" "$CUDA_HOME" "$ARCHS" "$PLANT" <<'PYEOF'
 """Wraps every record's CUDA source as MLX 0.32.4 does and compiles it with NVRTC; prints one line per record and
 architecture, and exits 1 when a record does not end as it expects."""
 import ctypes

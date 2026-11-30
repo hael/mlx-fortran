@@ -1260,11 +1260,12 @@ end type fftw_rows_spec
 ! the line that opens a benchmark record (SIMPLE's reports' header)
 character(len=*), parameter :: BENCH_HEADER = '*** BENCHMARK RECORD ***'
 
-! one workflow's built-in size (test=bench_workflow size=small|bench): the box, the work in all (particles, planes,
-! directions, or the null workflow's blocks of host arithmetic) and the batch the work is handed over in; for the
-! polar workflows the references per half, the rings' length (pftsz) and the shells kfrom..kto; for the pose
-! workflow the work is a part's batches, the batch its particles per thread, and the shells the slots' band; for
-! the pcg workflow the work is the half maps reconstructed in a pass
+! one workflow's built-in size (test=bench_workflow size=small|bench, or one of match's 2D sizes): the box, the
+! work in all (particles, planes, directions, or the null workflow's blocks of host arithmetic) and the batch the
+! work is handed over in; for the polar workflows the references per half, the rings' length (pftsz) and the
+! shells kfrom..kto; for the pose workflow the work is a part's batches, the batch its particles per thread, and
+! the shells the slots' band; for the pcg workflow the work is the half maps reconstructed in a pass; rtile is the
+! GPU's reference tile where the size sets its own (match's 2D sizes: the bank), 0 where the workflow's plan holds
 type :: workflow_size
     character(len=16) :: workflow = ''
     character(len=8)  :: size     = ''
@@ -1275,6 +1276,7 @@ type :: workflow_size
     integer           :: pftsz    = 0
     integer           :: kfrom    = 0
     integer           :: kto      = 0
+    integer           :: rtile    = 0
 end type workflow_size
 
 ! the pose workflow: the particles per batch of one thread (SIMPLE's BATCHTHRSZ), the batches a part refines in a
@@ -1288,6 +1290,19 @@ integer, parameter :: WORKFLOW_NULL_STEPS        = 400000
 ! the GPU's block of particles at size=small (one half's, at most this many; at size=bench a whole half, the polar
 ! table benchmark's block): the device's peak memory grows with it, which size=small keeps under 2 GiB a part
 integer, parameter :: WORKFLOW_MATCH_OUTER       = 128
+! match's 2D sizes, a bank of classes on a 2D search's ring and band: the particles in all (the largest count whose
+! part keeps its footprint under 8e9 B at 128h500, three parts), the GPU's particle tile (the fastest of 64, 256 and
+! 1,024 at 88h200 and 128h200; the reference tile is the bank) and its block of particles (one half's, at most this
+! many: no slower than a whole half, and it bounds the device's peak memory a part)
+integer, parameter :: WORKFLOW_MATCH2D_NWORK     = 20000
+integer, parameter :: WORKFLOW_MATCH2D_BT        = 64
+integer, parameter :: WORKFLOW_MATCH2D_OUTER     = 1024
+
+! the forms of a row of match's table (form= of the benchmark): every class by the block fill (dense), the same
+! with a keyed prefix of each particle's classes kept (prefix), the prefix's pairs alone (pairs), every class
+! reduced to the best pair (greedy) or to the first improvement on the previous class (shc)
+character(len=*), parameter :: WORKFLOW_MATCH_FORMS(5) = [character(len=6) :: 'dense', 'prefix', 'pairs', 'greedy', &
+                                                          'shc']
 
 ! the pcg workflow: the half maps reconstructed in a pass at size=small (twelve states' halves, so that a pass with
 ! the GPU is not under a fifth of a second; at size=bench one state's two), the seed of its accumulators (the
@@ -1296,7 +1311,9 @@ integer,      parameter :: WORKFLOW_PCG_NHALF_SMALL = 24
 integer,      parameter :: WORKFLOW_PCG_SEED        = 5000
 real(real32), parameter :: WORKFLOW_PCG_MSKRAD_FRAC = 0.35_real32
 
-type(workflow_size), parameter :: WORKFLOW_SIZES(12) = [&
+! match's 2D sizes are <box><l|h><classes>: boxes 88 and 128 at 2.67 A a pixel with the default mask (rings of 128
+! and 192), the band at the first (l) and the last (h) low-pass limit of a 2D run, 100, 200 and 500 classes
+type(workflow_size), parameter :: WORKFLOW_SIZES(24) = [&
     &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
     &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
     &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
@@ -1311,7 +1328,31 @@ type(workflow_size), parameter :: WORKFLOW_SIZES(12) = [&
     &workflow_size(workflow='pose', size='bench', box=160, nwork=CARTFT_BENCH_NBATCH, batch=WORKFLOW_POSE_BATCHTHRSZ, &
     &kfrom=2, kto=62), &
     &workflow_size(workflow='pcg', size='small', box=64, nwork=WORKFLOW_PCG_NHALF_SMALL), &
-    &workflow_size(workflow='pcg', size='bench', box=160, nwork=2)]
+    &workflow_size(workflow='pcg', size='bench', box=160, nwork=2), &
+    &workflow_size(workflow='match', size='88l100', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=100, pftsz=128, kfrom=2, kto=13, rtile=100), &
+    &workflow_size(workflow='match', size='88l200', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=200, pftsz=128, kfrom=2, kto=13, rtile=200), &
+    &workflow_size(workflow='match', size='88l500', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=128, kfrom=2, kto=13, rtile=500), &
+    &workflow_size(workflow='match', size='88h100', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=100, pftsz=128, kfrom=2, kto=29, rtile=100), &
+    &workflow_size(workflow='match', size='88h200', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=200, pftsz=128, kfrom=2, kto=29, rtile=200), &
+    &workflow_size(workflow='match', size='88h500', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=128, kfrom=2, kto=29, rtile=500), &
+    &workflow_size(workflow='match', size='128l100', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=100, pftsz=192, kfrom=2, kto=17, rtile=100), &
+    &workflow_size(workflow='match', size='128l200', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=200, pftsz=192, kfrom=2, kto=17, rtile=200), &
+    &workflow_size(workflow='match', size='128l500', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=192, kfrom=2, kto=17, rtile=500), &
+    &workflow_size(workflow='match', size='128h100', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=100, pftsz=192, kfrom=2, kto=43, rtile=100), &
+    &workflow_size(workflow='match', size='128h200', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=200, pftsz=192, kfrom=2, kto=43, rtile=200), &
+    &workflow_size(workflow='match', size='128h500', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=192, kfrom=2, kto=43, rtile=500)]
 
 ! the match workflow's data: the seed of its references and weights (particle g's ring is seeded by this plus g),
 ! its distinct reference rings per half (references reuse them in turn), the CPU route's and the GPU's tile plan

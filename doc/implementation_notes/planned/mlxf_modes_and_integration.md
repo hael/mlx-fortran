@@ -296,6 +296,11 @@ All ruled as recommended by Hans on 2026-11-29 ("Rule as recommended"). Never re
 1. **Dense, then select, above the crossover.** A mode whose particles visit more than 7 % of their bank
    (*derived*, to be measured again at 2D sizes) is filled densely and its candidate rule applied to the rows
    afterwards; below it the lists of K3. Alternative: lists for every neighbourhood. *Recommended: the crossover.*
+   *Measured at 2D sizes* (2026-11-30, run `mlxf_match2d`, [its report](../completed/mlxf_match2d_preset_report.md);
+   *toy*, the GPU's pass of the pair-list kernel against the dense fill's, three processes of ten threads, 20,000
+   particles): the crossover is **17.6 %** at box 88 with 200 classes, **11.9 %** at box 128 with 200 and
+   **16.5 %** at box 88 with 500 (15.0, 11.3 and 14.0 % on the fill stage alone), against the *derived* 7 %. At 2D
+   sizes the dense fill is the faster form above about 12 to 18 % of the bank.
 2. **The port reproduces each mode's candidate rule.** No stochastic or neighbourhood mode is replaced by the
    dense posterior because its rows are available. Such a change is SIMPLE's, tried on the CPU first.
 3. **An order drawn from a thread's random stream becomes keyed where a mode moves to the device** (2D

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/cuda_session.sh -- the CUDA plan's measurements on one CUDA machine from one command, packed to carry home.
 #
-#   scripts/cuda_session.sh [--gate] [--out DIR] [--cases FILE] [--grid FILE]
+#   scripts/cuda_session.sh [--gate] [--out DIR] [--cases FILE] [--grid FILE] [mlx=<tree|archive>]
 #
 # The experiments of doc/implementation_notes/planned/mlxf_cuda.md (decision 11), each with fixed parameters, every
 # log and table under one directory (default build/cuda_session/<date>):
@@ -10,7 +10,7 @@
 #   build  Debug and Release trees from scratch against MLXC_ROOT (warnings as errors, the tests; MLXF_REQUIRE_GPU on
 #          a GPU session)
 #   E1     bring-up: the fast gate in both builds, the named-only sub-suites in Release (distributed_ring aside), and
-#          the CUDA sources compiled as MLX compiles them (scripts/check_cuda_sources.sh, when MLX_SRC is given)
+#          the CUDA sources compiled as MLX compiles them (scripts/check_cuda_sources.sh, when mlx= is given)
 #   E2     transfer costs: bench_user_costs suite=costs on both devices, two invocations
 #   E3     parts sharing one card: scripts/run_parts.sh at 1, 2, 3, 4 and 6 parts (nthr = cores / parts) on the polar
 #          table (suite time) and the shift maps (suite maps), without and with MPS when nvidia-cuda-mps-control starts
@@ -26,17 +26,19 @@
 # card's processes before it (steps.tsv). The directory is packed as <dir>.tar.gz without the build trees and MLX's
 # caches. --gate runs facts, build and E1 alone and exits 1 on any failure: the CUDA release check. Exit status: 1
 # when the build or E1 failed, 2 on a usage error, else 0 (E2 to E6 are reported, not gated). MLX_ENABLE_TF32=0.
-#   MLXC_ROOT             the mlx-c prefix (default .deps/install-cuda, which scripts/build_mlx_deps.sh --cuda makes;
-#                         without a GPU, one whose MLX runs here)
-#   CUDA_HOME             the toolkit (default /usr/local/cuda): nvcc's version, NVRTC for the source check
-#   MLX_SRC               MLX's source tree or its tag's archive, for the source check (without it, skipped)
-#   CUDA_VISIBLE_DEVICES  pins the card
+#   mlx=                  MLX's source tree or its tag's archive, for the source check (without it, skipped)
+# The variables read are others': no setting of the script's own is one.
+#   MLXC_ROOT             CMake's package root of mlx-c: the prefix (default .deps/install-cuda, which
+#                         scripts/build_mlx_deps.sh --cuda makes; without a GPU, one whose MLX runs here)
+#   CUDA_HOME             NVIDIA's: the toolkit (default /usr/local/cuda): nvcc's version, NVRTC for the source check
+#   CUDA_VISIBLE_DEVICES  NVIDIA's: pins the card
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GATE=0
 OUT=""
 CASES=""
 GRID=""
+MLX_SOURCE=""
 usage() { sed -n '2,5p' "$0" >&2; exit 2; }
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -44,7 +46,8 @@ while [[ $# -gt 0 ]]; do
         --out) [[ $# -ge 2 ]] || usage; shift; OUT="$1" ;;
         --cases) [[ $# -ge 2 ]] || usage; shift; CASES="$1" ;;
         --grid) [[ $# -ge 2 ]] || usage; shift; GRID="$1" ;;
-        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+        mlx=?*) MLX_SOURCE="${1#*=}" ;;
+        -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
         *) usage ;;
     esac
     shift
@@ -56,9 +59,12 @@ MLXC_ROOT="$(cd "$MLXC_ROOT" && pwd)"
 for f in "$CASES" "$GRID"; do
     [[ -z "$f" || -f "$f" ]] || { echo "cuda_session: no file $f" >&2; exit 2; }
 done
+[[ -z "$MLX_SOURCE" || -e "$MLX_SOURCE" ]] || { echo "cuda_session: no $MLX_SOURCE (mlx=)" >&2; exit 2; }
+# the steps run in their own directories: a relative name is taken from here
+case "$MLX_SOURCE" in ""|/*) ;; *) MLX_SOURCE="$PWD/$MLX_SOURCE" ;; esac
 [[ -n "$CASES" ]] && CASES="$(cd "$(dirname "$CASES")" && pwd)/$(basename "$CASES")"
 [[ -n "$GRID" ]] && GRID="$(cd "$(dirname "$GRID")" && pwd)/$(basename "$GRID")"
-OUT="${OUT:-$ROOT/build/cuda_session/$(date +%Y-%m-%d_%H%M%S)}"
+[[ -n "$OUT" ]] || OUT="$ROOT/build/cuda_session/$(date +%Y-%m-%d_%H%M%S)"
 [[ -e "$OUT" ]] && { echo "cuda_session: $OUT exists" >&2; exit 2; }
 mkdir -p "$OUT/tmp" || exit 2
 OUT="$(cd "$OUT" && pwd)"
@@ -166,11 +172,11 @@ if [[ $FAILED_E1 -eq 0 ]]; then
         run_step E1 "${pair%%:*} suite=${pair#*:}, Release" "named_${pair#*:}.log" env OMP_NUM_THREADS=1 \
             "$EXE" "test=${pair%%:*}" "suite=${pair#*:}" || FAILED_E1=1
     done
-    if [[ -n "${MLX_SRC:-}" ]] && ls "$CUDA_HOME"/lib64/libnvrtc.so.[0-9]* > /dev/null 2>&1; then
+    if [[ -n "$MLX_SOURCE" ]] && ls "$CUDA_HOME"/lib64/libnvrtc.so.[0-9]* > /dev/null 2>&1; then
         run_step E1 "CUDA sources compiled with NVRTC, Release's records" cuda_sources.log env CUDA_HOME="$CUDA_HOME" \
-            "$ROOT/scripts/check_cuda_sources.sh" "$RELEASE" || FAILED_E1=1
+            "$ROOT/scripts/check_cuda_sources.sh" "$RELEASE" mlx="$MLX_SOURCE" || FAILED_E1=1
     else
-        skip E1 "CUDA sources compiled with NVRTC" "needs MLX_SRC and the toolkit's libnvrtc"
+        skip E1 "CUDA sources compiled with NVRTC" "needs mlx= and the toolkit's libnvrtc"
     fi
     # the fast gate's transcripts, and their counts per entry
     cp "$RELEASE/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_release.log"
@@ -247,9 +253,9 @@ series() {  # series SUITE UNIT MPS: one table of 1, 2, 3, 4 and 6 parts
     for n in 1 2 3 4 6; do
         nthr=$(( NCORES / n ))
         [[ $nthr -ge 1 ]] || nthr=1
-        run_step E3 "$suite at $n parts, MPS $mps" "${suite}_mps_${mps}_n$n.log" env RUN_PARTS_BENCH=bench_polar_table \
-            RUN_PARTS_SUITE="$suite" RUN_PARTS_UNIT="$unit" RUN_PARTS_TSV="$OUT/E3/${suite}_mps_$mps.tsv" \
-            "$ROOT/scripts/run_parts.sh" "$EXE" "$n" "$nthr" "$OUT/E3/${suite}_mps_$mps/n$n" "${keys[@]}"
+        run_step E3 "$suite at $n parts, MPS $mps" "${suite}_mps_${mps}_n$n.log" \
+            "$ROOT/scripts/run_parts.sh" "$EXE" "$n" "$nthr" "$OUT/E3/${suite}_mps_$mps/n$n" test=bench_polar_table \
+            suite="$suite" unit="$unit" tsv="$OUT/E3/${suite}_mps_$mps.tsv" "${keys[@]}"
     done
 }
 if [[ $GPU -eq 0 ]]; then
@@ -338,10 +344,10 @@ if [[ $GPU -eq 1 && -n "$CASES" ]]; then
     if [[ $BEST_N -gt 1 ]]; then
         cp "$OUT/E3/time_mps_off.tsv" "$OUT/E6/tail_parts.tsv"
         for tail in graph metal; do
-            run_step E6 "polar table tail=$tail at $BEST_N parts" "tail_${tail}_parts.log" env \
-                RUN_PARTS_BENCH=bench_polar_table RUN_PARTS_SUITE=time RUN_PARTS_TSV="$OUT/E6/tail_parts.tsv" \
+            run_step E6 "polar table tail=$tail at $BEST_N parts" "tail_${tail}_parts.log" \
                 "$ROOT/scripts/run_parts.sh" "$EXE" "$BEST_N" $(( NCORES / BEST_N > 0 ? NCORES / BEST_N : 1 )) \
-                "$OUT/E6/tail_${tail}_n$BEST_N" cases="$CASES" passes=3 tail=$tail
+                "$OUT/E6/tail_${tail}_n$BEST_N" test=bench_polar_table suite=time tsv="$OUT/E6/tail_parts.tsv" \
+                cases="$CASES" passes=3 tail=$tail
         done
     else
         skip E6 "the polar tail at E3's best part count" "E3 found no count above one"

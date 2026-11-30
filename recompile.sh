@@ -5,15 +5,21 @@
 #                                  before installation
 #   ./recompile.sh --no-gate       rebuild and install without the gate
 #   ./recompile.sh --jobs 4        limit concurrent compiler processes
-#   ./recompile.sh --build-dir D   another configured build tree (or MLXF_BUILD_DIR)
+#   ./recompile.sh --build-dir D   another configured build tree
+#   ./recompile.sh -D<option>=<value> ...   reconfigure the tree with these CMake options first
 # The build type and the test setting stay as the compile script configured them. A source file added
 # or removed under src/ reruns cmake by itself (CONFIGURE_DEPENDS in src/CMakeLists.txt).
-# MLXF_CMAKE_ARGS (environment, optional) reconfigures the tree with those CMake options first.
+# The script reads no environment variable of its own.
 GATE=yes
 JOBS=""
+CMAKE_OPTIONS=()
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-BUILD="${MLXF_BUILD_DIR:-$ROOT/build}"
+BUILD="$ROOT/build"
 source "$ROOT/scripts/mlxf_build_jobs.sh" || exit $?
+. "$ROOT/scripts/mlxf_former_settings.sh" || exit $?
+mlxf_former_settings recompile.sh MLXF_CMAKE_ARGS \
+    "give CMake's options as arguments, in CMake's form: ./recompile.sh -DMLXF_WERROR=ON" \
+    MLXF_BUILD_DIR "name the tree with --build-dir <dir>" || exit 1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-gate) GATE=no ;;
@@ -28,8 +34,9 @@ while [[ $# -gt 0 ]]; do
             if [[ $# -eq 0 || -z "$1" ]]; then echo "recompile.sh: --build-dir requires a directory" >&2; exit 1; fi
             BUILD="$1"
             ;;
+        -D?*=*) CMAKE_OPTIONS+=("$1") ;;
         -h|--help)
-            echo "usage: $(basename "$0") [--no-gate] [--jobs N] [--build-dir DIR]"
+            echo "usage: $(basename "$0") [--no-gate] [--jobs N] [--build-dir DIR] [-D<option>=<value> ...]"
             exit 0
             ;;
         *) echo "recompile.sh: unknown option: $1 (see --help)" >&2; exit 1 ;;
@@ -42,9 +49,8 @@ if [[ ! -f "$BUILD/CMakeCache.txt" ]]; then
     echo "recompile.sh: no configured build in $BUILD; run ./compile_clean.sh or ./compile_debug.sh first" >&2
     exit 1
 fi
-if [[ -n "${MLXF_CMAKE_ARGS:-}" ]]; then
-    # shellcheck disable=SC2086
-    cmake ${MLXF_CMAKE_ARGS} "$BUILD" || exit $?
+if [[ ${#CMAKE_OPTIONS[@]} -gt 0 ]]; then
+    cmake "${CMAKE_OPTIONS[@]}" "$BUILD" || exit $?
 fi
 make -C "$BUILD" -j"$JOBS" || exit $?
 if [[ $GATE = yes ]] && grep -Eq '^BUILD_TESTS:[A-Z]+=(ON|1|YES|TRUE)$' "$BUILD/CMakeCache.txt"; then

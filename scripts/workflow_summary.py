@@ -18,7 +18,8 @@ a toy's own stage (TOY_STAGES), with a second headline without it; a stage whose
 reference cost; "slow baseline" and the ratio); a workflow without references says so. A mode whose spread exceeds
 WORKFLOW_SPREAD is marked. A workflow that one process runs with all the threads of a setting (ONE_PROCESS) is
 listed under nparts=1 and that thread count, with a line that says so. Each invocation also gets its summed median rate, every part's work over its median pass,
-summed over the parts (scripts/run_parts.sh's sum_median column).
+summed over the parts (scripts/run_parts.sh's sum_median column). A record with a `form` line (the
+workflow match's form of a row) is a setting of its own, its form shown beside the size.
 Python 3.7 or newer, standard library only.
 """
 import glob
@@ -87,7 +88,12 @@ def refusal(rec):
 
 
 def setting(rec):
-    return (rec.get('workflow', '?'), rec.get('size', '?'), int(num(rec, 'nparts', 0)), int(num(rec, 'nthr', 0)))
+    """(workflow, size, nparts, nthr); a record with a `form` line (match's form of a row) carries it in the size,
+    "88h200 form=pairs keep=10", so that a record without one groups as before"""
+    size = rec.get('size', '?')
+    if 'form' in rec:
+        size = '%s form=%s' % (size, rec['form'])
+    return (rec.get('workflow', '?'), size, int(num(rec, 'nparts', 0)), int(num(rec, 'nthr', 0)))
 
 
 def invocations(recs):

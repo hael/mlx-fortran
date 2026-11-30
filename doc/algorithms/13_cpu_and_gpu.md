@@ -129,6 +129,42 @@ The same 30 threads cut differently, at box 160, CPU route / with the GPU / rati
 `reproject` prepares the whole state, so its columns hold one, three and six preparations at once. With six
 processes the GPU's first run of `match` took 0.699 s and the next two 0.492 and 0.489 s; the table has the median.
 
+`match` at the 2D sizes, a bank of classes on the ring and band of SIMPLE's 2D search ([page 6](06_polar_matching.md);
+box 88 or 128, the band of the first or last low-pass limit, 100, 200 or 500 classes, 20,000 particles), three
+processes of ten threads, seconds per pass (CPU route / with the GPU / ratio):
+
+| Box, band | 100 classes | 200 classes | 500 classes |
+| --- | --- | --- | --- |
+| 88, shells 2 to 13 | 0.255 / 0.093 / 2.7 | 0.453 / 0.105 / 4.3 | 1.032 / 0.198 / 5.2 |
+| 88, shells 2 to 29 | 0.417 / 0.150 / 2.8 | 0.734 / 0.171 / 4.3 | 1.681 / 0.255 / 6.6 |
+| 128, shells 2 to 17 | 0.449 / 0.151 / 3.0 | 0.790 / 0.179 / 4.4 | 1.812 / 0.329 / 5.5 |
+| 128, shells 2 to 43 | 0.876 / 0.300 / 2.9 | 1.551 / 0.328 / 4.7 | 3.561 / 0.496 / 7.2 |
+
+The same rows filled in other ways (200 classes, box 128, shells 2 to 43; the share of the bank a particle keeps
+in brackets):
+
+| Form of a row | CPU route | With the GPU | CPU / GPU |
+| --- | --- | --- | --- |
+| every class (the dense table) | 1.551 | 0.328 | 4.7 |
+| every class, a keyed half kept | 1.550 | 0.333 | 4.7 |
+| every class, the best pair | 1.611 | 0.328 | 4.9 |
+| the first improvement on the previous class | 0.443 | 0.349 | 1.3 |
+| each particle's own list (5 %) | 0.281 | 0.283 | 1.0 |
+| each particle's own list (10 %) | 0.370 | 0.319 | 1.2 |
+| each particle's own list (25 %) | 0.761 | 0.386 | 2.0 |
+| each particle's own list (50 %) | 1.350 | 0.563 | 2.4 |
+
+And cut differently (box 88 and 128, shells to 29 and 43, 200 classes, the dense table):
+
+| Box | 1 process of 30 threads | 3 of 10 | 6 of 5 |
+| --- | --- | --- | --- |
+| 88 | 0.888 / 0.382 / 2.3 | 0.734 / 0.171 / 4.3 | 1.357 / 0.228 / 6.0 (runs disagree) |
+| 128 | 1.823 / 0.733 / 2.5 | 1.551 / 0.328 / 4.7 | 1.539 / 0.233 / 6.6 |
+
+At box 88 with six processes the two runs of each mode differed by a factor of two (1.82 and 0.90 s on the CPU
+route, 0.12 and 0.34 s with the GPU); the medians are shown. One process of ten threads fills the box-128 table 9.2
+times faster than one thread, a sound baseline.
+
 ## What it means
 
 **Filling the table gains most.** With the GPU the dense table fills 20 times faster at three processes, and the
@@ -176,6 +212,15 @@ faster than its 30 threads. The two routes give the same sum bit for bit, so whi
 speed alone. The CPU route's insertion is flagged for its scaling (ten threads are 5.4 times faster
 than one thread of the plane by plane loop) but not for its cost: 0.8 thread-milliseconds per plane copy, under a
 tenth of the limit of 9.
+
+**At 2D sizes the GPU gains less, and more with more processes.** Against a bank of 100 to 500 classes the GPU
+makes a pass 2.7 to 7.2 times faster at three processes, more with a larger bank: the fill alone is 5.5 to 13
+times faster, and the particles' memoization, host work in both modes, takes as long as the GPU's whole fill at
+100 classes. One process does not keep the GPU busy here: three processes make the GPU's pass 2.2 times faster
+than one, six 3.2 times at box 128. Scoring each particle's own short list on the GPU beats scoring every class
+only below about 12 to 18 % of the bank; on the CPU route it is cheaper at every share up to half the bank. The
+first improvement on the previous class is cheap on the CPU route already, since it stops early, and gains
+little from the GPU.
 
 **What does not move.** Small stages (gathering the planes, compressing and correcting a half, expanding the
 transformed volume, assigning the best pair, setting the accumulators) are as fast or faster on the CPU route;

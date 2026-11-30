@@ -1,16 +1,19 @@
 #!/bin/bash
 # scripts/run_parts.sh -- one split of a benchmark among simultaneous part processes, measured.
 #
-#   scripts/run_parts.sh EXEC NPARTS NTHR OUTDIR [key=value ...]
+#   scripts/run_parts.sh EXEC NPARTS NTHR OUTDIR [test=BENCH] [suite=SUITE] [unit=UNIT] [tsv=FILE]
+#                        [mem_share=0.8] [key=value ...]
 #
-# Starts NPARTS processes of `EXEC test=BENCH suite=SUITE nparts=NPARTS part=<p> nthr=NTHR` (plus the keys given:
-# for the dense table cases=, case=, bt=, rt=, passes=, ...), each in OUTDIR/part_<p> with OMP_NUM_THREADS=NTHR and, unless it
-# is set, MLX_ENABLE_TF32=0. BENCH, SUITE and the rate's unit come from RUN_PARTS_BENCH (default
-# bench_polar_table), RUN_PARTS_SUITE (default time) and RUN_PARTS_UNIT (default pairs); the benchmark writes its
+# Starts NPARTS processes of `EXEC test=BENCH suite=SUITE nparts=NPARTS part=<p> nthr=NTHR` (plus the benchmark's
+# keys given: for the dense table cases=, case=, bt=, rt=, passes=, ...), each in OUTDIR/part_<p> with
+# OMP_NUM_THREADS=NTHR and, unless it is set, MLX_ENABLE_TF32=0 (MLX's variable). The launcher's own settings are
+# the five named arguments, in any order among the keys: test= the benchmark (default bench_polar_table), suite=
+# its suite (default time), unit= the rate's unit in the table's column names (default pairs), tsv= the series
+# table (default OUTDIR/../run_parts.tsv) and mem_share= the guard's share (below); every other key goes to the
+# benchmark as it is. No environment variable of the launcher's own is read. The benchmark writes its
 # rows to BENCH.tsv with the rate in column 20, the work in 21, the MLX peak and cache in 26 and 27 and the median
 # pass in 30. Every process makes its data and writes its ready file; when all are ready the
-# go file is created and they work together. One row of the series table (RUN_PARTS_TSV, default
-# OUTDIR/../run_parts.tsv) records the split:
+# go file is created and they work together. One row of the series table records the split:
 #   the seconds from go to the last exit, the processes' rates (units per second over the best pass) and their sum,
 #   the largest and the summed peak footprint, maximum resident size, MLX peak and MLX cache, the machine's
 #   lowest free and available memory (sampled once a second from go), the load before and after, the status,
@@ -22,13 +25,13 @@
 #
 # Before anything starts:
 #   the guard   a split above one process is not run when its summed footprint, predicted from the series
-#               table's earlier rows, is above RUN_PARTS_MEM_SHARE (default 0.8) of the machine's memory:
+#               table's earlier rows, is above mem_share (default 0.8) of the machine's memory:
 #               from one measured split, NPARTS times its largest process; from two or more, NPARTS times
 #               the line through the two finest splits' largest processes against the share 1/n. With no
 #               earlier row it is not run either. Status not_run, exit 3. On a CUDA host (nvidia-smi answers for the
 #               first device CUDA_VISIBLE_DEVICES names, else device 0; never on macOS, where host memory is the
 #               GPU's) the card is guarded too: the parts' share of its memory, predicted the same way from the
-#               earlier splits' shares (each split's share over its processes), above RUN_PARTS_MEM_SHARE of the
+#               earlier splits' shares (each split's share over its processes), above mem_share of the
 #               card's free memory now (nvidia-smi's total less used) is not run. An earlier split that held
 #               nothing on the card (a CPU pass) is a measurement of 0 and predicts none.
 # Machine load is recorded, never gated. The user controls other work on the machine; an unrelated process
@@ -36,12 +39,14 @@
 # Exit status: 0 measured, 1 a process failed, 2 usage, 3 not run by the guard.
 # Processes that are not this script's are never touched. macOS and Linux.
 set -u
-usage() { sed -n '2,5p' "$0" >&2; exit 2; }
+usage() { sed -n '2,6p' "$0" >&2; exit 2; }
+. "$(dirname "$0")/mlxf_former_settings.sh"
+mlxf_former_settings run_parts RUN_PARTS_BENCH 'the argument test=<benchmark>' \
+    RUN_PARTS_SUITE 'the argument suite=<suite>' RUN_PARTS_UNIT 'the argument unit=<unit>' \
+    RUN_PARTS_TSV 'the argument tsv=<file>' RUN_PARTS_MEM_SHARE 'the argument mem_share=<share>' || exit 2
 [ $# -ge 4 ] || usage
 EXEC=$1; NPARTS=$2; NTHR=$3; OUTDIR=$4; shift 4
-BENCH="${RUN_PARTS_BENCH:-bench_polar_table}"
-SUITE="${RUN_PARTS_SUITE:-time}"
-UNIT="${RUN_PARTS_UNIT:-pairs}"
+BENCH=bench_polar_table; SUITE=time; UNIT=pairs; TSV=""; SHARE=0.8
 case "$NPARTS$NTHR" in *[!0-9]*|'') usage ;; esac
 [ "$NPARTS" -ge 1 ] && [ "$NTHR" -ge 1 ] || usage
 [ -x "$EXEC" ] || { echo "run_parts: no executable $EXEC" >&2; exit 2; }
@@ -49,18 +54,25 @@ case "$EXEC" in /*) ;; *) EXEC="$PWD/$EXEC" ;; esac
 KEYS=()
 for kv in "$@"; do
     case "$kv" in
-        nparts=*|part=*|nthr=*|go=*|test=*|suite=*) echo "run_parts: $kv is set by the launcher" >&2; exit 2 ;;
+        nparts=*|part=*|nthr=*|go=*) echo "run_parts: $kv is set by the launcher" >&2; exit 2 ;;
+        test=?*) BENCH=${kv#*=} ;;
+        suite=?*) SUITE=${kv#*=} ;;
+        unit=?*) UNIT=${kv#*=} ;;
+        tsv=?*) TSV=${kv#*=} ;;
+        mem_share=?*) SHARE=${kv#*=} ;;
+        test=|suite=|unit=|tsv=|mem_share=) echo "run_parts: $kv names nothing" >&2; exit 2 ;;
         cases=/*) KEYS+=("$kv") ;;
         cases=*) KEYS+=("cases=$PWD/${kv#cases=}") ;;
         *=*) KEYS+=("$kv") ;;
         *) usage ;;
     esac
 done
+case "$SHARE" in *[!0-9.]*|.|*.*.*) echo "run_parts: mem_share=$SHARE is not a share (0.8)" >&2; exit 2 ;; esac
 [ -e "$OUTDIR" ] && { echo "run_parts: $OUTDIR exists" >&2; exit 2; }
 mkdir -p "$OUTDIR" || exit 2
 OUTDIR="$(cd "$OUTDIR" && pwd)"
-TSV="${RUN_PARTS_TSV:-$(dirname "$OUTDIR")/run_parts.tsv}"
-SHARE="${RUN_PARTS_MEM_SHARE:-0.8}"
+# the series table: beside OUTDIR unless named; a relative name is taken from where the launcher was started
+case "$TSV" in "") TSV="$(dirname "$OUTDIR")/run_parts.tsv" ;; /*) ;; *) TSV="$PWD/$TSV" ;; esac
 OS=$(uname -s)
 TAB=$(printf '\t')
 # the CUDA device to read, or none: the first device CUDA_VISIBLE_DEVICES names (index, UUID or PCI id), else 0.

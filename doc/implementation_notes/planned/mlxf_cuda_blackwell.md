@@ -290,7 +290,7 @@ Exit: the facts and the choice in Progress; each stop of section 7 checked and a
 
 1. `CUDA_HOME=... scripts/build_mlx_deps.sh --cuda cudnn=...` (the card's own architecture; about ten minutes
    on 16 cores, *measured* on dell2; `CUDA_HOME` is NVIDIA's variable, `cudnn=` the script's argument). `export MLXC_ROOT=$PWD/.deps/install-cuda`.
-2. `MLX_SRC=<MLX's source or its tag's archive> scripts/cuda_session.sh --gate --out $EV/gate1`: the facts, Release
+2. `scripts/cuda_session.sh --gate --out $EV/gate1 mlx=<MLX's source or its tag's archive>`: the facts, Release
    and Debug from scratch with warnings as errors, the fast gate in both on the CUDA session, the named-only
    sub-suites, the CUDA sources compiled with NVRTC.
 3. Classify every failure by decision 7 and act on its class. After a fix, the gate again into `$EV/gate<n>`.
@@ -343,7 +343,7 @@ Exit: the table, with both invocations; one sentence per row on what it means fo
 ### Phase 4, the workflows on the card (box: 150 min)
 
 1. A dry run first, since the driver is new to Linux: `scripts/run_workflow.sh all nparts=2 nthr=2 size=small
-   out=$EV/workflows_small` with `MLXF_TEST_EXEC` naming the Release executable. Read one part's record and the
+   out=$EV/workflows_small exec=<the Release executable>`. Read one part's record and the
    summary: every stage has a time, the CPU pass's MLX peak is 0, the resident size and the card's memory are not
    0 or missing. Then the benchmark: `scripts/run_workflow.sh all nparts=3 nthr=<P/3> size=bench
    out=$EV/workflows`. It interleaves CPU and GPU invocations and writes `BENCH/WORKFLOW_SUMMARY.md`; `pcg` runs as

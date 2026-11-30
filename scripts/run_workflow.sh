@@ -2,7 +2,10 @@
 # scripts/run_workflow.sh -- a toy's workflow on the CPU alone and with the GPU, in the same nparts x nthr setting.
 #
 #   scripts/run_workflow.sh <workflow|all> [nparts=3] [nthr=10] [size=bench|small] [passes=9] [mode=both|cpu|gpu]
-#                           [out=<dir>] [one_nthr=<threads>]
+#                           [out=<dir>] [one_nthr=<threads>] [exec=<mlxf_test_exec>]
+#
+# match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
+# or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
 #
 # Runs `mlxf_test_exec test=bench_workflow suite=<workflow>` through scripts/run_parts.sh: nparts processes of nthr
 # threads, gated on one go file, each with its share of the work. mode=both runs four invocations interleaved, CPU,
@@ -17,8 +20,8 @@
 # whose threads beyond a number slow the step down.
 #
 # out (default ./workflow_runs) receives: runs/<workflow>_<size>_<nparts>x<nthr>_<mode>_<k>/ (each invocation's
-# run_parts directory), series/<workflow>_<size>_<mode>.tsv (run_parts.sh's rows, a table per mode),
-# BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
+# run_parts directory), series/<workflow>_<size>_<mode>.tsv (run_parts.sh's rows, a table per mode; with form=
+# both names carry <size>_<form>[<keep>]), BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
 # (every invocation's record of each part, appended, with the part's peak resident size and footprint, the
 # invocation's number and the load before and after added by this script), and BENCH/WORKFLOW_SUMMARY.md and .tsv
 # (scripts/workflow_summary.py, which merges every invocation in out). A mode's series with no measured row first
@@ -27,19 +30,24 @@
 # predicted from a GPU pass); it is kept under runs/ (suffix _seed) and is not in the table. A mode whose seed
 # fails is not run.
 #
-# The executable is MLXF_TEST_EXEC, else build/bin/mlxf_test_exec of this checkout (built with tests, Release for
-# times). Without FFTW the CPU pass of a workflow that transforms is refused (brew install fftw, or FFTW_ROOT).
+# The executable is exec=, else build/bin/mlxf_test_exec of this checkout (built with tests, Release for
+# times); no environment variable of the script's own is read. Without FFTW the CPU pass of a workflow that
+# transforms is refused (brew install fftw, or FFTW_ROOT).
 # Exit status: 0 every invocation measured, 1 an invocation failed or was refused, 2 usage.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-usage() { sed -n '2,6p' "$0" >&2; exit 2; }
+usage() { sed -n '2,8p' "$0" >&2; exit 2; }
+refuse() { echo "run_workflow: refused: $1" >&2; exit 2; }
 # the workflows `all` runs, in the order of the table
 ALL_WORKFLOWS="insert match reproject pose pcg"
 # the workflows that one process runs with nparts x nthr threads
 ONE_PROCESS="pcg"
 [ $# -ge 1 ] || usage
 WHAT=$1; shift
-NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""
+. "$ROOT/scripts/mlxf_former_settings.sh"
+mlxf_former_settings run_workflow MLXF_TEST_EXEC 'the argument exec=<mlxf_test_exec>' || exit 2
+NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""; FORM=""; KEEP=""
+EXEC="$ROOT/build/bin/mlxf_test_exec"
 for kv in "$@"; do
     case "$kv" in
         nparts=*) NPARTS=${kv#*=} ;;
@@ -49,20 +57,46 @@ for kv in "$@"; do
         mode=*) MODE=${kv#*=} ;;
         out=*) OUT=${kv#*=} ;;
         one_nthr=*) ONE_NTHR=${kv#*=}; case "$ONE_NTHR" in *[!0-9]*|''|0) usage ;; esac ;;
+        exec=?*) EXEC=${kv#*=} ;;
+        form=*) FORM=${kv#*=} ;;
+        keep=*) KEEP=${kv#*=} ;;
         *) echo "run_workflow: unknown argument $kv" >&2; usage ;;
     esac
 done
 case "$NPARTS$NTHR$PASSES" in *[!0-9]*|'') usage ;; esac
-case "$SIZE" in bench|small) ;; *) usage ;; esac
+case "$SIZE" in
+    bench|small) ;;
+    88[lh]100|88[lh]200|88[lh]500|128[lh]100|128[lh]200|128[lh]500)
+        [ "$WHAT" = match ] || { echo "run_workflow: size=$SIZE is a size of match only" >&2; exit 2; } ;;
+    *) usage ;;
+esac
 case "$MODE" in both|cpu|gpu) ;; *) usage ;; esac
+# match's form of a row and the percent of the bank it keeps (the benchmark refuses the same combinations)
+if [ -n "$FORM$KEEP" ]; then
+    [ "$WHAT" = match ] || refuse "form= and keep= are keys of the workflow match"
+    case "${FORM:-dense}" in dense|prefix|pairs|greedy|shc) ;; *) refuse "form= is dense, prefix, pairs, greedy or shc" ;; esac
+    case "$SIZE" in bench|small) [ "${FORM:-dense}" = dense ] || refuse "form=$FORM runs at a 2D size only" ;; esac
+    case "${FORM:-dense}" in
+        prefix|pairs)
+            case "$KEEP" in ''|*[!0-9]*) refuse "form=$FORM needs keep=<percent>, 1 to 100" ;; esac
+            [ "$KEEP" -ge 1 ] && [ "$KEEP" -le 100 ] || refuse "keep= is a percent of the bank, 1 to 100" ;;
+        *) [ -z "$KEEP" ] || refuse "form=${FORM:-dense} keeps every class and does not read keep=" ;;
+    esac
+fi
+# the form's tag of a setting's names (series, runs) and its keys, none without form=
+FTAG=""; FKEYS=()
+if [ -n "$FORM$KEEP" ]; then
+    FTAG="_${FORM:-dense}$KEEP"
+    FKEYS=("form=${FORM:-dense}")
+    [ -n "$KEEP" ] && FKEYS+=("keep=$KEEP")
+fi
 if [ "$WHAT" = all ]; then
     WORKFLOWS=$ALL_WORKFLOWS
     [ -n "$WORKFLOWS" ] || { echo "run_workflow: no workflow is in the table yet (name one)" >&2; exit 2; }
 else
     WORKFLOWS=$WHAT
 fi
-EXEC="${MLXF_TEST_EXEC:-$ROOT/build/bin/mlxf_test_exec}"
-[ -x "$EXEC" ] || { echo "run_workflow: no executable $EXEC (build with tests, or set MLXF_TEST_EXEC)" >&2; exit 2; }
+[ -x "$EXEC" ] || { echo "run_workflow: no executable $EXEC (build with tests, or name one: exec=<mlxf_test_exec>)" >&2; exit 2; }
 case "$EXEC" in /*) ;; *) EXEC="$PWD/$EXEC" ;; esac
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 mkdir -p "$OUT/runs" "$OUT/series" "$OUT/BENCH" || exit 2
@@ -88,10 +122,9 @@ peaks() {
 invoke() { # workflow mode nparts passes dir tag
     local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc p rec
     echo "run_workflow: starting $(basename "$dir") ($np processes, $NT threads each); log: $dir.log"
-    RUN_PARTS_BENCH=bench_workflow RUN_PARTS_SUITE=$wf RUN_PARTS_UNIT=units \
-    RUN_PARTS_TSV="$OUT/series/${wf}_${SIZE}_$mode.tsv" \
-        "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NT" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
-        > "$dir.log" 2>&1
+    "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NT" "$dir" test=bench_workflow suite="$wf" unit=units \
+        tsv="$OUT/series/${wf}_${SIZE}${FTAG}_$mode.tsv" mode="$mode" size="$SIZE" passes="$passes" \
+        ${FKEYS[@]+"${FKEYS[@]}"} > "$dir.log" 2>&1
     rc=$?
     echo "run_workflow: $(basename "$dir"): run_parts status $rc ($(grep -E '^go_to_last_exit_s' "$dir.log" 2>/dev/null))"
     [ $rc -eq 0 ] || { status=1; return 1; }
@@ -127,15 +160,15 @@ next_k() {
 for wf in $WORKFLOWS; do
     NP=$NPARTS; NT=$NTHR
     case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=${ONE_NTHR:-$((NPARTS * NTHR))} ;; esac
-    base="${wf}_${SIZE}_${NP}x${NT}"
+    base="${wf}_${SIZE}${FTAG}_${NP}x${NT}"
     case "$MODE" in both) MODES="cpu gpu" ;; *) MODES=$MODE ;; esac
     # each mode's seed first, into the mode's own series; a mode without one is left out
     SEEDED=""
     for mode in $MODES; do
-        series="$OUT/series/${wf}_${SIZE}_$mode.tsv"
+        series="$OUT/series/${wf}_${SIZE}${FTAG}_$mode.tsv"
         if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
         then
-            invoke "$wf" "$mode" 1 1 "$OUT/runs/${wf}_${SIZE}_1x${NT}_${mode}_seed" seed || continue
+            invoke "$wf" "$mode" 1 1 "$OUT/runs/${wf}_${SIZE}${FTAG}_1x${NT}_${mode}_seed" seed || continue
         fi
         SEEDED="$SEEDED $mode"
     done

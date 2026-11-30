@@ -31,8 +31,8 @@ Run the checks from a GPU-visible Terminal session. The explicit install check
 spaces, builds and runs the consumer outside the repository, rejects a package config naming another compiler
 version or another mlx-c version, checks that internal modules cannot be imported, and checks pkg-config
 linking. It requires `pkg-config`. `--require-gpu` (the release gate's mode) makes a session without a GPU a
-failure instead of a skip; `mlxf_consumer require-gpu` does the same for the consumer alone. Set
-`MLXF_INSTALL_CHECK_KEEP=1` to retain its temporary directory and diagnostics. `scripts/release_gate.sh` runs
+failure instead of a skip; `mlxf_consumer require-gpu` does the same for the consumer alone. `--keep`
+retains its temporary directory and diagnostics. `scripts/release_gate.sh` runs
 the install check on its Debug and its Release build, from a snapshot of the commit.
 
 In an application whose project has enabled Fortran:

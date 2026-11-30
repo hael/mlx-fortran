@@ -4,7 +4,6 @@
 set -u
 source "$(dirname "$0")/common.sh" "$@"
 OUT="$K/records/step3_measure"
-export MLXF_TEST_EXEC=$M
 for wl in pcg reproject; do
-    "$T" ${wl}_bench_cpu "$OUT" "$R/scripts/run_workflow.sh" $wl nparts=$NP nthr=$NT size=bench passes=9 mode=cpu out="$OUT/${wl}_bench"
+    "$T" ${wl}_bench_cpu "$OUT" "$R/scripts/run_workflow.sh" $wl nparts=$NP nthr=$NT size=bench passes=9 mode=cpu out="$OUT/${wl}_bench" exec="$M"
 done

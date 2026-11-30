@@ -218,7 +218,7 @@ against the gridding oracle (the protected-update probe of the roadmap's decisio
 suite=crossover [nmax=]` times `sgemm` and `cgemm` through the system's CBLAS (Accelerate, linked to the test
 executable on macOS only) against `matmul` on MLX's CPU and GPU devices, with and without the transfer from and
 to Fortran arrays, and prints the first size at which MLX wins (`doc/how2s/how2replace_blas.md`). `scripts/run_parts.sh`
-starts any of them (`RUN_PARTS_BENCH`, `RUN_PARTS_SUITE`, `RUN_PARTS_UNIT`).
+starts any of them (its arguments `test=`, `suite=`, `unit=`).
 `tail=graph` or `tail=metal` selects the tail's form in `accuracy`, `time` and `profile`; `suite=time` reads
 `passes=` (default 3) and writes the passes and their median; `scripts/run_parts.sh` sums its parts' median
 rates. Timed runs follow the plan's sampling rules: Release, best of 3 after a warm-up, two invocations, and
@@ -232,11 +232,11 @@ route, the dense fill with selection, the pair-list kernel; comma lists of `bt r
 to the 30 that `scripts/run_parts.sh` reads; `check=1` holds the list route on the accuracy block to its frozen
 bounds (`POLAR_NEIGH_BLOCK_*`). `suite=maps` times one map's maps (`maps=window|screen`, one `ptiles=`) of one part
 (`nparts=`, `part=`, `go=`) with `passes=` timed passes and writes one row of `bench_polar_table.tsv` in the time
-suite's column order, so that `scripts/run_parts.sh` (`RUN_PARTS_SUITE=maps RUN_PARTS_UNIT=maps`) times the maps at
+suite's column order, so that `scripts/run_parts.sh` (`suite=maps unit=maps`) times the maps at
 one or more processes; `nthr=` sizes the host team only. `suite=classic` times the classic strategies of one part
 on the MLX backend (`objfun=cc|euclid`, `reduce=greedy|peaks|shc`, `npeaks=`, the graph forms `tail=graph`,
 `form=graph`): a warm-up search, then `passes=` searches by `strategy3D_batch`, one row in the time suite's columns
-and a digest line of the orientations found (`RUN_PARTS_SUITE=classic`). `widths=quarter|none` selects synthetic
+and a digest line of the orientations found (`run_parts.sh`'s `suite=classic`). `widths=quarter|none` selects synthetic
 cutoff survivors; `widths=all evidence=0` is the matched baseline. Cutoff/evidence rows do not claim an
 all-width CPU speedup. Grid files must carry fresh `simple_commit`, `fftw_plans` and full-team rates before
 ratios are used; `revision=` identifies the measured mlx-fortran tree. Performance runs are currently deferred
@@ -251,19 +251,24 @@ which asserts each alternative against the current form before anything is timed
 the arithmetic is the same, else within `FORMS_REDUCE_TOL` or `FORMS_INSERT_TOL`, frozen in
 `mlxf_test_defs.f90` on seed 1), and `mode=time`, which runs an A-A control and five interleaved pairs of medians
 of five and prints decision 3's verdict of the kernel-forms plan; `suite=tail mode=part` is one process of
-`scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_kernel_forms RUN_PARTS_SUITE=tail`) and `suite=sizes mode=compile`
+`scripts/run_parts.sh` (`test=bench_kernel_forms suite=tail`) and `suite=sizes mode=compile`
 the first evaluations of new sizes in a fresh process. A key a suite does not read stops it.
 
 `bench_workflow` runs a toy's workflow in a part's share as SIMPLE runs it, on the toy's CPU route (`mode=cpu`:
 plain Fortran under OpenMP, FFTW in single precision where the route transforms, no MLX array, so its record's MLX
 peak is 0 or the record is refused) or with the GPU (`mode=gpu`, the forms the kernel runs kept, set explicitly):
 `suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`), `size=bench|small` (the sizes are named constants of
-`mlxf_test_defs.f90`), `nparts=`, `part=`, `nthr=`, `go=`, `passes=` (default 9). A part makes its data, runs a warm
+`mlxf_test_defs.f90`; `match` has twelve 2D sizes besides, `88l100` to `128h500`), `nparts=`, `part=`, `nthr=`,
+`go=`, `passes=` (default 9), and for `match` at a 2D size `form=dense|prefix|pairs|greedy|shc` with `keep=`
+(1 to 100, the percent of the bank a particle keeps, required by `prefix` and `pairs` and refused by the others;
+a form other than `dense` at a 3D size, or either key for another workflow, is refused). A part makes its data, runs a warm
 pass, waits for the go file, runs the timed passes, then one profile pass in which each stage ends evaluated, and
 appends its record to `BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt` (`mlxf_test_bench_io`, SIMPLE's report
 layout) and its row to `bench_workflow.tsv` (the columns `scripts/run_parts.sh` reads). `mode=agree` asserts the two
 routes' outputs against each other at one part (bit for bit where the kernel run proved identity, else within the
-sum of the two routes' frozen bounds). `scripts/run_workflow.sh <workflow|all>` runs the protocol: the same
+sum of the two routes' frozen bounds); for `match`'s forms it adds each form's own checks (the kept sets and lists
+against an independent count, the invalid kind of a masked entry, the listed entries against the dense rows, the
+reductions' choices under the near-tie rule). `scripts/run_workflow.sh <workflow|all>` runs the protocol: the same
 `nparts` x `nthr` for both modes (default 3 x 10), two invocations per mode interleaved CPU, GPU, CPU, GPU, and
 `scripts/workflow_summary.py`'s table of the stages' CPU and GPU seconds, their ratio and the flags of a weak
 baseline (weak scaling, a slow cost per thread). The table gives each mode's spread and marks one beyond the
@@ -272,7 +277,8 @@ second run into the same `out` adds its invocations to the table. The parts of `
 `reproject` prepares the whole state, as every process of a job prepares its references; `pcg`, one step of a job,
 runs as one process with all the threads of the setting (`nparts=3 nthr=10` is run and recorded as 1 x 30), or
 with `one_nthr=` threads on a host whose threads beyond a number slow it down. Each mode has its own series table
-(`series/<workflow>_<size>_<mode>.tsv`) and, before its first split, its own seed: one untimed invocation at one
+(`series/<workflow>_<size>_<mode>.tsv`, with `form=` `<workflow>_<size>_<form>[<keep>]_<mode>.tsv`, and a record's
+`form` line puts the form into the summary's setting) and, before its first split, its own seed: one untimed invocation at one
 part, from which the memory guard of `scripts/run_parts.sh` predicts the split (the host's memory, and on a CUDA
 host the card's, where a CPU pass holds nothing and a GPU split is predicted from a GPU pass). A record's
 `logical cores` is what OpenMP counts, hyperthreads included. Times
@@ -285,12 +291,12 @@ mode does not read stops it.
 probes (`item=scatter|coords|inputs|walk|argsort`), `suite=accuracy` rows T3 and T4 against the reference on the
 form's own coordinates (`seed=`), `suite=repeat` three insertions with their digests, the batch splits and the tile
 shapes, `suite=driver` one half of `calc_3Drec` with its splits and kernel counts, and the driver for
-`scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_reconstructor RUN_PARTS_SUITE=driver RUN_PARTS_UNIT=copies`;
+`scripts/run_parts.sh` (`test=bench_reconstructor suite=driver unit=copies`;
 `form=graph|pull|null`, `device=`, `tile=`). A key a suite does not read stops it.
 
 `bench_cartft` is one part's share of a pass of continuous refinement at box 160 (shells 2 to 62): per batch of
 50 nthr particles the slots staged by the team and the lockstep to every status. `suite=time` is the canonical
-driver for `scripts/run_parts.sh` (`RUN_PARTS_BENCH=bench_cartft RUN_PARTS_UNIT=evals`; `form=graph|fused`,
+driver for `scripts/run_parts.sh` (`test=bench_cartft unit=evals`; `form=graph|fused`,
 `tile=`, `blocks=`, `tg=`, `quantum=`, `plain=`), `suite=sweep` times one batch per graph tile and partials count or
 per fused threadgroup and quantum, `suite=stages` splits a pass, `suite=accuracy` holds the calculator to the oracle
 at box 160 (`CARTFT_BENCH_*`); the rows add SIMPLE's units (transactions per second, passes per solve, ns per

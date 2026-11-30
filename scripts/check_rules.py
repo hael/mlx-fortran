@@ -87,13 +87,17 @@ Rules:
              the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
              hand, the CI's and the configure's are one pair
-  scriptargs a script whose settings are arguments (SCRIPT_ARGUMENTS: scripts/build_mlx_deps.sh) reads no
-             environment variable of its own: the first use of every capital name in it is a plain assignment,
-             no name is assigned from its own default (NAME="${NAME:-default}" takes the caller's) and none is
+  scriptargs a script's settings are its arguments: no shell script of the checkout's root or under scripts/
+             reads an environment variable of its own. The first use of every capital name in it is a plain
+             assignment (a name set by for, local or read, or by a script of the tree it sources, is its own;
+             a use inside a function counts from the function's call, so a name the script assigns anywhere
+             is its own there; a here-document with a quoted delimiter is another language's text), no name
+             is assigned from its own default (NAME="${NAME:-default}" takes the caller's) and none is
              expanded with an empty default (${NAME:-}, the form for a name that may be unset), except the
-             variables of others that SCRIPT_ARGUMENTS lists for it, each with its owner; a listed name the
-             script no longer reads fails too (the list only shrinks). The scripts not converted yet are not in
-             SCRIPT_ARGUMENTS
+             variables of others that SCRIPT_ARGUMENTS lists for the script, each with its owner; a listed
+             name the script no longer reads fails too (the list only shrinks). A setting that was a
+             variable before is refused when a caller still sets it (scripts/mlxf_former_settings.sh), by
+             name, without an expansion
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
              headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
              system's, each only with its include/mlx/c; or the build's prototype list when no header is
@@ -139,7 +143,8 @@ Rules:
              scripts/ci_*.sh, .github/workflows/ci.yml, README.md, doc/quickstart.md and
              doc/how2s/how2use_from_simple.md names -DFORTLS=OFF or configures no producer (a consumer of the
              installed package, -Dmlxf_DIR= or a consumer/ source, or the release gate's mlx-c probe), and every
-             MLXF_CMAKE_ARGS they set names -DFORTLS=OFF. The developer's compile scripts are outside the rule
+             line of theirs that gives a compile script CMake options (compile_clean.sh, compile_debug.sh or
+             recompile.sh with a -D) names -DFORTLS=OFF. The developer's compile scripts are outside the rule
   devquery   test code (src/test/, *_tester.f90, test/*.f90) asks whether a GPU is present only through
              mlxf_test_utils (test_devices, gpu_present, gpu_check_runs, metal_check_runs), which tells the
              sessions apart (Metal or CUDA with a GPU, either without one, a CPU-only MLX) and so asks both
@@ -239,8 +244,8 @@ ENTRY_EXEMPT = {
     'mlxf_build_description': 'pure: returns build constants, touches no state and calls no MLX function',
 }
 USER_MODULE = CORE + 'mlxf.f90'
-# rule scriptargs: the scripts whose settings are arguments, each with the variables of others it may read and their
-# owner. A script joins the list when its own variables have become arguments.
+# rule scriptargs: the variables of others a script may read, each with its owner. A script that is not here reads
+# none. MLXC_ROOT is CMake's: the root find_package(MLXC) searches (<Package>_ROOT), which the scripts pass on
 SCRIPT_ARGUMENTS = {
     'scripts/build_mlx_deps.sh': {
         'CUDA_HOME': "NVIDIA's (and MLX's at run time): the toolkit",
@@ -248,9 +253,44 @@ SCRIPT_ARGUMENTS = {
         'LD_LIBRARY_PATH': "the loader's: read for the cuDNN of a site's module",
         'CMAKE_INCLUDE_PATH': "CMake's: extended for OpenBLAS's headers on Red Hat's family",
     },
+    'scripts/check_cuda_sources.sh': {
+        'CUDA_HOME': "NVIDIA's: the toolkit",
+        'LD_LIBRARY_PATH': "the loader's: extended with the toolkit's libraries for NVRTC",
+    },
+    'scripts/check_embed.sh': {'MLXC_ROOT': "CMake's: the package root of mlx-c, passed on"},
+    'scripts/check_install.sh': {'PKG_CONFIG_PATH': "pkg-config's: extended with the installed prefix"},
+    'scripts/ci_annotate.sh': {'GITHUB_ACTIONS': "GitHub's: set in a job of Actions"},
+    'scripts/ci_cpu_job.sh': {
+        'GITHUB_STEP_SUMMARY': "GitHub's: the job's summary file",
+        'MLXC_ROOT': "CMake's: the package root of mlx-c",
+    },
+    'scripts/ci_linux_job.sh': {
+        'GITHUB_STEP_SUMMARY': "GitHub's: the job's summary file",
+        'MLXC_ROOT': "CMake's: the package root of mlx-c",
+    },
+    'scripts/cuda_session.sh': {
+        'CUDA_HOME': "NVIDIA's: the toolkit",
+        'CUDA_VISIBLE_DEVICES': "NVIDIA's: the card",
+        'MLXC_ROOT': "CMake's: the package root of mlx-c",
+        'PRETTY_NAME': "the system's: /etc/os-release, sourced for the facts",
+    },
+    'scripts/mlxf_build_jobs.sh': {
+        'CMAKE_BUILD_PARALLEL_LEVEL': "CMake's: the build's jobs",
+        'NUMBER_OF_PROCESSORS': "Windows's: the processors, where nothing else counts them",
+    },
+    'scripts/release_gate.sh': {'MLXC_ROOT': "CMake's: the package root of mlx-c, passed on"},
+    'scripts/run_parts.sh': {
+        'CUDA_VISIBLE_DEVICES': "NVIDIA's: the card the guard reads",
+        'MLX_ENABLE_TF32': "MLX's: kept when set, else 0",
+    },
+    'scripts/run_workflow.sh': {'MLX_ENABLE_TF32': "MLX's: kept when set, else 0"},
 }
-# the shell's own, and the loader's $ORIGIN, which is written into a run path and never expanded
-SCRIPT_SHELL_NAMES = ('HOME', 'PATH', 'PWD', 'ORIGIN')
+# everybody's: POSIX's (HOME, PATH, PWD, TMPDIR), bash's own (BASH_SOURCE, PIPESTATUS, SECONDS), the loader's
+# $ORIGIN, which is written into a run path and never expanded, and $NF, the last field in the awk programs
+SCRIPT_SHELL_NAMES = ('HOME', 'PATH', 'PWD', 'TMPDIR', 'BASH_SOURCE', 'PIPESTATUS', 'SECONDS', 'ORIGIN', 'NF')
+SHELL_HEREDOC = re.compile(r'<<-?\s*([\'"])(\w+)\1')
+SHELL_FUNCTION = re.compile(r'^(\s*)(?:function\s+)?[A-Za-z_]\w*\s*\(\)\s*\{(.*)$')
+SHELL_SOURCE = re.compile(r'(?:^|[\s;&|])(?:source|\.)\s+\S.*?([\w.-]+\.sh)\b')
 SHELL_USE = re.compile(r'(?<!\\)\$\{?[#!]?([A-Z][A-Z0-9_]*)')
 SHELL_UNSET_READ = re.compile(r'(?<!\\)\$\{([A-Z][A-Z0-9_]*):?-\}')
 SHELL_ASSIGN = re.compile(r'(?:^|[\s;({])([A-Z][A-Z0-9_]*)\+?=')
@@ -966,7 +1006,7 @@ CONFIGURE = re.compile(r'(^|[\s;&|(`"\'])cmake\s+(-S|-B|\.\.)(\s|$|["\'`])')
 # a configure of no producer: one that finds the installed package, or whose source is a consumer or the probe
 SOURCE_ARG = re.compile(r'-S\s*("[^"]*"|\'[^\']*\'|\S+)')
 NO_PRODUCER_SOURCE = re.compile(r'consumer|mlxc_probe')
-CMAKE_ARGS = re.compile(r'\bMLXF_CMAKE_ARGS\s*[:=]')
+COMPILE_OPTIONS = re.compile(r'\b(?:compile_clean|compile_debug|recompile)\.sh\b.*\s-D\w')
 
 
 def fortlsoff_files(root):
@@ -991,8 +1031,9 @@ def check_fortlsoff(root, out):
             if CONFIGURE.search(text) and '-DFORTLS=OFF' not in text and producer:
                 out.append('%s:%d: fortlsoff: a configure of the library without -DFORTLS=OFF (the fortls target '
                            'writes into the source tree and the editor settings)' % (rel, first + 1))
-            if CMAKE_ARGS.search(text) and '-DFORTLS=OFF' not in text:
-                out.append('%s:%d: fortlsoff: MLXF_CMAKE_ARGS without -DFORTLS=OFF' % (rel, first + 1))
+            if COMPILE_OPTIONS.search(text) and '-DFORTLS=OFF' not in text:
+                out.append('%s:%d: fortlsoff: CMake options for a compile script without -DFORTLS=OFF'
+                           % (rel, first + 1))
     return out
 
 
@@ -1233,42 +1274,142 @@ def check_mlxpin(root, out):
     return out
 
 
-def shell_first_uses(text):
+def shell_code_lines(text):
+    """the lines of a shell script that the shell reads as its own, as (number, code): comments are cut and the
+    body of a here-document with a quoted delimiter (another language's text, never expanded) is left out"""
+    lines = []
+    until = None
+    for n, line in enumerate(text.split('\n'), 1):
+        if until is not None:
+            if line.strip() == until:
+                until = None
+            continue
+        code = re.sub(r'(^|\s)#.*', '', line)
+        m = SHELL_HEREDOC.search(code)
+        if m:
+            until = m.group(2)
+        lines.append((n, code))
+    return lines
+
+
+def shell_value(code, pos):
+    """the word of an assignment's value that starts at pos: to the first blank or separator outside quotes and
+    substitutions"""
+    quoted = single = False
+    depth = 0
+    k = pos
+    while k < len(code):
+        c = code[k]
+        if single:
+            single = c != "'"
+        elif c == '\\':
+            k += 1
+        elif c == '"':
+            quoted = not quoted
+        elif c == "'" and not quoted:
+            single = True
+        elif c in '({':
+            depth += 1
+        elif c in ')}':
+            if depth == 0 and not quoted:
+                break
+            depth -= 1
+        elif c in ' \t;&|' and not quoted and depth == 0:
+            break
+        k += 1
+    return code[pos:k]
+
+
+def shell_own_names(text):
+    """the capital names a shell script sets itself, anywhere: by an assignment, for, local or read"""
+    names = set()
+    for _, code in shell_code_lines(text):
+        names.update(m.group(1) for m in SHELL_ASSIGN.finditer(code))
+        for m in SHELL_DECLARE.finditer(code):
+            names.update(re.findall(r'\b[A-Z][A-Z0-9_]*\b', m.group(1)))
+    return names
+
+
+def shell_first_uses(text, sourced=None):
     """the capital names a shell script takes from its caller's environment, as (line, name), once each: a name
     whose first use is not a plain assignment, one assigned from its own default (NAME="${NAME:-x}") and one
-    expanded with an empty default (${NAME:-}). Comments are left out; a name set by for, local or read is the
-    script's"""
+    expanded with an empty default (${NAME:-}). A name set by for, local or read is the script's, and so is one
+    that a script it sources sets (sourced(basename) gives that script's text, or None). A function's body runs
+    when the function is called, not where it stands: a use in it is a read only of a name the script sets
+    nowhere"""
+    lines = shell_code_lines(text)
+    own = shell_own_names(text)
+    for _, code in lines:
+        for m in SHELL_SOURCE.finditer(code):
+            other = sourced(m.group(1)) if sourced else None
+            if other is not None:
+                own |= shell_own_names(other)
     seen = set()
     taken = []
     found = set()
-    for n, line in enumerate(text.split('\n'), 1):
-        code = re.sub(r'(^|\s)#.*', '', line)
-        events = [(m.start(1), False, m.group(1), code[m.end():]) for m in SHELL_ASSIGN.finditer(code)]
-        events += [(m.start(1), True, m.group(1), '') for m in SHELL_USE.finditer(code)]
-        for m in SHELL_DECLARE.finditer(code):
-            events += [(m.start(1), False, name, '') for name in re.findall(r'\b[A-Z][A-Z0-9_]*\b', m.group(1))]
-        for _, used, name, rest in sorted(events):
+    body = None
+    for n, code in lines:
+        inside = body is not None
+        m = SHELL_FUNCTION.match(code)
+        if m and body is None:
+            inside = True
+            if not m.group(2).rstrip().endswith('}'):
+                body = m.group(1)
+        elif body is not None and code.rstrip() == body + '}':
+            body = None
+        events = [(k.start(1), 1, k.group(1), shell_value(code, k.end())) for k in SHELL_ASSIGN.finditer(code)]
+        events += [(k.start(1), 2, k.group(1), '') for k in SHELL_USE.finditer(code)]
+        for k in SHELL_DECLARE.finditer(code):
+            events += [(k.start(1), 0, name, '') for name in re.findall(r'\b[A-Z][A-Z0-9_]*\b', k.group(1))]
+        for k in SHELL_SOURCE.finditer(code):
+            other = sourced(k.group(1)) if sourced else None
+            if other is not None:
+                events += [(k.start(1), 0, name, '') for name in sorted(shell_own_names(other))]
+        for _, kind, name, value in sorted(events):
             first = name not in seen
-            seen.add(name)
-            if used:
-                reads = first
-            elif first:
-                reads = bool(re.search(r'\$\{?%s\b' % name, rest))
+            if kind == 2:
+                reads = name not in own if inside else first
             else:
-                reads = bool(re.search(r'\$\{%s:?[-=]' % name, rest))
+                seen.add(name)
+                if kind == 0:
+                    reads = False
+                elif first and not inside:
+                    reads = bool(re.search(r'\$\{?%s\b' % name, value))
+                else:
+                    reads = bool(re.search(r'\$\{%s:?[-=]' % name, value))
             if reads and name not in found:
                 found.add(name)
                 taken.append((n, name))
-        for m in SHELL_UNSET_READ.finditer(code):
-            if m.group(1) not in found:
-                found.add(m.group(1))
-                taken.append((n, m.group(1)))
+        for k in SHELL_UNSET_READ.finditer(code):
+            if k.group(1) not in found:
+                found.add(k.group(1))
+                taken.append((n, k.group(1)))
     return taken
 
 
+def shell_scripts(root):
+    """the checkout's shell scripts: the root's and those under scripts/"""
+    rels = sorted(f for f in os.listdir(root) if f.endswith('.sh'))
+    for d, dirs, files in os.walk(os.path.join(root, 'scripts')):
+        dirs.sort()
+        rels += sorted(os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/') for f in files
+                       if f.endswith('.sh'))
+    return rels
+
+
 def check_scriptargs(root, out):
-    for rel, others in sorted(SCRIPT_ARGUMENTS.items()):
-        taken = shell_first_uses(read(root, rel))
+    rels = shell_scripts(root)
+    for rel in sorted(set(SCRIPT_ARGUMENTS) - set(rels)):
+        out.append('%s: scriptargs: listed in SCRIPT_ARGUMENTS and not a script of the tree (delete the entry)' % rel)
+    for rel in rels:
+        others = SCRIPT_ARGUMENTS.get(rel, {})
+
+        def sourced(name, rel=rel):
+            for d in (os.path.dirname(rel), 'scripts'):
+                if os.path.isfile(os.path.join(root, d, name)):
+                    return read(root, os.path.join(d, name))
+            return None
+        taken = shell_first_uses(read(root, rel), sourced)
         for n, name in taken:
             if name not in others and name not in SCRIPT_SHELL_NAMES:
                 out.append("%s:%d: scriptargs: %s is read from the environment (a setting of the script is an "

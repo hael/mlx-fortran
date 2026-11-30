@@ -115,10 +115,12 @@ jobs:
           brew list --versions gcc cmake mlx mlx-c
 
       - name: Build, fast gate, install
-        env:
-          MLXF_CMAKE_ARGS: -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
         run: |
-          if [ "${{ matrix.build }}" = debug ]; then ./compile_debug.sh; else ./compile_clean.sh; fi
+          if [ "${{ matrix.build }}" = debug ]; then
+            ./compile_debug.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
+          else
+            ./compile_clean.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
+          fi
 
       - name: Report device availability and skipped tests
         if: always()

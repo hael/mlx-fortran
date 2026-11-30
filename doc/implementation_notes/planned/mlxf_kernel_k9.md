@@ -320,8 +320,8 @@ Release for every timing, `MLX_ENABLE_TF32=0`.
 | 14 | new benchmark code: the three workflows | `mode=agree`; the table; decision 7's verdicts |
 | 15 | documents; the last gates | the report of Part B; the release gates |
 
-Every phase that changes code ends with Debug and Release built from scratch with `MLXF_CMAKE_ARGS="-DMLXF_WERROR=ON"`
-and no warning, the fast gate 13 of 13 in both, `scripts/check_tree.sh` passing, and `scripts/restyle_fortran.py`
+Every phase that changes code ends with Debug and Release built from scratch with warnings as errors
+(`./compile_debug.sh -DMLXF_WERROR=ON`, `./compile_clean.sh -DMLXF_WERROR=ON`) and no warning, the fast gate 13 of 13 in both, `scripts/check_tree.sh` passing, and `scripts/restyle_fortran.py`
 and `scripts/format_use_blocks.py` run on every Fortran file touched. The existing areas and sub-suites keep the
 counts Phase 0 finds; `unit_kernels` is the base's count plus the new sub-suites'. Phases 5 and 15 add
 `scripts/check_embed.sh`, `scripts/check_toy_offstate.sh --exec`, `scripts/check_install.sh` and

@@ -5,23 +5,25 @@
 ! profile=parts one more after it, which times the parts inside the stages of pcg and reproject), and appends its
 ! record to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to ./bench_workflow.tsv (scripts/run_parts.sh
 ! reads it). mode=cpu makes no MLX array; its record's MLX peak must be 0. A key the mode does not read stops the
-! program.
+! program. The workflow match has twelve 2D sizes besides, size=<box><l|h><classes> (88l100 ... 128h500), in both
+! modes and under mode=agree.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,                 only: omp_get_num_procs
-use mlxf,                       only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
-use mlxf_test_defs,             only: FFTW_MISSING, WORKFLOW_SIZES, workflow_size, parameters, builder, ori, &
-                                      fplane_type, rec_partial, cartft_pose_batch
-use mlxf_toy_reconstructor,     only: reconstructor
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_projector,         only: projector
-use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
-use mlxf_toy_cartft_calc,       only: cartft_calc
-use mlxf_toy_cartft_pose_opt,   only: cartft_pose_opt
-use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
-use mlxf_test_fftw,             only: fftw_available, fftw_threads_library, fftw_version_text
-use mlxf_test_bench_io,         only: bench_record
-use mlxf_test_utils,            only: assert_true, wait_for_go_file
+!$ use omp_lib,                  only: omp_get_num_procs
+use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
+use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, workflow_size, parameters, &
+                                       builder, ori, fplane_type, rec_partial, cartft_pose_batch, oris
+use mlxf_toy_reconstructor,      only: reconstructor
+use mlxf_toy_polarft_calc,       only: polarft_calc
+use mlxf_toy_projector,          only: projector
+use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
+use mlxf_toy_cartft_calc,        only: cartft_calc
+use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
+use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
+use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
+use mlxf_test_fftw,              only: fftw_available, fftw_threads_library, fftw_version_text
+use mlxf_test_bench_io,          only: bench_record
+use mlxf_test_utils,             only: assert_true, wait_for_go_file
 implicit none
 private
 
@@ -36,9 +38,12 @@ real(real64),     parameter :: LONG_PASS = 60._real64
 integer,          parameter :: NLONG     = 3
 
 ! one part's setting: the workflow, its mode and size, the split, the passes, the go file, and the part's share of
-! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split)
+! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split); match's form of a
+! row (form=, dense by default; l_form when the key is given) and its share of the bank kept in percent (keep=, 0
+! when the form keeps every class)
 type :: workflow_cfg
     character(len=:), allocatable :: name, mode, size, go
+    character(len=:), allocatable :: form
     type(workflow_size)           :: ws
     integer                       :: nparts = 1
     integer                       :: part   = 1
@@ -49,6 +54,8 @@ type :: workflow_cfg
     logical                       :: l_gpu  = .false.
     logical                       :: l_agree = .false.
     logical                       :: l_parts = .false.
+    logical                       :: l_form  = .false.
+    integer                       :: keep    = 0
 end type workflow_cfg
 
 ! a part's row of ./bench_workflow.tsv: the work's unit and amount, the best and the median pass, MLX's peak and cache
@@ -181,14 +188,25 @@ end type wf_insert
 
 ! the dense table of a part's particles, as SIMPLE's strategy fills it: per pass the particles set and memoized
 ! (memoize_ptcls), the table filled (fill_tab, the posterior draws), the entries read and each particle's best
-! pair taken (assign); the references (both halves, memoized once) are every part's, the particles are split
+! pair taken (assign); the references (both halves, memoized once) are every part's, the particles are split.
+! At a 2D size the row has a form (form, its prefix's length bound from keep=, keep): the keyed prefix's classes of each particle
+! (kept, bound x particles), the pair list's entries (pdists, pirots), the classic batch (bat) and its solutions
+! (os, every particle's previous class prev), and under the agreement the dense entries before a mask (ddists,
+! dirots) and the device's table of the reductions (tscores, tirots)
 type, extends(workflow) :: wf_match
     type(parameters)                :: params
     type(polarft_calc), pointer     :: pftc => null()
     type(eul_prob_tab)              :: tab
+    type(strategy3D_batch)          :: bat
+    type(oris)                      :: os
+    character(len=:),   allocatable :: form
+    integer                         :: bound = 0
+    integer                         :: keep  = 0
     integer,            allocatable :: pids(:), order(:), irots(:,:), best(:)
+    integer,            allocatable :: prev(:), kept(:,:), pirots(:,:), dirots(:,:), tirots(:,:)
     complex(real32),    allocatable :: x(:,:,:)
     real(real32),       allocatable :: ctf(:,:,:), dists(:,:), rows(:,:,:), temps(:)
+    real(real32),       allocatable :: pdists(:,:), ddists(:,:), tscores(:,:)
     real(real64),       allocatable :: w(:,:)
 
 contains
@@ -715,10 +733,10 @@ contains
             error stop 2
         endif
         if( cfg%mode == 'agree' )then
-            call check_keys(' mode nthr size ')
+            call check_keys(' mode nthr size form keep ')
             cfg%size = arg_str('size', 'small')
         else
-            call check_keys(' mode nparts part nthr go size passes profile ')
+            call check_keys(' mode nparts part nthr go size passes profile form keep ')
             cfg%size = arg_str('size', 'bench')
             select case( arg_str('profile', '') )
                 case( '' )
@@ -741,10 +759,12 @@ contains
         endif
         k = size_index(suite, cfg%size)
         if( k == 0 )then
-            write(*,'(a)') 'bench_workflow: suite='//suite//' has no size '//cfg%size//' (size=bench or small)'
+            write(*,'(a)') 'bench_workflow: suite='//suite//' has no size '//cfg%size//' (size=bench or small; '// &
+                &'match also <box><l|h><classes>, box 88 or 128, classes 100, 200 or 500)'
             error stop 2
         endif
         cfg%ws = WORKFLOW_SIZES(k)
+        call read_form(cfg)
         ! the part's share of the work: contiguous, the first parts one larger where it does not divide
         cfg%lo = (cfg%part - 1) * cfg%ws%nwork / cfg%nparts + 1
         cfg%hi = cfg%part * cfg%ws%nwork / cfg%nparts
@@ -753,6 +773,36 @@ contains
             cfg%hi = cfg%ws%nwork
         endif
     end function read_cfg
+
+    ! match's form= and keep=: a form of WORKFLOW_MATCH_FORMS (dense by default), keep= (1..100, percent of the
+    ! bank) required by prefix and pairs and refused by the others, a form other than dense at a 2D size only; a
+    ! refusal stops with its reason, a benchmark's usage error
+    subroutine read_form( cfg )
+        type(workflow_cfg), intent(inout) :: cfg
+        character(len=:), allocatable :: why
+        logical                       :: l_keep
+        cfg%l_form = arg_given('form')
+        l_keep     = arg_given('keep')
+        cfg%form   = arg_str('form', 'dense')
+        cfg%keep   = arg_int('keep', 0)
+        why        = ''
+        if( (cfg%l_form .or. l_keep) .and. cfg%name /= 'match' )then
+            why = 'form= and keep= are keys of the workflow match'
+        else if( .not. any(WORKFLOW_MATCH_FORMS == cfg%form) )then
+            why = 'form= is dense, prefix, pairs, greedy or shc'
+        else if( cfg%form /= 'dense' .and. cfg%ws%rtile == 0 )then
+            why = 'form='//cfg%form//' runs at a 2D size only (size='//cfg%size//' is not one)'
+        else if( (cfg%form == 'prefix' .or. cfg%form == 'pairs') .and. .not. l_keep )then
+            why = 'form='//cfg%form//' needs keep= (the percent of the bank a particle keeps)'
+        else if( cfg%form /= 'prefix' .and. cfg%form /= 'pairs' .and. l_keep )then
+            why = 'form='//cfg%form//' keeps every class and does not read keep='
+        else if( l_keep .and. (cfg%keep < 1 .or. cfg%keep > 100) )then
+            why = 'keep= is a percent of the bank, 1 to 100'
+        endif
+        if( len(why) == 0 ) return
+        write(*,'(a)') 'bench_workflow: refused: '//why
+        error stop 2
+    end subroutine read_form
 
     pure integer function size_index( name, sname )
         character(len=*), intent(in) :: name, sname
@@ -806,6 +856,18 @@ contains
             error stop 2
         endif
     end function arg_int
+
+    ! whether key= is on the command line, whatever its value
+    logical function arg_given( key )
+        character(len=*), intent(in) :: key
+        character(len=512) :: arg
+        integer            :: i
+        arg_given = .false.
+        do i = 1, command_argument_count()
+            call get_command_argument(i, arg)
+            if( index(arg, key//'=') == 1 ) arg_given = .true.
+        end do
+    end function arg_given
 
     ! ---- one mode --------------------------------------------------------------------------------------------
 

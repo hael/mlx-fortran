@@ -77,8 +77,11 @@ build/bin/mlxf_test_exec expect_aborts object_contracts  # the guard group, each
 
 Options: `MLXF_REQUIRE_GPU` (ON on Apple silicon) fails the device tests when the session cannot open a GPU
 (a headless or sandboxed session, a virtual machine, or a CPU-only MLX); `MLXF_WERROR` turns warnings into
-errors. The compile scripts pass the environment variable `MLXF_CMAKE_ARGS` to CMake, as the CI's Metal
-build-only jobs do: `MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF" ./compile_clean.sh`.
+errors. The compile scripts pass CMake options given as arguments, in CMake's own form, to the configure, as the
+CI's Metal build-only jobs do: `./compile_clean.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF`
+(`./recompile.sh -D...` reconfigures the tree with them first). A script's settings are its arguments: a run
+that still sets a name a script once read (`MLXF_CMAKE_ARGS`, `MLXF_BUILD_DIR`, `MLXF_TEST_EXEC`, `RUN_PARTS_*`)
+stops and names the argument, rather than build or time something else than was asked.
 The tests tell the sessions apart (`mlxf_test_utils`): Metal or CUDA with a GPU runs both devices (on CUDA the
 checks of Metal's own behaviour skip by name); either without one cannot allocate and skips; a CPU-only MLX runs the
 CPU device, and the checks that need the GPU or Metal's allocator skip with `SKIP: GPU-only check on a CPU-only MLX
@@ -265,7 +268,7 @@ device and the GPU-only checks skip, as with a CPU-only MLX on a Mac.
   checks and records in `mlxf_deps.txt`; an unattended run whose fence refuses `git clone` uses the archives. GCC
   builds both, and the installed libraries find each other through `$ORIGIN`.
 - **Build:** `./compile_clean.sh` finds `.deps/install-cpu` by itself. The CI's setting is
-  `MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF" ./compile_clean.sh` with
+  `./compile_clean.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF` with
   `MLXC_ROOT=$PWD/.deps/install-cpu`, which `scripts/check_install.sh` reads for the installed consumer.
 - **CI:** `scripts/ci_linux_job.sh Debug|Release gfortran-1x` is the Linux job: `scripts/ci_cpu_job.sh` (the CPU-only
   MLX, the build, the fast gate, the installed consumer), then `scripts/check_embed.sh` and
@@ -346,10 +349,11 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
   compiled kernels under `TMPDIR` (`mlx/<version>/ptx`, or `MLX_PTX_CACHE_DIR`); for the tests' `TMPDIR` see
   section 7. `CUDA_VISIBLE_DEVICES` selects the card; `MLX_ENABLE_TF32=0` keeps float32 products in full precision,
   as in CTest.
-- **Checks without a GPU:** `scripts/check_cuda_sources.sh <build>` (with `CUDA_HOME` and `MLX_SRC`, MLX's source or its
-  tag's archive) wraps every CUDA source of the tests' kernels as MLX does and compiles it with NVRTC for `sm_100a` and
+- **Checks without a GPU:** `scripts/check_cuda_sources.sh <build> mlx=<MLX's source or its tag's archive>` (the toolkit is
+  `CUDA_HOME`'s, NVIDIA's variable) wraps every CUDA source of the tests' kernels as MLX does and compiles it with NVRTC for `sm_100a` and
   `sm_120a`.
-- **The session at work:** `scripts/cuda_session.sh [--gate] [--cases polar_case.txt --grid shiftmap_grid.txt]` builds
+- **The session at work:** `scripts/cuda_session.sh [--gate] [--cases polar_case.txt --grid shiftmap_grid.txt]
+  [mlx=<MLX's source or its tag's archive>]` (with `mlx=` it runs the source check too) builds
   both trees, runs the bring-up and the measurements of the CUDA plan, and packs them with the machine's facts into
   `build/cuda_session/<date>.tar.gz`; `--gate` is the CUDA release check.
 - **Known:** on CUDA, MLX 0.32.4 names a kernel with a negative integer template argument with a `-`, which does not
@@ -359,7 +363,7 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
   card). Two assertions of `unit_kernels` (`cartft_pose_opt`: the fused pose evaluation under the
   correlation objective, one seed) failed on the Blackwell card; their fix is in the kernel's CUDA source and has
   not run on a GPU. Until it has, expect the gate red on CUDA, and `compile_debug.sh` and `compile_clean.sh` to
-  install nothing there: use the build tree's `test/mlxf_test_exec` (`MLXF_TEST_EXEC` names it to the scripts that
-  take one). Both compile scripts start with `rm -rf build`: keep nothing under `build/` that must survive a
+  install nothing there: use the build tree's `test/mlxf_test_exec` (`exec=` names it to `scripts/run_workflow.sh`,
+  the first argument to `scripts/run_parts.sh`). Both compile scripts start with `rm -rf build`: keep nothing under `build/` that must survive a
   rebuild. On a host whose threads beyond a number slow one process down (the first card's host: 8),
   `scripts/run_workflow.sh` takes `one_nthr=` for `pcg`.

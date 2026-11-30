@@ -493,7 +493,7 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new) | Thin workflow adapter, fixed work, full timing boundary and actual route record. | 3 |
 | `src/test/framework/mlxf_test_defs.f90`, `mlxf_test_registry.f90` in the same folder | Additive workload/request records and suite registration only; existing numerical constants are frozen. | 3 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | Named hybrid mode, one-process allocation, paired records, grouped rows and correct per-run caption. | 0, 3 |
-| `scripts/toy_seam.txt`, relevant `.inf` files, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
+| `scripts/toy_seam.txt`, `src/test/toys/toys.inf`, `src/test/bench/bench.inf`, `src/test/oracles/oracles.inf`, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
 | `scripts/toy_mirror.txt` | Phase 0: the ledger's addition lines of the profile inquiries (rule `mirror`); Phase 3: the new driver's mirrored interfaces. | 0, 3 |
 | `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
 | `doc/algorithms/13_cpu_and_gpu.md` | Phase 3: the standalone `pcg`, `reproject` and `pose` rows measured again under `plan=measure` (decision 22), and how the CPU routes plan; Phase 4: the connected results. | 3, 4 |

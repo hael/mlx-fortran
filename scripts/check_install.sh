@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/check_install.sh -- the installed package used from outside the project; never registered with CTest.
 #
-#   scripts/check_install.sh [BUILD [CONSUMER]] [--require-gpu]
+#   scripts/check_install.sh [BUILD [CONSUMER]] [--require-gpu] [--keep]
 #
 # Installs the configured build BUILD (default build/) into a scratch prefix whose path holds spaces, builds the
 # consumer project CONSUMER (default test/consumer/) against it with only -Dmlxf_DIR= and runs its programs (the
@@ -14,14 +14,16 @@
 # imported, that a copy of the package config naming another compiler version or another mlx-c version refuses
 # the consumer with its message, and that pkg-config links the consumer. Without --require-gpu the programs run
 # on every device MLX can allocate on and skip where it can allocate on none; with it (the release gate) a
-# missing GPU fails them. MLXF_INSTALL_CHECK_KEEP=1 keeps the scratch directory.
+# missing GPU fails them. --keep keeps the scratch directory and says where it is.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 positional=()
 GPU_ARGS=()
+KEEP=0
 for arg in "$@"; do
     case "$arg" in
         --require-gpu) GPU_ARGS=(require-gpu) ;;
+        --keep) KEEP=1 ;;
         -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
         -*) echo "check_install: unknown option: $arg (see --help)" >&2; exit 2 ;;
         *) positional+=("$arg") ;;
@@ -45,7 +47,7 @@ case "$LIBDIR:$INCDIR" in /*|*:/*|*..*) echo "check_install: use relative instal
 command -v pkg-config >/dev/null || { echo "check_install: pkg-config is needed for the metadata check" >&2; exit 2; }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/mlxf install.XXXXXX")
 cleanup() {
-    if [[ "${MLXF_INSTALL_CHECK_KEEP:-0}" == 1 ]]; then
+    if [[ $KEEP -eq 1 ]]; then
         echo "check_install: retained $WORK"
     else
         rm -rf "$WORK"

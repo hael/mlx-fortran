@@ -15,7 +15,7 @@
 string(CONCAT _MLXF_BUILD_MLX_OTHER_WAYS
     "  Other ways to provide mlx-c (then ./compile_clean.sh again):\n"
     "    an mlx-c installed elsewhere:   MLXC_ROOT=<prefix holding share/cmake/MLXC> ./compile_clean.sh\n"
-    "    no automatic build:             MLXF_CMAKE_ARGS=\"-DMLXF_BUILD_MLX=OFF\" ./compile_clean.sh\n")
+    "    no automatic build:             ./compile_clean.sh -DMLXF_BUILD_MLX=OFF\n")
 
 # mlxf_fetch_archive(<repo> <version> <sha256> <variable>): GitHub's archive of tag v<version> of ml-explore/<repo>
 # as .deps/downloads/<repo>-<version>.tar.gz, its path in <variable>. A file already there with the pinned sum is
@@ -116,7 +116,7 @@ function(mlxf_build_mlx out_prefix)
             "  A toolkit elsewhere is named by CUDA_HOME (NVIDIA's variable); a cuDNN or a g++ elsewhere by\n"
             "  the script's arguments, once and by hand, and the next configure finds what it built:\n"
             "    scripts/build_mlx_deps.sh --cuda cudnn=<cuDNN 9: include/, lib/> host_cxx=<g++>\n"
-            "    a CPU-only MLX on this host:    MLXF_CMAKE_ARGS=\"-DMLXF_BUILD_MLX=CPU\" ./compile_clean.sh\n")
+            "    a CPU-only MLX on this host:    ./compile_clean.sh -DMLXF_BUILD_MLX=CPU\n")
     else()
         set(_label "CPU-only")
         set(_prefix "${_deps}/install-cpu")

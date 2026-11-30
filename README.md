@@ -190,7 +190,7 @@ have: `scripts/build_mlx_deps.sh --cuda cudnn=<dir>`, `--cuda-arch 100a` or `120
 The library and its tests build against it and have run on one card (an RTX PRO 5000 Blackwell, CUDA 13.0, Red Hat
 8.10). The test gate was not green there: one failure is MLX's and is now counted apart, two are a kernel's whose
 fix has not run on a card yet. Until it has, expect the compile scripts to install nothing on CUDA and give the
-workflow scripts the build tree's executable through `MLXF_TEST_EXEC` (the roadmap's rank 5;
+workflow driver the build tree's executable with `exec=` (the roadmap's rank 5;
 [the setup guide](doc/how2s/how2set_up_dev.md), section 8).
 
 ```bash
@@ -243,6 +243,17 @@ start immediately and record machine load; the user controls the machine's state
 a CPU stage that ten threads do not make six times faster, or one slower per thread than a recorded reference.
 `pcg` is one step of a job and runs as one process with all the threads of the setting. Without FFTW only `insert`
 has a CPU pass; the GPU passes run.
+
+`match` also runs at twelve 2D sizes, a bank of classes on the ring and band of a 2D search: `size=88l100` to
+`size=128h500` (box 88 or 128 at 2.67 A a pixel with the default mask, the band of the first (`l`) or last (`h`)
+low-pass limit, 100, 200 or 500 classes; 20,000 particles). At those sizes `form=` chooses how a row is filled:
+`dense` (every class, the default), `prefix` (every class, then a keyed share of each particle's classes kept),
+`pairs` (only that share scored), `greedy` or `shc` (every class reduced to one choice); `prefix` and `pairs` need
+`keep=` (the share in percent):
+
+```bash
+scripts/run_workflow.sh match nparts=3 nthr=10 size=88h200 form=pairs keep=10
+```
 What the M5 Ultra measured, and what it means, is
 [doc/algorithms/13_cpu_and_gpu.md](doc/algorithms/13_cpu_and_gpu.md).
 

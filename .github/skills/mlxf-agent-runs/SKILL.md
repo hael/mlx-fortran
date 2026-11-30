@@ -48,7 +48,8 @@ In the turn that the wake-up starts, in this order:
 
 1. `arun fetch <run>`; read `RUN_STATUS.md`, the plan's Progress and the report.
 2. Rebuild the result from scratch in a scratch copy of the checkout with the run's `full.diff` applied: Debug
-   and Release with `MLXF_CMAKE_ARGS="-DMLXF_WERROR=ON"`, the static gate, and the touched areas'
+   and Release with warnings as errors (`./compile_debug.sh -DMLXF_WERROR=ON`, `./compile_clean.sh
+   -DMLXF_WERROR=ON`), the static gate, and the touched areas'
    `mlxf_test_exec test=unit_<area>` (with `MLX_ENABLE_TF32=0` when the executable is run directly on the GPU).
    The run's own claims are a report, not a result.
 3. Read the diff for what the plan reserves for the maintainer (the API read at a hold, a default) and list it.

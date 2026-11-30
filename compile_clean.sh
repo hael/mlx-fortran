@@ -4,13 +4,18 @@
 #   ./compile_clean.sh                  library and tests; the fast test gate runs before installation
 #   ./compile_clean.sh --exclude-tests  library only, no gate
 #   ./compile_clean.sh --jobs 4         limit concurrent compiler processes
+#   ./compile_clean.sh -D<option>=<value> ...   CMake options for the configuration, in CMake's own form, e.g.
+#                                       -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF (the CI's setting)
 # mlx-c is found as cmake/Dependencies.cmake says (MLXC_ROOT, the checkout's .deps prefixes, Homebrew): not named.
-# MLXF_CMAKE_ARGS (environment, optional) adds CMake options to the configuration, e.g.
-#   MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON" (the CI's setting).
+# The script reads no environment variable of its own.
 BUILD_TESTS=ON
 JOBS=""
+CMAKE_OPTIONS=()
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh" || exit $?
+. "$ROOT/scripts/mlxf_former_settings.sh" || exit $?
+mlxf_former_settings compile_clean.sh MLXF_CMAKE_ARGS \
+    "give CMake's options as arguments, in CMake's form: ./compile_clean.sh -DMLXF_WERROR=ON" || exit 1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --exclude-tests) BUILD_TESTS=OFF ;;
@@ -20,8 +25,9 @@ while [[ $# -gt 0 ]]; do
             JOBS="$1"
             ;;
         --jobs=*) JOBS="${1#*=}" ;;
+        -D?*=*) CMAKE_OPTIONS+=("$1") ;;
         -h|--help)
-            echo "usage: $(basename "$0") [--exclude-tests] [--jobs N]"
+            echo "usage: $(basename "$0") [--exclude-tests] [--jobs N] [-D<option>=<value> ...]"
             echo "Default jobs: available CPUs, or CMAKE_BUILD_PARALLEL_LEVEL when set."
             exit 0
             ;;
@@ -34,9 +40,8 @@ cd "$ROOT" || exit 1
 rm -rf build
 mkdir build
 cd build
-# MLXF_CMAKE_ARGS is split into words on purpose
-# shellcheck disable=SC2086
-cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=${BUILD_TESTS} ${MLXF_CMAKE_ARGS:-} || exit $?
+# the options given come last: one that repeats a setting of this line replaces it
+cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=${BUILD_TESTS} ${CMAKE_OPTIONS[@]+"${CMAKE_OPTIONS[@]}"} || exit $?
 make -j"$JOBS" || exit $?
 # A failed gate is a failed build and installs nothing; its status is the script's status.
 if [ "$BUILD_TESTS" = ON ]; then "$ROOT/scripts/run_fast_gate.sh" "$PWD" || GATE_RC=$?; fi

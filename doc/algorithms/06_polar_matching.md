@@ -322,3 +322,34 @@ gained 1 % on the dense score and broke its frozen bounds: a block's row error o
 
 **Against a CPU route.** The dense table filled by the toy's own threaded CPU code and with the GPU, in the same
 processes and threads, is the workflow `match` of [page 13](13_cpu_and_gpu.md).
+
+## At 2D sizes: a bank of classes
+
+SIMPLE's 2D search matches particles against a bank of class averages (100 to 500) on a small box, with the same
+calculator. Its default geometry, read from SIMPLE's code at a pixel of 2.67 A: a box of 88 has a mask radius of
+40 pixels and rings of 128 angular bins (256 rotations), a box of 128 a radius of 60 and rings of 192 bins (384
+rotations); the band runs from shell 2 to shell 13 or 29 (box 88) and 17 or 43 (box 128), at the first and the last
+low-pass limit of a 2D run. Every reference tile is the whole bank, and a row is short, so these sizes were measured
+on their own rather than read off the 3D rates.
+
+**The calculator is right there.** The block of 64 particles against 1,000 references, at each of the four rings
+and bands, stays within the frozen bound against the double-precision oracle on the CPU and on the GPU (largest
+row error 6.3e-7 against 1.45e-6, the minimising rotation the oracle's in every one of 64,000 pairs). The pair-list
+kernel and the classic reductions accept a bank of 100 and lists of two classes.
+
+**Five ways of filling a row,** each judged against the dense table on the toy's CPU route and on the GPU at 20,000
+particles, at the smallest and the largest size: every class scored (the dense fill); every class scored and then a
+prefix of each particle's classes kept in a keyed order with its previous class last, the rest marked invalid;
+only that prefix scored (the pair-list kernel on the GPU, one particle and its list a block on the host); every
+class reduced to the best pair; or to the first class in the keyed order that improves on the previous one. The
+kept sets equal an independent count of the keyed variates exactly, a masked entry is the invalid entry exactly,
+the listed entries are within 8.3e-7 of the dense rows (the bound is 9.6e-7), and the two routes' reductions make
+the same choice for every particle.
+
+**Where scoring every class wins.** On the GPU, scoring a particle's own list is faster than scoring the whole bank
+and selecting afterwards only while the list is short: the two passes take as long at 17.6 % of the bank at box 88
+with 200 classes, 11.9 % at box 128 with 200 and 16.5 % at box 88 with 500 (three processes of ten threads;
+15.0, 11.3 and 14.0 % on the fill alone). The 3D rates predicted 7 %; at 2D sizes the dense fill is relatively
+cheaper per pair, and the particles' memoization, the same in both, is a large part of a short pass. On the toy's
+host route the opposite holds up to half the bank: scoring each particle's own list stays cheaper than the block
+kernel on every class at every share measured, to 50 %.
