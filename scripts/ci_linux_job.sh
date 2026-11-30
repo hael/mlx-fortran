@@ -40,7 +40,7 @@ export MLXC_ROOT="${MLXC_ROOT:-$ROOT/.deps/install-cpu}"
 B="$ROOT/build_ci_$(echo "$TYPE" | tr '[:upper:]' '[:lower:]')"
 failed=0
 echo "==== the library inside a parent project (check_embed.sh)"
-"$ROOT/scripts/check_embed.sh" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_embed.log"
+"$ROOT/scripts/check_embed.sh" --fc "$FC" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_embed.log"
 if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
     failed=1
     tail -n 40 "${B}_embed.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the library inside a parent project failed"

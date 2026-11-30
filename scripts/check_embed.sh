@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/check_embed.sh -- mlx-fortran added to a parent project with add_subdirectory().
 #
-#   scripts/check_embed.sh [--jobs N]
+#   scripts/check_embed.sh [--jobs N] [--fc GFORTRAN]
 #
 # Writes a minimal parent project in a scratch directory under TMPDIR (its path holds a space), adds this
 # checkout to it with tests and editor tooling off, configures it and builds the library target mlxf. It proves
@@ -9,22 +9,32 @@
 # generator are found under its own source directory, not the parent's. Then the parent's own program, which
 # uses mlxf, is built against the library's build tree and run on the CPU device, and a second parent source
 # that imports the private module mlxf_c_array must fail to compile: the build tree, like the installed package,
-# shows a parent mlxf.mod and nothing else. MLXC_ROOT, when set, is passed on. Run by scripts/release_gate.sh.
+# shows a parent mlxf.mod and nothing else. MLXC_ROOT, when set, is passed on. --fc names the Fortran compiler of
+# the parent project (a name on PATH or a path); without it CMake chooses, which on a machine whose gfortran is
+# older than the library accepts fails the configure. Run by scripts/release_gate.sh and scripts/ci_linux_job.sh.
 # Exit 0 when the parent configures, the library and the program build, the program passes and the import fails.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh" || exit $?
 JOBS=""
+FC=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS="${1:-}" ;;
         --jobs=*) JOBS="${1#*=}" ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        --fc) shift; FC="${1:-}" ;;
+        --fc=*) FC="${1#*=}" ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) echo "check_embed: unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
     shift
 done
 JOBS=$(mlxf_build_jobs "$JOBS") || exit $?
+if [[ -n "$FC" ]]; then
+    FC_PATH=$(command -v "$FC") || { echo "check_embed: no compiler $FC (--fc)" >&2; exit 2; }
+    # the parent project is configured in a scratch directory: a path relative to the caller's is made absolute
+    [[ "$FC_PATH" == /* ]] || FC_PATH="$(cd "$(dirname "$FC_PATH")" && pwd)/$(basename "$FC_PATH")"
+fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/mlxf embed.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/parent"
@@ -63,6 +73,7 @@ printf 'program parent_private\nuse mlxf_c_array, only: mlxc_array_new\nend prog
     > "$WORK/parent/parent_private.f90"
 args=()
 [[ -n "${MLXC_ROOT:-}" ]] && args+=("-DMLXC_ROOT=$MLXC_ROOT")
+[[ -n "$FC" ]] && args+=("-DCMAKE_Fortran_COMPILER=$FC_PATH")
 if ! cmake -S "$WORK/parent" -B "$WORK/build" "${args[@]+"${args[@]}"}" > "$WORK/configure.log" 2>&1; then
     tail -n 40 "$WORK/configure.log"
     echo "check_embed: FAILED: the parent project does not configure"

@@ -437,7 +437,9 @@ contains
         integer, intent(in)           :: shape(:)
         integer, optional, intent(in) :: dtype
         type(mlxf_random_spec) :: spec
-        spec%shape = shape
+        ! allocated explicitly: GNU Fortran 14 reports the reallocating assignment of the result's unallocated
+        ! component as a use of its uninitialized bounds
+        allocate(spec%shape, source=shape)
         if( present(dtype) ) spec%dtype = dtype
     end function sample_spec
 
