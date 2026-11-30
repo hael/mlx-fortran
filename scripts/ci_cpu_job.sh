@@ -1,12 +1,14 @@
 #!/bin/bash
 # scripts/ci_cpu_job.sh -- one CPU-only CI job: the tree against a CPU-only MLX, its fast gate and the consumer check.
 #
-#   scripts/ci_cpu_job.sh BUILD_TYPE FORTRAN_COMPILER [--jobs N]      (BUILD_TYPE Debug or Release)
+#   scripts/ci_cpu_job.sh BUILD_TYPE FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]
+#                                                                     (BUILD_TYPE Debug or Release)
 #
 # Every CPU-only job of .github/workflows/ci.yml runs this script and nothing else, so that the M5 runs what a
 # runner runs. MLX built without Metal (scripts/build_mlx_deps.sh --cpu-only) allocates on the CPU device where no
 # GPU opens, as on a hosted macOS runner, so the device tests run there on the CPU instead of skipping. The prefix
-# is MLXC_ROOT, or .deps/install-cpu, built when it holds no mlx-c (MLX_SRC and MLXC_SRC name the clones; the
+# is MLXC_ROOT, or .deps/install-cpu, built when it holds no mlx-c (mlx= and mlxc= name the clones or the tags'
+# archives for that build and are passed to the script as they are, a relative path taken from the checkout; the
 # workflow caches the prefix). The tree is configured in build_ci_<type>/ with MLXF_REQUIRE_GPU=OFF,
 # MLXF_WERROR=ON and FORTLS=OFF, built, gated and installed, then scripts/check_install.sh runs the consumer. The
 # job fails when any of them fails, when the build did not link the CPU-only MLX, or when a test reports the
@@ -20,17 +22,20 @@ source "$ROOT/scripts/mlxf_build_jobs.sh" || exit $?
 source "$ROOT/scripts/ci_annotate.sh" || exit $?
 positional=()
 JOBS=""
+DEPS_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS="${1:-}" ;;
         --jobs=*) JOBS="${1#*=}" ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
-        -*) echo "ci_cpu_job: unknown option: $1 (see --help)" >&2; exit 2 ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        mlx=?*|mlxc=?*) DEPS_ARGS+=("$1") ;;
+        -*|*=*) echo "ci_cpu_job: unknown argument: $1 (see --help)" >&2; exit 2 ;;
         *) positional+=("$1") ;;
     esac
     shift
 done
-[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_cpu_job.sh Debug|Release FORTRAN_COMPILER [--jobs N]" >&2; exit 2; }
+[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_cpu_job.sh Debug|Release FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]" >&2
+    exit 2; }
 TYPE="${positional[0]}"
 FC_NAME="${positional[1]}"
 case "$TYPE" in Debug|Release) ;; *) echo "ci_cpu_job: build type Debug or Release, not $TYPE" >&2; exit 2 ;; esac
@@ -42,7 +47,8 @@ B="$ROOT/build_ci_$(echo "$TYPE" | tr '[:upper:]' '[:lower:]')"
 JOB="ci_cpu_job $TYPE $FC_NAME"
 if [[ ! -d "$PREFIX/share/cmake/MLXC" ]]; then
     echo "==== CPU-only MLX into $PREFIX (scripts/build_mlx_deps.sh --cpu-only)"
-    PREFIX="$PREFIX" scripts/build_mlx_deps.sh --cpu-only --jobs "$JOBS" 2>&1 | tee "${B}_mlx_deps.log"
+    scripts/build_mlx_deps.sh --cpu-only --jobs "$JOBS" prefix="$PREFIX" ${DEPS_ARGS[@]+"${DEPS_ARGS[@]}"} 2>&1 \
+        | tee "${B}_mlx_deps.log"
     if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
         grep -v -e '^\[ *[0-9]*%\]' -e '^--' "${B}_mlx_deps.log" | tail -n 40 | ci_annotate "$JOB - the CPU-only MLX did not build"
         exit 1

@@ -20,7 +20,9 @@ MLX `v0.32.4` and mlx-c `v0.8.0` into `.deps/downloads`, refuses one whose SHA-2
 `.deps/build_mlx_<backend>.log`. The backend is the machine's: Metal into `.deps/install` on a Mac that has Xcode's
 Metal compiler (without it the configure stops and names `brew install mlx-c` and
 `xcodebuild -downloadComponent MetalToolchain`), CUDA into `.deps/install-cuda` on Linux where the loader finds
-NVIDIA's driver (section 8), CPU-only into `.deps/install-cpu` on Linux without one (section 7). A later configure
+NVIDIA's driver (section 8; the toolkit and cuDNN come from the shell's modules, or are found beside the tools on
+`PATH` where a site keeps its software as `<root>/<name>/<version>`), CPU-only into `.deps/install-cpu` on Linux
+without one (section 7). A later configure
 finds that prefix and builds nothing. `-DMLXF_BUILD_MLX=CPU` asks for a CPU-only MLX, `-DMLXF_BUILD_MLX=OFF` for
 none (the configure then stops with what it searched); `MLXC_ROOT` set means an mlx-c of your own, and nothing is
 built. On a host that cannot download, the two archives placed in `.deps/downloads` are taken when their sums
@@ -36,8 +38,11 @@ The ways to provide it oneself:
   libraries with Apple's clang, and installs them in
   `.deps/install`, where `cmake/Dependencies.cmake` looks first after `MLXC_ROOT` (nobody names mlx-c for a build
   of the checkout: the search takes `MLXC_ROOT`, then `.deps/install`, on Linux with NVIDIA's driver
-  `.deps/install-cuda`, then Homebrew's and the system's prefixes, and last `.deps/install-cpu`). Other tags:
-  `MLX_REF=... MLXC_REF=... scripts/build_mlx_deps.sh`; the pair must match (mlx-c names its MLX in
+  `.deps/install-cuda`, then Homebrew's and the system's prefixes, and last `.deps/install-cpu`). The script's
+  settings are arguments, `key=value`, and it reads no environment variable of its own (an unknown argument is an
+  error; `--help` lists them): `mlx=` and `mlxc=` name other clones or the tags' archives, `prefix=` and `work=`
+  the install and the scratch directory (the scratch directory is removed and made anew by every run). Other tags:
+  `scripts/build_mlx_deps.sh mlx_ref=... mlxc_ref=...`; the pair must match (mlx-c names its MLX in
   its `CMakeLists.txt`).
 - **Homebrew**: `brew install mlx-c` (it brings `mlx`; on 2026-11-20 the bottles were MLX 0.32.4 and
   mlx-c 0.8.0, the pinned pair). Found through the default prefixes once `.deps/install` is absent, or with
@@ -51,8 +56,9 @@ The ways to provide it oneself:
   other mlx-c (beside Homebrew's or `.deps/install`, name it: `MLXC_ROOT=$PWD/.deps/install-cpu`). Such an MLX has
   no GPU and allocates on the CPU device, so the device tests
   run on the CPU where no GPU opens, as on GitHub's runners (the CI's CPU-only jobs run
-  `scripts/ci_cpu_job.sh Debug|Release gfortran-1x`, which builds it when the prefix is empty). `PREFIX=` and
-  `WORK=` move the install and the scratch directory.
+  `scripts/ci_cpu_job.sh Debug|Release gfortran-1x`, which builds it when the prefix is empty and passes its
+  `mlx=` and `mlxc=` to the script). `prefix=` and `work=` move the install and the scratch directory:
+  `scripts/build_mlx_deps.sh --cpu-only prefix=/somewhere/mlx-cpu work=/scratch/mlx-work`.
 
 Xcode is needed only to build MLX from source (`build_mlx_deps.sh`) and for GPU profiling (Instruments'
 Metal System Trace, and the `.gputrace` captures of `mlx_metal_start_capture`). Custom Metal kernels are
@@ -254,7 +260,7 @@ device and the GPU-only checks skip, as with a CPU-only MLX on a Mac.
   (14.3), unlike 14.4 on macOS (section 1).
 - **MLX and mlx-c:** built by the first `./compile_clean.sh` of a clone (section 2), or by hand with
   `scripts/build_mlx_deps.sh` (CPU only: `--cpu-only` is implied; into `.deps/install-cpu`; about
-  1.5 minutes on 16 cores). `MLX_SRC` and `MLXC_SRC` name clones, or GitHub's archives of the tags
+  1.5 minutes on 16 cores). Its arguments `mlx=` and `mlxc=` name clones, or GitHub's archives of the tags
   (`https://github.com/ml-explore/mlx/archive/refs/tags/v0.32.4.tar.gz`, mlx-c's likewise), whose commit the script
   checks and records in `mlxf_deps.txt`; an unattended run whose fence refuses `git clone` uses the archives. GCC
   builds both, and the installed libraries find each other through `$ORIGIN`.
@@ -287,9 +293,11 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
   run on a GPU. Where NVIDIA's
   installer cannot run (on Ubuntu 26.04 it needs `libxml2.so.2`), the runfile's components can be unpacked into a
   directory of one's own.
-- **cuDNN 9** for that CUDA major (`libcudnn9-dev-cuda-12`, or the archive unpacked anywhere and named by `CUDNN_ROOT`).
+- **cuDNN 9** for that CUDA major (`libcudnn9-dev-cuda-12`, a site's module, or the archive unpacked anywhere and
+  named by the script's argument `cudnn=`).
 - **The host compiler:** nvcc 12.x accepts GCC 14 at most, 13.0 GCC 15 (`gcc-14`/`g++-14` beside a newer GCC are fine).
-  `build_mlx_deps.sh` picks the newest `g++-N` nvcc accepts, or `CUDAHOSTCXX`; it compiles all of MLX and mlx-c.
+  `build_mlx_deps.sh` picks the newest `g++-N` nvcc accepts, or takes the one its argument `host_cxx=` names; it
+  compiles all of MLX and mlx-c.
   mlx-fortran itself keeps its own GNU Fortran.
 - **glibc 2.41 or newer with CUDA 12.x:** glibc declares `cospi`, `sinpi`, `rsqrt` and their `f` forms `noexcept`,
   CUDA 12's `crt/math_functions.h` does not, and nvcc fails on every file. The toolkit's owner adds `noexcept (true)`
@@ -299,10 +307,18 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
   needs it and never edits the toolkit; CUDA 13.0 has the fix.
 - **MLX and mlx-c:** built by the first `./compile_clean.sh` of a clone on a host with the driver (section 2), with
   the toolkit and cuDNN of the shell: a site's modules are enough (the toolkit of the `nvcc` on `PATH`, the cuDNN
-  whose library directory is on `LD_LIBRARY_PATH`), else `CUDA_HOME` (or `CUDA_PATH`, or `/usr/local/cuda`) and
-  `CUDNN_ROOT` (or the system's). Without a toolkit the configure stops and says so; it never builds a CPU-only MLX
-  on a host with a card unless asked (`-DMLXF_BUILD_MLX=CPU`). By hand: `scripts/build_mlx_deps.sh --cuda` (into
-  `.deps/install-cuda`; both took 9 minutes on dell2's 16 cores, and MLX's configure needs the network). On a machine
+  whose library directory is on `LD_LIBRARY_PATH`), else the toolkit of `CUDA_HOME` (or `CUDA_PATH`, both NVIDIA's
+  variables, or `/usr/local/cuda`) and the system's cuDNN. Last, the site's own tree: where a tool the shell
+  already has sits at `<root>/<tool>/<version>/bin` (a compiler at `/apps/gcc/15.2.0/bin`; a `lib` or `lib64` on
+  `LD_LIBRARY_PATH` counts too), the script takes the newest `<root>/cuda/<version>` whose `nvcc` is 12.8, 12.9 or
+  13.0 and the newest cuDNN 9 among `<root>/cudnn/<version>`, one named for that CUDA (`9.14.0-cuda13`) before one
+  whose name says no CUDA, never one named for another. So on a host whose compiler comes from the site's tree
+  nothing is loaded or named; the script prints the toolkit and the cuDNN it took and where from, and `CUDA_HOME`
+  or `cudnn=` names another. Without a toolkit the configure stops and says so; it
+  never builds a CPU-only MLX on a host with a card unless asked (`-DMLXF_BUILD_MLX=CPU`). By hand:
+  `scripts/build_mlx_deps.sh --cuda` (into `.deps/install-cuda`, which the next configure finds; both took 9
+  minutes on dell2's 16 cores, and MLX's configure needs the network), with `cudnn=<dir>` for a cuDNN that is in
+  neither a module nor the system (`include/`, `lib/`) and `host_cxx=<g++>` for another host compiler. On a machine
   with the GPU MLX compiles for that GPU; elsewhere name the architectures: `--cuda-arch 100a` (B200, GB200), `120a`
   (RTX-class Blackwell) or `'100a;120a'`. `libmlx.so` finds the toolkit's and cuDNN's libraries through its run path;
   `mlxf_deps.txt` records the toolkit, cuDNN, the host compiler, the architectures, glibc and the driver.

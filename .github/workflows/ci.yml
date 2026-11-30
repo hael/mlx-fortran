@@ -6,9 +6,10 @@ on:
   workflow_dispatch:
 
 env:
-  # the pinned pair (scripts/build_mlx_deps.sh); a new tag is a new cache key
-  MLX_REF: v0.32.4
-  MLXC_REF: v0.8.0
+  # the workflow's own names for the pinned pair, the defaults of scripts/build_mlx_deps.sh (rule mlxpin): the tags
+  # the clones are made at; a new tag is a new cache key
+  MLX_TAG: v0.32.4
+  MLXC_TAG: v0.8.0
 
 jobs:
   # The hosted runners are virtual machines and open no Metal device, where a Metal build of MLX cannot allocate on
@@ -42,19 +43,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_REF }}-${{ env.MLXC_REF }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
 
       - name: Clone MLX and mlx-c at the pinned tags
         if: steps.mlx-cache.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch "$MLX_REF" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
-          git clone --depth 1 --branch "$MLXC_REF" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          git clone --depth 1 --branch "$MLX_TAG" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
+          git clone --depth 1 --branch "$MLXC_TAG" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
 
       - name: CPU-only job (scripts/ci_cpu_job.sh)
-        env:
-          MLX_SRC: ${{ runner.temp }}/mlx
-          MLXC_SRC: ${{ runner.temp }}/mlx-c
-        run: scripts/ci_cpu_job.sh ${{ matrix.build }} ${{ matrix.compiler }}
+        run: scripts/ci_cpu_job.sh ${{ matrix.build }} ${{ matrix.compiler }} mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c"
 
   # Linux has no Metal: scripts/build_mlx_deps.sh builds MLX CPU-only there, with GCC and the system's OpenBLAS (BLAS,
   # LAPACK) and LAPACKE's headers, and every device test runs on the CPU, as in the jobs above.
@@ -87,19 +85,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_REF }}-${{ env.MLXC_REF }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
 
       - name: Clone MLX and mlx-c at the pinned tags
         if: steps.mlx-cache.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch "$MLX_REF" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
-          git clone --depth 1 --branch "$MLXC_REF" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          git clone --depth 1 --branch "$MLX_TAG" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
+          git clone --depth 1 --branch "$MLXC_TAG" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
 
       - name: Linux job (scripts/ci_linux_job.sh)
-        env:
-          MLX_SRC: ${{ runner.temp }}/mlx
-          MLXC_SRC: ${{ runner.temp }}/mlx-c
-        run: scripts/ci_linux_job.sh ${{ matrix.build }} ${{ matrix.compiler }}
+        run: scripts/ci_linux_job.sh ${{ matrix.build }} ${{ matrix.compiler }} mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c"
 
   # Homebrew's mlx is a Metal build: here it only builds, with warnings as errors, and runs the source checks; its
   # device tests skip. Neither these jobs nor the CPU-only ones gate a release: that is scripts/release_gate.sh on

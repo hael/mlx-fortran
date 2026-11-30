@@ -188,7 +188,9 @@ the style of the others and checked where reading can check them.
   because mlx-c's package and headers are read while configuring; an installed mlx-c (Homebrew's) is taken before
   anything is built, where SIMPLE and XEMA build their own OpenBLAS unless a system BLAS is asked for (their
   threading is the reason there, and has no counterpart here); and it stops rather than build another backend than
-  the machine's. `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI.
+  the machine's. `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI. The
+  script's settings are arguments (`key=value`, as the workflow driver's), and it reads no environment variable of
+  its own, only those of others, each listed with its owner (`scriptargs`).
 - **Adopt (XEMA over SIMPLE): flags on an interface target, never forced into the cache**
   (`mlxf_build_flags`), so a consumer that embeds the project keeps its own flags. **Adopt (XEMA):
   per-library module directories** (`mlxf_add_library`): the library's modules and the test executable's

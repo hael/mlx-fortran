@@ -280,16 +280,16 @@ installed toolkits and cuDNN; glibc; `gfortran`, `gcc`, `g++-14` if present, CMa
 host's memory and load; BLAS, LAPACK and LAPACKE's headers (MLX needs them on Linux); FFTW in single precision with
 its threads library (`pkg-config fftw3f`, or `FFTW_ROOT`; without it the workflows' CPU passes and `mode=agree` are
 refused); GNU `time` at `/usr/bin/time` (the parts' driver times each process with it); whether `~/src/mlx` and
-`~/src/mlx-c` exist as clones or the tags' archives are in hand (`MLX_SRC`,
-`MLXC_SRC`); whether the machine reaches GitHub. Choose the toolkit by decision 3 and write the choice and its
+`~/src/mlx-c` exist as clones or the tags' archives are in hand (the build script's `mlx=` and
+`mlxc=`); whether the machine reaches GitHub. Choose the toolkit by decision 3 and write the choice and its
 reason. Write the two files of the appendix into `$EV/cases/`. Record `git rev-parse HEAD` and `git status --short`.
 
 Exit: the facts and the choice in Progress; each stop of section 7 checked and absent, or put to Hans.
 
 ### Phase 1, bring-up (box: 240 min)
 
-1. `CUDA_HOME=... CUDNN_ROOT=... scripts/build_mlx_deps.sh --cuda` (the card's own architecture; about ten minutes
-   on 16 cores, *measured* on dell2). `export MLXC_ROOT=$PWD/.deps/install-cuda`.
+1. `CUDA_HOME=... scripts/build_mlx_deps.sh --cuda cudnn=...` (the card's own architecture; about ten minutes
+   on 16 cores, *measured* on dell2; `CUDA_HOME` is NVIDIA's variable, `cudnn=` the script's argument). `export MLXC_ROOT=$PWD/.deps/install-cuda`.
 2. `MLX_SRC=<MLX's source or its tag's archive> scripts/cuda_session.sh --gate --out $EV/gate1`: the facts, Release
    and Debug from scratch with warnings as errors, the fast gate in both on the CUDA session, the named-only
    sub-suites, the CUDA sources compiled with NVRTC.
@@ -630,19 +630,25 @@ recommended, open to his read.
       present, checked before anything is fetched; without it the configure stops and names `brew install mlx-c`
       and the toolchain's download. It never runs Homebrew and never builds a CPU-only MLX on a Mac by itself.
       Linux where the loader finds NVIDIA's driver: `--cuda` into `.deps/install-cuda`, the toolkit from
-      `CUDA_HOME`, `CUDA_PATH`, the `nvcc` on `PATH` or `/usr/local/cuda`, cuDNN from `CUDNN_ROOT`, the
-      `LD_LIBRARY_PATH` entry that holds `libcudnn.so.9`, or the system (so a site's modules are enough); no
-      toolkit stops the configure with that list, never a silent CPU-only MLX on a host with a card
+      `CUDA_HOME`, `CUDA_PATH`, the `nvcc` on `PATH` or `/usr/local/cuda`, cuDNN from the
+      `LD_LIBRARY_PATH` entry that holds `libcudnn.so.9`, or the system (so a site's modules are enough); and
+      last, for both, the site's own tree (added 2026-11-30, after a fresh clone at the card's host stopped with
+      no toolkit: its shell has the site's GCC on `PATH` and no CUDA module): where a tool of the shell sits at
+      `<root>/<tool>/<version>/(bin|lib|lib64)`, the newest `<root>/cuda/<version>` of 12.8, 12.9 or 13.0 and
+      the newest cuDNN 9 of `<root>/cudnn/<version>`, one named for that CUDA before one without a name, each
+      printed when taken. No toolkit stops the configure with that list, never a silent CPU-only MLX on a host
+      with a card
       (`-DMLXF_BUILD_MLX=CPU` asks for one). Linux without a driver: CPU-only into `.deps/install-cpu`, said in
       a status line.
     - **Quiet, with a log.** One status line (what is built, where, the log), the log under `.deps/`, its last
       lines in the error when the build fails. A second configure finds the prefix through the search and builds
       nothing.
     - **The script** takes the archives on macOS too, and by hand it takes `.deps/downloads` when there is no
-      clone at `MLX_SRC`.
-    Not covered, and said: the script's settings are still environment variables (`MLX_SRC`, `PREFIX`, ...),
-    older than the rule that settings are arguments; replacing them touches the CI's workflow and is a change of
-    its own.
+      clone at `~/src/mlx`.
+    The script's settings were environment variables then, older than the rule that settings are arguments; they
+    are arguments since (`mlx=`, `mlxc=`, `mlx_ref=`, `mlxc_ref=`, `prefix=`, `work=`, `cudnn=`, `host_cxx=`; the
+    history of 2026-11-30), the configure passes the archives, the tags and the prefix that way, and the script
+    reads only the variables of others (`CUDA_HOME`, `CUDA_PATH`, `LD_LIBRARY_PATH`, CMake's).
     Run on dell2 (no GPU): a copy of the tree without `.deps` builds the CPU-only pair by itself in a bare
     `./compile_clean.sh` (the CI's three options), passes the gate 13 of 13 and installs; `./compile_debug.sh`
     after it finds the prefix and builds nothing, 13 of 13; the refusals each stop with their message (the option
@@ -654,7 +660,8 @@ recommended, open to his read.
     To check at a visit, in a fresh clone with the site's CUDA and cuDNN modules loaded and nothing else set:
     `./compile_clean.sh` names the CUDA build and its log, builds into `.deps/install-cuda` (about ten minutes),
     and goes on to the gate; if it stops at cuDNN, the module does not put its library directory on
-    `LD_LIBRARY_PATH`, and `CUDNN_ROOT` names it for that one build.
+    `LD_LIBRARY_PATH`, and `scripts/build_mlx_deps.sh --cuda cudnn=<its root>` builds the pair once by hand (from
+    the archives the configure fetched), after which `./compile_clean.sh` finds `.deps/install-cuda`.
 
 Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
 5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; the report,

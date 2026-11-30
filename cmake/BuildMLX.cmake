@@ -109,9 +109,13 @@ function(mlxf_build_mlx out_prefix)
         set(_prefix "${_deps}/install-cuda")
         set(_args --cuda)
         string(CONCAT _needs
-            "  A CUDA build needs the toolkit (12.8, 12.9 or 13.0), cuDNN 9 for it and a g++ that nvcc accepts: load\n"
-            "  the site's modules (the nvcc on PATH and the cuDNN on LD_LIBRARY_PATH are taken), or name them in\n"
-            "  CUDA_HOME and CUDNN_ROOT, and configure again.\n"
+            "  A CUDA build needs the toolkit (12.8, 12.9 or 13.0), cuDNN 9 for it and a g++ that nvcc accepts. They\n"
+            "  are taken from the site's modules (the nvcc on PATH, the cuDNN on LD_LIBRARY_PATH), from the system, or\n"
+            "  from <root>/cuda/<version> and <root>/cudnn/<version> beside a tool already on PATH\n"
+            "  (<root>/<tool>/<version>/bin). If none of these has them, load the modules and configure again.\n"
+            "  A toolkit elsewhere is named by CUDA_HOME (NVIDIA's variable); a cuDNN or a g++ elsewhere by\n"
+            "  the script's arguments, once and by hand, and the next configure finds what it built:\n"
+            "    scripts/build_mlx_deps.sh --cuda cudnn=<cuDNN 9: include/, lib/> host_cxx=<g++>\n"
             "    a CPU-only MLX on this host:    MLXF_CMAKE_ARGS=\"-DMLXF_BUILD_MLX=CPU\" ./compile_clean.sh\n")
     else()
         set(_label "CPU-only")
@@ -130,11 +134,10 @@ function(mlxf_build_mlx out_prefix)
     mlxf_fetch_archive(mlx-c "${MLXF_MLXC_PINNED_VERSION}" "${MLXF_MLXC_PINNED_SHA256}" _mlxc)
     set(_log "${_deps}/build_mlx_${_kind}.log")
     message(STATUS "  building, once and for several minutes (about ten with CUDA); log: ${_log}")
-    # the script's own settings, and nothing of them from the caller's shell: the prefix must be the one searched
+    # the script's settings are its arguments: the fetched archives, the pinned tags and the prefix that is searched
     execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E env --unset=PREFIX --unset=WORK "MLX_SRC=${_mlx}" "MLXC_SRC=${_mlxc}"
-            "MLX_REF=v${MLXF_MLX_PINNED_VERSION}" "MLXC_REF=v${MLXF_MLXC_PINNED_VERSION}"
-            bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" ${_args}
+        COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" ${_args} "mlx=${_mlx}" "mlxc=${_mlxc}"
+            "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=v${MLXF_MLXC_PINNED_VERSION}" "prefix=${_prefix}"
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         RESULT_VARIABLE _status OUTPUT_FILE "${_log}" ERROR_FILE "${_log}")
     if(NOT _status EQUAL 0)

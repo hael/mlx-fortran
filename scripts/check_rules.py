@@ -84,8 +84,16 @@ Rules:
   mlxpin     the pair of MLX and mlx-c the configure builds for a checkout that holds none is pinned in
              CMakeLists.txt (MLXF_MLX_PINNED_VERSION, MLXF_MLXC_PINNED_VERSION, each with the SHA-256 of
              GitHub's archive of its tag, 64 hexadecimal digits), and the other places that name the pair name
-             the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_REF, MLXC_REF) and the CI's
-             (.github/workflows/ci.yml), so that a build by hand, the CI's and the configure's are one pair
+             the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
+             mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
+             hand, the CI's and the configure's are one pair
+  scriptargs a script whose settings are arguments (SCRIPT_ARGUMENTS: scripts/build_mlx_deps.sh) reads no
+             environment variable of its own: the first use of every capital name in it is a plain assignment,
+             no name is assigned from its own default (NAME="${NAME:-default}" takes the caller's) and none is
+             expanded with an empty default (${NAME:-}, the form for a name that may be unset), except the
+             variables of others that SCRIPT_ARGUMENTS lists for it, each with its owner; a listed name the
+             script no longer reads fails too (the list only shrinks). The scripts not converted yet are not in
+             SCRIPT_ARGUMENTS
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
              headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
              system's, each only with its include/mlx/c; or the build's prototype list when no header is
@@ -231,6 +239,22 @@ ENTRY_EXEMPT = {
     'mlxf_build_description': 'pure: returns build constants, touches no state and calls no MLX function',
 }
 USER_MODULE = CORE + 'mlxf.f90'
+# rule scriptargs: the scripts whose settings are arguments, each with the variables of others it may read and their
+# owner. A script joins the list when its own variables have become arguments.
+SCRIPT_ARGUMENTS = {
+    'scripts/build_mlx_deps.sh': {
+        'CUDA_HOME': "NVIDIA's (and MLX's at run time): the toolkit",
+        'CUDA_PATH': "NVIDIA's: the toolkit, where CUDA_HOME is not set",
+        'LD_LIBRARY_PATH': "the loader's: read for the cuDNN of a site's module",
+        'CMAKE_INCLUDE_PATH': "CMake's: extended for OpenBLAS's headers on Red Hat's family",
+    },
+}
+# the shell's own, and the loader's $ORIGIN, which is written into a run path and never expanded
+SCRIPT_SHELL_NAMES = ('HOME', 'PATH', 'PWD', 'ORIGIN')
+SHELL_USE = re.compile(r'(?<!\\)\$\{?[#!]?([A-Z][A-Z0-9_]*)')
+SHELL_UNSET_READ = re.compile(r'(?<!\\)\$\{([A-Z][A-Z0-9_]*):?-\}')
+SHELL_ASSIGN = re.compile(r'(?:^|[\s;({])([A-Z][A-Z0-9_]*)\+?=')
+SHELL_DECLARE = re.compile(r'\b(?:for|local|read(?:\s+-\w+)*)\s+((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*)')
 FIND_PACKAGE = re.compile(r'\bfind_package\s*\(([^)]*)\)', re.I)
 PARITY_LEDGER = 'scripts/mlxc_parity.txt'
 PARITY_PLAN = 'doc/implementation_notes/planned/mlxf_mlxc_parity.md'
@@ -1190,7 +1214,7 @@ def check_mlxpin(root, out):
     cmake = read(root, 'CMakeLists.txt')
     script = read(root, 'scripts/build_mlx_deps.sh')
     ci = read(root, '.github/workflows/ci.yml')
-    for key, ref in (('MLX', 'MLX_REF'), ('MLXC', 'MLXC_REF')):
+    for key, ref in (('MLX', 'MLX_TAG'), ('MLXC', 'MLXC_TAG')):
         m = re.search(r'^set\(MLXF_%s_PINNED_VERSION ([\d.]+)\)$' % key, cmake, re.M)
         if not m:
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_VERSION <version>)' % key)
@@ -1200,12 +1224,59 @@ def check_mlxpin(root, out):
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_SHA256 <64 hexadecimal digits>), the sum of '
                        "GitHub's archive of %s" % (key, tag))
         for rel, text, pattern in (
-                ('scripts/build_mlx_deps.sh', script, r'^%s="\$\{%s:-(\S+)\}"$' % (ref, ref)),
+                ('scripts/build_mlx_deps.sh', script, r'^%s=(\S+)$' % ref),
                 ('.github/workflows/ci.yml', ci, r'^  %s: (\S+)$' % ref)):
             found = re.findall(pattern, text, re.M)
             if found != [tag]:
                 out.append('%s: mlxpin: %s is %s, and CMakeLists.txt pins %s (MLXF_%s_PINNED_VERSION): one pair '
                            'everywhere' % (rel, ref, ', '.join(found) or 'not set in the expected form', tag, key))
+    return out
+
+
+def shell_first_uses(text):
+    """the capital names a shell script takes from its caller's environment, as (line, name), once each: a name
+    whose first use is not a plain assignment, one assigned from its own default (NAME="${NAME:-x}") and one
+    expanded with an empty default (${NAME:-}). Comments are left out; a name set by for, local or read is the
+    script's"""
+    seen = set()
+    taken = []
+    found = set()
+    for n, line in enumerate(text.split('\n'), 1):
+        code = re.sub(r'(^|\s)#.*', '', line)
+        events = [(m.start(1), False, m.group(1), code[m.end():]) for m in SHELL_ASSIGN.finditer(code)]
+        events += [(m.start(1), True, m.group(1), '') for m in SHELL_USE.finditer(code)]
+        for m in SHELL_DECLARE.finditer(code):
+            events += [(m.start(1), False, name, '') for name in re.findall(r'\b[A-Z][A-Z0-9_]*\b', m.group(1))]
+        for _, used, name, rest in sorted(events):
+            first = name not in seen
+            seen.add(name)
+            if used:
+                reads = first
+            elif first:
+                reads = bool(re.search(r'\$\{?%s\b' % name, rest))
+            else:
+                reads = bool(re.search(r'\$\{%s:?[-=]' % name, rest))
+            if reads and name not in found:
+                found.add(name)
+                taken.append((n, name))
+        for m in SHELL_UNSET_READ.finditer(code):
+            if m.group(1) not in found:
+                found.add(m.group(1))
+                taken.append((n, m.group(1)))
+    return taken
+
+
+def check_scriptargs(root, out):
+    for rel, others in sorted(SCRIPT_ARGUMENTS.items()):
+        taken = shell_first_uses(read(root, rel))
+        for n, name in taken:
+            if name not in others and name not in SCRIPT_SHELL_NAMES:
+                out.append("%s:%d: scriptargs: %s is read from the environment (a setting of the script is an "
+                           "argument, key=value; a variable of someone else's is listed in SCRIPT_ARGUMENTS with "
+                           "its owner)" % (rel, n, name))
+        for name in sorted(set(others) - set(name for _, name in taken)):
+            out.append('%s: scriptargs: %s is listed in SCRIPT_ARGUMENTS and the script no longer reads it '
+                       '(delete the entry)' % (rel, name))
     return out
 
 
@@ -1857,6 +1928,7 @@ def main():
     check_entry(root, files, api, out)
     check_findpkg(root, out)
     check_mlxpin(root, out)
+    check_scriptargs(root, out)
     check_cmakeroot(root, out)
     check_fortlsoff(root, out)
     check_devquery(root, files, out)
