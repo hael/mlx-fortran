@@ -32,6 +32,16 @@ summary, the suite registry, the test definitions, the NaN-safe reductions, the 
 60 s of real time. A failed gate installs nothing. Each fast entry has a 600 s CTest deadline and runs with
 `OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4` and `MLX_ENABLE_TF32=0`.
 
+**What a CUDA session expects to fail is listed, and only shrinks.** `CUDA_EXPECTED` of `mlxf_test_defs.f90` has
+one line per assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message and the
+numbered question of `doc/collaboration/apple_questions.md` that owns it. On a CUDA build the test library prints
+such a failure as `EXPECTED ON CUDA: ...`, lists it apart in the summary and does not count it as failed, and the
+gate names it after its run; a listed assertion that passes there fails, with the instruction to delete its line.
+On Metal and on a CPU-only MLX the list changes nothing. Only a defect of MLX with an open question enters, never
+a rounding miss of the library, and a tolerance is never the way out. Rule `xfail` of `scripts/check_rules.py`
+holds every line to its own ledger, to an open question and to a message a tester has. `unit_core
+suite=test_utils` tests which assertion a list owns.
+
 **Checks are free, processes are budgeted.** A CTest entry is an isolation unit, not an assertion.
 `MLXF_CTEST_BUDGET` in `test/CMakeLists.txt` must equal the registered count or configuration fails; it
 changes only with an owner decision or a plan that names the new entry, recorded in `doc/history/`.
@@ -251,12 +261,18 @@ appends its record to `BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt` (`mlxf_te
 layout) and its row to `bench_workflow.tsv` (the columns `scripts/run_parts.sh` reads). `mode=agree` asserts the two
 routes' outputs against each other at one part (bit for bit where the kernel run proved identity, else within the
 sum of the two routes' frozen bounds). `scripts/run_workflow.sh <workflow|all>` runs the protocol: the same
-`nparts` x `nthr` for both modes (default 3 x 10), two invocations per mode interleaved CPU, GPU, CPU, GPU, a third
-where a mode's two differ beyond the spread frozen on the base (2.3 %), and `scripts/workflow_summary.py`'s table
-of the stages' CPU and GPU seconds, their ratio and the flags of a weak baseline (weak scaling, a slow cost per
-thread). The parts of `insert`, `match` and `pose` split the work or each take a share of their own; every part of
+`nparts` x `nthr` for both modes (default 3 x 10), two invocations per mode interleaved CPU, GPU, CPU, GPU, and
+`scripts/workflow_summary.py`'s table of the stages' CPU and GPU seconds, their ratio and the flags of a weak
+baseline (weak scaling, a slow cost per thread). The table gives each mode's spread and marks one beyond the
+spread frozen on the base (2.3 %); the driver runs no further invocation for it. A repeat is the user's call: a
+second run into the same `out` adds its invocations to the table. The parts of `insert`, `match` and `pose` split the work or each take a share of their own; every part of
 `reproject` prepares the whole state, as every process of a job prepares its references; `pcg`, one step of a job,
-runs as one process with all the threads of the setting (`nparts=3 nthr=10` is run and recorded as 1 x 30). Times
+runs as one process with all the threads of the setting (`nparts=3 nthr=10` is run and recorded as 1 x 30), or
+with `one_nthr=` threads on a host whose threads beyond a number slow it down. Each mode has its own series table
+(`series/<workflow>_<size>_<mode>.tsv`) and, before its first split, its own seed: one untimed invocation at one
+part, from which the memory guard of `scripts/run_parts.sh` predicts the split (the host's memory, and on a CUDA
+host the card's, where a CPU pass holds nothing and a GPU split is predicted from a GPU pass). A record's
+`logical cores` is what OpenMP counts, hyperthreads included. Times
 never pass or fail; the CPU pass is the toy's route and is never called SIMPLE's. Built without FFTW, the CPU pass
 of `match`, `reproject`, `pose` and `pcg` is refused with the install's name (`mode=gpu` runs). `mode=agree` of `pcg` ends
 with the runtime's note that `IEEE_UNDERFLOW_FLAG` is signalling; its assertions are what pass or fail. A key a
@@ -393,6 +409,10 @@ pixel-evaluation). A key a suite does not read stops it.
   with `records=<dir>` it writes one record per kernel application for `scripts/check_cuda_sources.sh`, which
   wraps each CUDA source as MLX does and compiles it with NVRTC for `sm_100a` and `sm_120a` on a machine without a
   GPU (compiled, not run). Its checks stay out of the fast gate so that the gate's counts are those of the base.
+  A kernel's two sources round alike: where the Metal source turns contraction off (`#pragma clang fp
+  contract(off)`), the CUDA source writes every multiply that feeds an add or a subtract as `__fmul_rn(a, b)`,
+  because NVRTC fuses a plain one into the add and MLX passes no option against it (rule `kcontract` of
+  `scripts/check_rules.py`, which reads the CUDA source statement by statement).
 - Both build types: a change to tests is verified in Debug and Release.
 
 ## 6. Testers

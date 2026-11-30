@@ -124,6 +124,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec
+      - `mlxf_test_utils_tester.f90` — tests of the test library's ledger of expected failures (mlxf_test_utils): which assertion of which suite a ledger owns, alone and with the values a failed assertion appends
     - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses (with the tester of their self-check), projections, gridding, the reconstruction's fixture and PCG, the insertion's fixture, with their self-checks and the testers that assert them
       - `mlxf_oracle_dft.f90` — host oracle: direct discrete Fourier transforms in complex double precision, 1D and 3D, and their self-check
       - `mlxf_oracle_gridding.f90` — host oracle of the gridding insertion on the native grid: accumulators, stored half, density correction, map

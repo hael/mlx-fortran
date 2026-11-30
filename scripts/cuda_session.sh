@@ -174,14 +174,14 @@ if [[ $FAILED_E1 -eq 0 ]]; then
     python3 -I - "$OUT/E1/LastTest_release.log" "$OUT/E1/LastTest_debug.log" > "$OUT/E1/counts.tsv" <<'PYEOF'
 import re
 import sys
-print('build\tentry\tgroups_run\tgroups_failed\tassertions\tassertions_failed\tguard_members_ok\tskips')
+print('build\tentry\tgroups_run\tgroups_failed\tassertions\tassertions_failed\tguard_members_ok\tskips\texpected')
 for path, build in zip(sys.argv[1:], ('release', 'debug')):
     rows, name = {}, None
     for line in open(path, errors='replace'):
         m = re.match(r'\d+/\d+ Testing: (\S+)', line)
         if m:
             name = m.group(1)
-            rows[name] = ['', '', '', '', 0, 0]
+            rows[name] = ['', '', '', '', 0, 0, 0]
             continue
         if name is None:
             continue
@@ -195,6 +195,9 @@ for path, build in zip(sys.argv[1:], ('release', 'debug')):
             rows[name][4] += 1
         if 'SKIP' in line:
             rows[name][5] += 1
+        # a failure the test library's CUDA_EXPECTED lists: printed, not counted as failed
+        if line.startswith('EXPECTED ON CUDA: '):
+            rows[name][6] += 1
     for name in sorted(rows):
         print('\t'.join([build, name] + [str(v) for v in rows[name]]))
 PYEOF

@@ -2,7 +2,6 @@
 """workflow_summary.py -- the summary of scripts/run_workflow.sh: the toy's CPU route against the GPU, stage by stage.
 
     scripts/workflow_summary.py OUT
-    scripts/workflow_summary.py OUT --within-spread WORKFLOW SIZE NPARTS NTHR MODE
 
 Reads every record of OUT/BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt (mlxf_test_bench_io's layout: a header
 line, `label : value` lines) and writes OUT/BENCH/WORKFLOW_SUMMARY.md and WORKFLOW_SUMMARY.tsv. The records of one
@@ -19,8 +18,7 @@ a toy's own stage (TOY_STAGES), with a second headline without it; a stage whose
 reference cost; "slow baseline" and the ratio); a workflow without references says so. A mode whose spread exceeds
 WORKFLOW_SPREAD is marked. A workflow that one process runs with all the threads of a setting (ONE_PROCESS) is
 listed under nparts=1 and that thread count, with a line that says so. Each invocation also gets its summed median rate, every part's work over its median pass,
-summed over the parts (scripts/run_parts.sh's sum_median column). With --within-spread the exit status is 0 when that mode of that setting has fewer than two
-invocations or a spread within WORKFLOW_SPREAD, else 1 (scripts/run_workflow.sh then runs a third invocation).
+summed over the parts (scripts/run_parts.sh's sum_median column).
 Python 3.7 or newer, standard library only.
 """
 import glob
@@ -291,15 +289,6 @@ def main(argv):
     out_dir = argv[1]
     recs, refused = collect(out_dir)
     table = summarise(invocations(recs))
-    if len(argv) > 2 and argv[2] == '--within-spread':
-        if len(argv) != 8:
-            print('workflow_summary: --within-spread WORKFLOW SIZE NPARTS NTHR MODE', file=sys.stderr)
-            return 2
-        st = (argv[3], argv[4], int(argv[5]), int(argv[6]))
-        m = table.get(st, {}).get(argv[7])
-        if not m or len(m['heads']) < 2:
-            return 0
-        return 0 if spread(m['heads']) <= WORKFLOW_SPREAD else 1
     write_summary(out_dir, table, refused)
     for r in refused:
         print('workflow_summary: refused %s (invocation %s): %s' % r, file=sys.stderr)

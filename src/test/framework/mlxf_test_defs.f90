@@ -7,6 +7,19 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 implicit none
 private :: int64, real32, real64
 
+! an assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message as the tester writes
+! it, and the number of the question to the MLX team that owns it (doc/collaboration/apple_questions.md)
+type :: expected_failure
+    character(len=32) :: suite    = ''
+    character(len=96) :: message  = ''
+    integer           :: question = 0
+end type expected_failure
+
+! the failures a CUDA session expects, one line an assertion. Only a defect of MLX with its question enters, never
+! a rounding miss of the library; a listed assertion that passes is a failure, so the list only shrinks
+type(expected_failure), parameter :: CUDA_EXPECTED(*) = [ &
+    &expected_failure('fast', 'a negative integer parameter compiles', 40)]
+
 ! the small user-cost fixtures' float32 rounding allowance, relative to max(1, abs(host reference))
 real(real64), parameter :: USER_COST_TOL = real(1.e-5_real32, real64)
 

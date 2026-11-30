@@ -234,7 +234,11 @@ the style of the others and checked where reading can check them.
   hardening added `fortlsoff` (no editor side effects downstream), `devquery` (test code asks for the GPU only
   through the test library's three-session classification) and `docex` (the documents' Fortran is a verbatim run
   of a program the install check runs; every row of the quickstart's table has its evidence) and `cbsig` (the
-  callbacks C++ calls keep C's passing modes), and the registry check requires each guard member's device.
+  callbacks C++ calls keep C's passing modes), and the registry check requires each guard member's device. The
+  first run on an NVIDIA card added `kcontract` (a kernel whose Metal source turns contraction off writes each
+  multiply that feeds an add or subtract of its CUDA source as `__fmul_rn`, so that the two sources round alike)
+  and `xfail` (the assertions a CUDA session expects to fail for a defect of MLX are a list that only shrinks,
+  each line owned by an open numbered question).
 
 ## 9. Documentation and records
 

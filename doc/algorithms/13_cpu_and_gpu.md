@@ -61,8 +61,9 @@ pass in which every stage ends evaluated, so that each stage's seconds are its o
 from the first process's go to the last process's end of its timed passes, over the passes. Each mode runs twice,
 interleaved, CPU, GPU, CPU, GPU. The scripts start immediately and record load before and after; the user controls
 the machine's state. The measurements reported here used an idle machine with a one-minute load at most 2.0.
-When the two runs of a mode differ by more than 2.3 % a third is run and the time is the median of the three; the
-tables mark those. A stage's seconds are the slowest process's in the profile pass, so the stages of a pass do not
+For the measurements reported here, when the two runs of a mode differed by more than 2.3 % a third was run and
+the time is the median of the three; the tables mark those. The driver no longer adds that third run: it reports
+the spread of the two, marks one beyond 2.3 %, and leaves a repeat to the person measuring. A stage's seconds are the slowest process's in the profile pass, so the stages of a pass do not
 add up exactly to its time. Every process writes its record in SIMPLE's benchmark report layout.
 
 A baseline is shown not to be a strawman by two flags. *Weak scaling*: with one process, ten threads make the stage

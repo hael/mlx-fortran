@@ -2,7 +2,9 @@
 
 Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part A, run `mlxf_hybrid_a`:
 [its report](../completed/mlxf_hybrid_workflow_batch_a_report.md), whose section "For the hold" lists what Hans
-rules); the M2's half of Phase 0 has not run, and Phases 1 to 4 have not started. Hans requested this next-batch
+rules); the M2's half of Phase 0 ran the same evening, and Hans ruled the hold that night ("As recommended": decisions 21 to 23 of section 3).
+**Part B (Phase 3) is prepared and not launched:** decisions 24 to 28 are the M5 session's, open to the review;
+it launches on Hans's go from the commit that holds this plan. Phases 1, 2 and 4 have not started. Hans requested this next-batch
 plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
 progress record.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
@@ -264,6 +266,77 @@ Proposed in the M5 session, to be ruled at the hold:
     hold, and the standalone `pcg` and `reproject` rows of page 13 are measured again before anything is
     compared with them.
 
+Ruled by Hans at the hold on 2026-11-29 ("As recommended", on the four decisions as the M5 session laid them out
+after both machines' halves of Phase 0; the last Progress entries before Part B's hold the numbers):
+
+21. **The insertion reaches the PCG through a padded-lattice entry** (closes decision 6; Part A's H1 and H2).
+    The accumulators cannot be handed over by reindexing, so the insertion toy gets a second entry that deposits
+    where the PCG's lattice oracle does: coordinate 2 (h, k, 0) R; the full disc h² + k² ≤ (N/2)², each Friedel
+    mate its own pixel; three taps a dimension, wrapping modulo 2N; packed (N+1, 2N, 2N), with no conjugate
+    fold. It is checked plane by plane against `oracle_recon_lattice` (`mlxf_oracle_recon_pcg`) at N = 8, 16
+    and 32. The numerator is deposited with the PCG's stated factor, so nothing is multiplied at the handoff.
+    The old entry, its default and its bits stay (the insertion's identity set shows it). The entry is the
+    host route's only: **`insert=gpu` is refused in `suite=hybrid` with its reason** ("no pull exists for the
+    padded lattice"), which leaves decision 16's second route unmeasured and said so in every table; a padded
+    pull is a second code path, proposed after Part B under the 1.30 rule, never built inside it.
+22. **The timed CPU passes plan their cube transforms by measurement** (closes decision 20). *Measured:* the
+    CPU `pcg` pass is 6 to 11 % faster on the M5 and 7 % on the M2 with `FFTW_MEASURE` on the padded cube's two
+    plans, and `reproject` is not shown to move on either. `bench_workflow` takes `plan=estimate|measure`,
+    default `estimate`; `scripts/run_workflow.sh` passes `plan=measure` to its timed invocations and writes the
+    plan into every record, and takes `plan=estimate` to repeat an earlier record. The agreement modes, the
+    identity set and every unit test keep the estimate, which is the one algorithm in every process. The choice
+    travels in the plan's specification from the benchmark's configuration: no module-level state and no
+    environment variable. Only the padded cube's two plans change; the one-dimensional plans made on a
+    caller's buffer stay estimated, since a measured planning overwrites its arrays. A measured planning is
+    made before its arrays hold data and outside every timed pass; its seconds are reported apart (*measured*
+    1.1 to 4.2 s for the first planning of a process at `bench`).
+23. **The two bars are frozen, and a comparison is judged inside a bracket** (closes decision 18's
+    thresholds). Frozen as decision 18 states them: 1.05 on the connected hybrid pass at `bench` for a phase to
+    be built; 10 % and more than twice the operation's A/A spread, on both machines, for a replacement to be
+    kept; 1.30 for a second code path. *Measured:* on the GPU routes at `bench` the spreads are at most 3.3 %
+    on both machines; the CPU `reproject` pass has two states 20 to 25 % apart on both machines, cause not
+    found. So a base and a candidate are compared only as base, candidate, base in one window. A bracket whose
+    two base invocations differ by more than 5 % (*guessed*) judges nothing: it is kept in the record and one
+    more bracket is run; a second such bracket makes the comparison inconclusive (decision 12's word), never a
+    pass or a fail. Where the pass has the two states, the operation's own stage row is read beside it.
+    Decision 19 is ruled with these: the host route's reference setting is in scope under P2.
+
+Set in the M5 session for Part B, each standing as recommended and open to the review (Part A's report, "What
+else blocks P3", gives the smallest case of each):
+
+24. **One image a particle, both forms from it** (handoff edge 3). The common fixture of decision 5 makes each
+    particle once, as one real image of box N: the phantom's projection at the particle's pose and shift, its
+    CTF, its seeded noise. The pose's Cartesian form is that image's transform; the matching's polar section is
+    sampled from the same transform. Neither form is generated from the phantom a second time. *Check, frozen
+    before the first chain run:* at box 16 and 32, for one particle of each parity, the polar section against
+    the image's direct transform at the same sample points (`mlxf_oracle_dft`, double precision), within the
+    interpolation bound the projection fixture already has (`PROJ_FIXTURE_ERR` where the kernel is the
+    projector's; otherwise the bound is measured once at box 16, written into Progress as *measured* with its
+    margin, and frozen before box 32 is run). Fixture generation is outside the timed region (decision 10).
+25. **Planes from posed particles** (edge 5). The chain's insertion planes are CTF·X and CTF² of the particle's
+    Cartesian form, with the pose's shift applied in the plane and the pose's rotation as the plane's
+    orientation, in the existing `fplane_type`. The seeded random planes of `suite=insert` stay that suite's.
+    *Check:* with noise off and the true poses, two half maps reconstructed through decision 21's entry and the
+    PCG agree with the fixture's phantom within the reconstruction fixture's existing bound; the planted
+    "skipped pose-to-insertion update" of Phase 3's step 4 fails it.
+26. **The map's scale is a convention fixed once, never a fit** (edges 1 and 8). No rescaling on the Euclidean
+    route (ruling). With noise off, CTF off and the true poses, the amplitude of the PCG's map over the
+    phantom's (least squares inside the support) is measured at N = 32 and 64, at 2 and at 5 iterations. The
+    numerator's convention is the one whose ratio is nearest 1; it is exact (a power of two, H2) and is
+    written into the fixture, and what remains is reported, not corrected. **Stop** (section 7, second item)
+    if the ratio at N = 32 and at N = 64 differ by more than 10 % (*guessed*): a scale that depends on the box
+    is a missing normalization, and no constant may cover it.
+27. **Shifts and the pose's start** (edge 4). A particle enters matching with its current shift estimate: zero
+    in the first iteration, the pose's refined shift in the second, applied to its polar section by the polar
+    toy's existing shift of a particle section. Matching searches no shift (the 3D strategies have none). The
+    pose starts at R_start = blockdiag(Mᵀ(irot), 1) R_ref with that shift (H5, exact on the oracles). The
+    fixture's true shifts are drawn as the pose fixture draws them today. If the polar toy has no entry that
+    shifts a particle's section, matching runs unshifted in both iterations and the report says so; no new
+    numerical routine is written for it.
+28. **The pull's identity gets its unit gate.** The insertion tester asserts what it prints today: 0 words of
+    the pull differ from the host route's (`mlxf_toy_reconstructor_tester`); a planted one-word difference is
+    shown to fail it.
+
 ## 4. Implementation phases and exits
 
 Run order (decision 15): Phase 0 and the hold; Phase 3; Phases 1 and 2 as the connected profile ranks them,
@@ -320,6 +393,13 @@ the primary timing. Retain a justified improvement or document the failed hypoth
 
 ### Phase 3 — Connected benchmark and handoff checks, P3
 
+Part B runs this phase on the M5. Before step 1, in this order, each with its check passing before the next:
+the pull's unit gate (decision 28); the planner's key (decision 22), shown to leave every record bit for bit
+under `plan=estimate` and to pass the agreement modes under `plan=measure`; the padded-lattice entry (decision
+21); the common fixture with both forms of a particle (decision 24); the planes from posed particles (decision
+25); the map's scale (decision 26). A check that cannot pass is a stop of section 7, written up with its
+smallest case. Time boxes (decision 18): sixteen hours for the phase, three more for its timing matrix.
+
 1. After the P0 handoff contract passes, implement the host driver and its workflow adapter using existing
    class APIs. Validate an explicit, unoptimized composition first and retain its outputs as a same-backend
    regression reference alongside independent oracle checks. The reference is not the sole correctness oracle.
@@ -334,9 +414,20 @@ the primary timing. Retain a justified improvement or document the failed hypoth
    a corrupt raw accumulator; a wrong padding/normalization mapping; a nonfinite map; and an unexpected graph
    fallback labelled as a fused run. Each must fail its specific check, not merely a downstream timeout.
 
+5. The timing matrix, after the last source edit, Release, on the M5: the chain at `bench` and `small`, CPU
+   and hybrid, `pcg_iters=2` and `5`, at one process of 30 threads and of 8 (decision 11); the parts' phase of
+   decision 17 at three of ten; and the standalone `pcg`, `reproject` and `pose` rows of page 13 again under
+   `plan=measure`, each beside its `plan=estimate` row in one window (decision 22). Page 13 takes the new
+   standalone rows, and nothing else of it changes in this phase.
+6. The M2's half as one command with arguments, as `scripts/hybrid_phase0/run_half.sh` is: the report gives
+   the command lines for three of eight and one of 24, and Hans runs them at work.
+
 **Exit:** a single command executes an actual CPU/hybrid data chain, whose two iterations and every handoff are
 checked; all negative controls fail as intended; the two modes run equal work; GPU results observed on M2 and
-M5; complete timing and memory reports exist. Concatenated standalone timers cannot satisfy this exit.
+M5; complete timing and memory reports exist. Concatenated standalone timers cannot satisfy this exit. Part B's
+own exit is this one on the M5, with the M2's observation named as what is left; the report ranks the stages of
+the connected hybrid pass at `bench` by their seconds and gives each of P1 and P2 its ceiling against the 1.05
+bar (decision 18), which is what Part C is launched from.
 
 ### Phase 4 — Integration assessment and handover
 
@@ -392,19 +483,25 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `src/test/toys/projector/mlxf_toy_projector.f90` and its existing host/glue implementations, if needed | Padded-transform plan/buffer lifetime only; enumerate exact files before editing. | 2 |
 | `src/test/toys/projector/mlxf_toy_projector_tester.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc_tester.f90` | Changed-reference, parity, lifecycle and downstream-score checks. | 2 |
 | `src/test/toys/mlxf_toy_hybrid_cycle.f90` (new), `mlxf_toy_hybrid_cycle_tester.f90` (new) in the same folder | Host orchestration with explicit owned state; connection checks. | 3 |
-| `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_matcher_3drec.f90` in the same folder; existing reconstructor tester | Conditional validated padded raw-accumulator entry/driver, preserving old entry behavior. | 3 |
+| `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_matcher_3drec.f90`, `mlxf_toy_reconstructor_tester.f90` in the same folder | The padded-lattice entry of decision 21 and its checks against the lattice oracle, the old entry unchanged; the pull's unit gate (decision 28). | 3 |
+| `src/test/framework/mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90` in the same folder | The planner's choice for the cube plans (decision 22; `new_cube` already has five dummies, so it does not travel as a sixth) and its test; nothing else of the module. | 3 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90`, `src/test/toys/projector/mlxf_toy_projector.f90`, `src/test/toys/cartft/mlxf_toy_cartft_calc.f90` | The three owners of a cube plan: only to pass decision 22's planner choice to the plans they make. | 3 |
+| `scripts/run_parts.sh` | Only if the parts' phase of decision 17 needs a key passed through to the executable. | 3 |
 | `src/test/oracles/mlxf_oracle_hybrid_fixture.f90` (new, if existing fixture interfaces cannot supply it) | Common seeded physical inputs and independent representation checks; no copying implementation output into expected data. | 0, 3 |
 | `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_pcg.f90`, `mlxf_bench_workflow_reproject.f90` in the same folder | Comparable profile groups, context and connection dispatch. | 0, 1, 2, 3 |
+| `src/test/bench/mlxf_bench_workflow_pose.f90` | Only to pass decision 22's planner choice from the benchmark's configuration to the pose toy. | 3 |
 | `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new) | Thin workflow adapter, fixed work, full timing boundary and actual route record. | 3 |
 | `src/test/framework/mlxf_test_defs.f90`, `mlxf_test_registry.f90` in the same folder | Additive workload/request records and suite registration only; existing numerical constants are frozen. | 3 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | Named hybrid mode, one-process allocation, paired records, grouped rows and correct per-run caption. | 0, 3 |
 | `scripts/toy_seam.txt`, relevant `.inf` files, `doc/code_base_map.md` | New driver ownership, mirrored interfaces and generated inventory. | 3 |
 | `scripts/toy_mirror.txt` | Phase 0: the ledger's addition lines of the profile inquiries (rule `mirror`); Phase 3: the new driver's mirrored interfaces. | 0, 3 |
-| `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/13_cpu_and_gpu.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
+| `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
+| `doc/algorithms/13_cpu_and_gpu.md` | Phase 3: the standalone `pcg`, `reproject` and `pose` rows measured again under `plan=measure` (decision 22), and how the CPU routes plan; Phase 4: the connected results. | 3, 4 |
 | `doc/policies/test_environment_policy.md` | Describe the added named benchmark and its failure/timing semantics. | 3, 4 |
 | `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | This plan: Progress, and a row of this table added before a necessary adjacent edit. | each |
 | `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md` | Priority, index and history: written in the M5 session, never by a run. | controller |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_a_report.md` (new) | Part A's report: the base, the profiles, the A/A spreads, the handoff table, the transforms' planning, the questions for the hold. | 0 |
+| `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_b_report.md` (new) | Part B's report: the checks before the chain, the chain and its controls, the timing matrix on the M5, the ranking of the stages with P1's and P2's ceilings, the M2's command lines. | 3 |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_report.md` (new at delivery) | One final report, with measurements, deviations and remaining work. | 4 |
 
 Out of scope: `src/core`, `src/defs`, generated bindings, upstream MLX/FFTW changes, existing oracle formulas,
@@ -666,7 +763,8 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
     **slower**, in seven invocations against ten of the base and the instrumented executable, interleaved. The
     transform's own stage did not move (`pad_fft` 0.063 against 0.064); the time is in the references' stage
     (`vol_pad2ref_pfts_opt` 0.826 against 0.67 to 0.70), which makes no cube transform. The size is that of the
-    machine's two states Part A met (0.845 against 0.665). So here the slow state came with the executable that
+    machine's two states Part A met (0.845 against 0.665). **Corrected by the last Progress entry: the slow
+    state is not the measured plans'.** As first written: here the slow state came with the executable that
     plans by measurement, and Part A's "unchanged" for `reproject` compared two runs that were both in it. The
     cause is not found; that the measured planning's threads change where the pass's threads then run is a guess,
     not a result.
@@ -679,3 +777,76 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   **For the hold, decision 20:** the M5 session's agreement with the run's lean to measured plans is withdrawn
   until the M2's half shows the same pair of rows and the slow state's cause is known; a measured plan that is 10 %
   faster in one workload and comes with a pass 24 % slower in another is not a setting to adopt.
+- **2026-11-29, the M2's half of Phase 0, and a correction** (M5 session). Hans ran
+  `scripts/hybrid_phase0/run_half.sh out=$HOME/hybrid_phase0 nthr=8` on the M2 Ultra at work (24 cores, 192 GB,
+  macOS 26.7.3, GCC 16.2.0, mlx-c 0.8.0, FFTW 3.3.10; checkout `11449a4`; 18:19 to 18:52 EST) and brought the
+  directory back. All 50 timed steps returned 0; the builds had no warning. Its text records are kept on the M5
+  under `~/agent_runs/mlxf_hybrid_a/scratch/keep/m2_3x8/`. **The M2 was not quiet:** in the 100 recorded states
+  the other processes above 5 % of a core sum to a median of 4.3 cores (1.2 to 7.6: security agents, a backup, a
+  screen-sharing encoder), against 0.2 on the M5. The CPU passes use all 24 cores, so the M2's CPU spreads are an
+  upper bound. Everything below is *measured* on the M2 at bench unless marked, in seconds a pass.
+  - **Baseline** (base executable): `pcg` CPU 1.526, GPU 0.3496; `reproject` CPU 1.700, GPU 0.2014. The morning's
+    record (`benchmarks/M2_Nov29_26.md`) had 1.567 and 0.3506, 1.406 and 0.2034: three of the four agree within
+    3 %, and the `reproject` CPU pass is 21 % slower than in the morning.
+  - **A/A spreads** (decision 18), over steps 2 and 4: `pcg` bench CPU 0.05 to 0.92 %, GPU 0.72 to 3.3 %; `pcg`
+    small CPU 0.09 to 2.9 %, GPU 0.04 to 2.4 %; `reproject` bench CPU 0.45 to 7.5 % and one of 24.9 % (invocations
+    1.667, 1.393, 1.740), GPU 0.16 to 1.7 %; `reproject` small CPU 0.10 to 8.3 %, GPU 0.46 to 4.9 %.
+  - **Base against instrumented, unprofiled:** `pcg` CPU 1.541 and 1.514 against 1.519 and 1.517, GPU 0.3481 and
+    0.3472 against 0.3481 and 0.3468; `reproject` CPU 1.652 and 1.667 against 1.676 and 1.651, GPU 0.2019 and
+    0.2031 against 0.2021 and 0.2027. No cost that shows.
+  - **`end_accum`:** CPU 0.226, of which the two serial density traversals are 0.108 to 0.110 (48 %; 61 % on the
+    M5); with the GPU 0.156 to 0.157, of which they are 0.117 to 0.119 (75 %; 74 % on the M5).
+  - **Reference preparation, host route:** `vol_pad2ref_pfts_opt` 1.51 and 1.58: gather 1.19 and 1.13, set_refs
+    0.045 and 0.041, flush_memos 0.28 and 0.43. Setting and memoizing are 0.32 to 0.47 of a pass of 1.61 to 1.69,
+    so decision 19's ceiling on the pass is 1.24 to 1.41 here (derived; 1.18 on the M5), from two invocations on a
+    busy machine.
+  - **Reference preparation with the GPU:** `prepare_references_total` 0.189 and 0.191: wait_tiles 0.047 to
+    0.061, wait_ring 0.036 to 0.044, project 0.019 to 0.021.
+  - **Measured plans** (decision 20): `pcg` CPU 1.434, 1.417, 1.418 against the base's 1.526, 1.541, 1.514, 7 %
+    faster, beyond spreads under 1 %. `reproject` CPU 1.691, 1.735, 1.686 against 1.700, 1.652, 1.667: no
+    difference beyond its spread. Against FFTW alone, the pair at 320: 0.0500 against 0.0470 to 0.0505 at 8
+    threads, 0.0272 against 0.0242 to 0.0251 at 24.
+
+  **The correction.** The entry above read the M5's `reproject` CPU loss of 23 to 25 % as coming with the
+  measured-plan executable (14 slow invocations of 14 against none of 20, in two run-throughs). A direct test on
+  the M5 after the M2's file came (19:02 to 19:06 EST, `reproject` at bench, `mode=cpu`, the same executables)
+  moved it: the base at three parts of eight ran at 0.973 and 0.966, and the measured-plan executable at 0.769 and
+  0.759, then 0.771 and 0.772. So **the slow state is the machine's, not the plans'**, on the M5; it holds for
+  both invocations of one call and has now been seen with either executable. The M2 shows the same two states in
+  the same pass (1.37 to 1.45 in the morning and one 1.393 in the evening, against 1.62 to 1.74), about 20 %
+  apart. With OpenMP's wait policy set to passive the pass was fast in four calls of four on the M5 (0.778, 0.768,
+  0.766 at three of eight; 0.688 at three of ten), and with the default in three of four; that is too few to call
+  the policy the cause. The cause is not found. The records are under
+  `~/agent_runs/mlxf_hybrid_a/scratch/keep/m5_reproject_states/`.
+
+  **For the hold, as it stands after both halves:**
+  - *Decision 20.* Measured plans make the CPU `pcg` pass 6 to 11 % faster on the M5 and 7 % on the M2, and are
+    not shown to change `reproject` on either. The M5 session's withdrawal above is itself withdrawn: the run's
+    lean (measured plans for the timed CPU passes, the estimate for the identity tests) stands as the
+    recommendation.
+  - *Decision 18.* On the GPU routes at bench both bars are above the spreads on both machines (at most 3.3 %).
+    On the `reproject` CPU pass they are not: the two states are 20 to 25 % apart on both machines, far above the
+    1.05 bar. Recommendation: keep both bars; judge only on pairs bracketed by a base invocation before and
+    after, and discard a bracket whose two base invocations differ by more than 5 %; for the `reproject` CPU pass
+    judge the operation's own stage row beside the pass.
+  - *Decision 19.* The ceiling is larger on the M2 (1.24 to 1.41 derived) than on the M5 (1.18), which
+    strengthens "in scope under P2"; it is judged on the pass that has the two states, so the bracket rule above
+    applies to it first.
+  - *Decision 6 and what P3 lacks:* unchanged from Part A's report; the M2's half adds nothing to them.
+
+  **Not done:** the cause of the two states; a quiet M2 run.
+- **2026-11-29, the hold ruled; Part B's launch preparation** (M5 session). Hans, on the four decisions as laid
+  out after both halves: "As recommended". Written into section 3 as decisions 21 (the padded-lattice entry;
+  `insert=gpu` refused in the chain until a padded pull exists), 22 (measured cube plans for the timed CPU
+  passes, by the key `plan=`, the estimate kept for identity and agreement) and 23 (the two bars frozen, the
+  bracket of base, candidate, base, and decision 19 in scope under P2). Decisions 24 to 28 are the M5
+  session's, for what Part A found P3 to lack (one image a particle with both forms from it; planes from posed
+  particles; the map's scale as a convention fixed once, with its stop; shifts and the pose's start; the pull's
+  unit gate): each stands as recommended and is open to the review. Phase 3 gained its order before step 1, the
+  timing matrix (step 5), the M2's half as one command with arguments (step 6) and Part B's own exit. The file
+  table gained `mlxf_test_fftw.f90`, the three owners of a cube plan, `run_parts.sh` (conditional), page 13
+  for Phase 3 and Part B's report. **Not launched:** the checkout holds another session's uncommitted work in
+  files Part B edits (`mlxf_bench_workflow.f90`, `run_workflow.sh`, `workflow_summary.py`, `mlxf_test_defs.f90`,
+  `mlxf_test_registry.f90`), one of them with an untracked companion; Part B launches from the commit that holds
+  that work and this plan, on Hans's go, as run `mlxf_hybrid_b` (its four files are prepared under arun's
+  `runs/`).

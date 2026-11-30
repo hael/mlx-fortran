@@ -160,7 +160,9 @@ character(len=*), parameter :: TREE = &
 ! the same kernel for MLX's CUDA backend: a block per entry, the SIMD groups warps of 32 (the threadgroup a multiple
 ! of 32), shared memory and __syncthreads for the threadgroup array and barrier, each warp's sums reduced to its
 ! lane 0 by a shuffle tree; unsigned int for uint, rintf, cosf and sinf (MLX compiles without fast math) and
-! complex64_t's real() and imag(); the early return is the whole block's, as on Metal
+! complex64_t's real() and imag(); the early return is the whole block's, as on Metal. NVRTC contracts a multiply
+! into the add or subtract it feeds and MLX passes no option against it: each such multiply is __fmul_rn, which
+! is never merged, so the kernel rounds every multiply and add separately, as the graph does
 character(len=*), parameter :: CUDA_HEAD = &
     &'typedef unsigned int uint;'//NL// &
     &'__shared__ float shm[NSG * NS];'//NL// &
@@ -187,12 +189,12 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'  const float mult = tab[4 * p + 2];'//NL// &
     &'  float l[3]; float wt[3][3]; float dt[3][3]; int nb[3];'//NL// &
     &'  for (int a = 0; a < 3; ++a) {'//NL// &
-    &'    l[a] = hh * r1[a] + kk * r2[a];'//NL// &
+    &'    l[a] = __fmul_rn(hh, r1[a]) + __fmul_rn(kk, r2[a]);'//NL// &
     &'    const float mr = rintf(l[a]);'//NL// &
     &'    const float o = l[a] - mr;'//NL// &
     &'    const float om = o - 0.5f;'//NL// &
     &'    const float op = o + 0.5f;'//NL// &
-    &'    wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - o * o; wt[2][a] = op * op * 0.5f;'//NL// &
+    &'    wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - __fmul_rn(o, o); wt[2][a] = op * op * 0.5f;'//NL// &
     &'    dt[0][a] = om; dt[1][a] = o * (-2.0f); dt[2][a] = op;'//NL// &
     &'    nb[a] = int(mr) + OFF;'//NL// &
     &'  }'//NL// &
@@ -207,42 +209,42 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'        const float w1 = dt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'        const float w2 = wt[a][0] * dt[b][1] * wt[c][2];'//NL// &
     &'        const float w3 = wt[a][0] * wt[b][1] * dt[c][2];'//NL// &
-    &'        vr += w * g.real(); vi += w * g.imag();'//NL// &
-    &'        dr[0] += w1 * g.real(); di[0] += w1 * g.imag();'//NL// &
-    &'        dr[1] += w2 * g.real(); di[1] += w2 * g.imag();'//NL// &
-    &'        dr[2] += w3 * g.real(); di[2] += w3 * g.imag();'//NL// &
+    &'        vr += __fmul_rn(w, g.real()); vi += __fmul_rn(w, g.imag());'//NL// &
+    &'        dr[0] += __fmul_rn(w1, g.real()); di[0] += __fmul_rn(w1, g.imag());'//NL// &
+    &'        dr[1] += __fmul_rn(w2, g.real()); di[1] += __fmul_rn(w2, g.imag());'//NL// &
+    &'        dr[2] += __fmul_rn(w3, g.real()); di[2] += __fmul_rn(w3, g.imag());'//NL// &
     &'      }'//NL// &
     &'    }'//NL// &
     &'  }'//NL// &
-    &'  const float arg = (hh * s1 + kk * s2) * fsc;'//NL// &
+    &'  const float arg = (__fmul_rn(hh, s1) + __fmul_rn(kk, s2)) * fsc;'//NL// &
     &'  const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
     &'  const complex64_t xo = obs[uint(NPIX) * s0 + p];'//NL// &
     &'  const float pc = cosf(arg) * tr;'//NL// &
     &'  const float ps = sinf(arg) * tr;'//NL// &
     &'  const float xr = xo.real();'//NL// &
     &'  const float xi = xo.imag();'//NL// &
-    &'  const float mr = pc * vr - ps * vi;'//NL// &
-    &'  const float mi = pc * vi + ps * vr;'//NL// &
+    &'  const float mr = __fmul_rn(pc, vr) - __fmul_rn(ps, vi);'//NL// &
+    &'  const float mi = __fmul_rn(pc, vi) + __fmul_rn(ps, vr);'//NL// &
     &'  float jr[3], ji[3], u[3];'//NL// &
     &'  for (int a = 0; a < 3; ++a) {'//NL// &
     &'    const int b = (a + 1) % 3;'//NL// &
     &'    const int i = (a + 2) % 3;'//NL// &
-    &'    const float cr = dr[b] * l[i] - dr[i] * l[b];'//NL// &
-    &'    const float ci = di[b] * l[i] - di[i] * l[b];'//NL// &
-    &'    jr[a] = pc * cr - ps * ci;'//NL// &
-    &'    ji[a] = pc * ci + ps * cr;'//NL// &
+    &'    const float cr = __fmul_rn(dr[b], l[i]) - __fmul_rn(dr[i], l[b]);'//NL// &
+    &'    const float ci = __fmul_rn(di[b], l[i]) - __fmul_rn(di[i], l[b]);'//NL// &
+    &'    jr[a] = __fmul_rn(pc, cr) - __fmul_rn(ps, ci);'//NL// &
+    &'    ji[a] = __fmul_rn(pc, ci) + __fmul_rn(ps, cr);'//NL// &
     &'  }'//NL// &
     &'  const float fh = hh * fsc;'//NL// &
     &'  const float fk = kk * fsc;'//NL// &
-    &'  const float fw = fh * fh + fk * fk;'//NL// &
-    &'  const float m2 = mr * mr + mi * mi;'//NL// &
-    &'  const float xmr = xr * mr + xi * mi;'//NL// &
-    &'  const float q = xr * mi - xi * mr;'//NL// &
-    &'  for (int a = 0; a < 3; ++a) u[a] = jr[a] * mi - ji[a] * mr;'//NL// &
+    &'  const float fw = __fmul_rn(fh, fh) + __fmul_rn(fk, fk);'//NL// &
+    &'  const float m2 = __fmul_rn(mr, mr) + __fmul_rn(mi, mi);'//NL// &
+    &'  const float xmr = __fmul_rn(xr, mr) + __fmul_rn(xi, mi);'//NL// &
+    &'  const float q = __fmul_rn(xr, mi) - __fmul_rn(xi, mr);'//NL// &
+    &'  for (int a = 0; a < 3; ++a) u[a] = __fmul_rn(jr[a], mi) - __fmul_rn(ji[a], mr);'//NL// &
     &'  float hes[15];'//NL// &
     &'  int n = 0;'//NL// &
     &'  for (int a = 0; a < 3; ++a) {'//NL// &
-    &'    for (int b = a; b < 3; ++b) { hes[n] = jr[a] * jr[b] + ji[a] * ji[b]; ++n; }'//NL// &
+    &'    for (int b = a; b < 3; ++b) { hes[n] = __fmul_rn(jr[a], jr[b]) + __fmul_rn(ji[a], ji[b]); ++n; }'//NL// &
     &'    hes[n] = (fh * u[a]) * (-1.0f); ++n;'//NL// &
     &'    hes[n] = (fk * u[a]) * (-1.0f); ++n;'//NL// &
     &'  }'//NL// &
@@ -251,20 +253,23 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'  if (EUCLID) {'//NL// &
     &'    const float rr = mr - xr;'//NL// &
     &'    const float ri = mi - xi;'//NL// &
-    &'    qs[0] = rr * rr + ri * ri;'//NL// &
-    &'    for (int a = 0; a < 3; ++a) qs[1 + a] = jr[a] * rr + ji[a] * ri;'//NL// &
+    &'    qs[0] = __fmul_rn(rr, rr) + __fmul_rn(ri, ri);'//NL// &
+    &'    for (int a = 0; a < 3; ++a) qs[1 + a] = __fmul_rn(jr[a], rr) + __fmul_rn(ji[a], ri);'//NL// &
     &'    qs[4] = fh * q; qs[5] = fk * q;'//NL// &
     &'    for (int j = 0; j < 15; ++j) qs[6 + j] = hes[j];'//NL// &
     &'    qs[21] = fw * m2; qs[22] = fw * xmr;'//NL// &
     &'  } else {'//NL// &
     &'    qs[0] = xmr; qs[1] = m2;'//NL// &
-    &'    for (int a = 0; a < 3; ++a) { qs[2 + a] = xr * jr[a] + xi * ji[a]; qs[7 + a] = mr * jr[a] + mi * ji[a]; }'//NL// &
+    &'    for (int a = 0; a < 3; ++a) {'//NL// &
+    &'      qs[2 + a] = __fmul_rn(xr, jr[a]) + __fmul_rn(xi, ji[a]);'//NL// &
+    &'      qs[7 + a] = __fmul_rn(mr, jr[a]) + __fmul_rn(mi, ji[a]);'//NL// &
+    &'    }'//NL// &
     &'    qs[5] = (fh * q) * (-1.0f); qs[6] = (fk * q) * (-1.0f);'//NL// &
     &'    for (int j = 0; j < 15; ++j) qs[10 + j] = hes[j];'//NL// &
     &'    qs[NS - 2] = fw * m2; qs[NS - 1] = fw * xmr;'//NL// &
     &'  }'//NL// &
     &'  for (int j = 0; j < NS; ++j) {'//NL// &
-    &'    const float v = qs[j] * mult;'//NL// &
+    &'    const float v = __fmul_rn(qs[j], mult);'//NL// &
     &'    if (COMP) {'//NL// &
     &'      const float y = v - cmp[j];'//NL// &
     &'      const float z = acc[j] + y;'//NL// &

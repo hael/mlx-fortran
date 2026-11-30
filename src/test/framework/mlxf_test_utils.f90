@@ -6,7 +6,7 @@ use, intrinsic :: iso_fortran_env, only: output_unit, int32, int64, real32, real
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use mlxf,             only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_to, reshape, mlx_device_count, &
                             mlx_default_device, mlx_metal_is_available, mlx_cuda_is_available
-use mlxf_test_defs,   only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED
+use mlxf_test_defs,   only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, CUDA_EXPECTED, expected_failure
 use mlxf_test_reduce, only: nan_maxval
 implicit none
 private
@@ -17,7 +17,7 @@ public :: tests_run, tests_failed
 public :: set_fixed_seed, bits_equal, test_devices, device_name, gpu_present, cpu_only_mlx, gpu_check_runs
 public :: gpu_only_skip, cpu_matmul_shape_exact, metal_check_runs
 public :: judge_error, find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, digest_bits
-public :: wait_for_go_file
+public :: wait_for_go_file, expected_question
 
 integer,      parameter :: MSGLEN      = 512
 ! a part process polls for its go file this often (microseconds), and gives up after this many seconds
@@ -33,9 +33,11 @@ type :: test_suite_result
     real                  :: seconds   = 0.
 end type test_suite_result
 
+! question: above 0 for a failure the CUDA session expects, the question to the MLX team that owns it
 type :: test_failure
-    character(len=MSGLEN) :: suite   = ''
-    character(len=MSGLEN) :: message = ''
+    character(len=MSGLEN) :: suite    = ''
+    character(len=MSGLEN) :: message  = ''
+    integer               :: question = 0
 end type test_failure
 
 interface bits_equal
@@ -521,20 +523,36 @@ contains
         endif
     end subroutine assert_char
 
+    ! On a CUDA session an assertion that CUDA_EXPECTED lists is expected to fail: its failure is printed and
+    ! summarised apart and is not counted as failed, and its passing is a failure, which deleting its line ends.
     subroutine record_assertion( passed, message )
         logical,          intent(in) :: passed
         character(len=*), intent(in) :: message
         type(test_failure) :: failure
-        tests_run = tests_run + 1
-        if( active_suite > 0 ) suites(active_suite)%checks = suites(active_suite)%checks + 1
-        if( passed ) return
-        tests_failed    = tests_failed + 1
-        failure%message = trim(message)
+        tests_run     = tests_run + 1
+        failure%suite = 'unscoped'
         if( active_suite > 0 )then
-            suites(active_suite)%failures = suites(active_suite)%failures + 1
-            failure%suite = suites(active_suite)%name
+            suites(active_suite)%checks = suites(active_suite)%checks + 1
+            failure%suite               = suites(active_suite)%name
+        endif
+        failure%question = expected_question(CUDA_EXPECTED, failure%suite, message)
+        if( failure%question > 0 )then
+            if( .not. mlx_cuda_is_available() ) failure%question = 0
+        endif
+        if( passed .and. failure%question == 0 ) return
+        failure%message = trim(message)
+        if( passed )then
+            write(failure%message,'(A,I0,A)') trim(message)//': passes on CUDA, delete its line of CUDA_EXPECTED '// &
+                &'(MLX question ', failure%question, ')'
+            failure%question = 0
+        endif
+        if( failure%question == 0 )then
+            tests_failed = tests_failed + 1
+            if( active_suite > 0 ) suites(active_suite)%failures = suites(active_suite)%failures + 1
+            write(output_unit,'(A)') 'FAIL: '//trim(failure%message)
         else
-            failure%suite = 'unscoped'
+            write(output_unit,'(A,I0,A)') 'EXPECTED ON CUDA: '//trim(failure%message)//' (MLX question ', &
+                &failure%question, ')'
         endif
         if( allocated(failures) )then
             failures = [failures, failure]
@@ -542,13 +560,32 @@ contains
             allocate(failures(1))
             failures(1) = failure
         endif
-        write(output_unit,'(A)') 'FAIL: '//trim(failure%message)
     end subroutine record_assertion
+
+    ! the question that owns the failure a ledger expects of this suite's assertion, 0 when it lists none. A
+    ! message is the tester's text, alone or followed by the values a failed assertion appends (' expected=...')
+    pure function expected_question( ledger, suite, message ) result( question )
+        type(expected_failure), intent(in) :: ledger(:)
+        character(len=*),       intent(in) :: suite, message
+        integer :: question, i, n
+        question = 0
+        do i = 1, size(ledger)
+            if( ledger(i)%suite /= suite ) cycle
+            n = len_trim(ledger(i)%message)
+            if( len_trim(message) < n ) cycle
+            if( message(:n) /= ledger(i)%message(:n) ) cycle
+            if( len_trim(message) > n )then
+                if( index(message(n+1:), ' expected=') /= 1 ) cycle
+            endif
+            question = ledger(i)%question
+            return
+        enddo
+    end function expected_question
 
     ! closes an open suite, prints the summary and says whether any assertion failed
     subroutine report_summary( failed )
         logical, intent(out) :: failed
-        integer :: i, nsuites, npassed, nfailed
+        integer :: i, nsuites, npassed, nfailed, nexpected
         if( active_suite > 0 ) call end_test_suite
         nsuites = 0
         npassed = 0
@@ -567,12 +604,24 @@ contains
         endif
         write(output_unit,'(A,I0,A,I0,A,I0,A)') 'Test groups: ', nsuites, ' run; ', npassed, ' passed; ', &
             &nfailed, ' failed.'
+        nexpected = 0
+        if( allocated(failures) ) nexpected = count(failures%question > 0)
         write(output_unit,'(A,I0,A,I0,A,I0,A)') 'Assertions: ', tests_run, ' evaluated; ', &
-            &tests_run - tests_failed, ' passed; ', tests_failed, ' failed.'
-        if( allocated(failures) )then
+            &tests_run - tests_failed - nexpected, ' passed; ', tests_failed, ' failed.'
+        if( tests_failed > 0 )then
             write(output_unit,'(A)') 'Failures:'
             do i = 1, size(failures)
+                if( failures(i)%question > 0 ) cycle
                 write(output_unit,'(A)') '  ['//trim(failures(i)%suite)//'] '//trim(failures(i)%message)
+            enddo
+        endif
+        if( nexpected > 0 )then
+            write(output_unit,'(A,I0,A)') 'Expected on CUDA: ', nexpected, ' failed as listed (defects of MLX, '// &
+                &'not counted as failed).'
+            do i = 1, size(failures)
+                if( failures(i)%question == 0 ) cycle
+                write(output_unit,'(A,I0,A)') '  ['//trim(failures(i)%suite)//'] '//trim(failures(i)%message)// &
+                    &' (MLX question ', failures(i)%question, ')'
             enddo
         endif
         write(output_unit,'(A)') '======================================='

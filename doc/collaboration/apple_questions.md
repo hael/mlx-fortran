@@ -568,11 +568,12 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
     - Meanwhile: the toy gathers the listed references with `mlx_gather` into tiles of the dense graph, and a
       custom kernel (a SIMD group per pair and bin) scores sparse lists.
 
-## Q. The CUDA backend (built and compiled on Linux, not yet run on a GPU)
+## Q. The CUDA backend (built on Linux; first run on a Blackwell card 2026-11-29)
 
 40. **A negative integer template argument gives the CUDA kernel's function a name that is not an identifier.**
     Status: open, not sent; found 2026-11-27 with MLX 0.32.4 by reading the source and compiling the wrapped
-    kernel with NVRTC (CUDA 12.9, `sm_100a` and `sm_120a`) on a machine without a GPU; not yet seen on a GPU.
+    kernel with NVRTC (CUDA 12.9, `sm_100a` and `sm_120a`) on a machine without a GPU; seen on a GPU 2026-11-29
+    (CUDA 13.0, an RTX PRO 5000 Blackwell): the test below fails there as predicted.
     - Ask: `mlx/backend/cuda/custom_kernel.cpp` names the generated function `"custom_kernel_" + name +
       template_arguments_hash(template_args)`, and `template_arguments_hash` appends `fmt::format("_{}", value)`
       for an integer, so `SHIFT = -2` gives `custom_kernel_<name>_-2`: NVRTC refuses the declaration and the name
@@ -585,8 +586,36 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
       `scripts/check_cuda_sources.sh` as MLX wraps it: it does not compile under MLX's name and compiles under the
       same name with `-` replaced. With mlx-c: `mlx_fast_cuda_kernel_config_add_template_arg_int(cfg, "SHIFT", -2)`
       on any kernel, then evaluate its output on a CUDA GPU.
-    - Meanwhile: on CUDA the test above is expected to fail as MLX's until this is answered, and a kernel passes a
-      negative constant as an input, or shifted to be non-negative. The Metal path is unaffected.
+    - Meanwhile: on CUDA the test above is expected to fail as MLX's until this is answered (it is the one line of
+      the test library's `CUDA_EXPECTED`, deleted when MLX is fixed), and a kernel passes a negative constant as an
+      input, or shifted to be non-negative. The Metal path is unaffected.
+
+43. **On CUDA a complex64 array divided by a float32 array is not the float quotient of its parts.** Status: open,
+    not sent; found 2026-11-29 with MLX 0.32.4 and CUDA 13.0 on an RTX PRO 5000 Blackwell (`sm_120a`, driver
+    580.105.08).
+    - Ask: `mlx_divide` of a complex64 array by a float32 array of the same shape gives, on the CUDA GPU, real and
+      imaginary parts that differ from `re / r` and `im / r` in float32 by up to 2 ulp in 35 % of the words
+      (702,576 of 2,000,000 for a million seeded quotients). The CPU device of the same build gives the float
+      quotients exactly, and so does Metal. Is the CPU device's result the intended one, and could the CUDA
+      backend divide a complex number by a real one part by part?
+    - Where: the CUDA backend's binary kernels for complex64 (the divide of a complex by a promoted real).
+      Reproducer: a C program on mlx-c alone that fills a complex64 and a float32 array from a seed, divides them
+      on each device and counts the words whose bits differ from the two float quotients (`complex_divide.c` in
+      the evidence of mlx-fortran's first Blackwell visit).
+    - Meanwhile: the reconstruction's density correction (`cmat / rho` in the graph) differs from the host route
+      in 12.6 % of its words on CUDA, so the `insert` workflow's two routes do not agree bit for bit there; the
+      test is unchanged and counted apart. On Metal the two agree.
+
+44. **`fast.scaled_dot_product_attention` with the fused kernel demanded refuses an array mask in float32 on CUDA.**
+    Status: open, not sent; found 2026-11-29 with MLX 0.32.4 and CUDA 13.0 on an RTX PRO 5000 Blackwell.
+    - Ask: with `force_fused` set, float32 queries, keys and values and a boolean array mask, Metal runs its fused
+      kernel; CUDA refuses ("neither the cuDNN attention nor the vector attention kernel supports this
+      configuration"): its vector kernel takes no array mask and its cuDNN kernel takes float16 and bfloat16
+      only. Without a mask, or with the causal mask, the same call runs fused on CUDA. Is the refusal intended,
+      and could the documentation of `force_fused` say which configurations each backend fuses?
+    - Where: MLX `mlx/backend/cuda/scaled_dot_product_attention.cpp` and `.cu`.
+    - Meanwhile: mlx-fortran's test of the masked fused case runs on Metal only; the unmasked and causal cases run
+      and pass on CUDA.
 
 ## R. Repeatability of scatter-add
 

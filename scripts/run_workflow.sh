@@ -2,7 +2,7 @@
 # scripts/run_workflow.sh -- a toy's workflow on the CPU alone and with the GPU, in the same nparts x nthr setting.
 #
 #   scripts/run_workflow.sh <workflow|all> [nparts=3] [nthr=10] [size=bench|small] [passes=9] [mode=both|cpu|gpu]
-#                           [out=<dir>]
+#                           [out=<dir>] [one_nthr=<threads>]
 #
 # Runs `mlxf_test_exec test=bench_workflow suite=<workflow>` through scripts/run_parts.sh: nparts processes of nthr
 # threads, gated on one go file, each with its share of the work. mode=both runs four invocations interleaved, CPU,
@@ -13,15 +13,19 @@
 # shared by the parts. Launches start without waiting for a quiet machine; the user controls its state.
 # Times never pass or fail. A workflow that is one step of a job (ONE_PROCESS: pcg, the master's assembly and
 # solve) runs as one process with all the threads of the setting: nparts=3 nthr=10 is run, recorded and summarised
-# as nparts=1 nthr=30.
+# as nparts=1 nthr=30. one_nthr gives that process another thread count (one_nthr=8: nparts=1 nthr=8), for a host
+# whose threads beyond a number slow the step down.
 #
 # out (default ./workflow_runs) receives: runs/<workflow>_<size>_<nparts>x<nthr>_<mode>_<k>/ (each invocation's
-# run_parts directory), series/<workflow>_<size>.tsv (run_parts.sh's rows), BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
+# run_parts directory), series/<workflow>_<size>_<mode>.tsv (run_parts.sh's rows, a table per mode),
+# BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt
 # (every invocation's record of each part, appended, with the part's peak resident size and footprint, the
 # invocation's number and the load before and after added by this script), and BENCH/WORKFLOW_SUMMARY.md and .tsv
-# (scripts/workflow_summary.py, which merges every invocation in out). A series with no measured row first gets a
-# seed: one untimed invocation at one part, which run_parts.sh's memory guard predicts the split from; it is kept
-# under runs/ (suffix _seed) and is not in the table.
+# (scripts/workflow_summary.py, which merges every invocation in out). A mode's series with no measured row first
+# gets a seed: one untimed invocation of that mode at one part, which run_parts.sh's memory guard predicts the
+# split from (the host's memory, and on a CUDA host the card's: a CPU pass holds nothing there, a GPU pass is
+# predicted from a GPU pass); it is kept under runs/ (suffix _seed) and is not in the table. A mode whose seed
+# fails is not run.
 #
 # The executable is MLXF_TEST_EXEC, else build/bin/mlxf_test_exec of this checkout (built with tests, Release for
 # times). Without FFTW the CPU pass of a workflow that transforms is refused (brew install fftw, or FFTW_ROOT).
@@ -35,7 +39,7 @@ ALL_WORKFLOWS="insert match reproject pose pcg"
 ONE_PROCESS="pcg"
 [ $# -ge 1 ] || usage
 WHAT=$1; shift
-NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"
+NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""
 for kv in "$@"; do
     case "$kv" in
         nparts=*) NPARTS=${kv#*=} ;;
@@ -44,6 +48,7 @@ for kv in "$@"; do
         passes=*) PASSES=${kv#*=} ;;
         mode=*) MODE=${kv#*=} ;;
         out=*) OUT=${kv#*=} ;;
+        one_nthr=*) ONE_NTHR=${kv#*=}; case "$ONE_NTHR" in *[!0-9]*|''|0) usage ;; esac ;;
         *) echo "run_workflow: unknown argument $kv" >&2; usage ;;
     esac
 done
@@ -64,7 +69,7 @@ mkdir -p "$OUT/runs" "$OUT/series" "$OUT/BENCH" || exit 2
 PY=python3
 export MLX_ENABLE_TF32="${MLX_ENABLE_TF32:-0}"
 if command -v nproc > /dev/null 2>&1; then NCPU=$(nproc); else NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 0); fi
-[ $((NPARTS * NTHR)) -gt "$NCPU" ] && echo "run_workflow: warning: nparts x nthr = $((NPARTS * NTHR)) threads on $NCPU cores"
+[ $((NPARTS * NTHR)) -gt "$NCPU" ] && echo "run_workflow: warning: nparts x nthr = $((NPARTS * NTHR)) threads on $NCPU logical cores"
 status=0
 
 # the peak resident size and footprint of a part, from its timer's log (macOS's time -l, Linux's time -v)
@@ -82,7 +87,7 @@ invoke() { # workflow mode nparts passes dir tag
     local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc p rec
     echo "run_workflow: starting $(basename "$dir") ($np processes, $NT threads each); log: $dir.log"
     RUN_PARTS_BENCH=bench_workflow RUN_PARTS_SUITE=$wf RUN_PARTS_UNIT=units \
-    RUN_PARTS_TSV="$OUT/series/${wf}_$SIZE.tsv" \
+    RUN_PARTS_TSV="$OUT/series/${wf}_${SIZE}_$mode.tsv" \
         "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NT" "$dir" mode="$mode" size="$SIZE" passes="$passes" \
         > "$dir.log" 2>&1
     rc=$?
@@ -119,16 +124,21 @@ next_k() {
 
 for wf in $WORKFLOWS; do
     NP=$NPARTS; NT=$NTHR
-    case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=$((NPARTS * NTHR)) ;; esac
+    case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=${ONE_NTHR:-$((NPARTS * NTHR))} ;; esac
     base="${wf}_${SIZE}_${NP}x${NT}"
-    case "$MODE" in both) ORDER="cpu gpu cpu gpu" ;; *) ORDER="$MODE $MODE" ;; esac
-    first=${ORDER%% *}
-    series="$OUT/series/${wf}_$SIZE.tsv"
-    if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
-    then
-        invoke "$wf" "$first" 1 1 "$OUT/runs/${wf}_${SIZE}_1x${NT}_${first}_seed" seed || continue
-    fi
-    for mode in $ORDER; do
+    case "$MODE" in both) MODES="cpu gpu" ;; *) MODES=$MODE ;; esac
+    # each mode's seed first, into the mode's own series; a mode without one is left out
+    SEEDED=""
+    for mode in $MODES; do
+        series="$OUT/series/${wf}_${SIZE}_$mode.tsv"
+        if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
+        then
+            invoke "$wf" "$mode" 1 1 "$OUT/runs/${wf}_${SIZE}_1x${NT}_${mode}_seed" seed || continue
+        fi
+        SEEDED="$SEEDED $mode"
+    done
+    for mode in $MODES $MODES; do
+        case " $SEEDED " in *" $mode "*) ;; *) continue ;; esac
         k=$(next_k "${base}_$mode")
         invoke "$wf" "$mode" "$NP" "$PASSES" "$OUT/runs/${base}_${mode}_$k" "$k"
     done

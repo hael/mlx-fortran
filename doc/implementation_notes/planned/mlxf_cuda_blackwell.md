@@ -16,6 +16,13 @@ be carried out without reading it. Depends on: the CUDA plan's Parts A and B (va
 [`benchmarks/M2_Nov29_26.md`](../../../benchmarks/M2_Nov29_26.md)); MLX 0.32.4's CUDA backend running on a Blackwell
 card (validated: **no**, it is this session's first question).
 
+First visit, 2026-11-29: Phases 0 and 1, Phase 2's item 2, Phase 4's items 1 and 2 and one row of Phase 7, on an RTX
+PRO 5000 Blackwell with CUDA 13.0 ([report](../completed/mlxf_cuda_blackwell_report.md); the record is
+[`benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md`](../../../benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md));
+merged on the M5 as `e52746a` and checked on the Mac. MLX's CUDA backend on a Blackwell card is now validated: the
+library, its suite and the six kernels run there, with three assertions failing. What is open, and the order of the
+next visit, is section 10.
+
 ## 0. Read this first
 
 You are a Claude Code session on a Linux machine with an NVIDIA Blackwell card, at Hans's workplace. The session
@@ -463,6 +470,118 @@ At the machine, before the session starts:
 
 Bringing it home: the evidence tarball, and the commits on the branch of decision 15, pushed by you. The M5 session
 merges the branch, runs the report's "To check on a Mac", and repeats the commands of `commands.txt` on the Mac.
+
+## 10. The second visit
+
+Written 2026-11-29 in the M5 session, after the first visit's branch was merged (`e52746a`) and checked on the Mac
+(Debug and Release from scratch with `MLXF_WERROR`, the static gate, the fast gate's 13 entries, and the report's
+list "To check on a Mac": all pass). The first visit reached Phases 0 and 1, Phase 2's item 2, Phase 4's items 1 and
+2 and one row of Phase 7 ([report](../completed/mlxf_cuda_blackwell_report.md)); its Progress entries stand. Base of
+the second visit: the commit that holds this section, a descendant of `e52746a`. Start phrase: "carry out the second
+visit of `doc/implementation_notes/planned/mlxf_cuda_blackwell.md`". Everything above holds except where a decision
+below amends it. Decisions 17 and 20 restate what Hans ruled at the first visit, and decisions 22 and 23 what he
+ruled on 2026-11-29 (decision 15 reserves a change of the driver's interface and of a gate); the others stand as
+recommended, open to his read.
+
+17. **The CPU setting on a host with hyperthreads** (decision 5 as ruled at the first visit): 8 threads a part, the
+    logical cores counted. On `fwl-c143206` the reference settings are `nparts=6 nthr=8` and `nparts=12 nthr=8`, and
+    `pcg` runs as one process of 8 threads. Phase 5's series is 1, 2, 3, 4, 6 and 12 parts at 8 threads a part.
+    `scripts/cuda_session.sh` takes its thread count from `nproc`: it gets an option for the threads a part before
+    its timed steps are used.
+
+18. **The evidence directory is outside the clone** (decision 12 amended):
+    `$HOME/mlxf_evidence/cuda_blackwell/<date>/`, named to the script with `--out`. `compile_debug.sh` and
+    `compile_clean.sh` start with `rm -rf build`, which held the first visit's evidence.
+
+19. **Which commands become steps of the script** (decision 9 as practised): a command that a later visit or the M5
+    will repeat (the workflows' agreement, the workflows, the insertion's split, a phase's series) becomes a step of
+    `scripts/cuda_session.sh`; a command run once to diagnose is in `commands.txt` and that is enough.
+
+20. **No automatic third invocation** (ruled at the first visit, merged). A mode whose two invocations differ beyond
+    2.3 % is marked by the summary; the session repeats a setting into the same directory when a marked spread would
+    change a conclusion, and says so.
+
+21. **The order.** First the two open items of the first visit, then the phases not reached, in the plan's order:
+
+   - (a) *The fused pose evaluation under the correlation objective* (the report's section 10, item 1;
+     `unit_kernels`, `cartft_pose_opt`, the noisy fixture, seed 1: rotation 14.8 times and shift 4.4 times Metal's
+     frozen values, one particle at 8 passes where the graph form takes 6). **The likely cause, and a fix prepared
+     on the M5 and never run on a GPU.** This kernel's Metal source opens with `#pragma clang fp contract(off)`, so
+     that it rounds a multiply and an add separately as the graph does
+     (`src/test/toys/cartft/mlxf_toy_cartft_workspace_fused.f90`, `HEAD`); it is the only kernel source in the tree
+     that has it. The M2 repair of 2026-11-28 ([`mlxf_ci_m2_repairs.md`](../completed/mlxf_ci_m2_repairs.md)) met
+     this same case on Metal, the noisy correlation fixture at seed 1, isolated contraction as its cause and added
+     the pragma; it left the CUDA body unchanged and claimed nothing for CUDA. NVRTC contracts by default
+     (`--fmad=true`, NVIDIA's NVRTC guide) and MLX 0.32.4 passes no option against it
+     (`mlx/backend/cuda/jit_module.cpp`). The CUDA source of the base now writes every multiply that feeds an add or
+     a subtract as `__fmul_rn`, which NVIDIA documents as never merged into a multiply-add. Checked on dell2 without
+     a GPU (NVRTC of CUDA 12.9 with MLX's options, `sm_100a` and `sm_120a`): `scripts/check_cuda_sources.sh`
+     compiles all 18 records as expected, and in the PTX of the kernel's two records the fused multiply-adds fall
+     from 498 (Euclidean) and 540 (correlation) to 26, all 26 inside CUDA's own `cosf` and `sinf` (0 with the two
+     calls taken out). On the Mac the change is a string a Metal run never compiles. **At the visit:** the fast gate
+     first; if `cartft_pose_opt`'s two assertions pass, the item closes with Phase 2's item 3 for this kernel (on
+     the three seeds and both objectives, the fused form against its graph form on the card and each against the
+     host solve, as fractions of the Metal tolerance, with the passes per particle), and the kernel's cost is Phase
+     7's row. If they still fail, the same table decides: the graph form on the card as far from the host as the
+     fused one is the backend's rounding (class (b)) and goes to Hans, the value being past decision 6's factor of
+     ten; the fused form alone off is a stop put to Hans.
+
+   - (b) *`reproject`'s one sample* (2.975e-05 against the gate 2.903e-05 at `size=small`; ruled "diagnose after"):
+     a temporary diagnostic that prints the direction, the ring and the sample of the largest error on each route,
+     and the same case with the graph gather in place of the fused one. A defect of the fused gather's CUDA source
+     is class (c) and is fixed; the two gathers agreeing with each other is rounding at a size the projector's
+     fixture does not cover, and the CUDA value for that size is measured by decision 6; the diagnostic is removed
+     either way.
+
+   - (c) Phase 2's items 1, 3 (the other five kernels), 5 and 6; Phase 3; Phase 4's items 3 and 4; Phases 5 to 8 as
+     written, with decision 17's series in Phase 5 and the best part count taken from it for Phase 7.
+
+22. **The driver's three defects of the first visit** (the report's section 8). Ruled by Hans 2026-11-29 ("Yes,
+    both", for this decision and the next), written on the M5 the same day and run there on the small size; no part
+    of it has run on a CUDA host. (i) Each mode has its own series table, `series/<workflow>_<size>_<mode>.tsv`, and
+    before its first split its own seed at one part. The guard of `scripts/run_parts.sh` is unchanged: it predicts
+    from the table it is given, so a CPU pass is predicted from CPU rows (a share of 0 on the card, never refused
+    for it) and a GPU split from a GPU pass, the first one included. `mode=both` therefore opens with two seeds
+    where it had one, on the Macs too. (ii) `scripts/run_workflow.sh` takes `one_nthr=`, the thread count of a
+    workflow that one process runs; without it the process has all the threads of the setting, which is what the
+    Macs' records were taken with. The first visit's `pcg` at 1 x 8 is `one_nthr=8`. (iii) A record's line is
+    `logical cores`, what OpenMP counts. `scripts/hybrid_phase0/step4_parts.sh` follows the series per mode. To check
+    at the second visit: no CPU pass is refused for the card; a GPU split the card cannot hold (`match` or `pose`
+    at 12 parts) is refused before it starts, with the card's message, and one it can hold runs.
+
+23. **The gate on CUDA** (ruled with decision 22, written and run on the M5 the same way). The test library holds
+    the failures a CUDA session expects: `CUDA_EXPECTED` of `src/test/framework/mlxf_test_defs.f90`, one line an
+    assertion with its suite, its message and the question for the MLX team that owns the defect. On a CUDA build
+    (`mlx_cuda_is_available()`) a listed assertion that fails is printed (`EXPECTED ON CUDA: ...`), listed apart in
+    the summary and not counted as failed; a listed assertion that passes there is a failure, so its line is
+    deleted when MLX is fixed. On Metal and on a CPU-only MLX nothing changes. `scripts/run_fast_gate.sh` names the
+    expected failures after its run. Rule `xfail` of `scripts/check_rules.py` holds the list to shrinking: every
+    line is in the rule's own ledger, names an open numbered question of `doc/collaboration/apple_questions.md`
+    and a message a tester has. One line today: "a negative integer parameter compiles" of `unit_fast`, Apple
+    question 40. Only a defect of MLX with its question enters, never a rounding miss of ours: the two assertions
+    of `cartft_pose_opt` are not listed, so the gate on the card is green, and the compile scripts install, only
+    when decision 21 (a)'s fix holds. Tested on the Mac: which assertion a list owns (`unit_core suite=test_utils`),
+    and the recorder's two CUDA paths by planting a CUDA session in a scratch copy. To check at the second visit:
+    `unit_fast` passes with the one expected failure printed, and a compile script installs once `unit_kernels`
+    passes.
+
+24. **The branch and the record.** The work is committed by Hans on a new branch from the base, `cuda-blackwell-2`
+    by default. The benchmark record is taken again, at `passes=9` and under a new date, only if a fix of this visit
+    changes a route the record timed. The visit's report is a file of its own,
+    `completed/mlxf_cuda_blackwell_report_2.md`, with the same sections as the first.
+
+Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
+5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; the report,
+opening with its findings for the M5 and holding its list "To check on a Mac".
+
+File table, added for the second visit: `scripts/cuda_session.sh` (the threads a part, decision 19's steps);
+`scripts/run_parts.sh` and `scripts/run_workflow.sh` (what decision 22's checks on the card ask for);
+`src/test/framework/mlxf_test_defs.f90` and `scripts/check_rules.py` (a line of `CUDA_EXPECTED` deleted with its
+ledger entry when MLX is fixed; a line added only with a new numbered question and Hans's word);
+`src/test/toys/cartft/` and
+`src/test/toys/projector/` (the CUDA sources and diagnostics of decision 21 (a) and (b), as the existing row for
+`src/test/toys/` allows); `benchmarks/<label>_<MonDD_YY>.md` (decision 24);
+`doc/implementation_notes/completed/mlxf_cuda_blackwell_report_2.md` (new).
 
 ## Appendix: the two geometry files
 

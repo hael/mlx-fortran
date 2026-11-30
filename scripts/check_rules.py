@@ -152,6 +152,18 @@ Rules:
              without _report), no deliverable or ruling code (K5, R1), no "Phase <n>", "decision <n>",
              "ruling", "roadmap rank", "question <n>", no benchmark case label (2500_4), no TODO/FIXME/XXX;
              every relative link resolves (XEMA's check_human_docs.py)
+  kcontract  a kernel's two sources round alike: in a file whose Metal source turns contraction off
+             (#pragma clang fp contract(off)), the CUDA source is built from named constants of that file
+             (%cuda_source = A//B//C), and in them no plain multiply stands beside an add or a subtract in one
+             expression: NVRTC fuses such a multiply into the add (its default, and MLX passes no option
+             against it), so it is written __fmul_rn(a, b), which is never merged. Read per statement and per
+             parenthesis, the contents of [...] and integer declarations (uint, int) aside
+  xfail      the failures a CUDA session expects (CUDA_EXPECTED of mlxf_test_defs, which the test library
+             counts apart on a CUDA build) may only shrink: every line is written
+             expected_failure('<suite>', '<message>', <question>), is in XFAIL_LEDGER with the same question,
+             names a numbered question of doc/collaboration/apple_questions.md whose status is open, and has
+             its message in a tester; an entry of XFAIL_LEDGER no line has is deleted. CUDA_EXPECTED is named
+             by mlxf_test_defs and mlxf_test_utils alone
 
 Python 3.7 or newer, standard library only; it runs before the compile.
 """
@@ -227,6 +239,15 @@ SEAM_LEDGER = 'scripts/toy_seam.txt'
 SEAM_CLASSES = ('host', 'glue', 'device', 'pending')
 # the pending lines of the seam ledger; may only shrink
 SEAM_PENDING = 0
+# the failures a CUDA session expects (rule xfail): suite and message, with the question to the MLX team that
+# owns the defect; may only shrink, and only a defect of MLX enters, never a rounding miss of the library
+XFAIL_LEDGER = {('fast', 'a negative integer parameter compiles'): 40}
+XFAIL_USER = 'src/test/framework/mlxf_test_utils.f90'
+XFAIL_QUESTIONS = 'doc/collaboration/apple_questions.md'
+XFAIL_ENTRY = re.compile(r"\bexpected_failure\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)\s*\)")
+XFAIL_CONSTRUCTOR = re.compile(r'\bexpected_failure\s*\(')
+XFAIL_NAME = re.compile(r'\bCUDA_EXPECTED\b')
+XFAIL_QUESTION = re.compile(r'(?m)^(\d+)\. \*\*')
 # the module of the opaque type: a host module every class may import, a device module included
 SEAM_OPAQUE = 'mlxf_toy_device_work'
 # the suffix of a glue submodule and of its procedures, and the definition its body stands under
@@ -1608,6 +1629,130 @@ def check_seam(root, files, out):
     return out
 
 
+KC_PRAGMA = re.compile(r'#pragma\s+clang\s+fp\s+contract\s*\(\s*off\s*\)')
+KC_ASSIGN = re.compile(r'%cuda_source\s*=\s*(.+)$', re.I)
+KC_NAMES = re.compile(r'^\w+(\s*//\s*\w+)*$')
+KC_CONST = re.compile(r'^\s*character\s*\([^)]*\)\s*,\s*parameter\s*::\s*(\w+)\s*=', re.I)
+KC_PIECE = re.compile(r"'((?:[^']|'')*)'")
+KC_INTEGER = re.compile(r'^\s*(for\s*\(\s*)?(const\s+)?(unsigned\s+int|uint|int)\b')
+KC_ADD = re.compile(r'[+-]')
+KC_EXPONENT = re.compile(r'(\d[eE])[+-](?=\d)')
+
+
+def kernel_constants(lines):
+    """the character constants of a file: name -> its text, the string pieces of its statement joined"""
+    out, name = {}, None
+    for line in lines:
+        m = KC_CONST.match(line)
+        if m:
+            name = m.group(1).upper()
+            out[name] = ''
+        if name is None:
+            continue
+        code = raw_code(line)
+        out[name] += ''.join(p.replace("''", "'") for p in KC_PIECE.findall(code))
+        if 'NL' in KC_PIECE.sub('', code).upper().replace('PARAMETER', ''):
+            out[name] += '\n'
+        if not code.rstrip().endswith('&'):
+            name = None
+    return out
+
+
+def contracted(statement):
+    """True when one expression of a C statement holds a plain multiply and an add or subtract side by side. A
+    parenthesis is read on its own and stands in its parent as a sum (S), a product (P*P) or a value (V); a call's
+    arguments are read one by one and the call stands as a value"""
+    text, depth = [], 0
+    for c in statement:                      # the contents of [...] are index arithmetic
+        if c == '[':
+            depth += 1
+        elif c == ']':
+            depth -= 1
+        elif depth == 0:
+            text.append(c)
+    text = KC_EXPONENT.sub(r'\1', ''.join(text)).replace('++', '').replace('--', '').replace('->', '')
+
+    def kind(group):
+        mul, add = '*' in group, bool(KC_ADD.search(group))
+        return 'bad' if mul and add else 'S' if add else 'P*P' if mul else 'V'
+
+    stack, bad = [['', False]], False        # each entry: the group's text, and whether it is a call's arguments
+    for c in text:
+        if c == '(':
+            stack.append(['', bool(re.search(r'\w\s*$', stack[-1][0]))])
+        elif c == ')':
+            if len(stack) == 1:              # the statement was cut inside a parenthesis: what follows stands alone
+                bad = bad or kind(stack[0][0]) == 'bad'
+                stack[0][0] = ''
+                continue
+            group, call = stack.pop()
+            bad = bad or kind(group) == 'bad'
+            stack[-1][0] += 'V' if call else kind(group).replace('bad', 'V')
+        elif c == ',' and stack[-1][1]:
+            bad = bad or kind(stack[-1][0]) == 'bad'
+            stack[-1][0] = ''
+        else:
+            stack[-1][0] += c
+    return bad or any(kind(g) == 'bad' for g, _ in stack)
+
+
+def check_kcontract(rel, lines, out):
+    if not any(KC_PRAGMA.search(l) for l in lines):
+        return
+    consts = kernel_constants(lines)
+    for k, line in enumerate(lines, 1):
+        m = KC_ASSIGN.search(raw_code(line))
+        if not m:
+            continue
+        rhs = m.group(1).strip()
+        if not KC_NAMES.match(rhs) or any(n.strip().upper() not in consts for n in rhs.split('//')):
+            out.append('%s:%d: kcontract: the Metal source turns contraction off; the CUDA source is built from '
+                       'named character constants of this file, so that it can be read' % (rel, k))
+            continue
+        for name in (n.strip().upper() for n in rhs.split('//')):
+            for stmt in re.split(r'[;{}\n]', consts[name]):
+                if KC_INTEGER.match(stmt) or not contracted(stmt):
+                    continue
+                out.append('%s: kcontract: %s: a plain multiply beside an add or subtract, which NVRTC fuses '
+                           '(write __fmul_rn(a, b)): %s' % (rel, name, stmt.strip()))
+
+
+def check_xfail(root, files, out):
+    code = '\n'.join(raw_code(l) for l in read(root, TEST_DEFS).split('\n'))
+    entries = [(a, b, int(q)) for a, b, q in XFAIL_ENTRY.findall(code)]
+    if len(entries) != len(XFAIL_CONSTRUCTOR.findall(code)) or len(set(e[:2] for e in entries)) != len(entries):
+        out.append("%s: xfail: every line of CUDA_EXPECTED is written expected_failure('<suite>', '<message>', "
+                   "<question>), once" % TEST_DEFS)
+    questions = read(root, XFAIL_QUESTIONS)
+    heads = [(int(m.group(1)), m.start()) for m in XFAIL_QUESTION.finditer(questions)]
+    testers = [read(root, rel) for rel in files if rel.endswith('_tester.f90')]
+    for suite, message, q in entries:
+        name = '[%s] %s (question %d)' % (suite, message, q)
+        if XFAIL_LEDGER.get((suite, message)) != q:
+            out.append('%s: xfail: %s is not in XFAIL_LEDGER: the expected failures may only shrink, and only a '
+                       'defect of MLX with its question enters' % (TEST_DEFS, name))
+        at = [k for k, (n, _) in enumerate(heads) if n == q]
+        if not at:
+            out.append('%s: xfail: %s: no question %d in %s' % (TEST_DEFS, name, q, XFAIL_QUESTIONS))
+        else:
+            ends = [start for _, start in heads if start > heads[at[0]][1]] + [len(questions)]
+            if 'Status: open' not in questions[heads[at[0]][1]:min(ends)]:
+                out.append('%s: xfail: %s: the question is not open - delete the line, or the assertion is ours '
+                           'to change' % (TEST_DEFS, name))
+        if not any("'%s'" % message in t for t in testers):
+            out.append('%s: xfail: %s: no tester has this message' % (TEST_DEFS, name))
+    for (suite, message), q in sorted(XFAIL_LEDGER.items()):
+        if (suite, message, q) not in entries:
+            out.append('%s: xfail: [%s] %s (question %d) is gone from CUDA_EXPECTED - delete its entry of '
+                       'XFAIL_LEDGER in scripts/check_rules.py' % (TEST_DEFS, suite, message, q))
+    for rel in files:
+        if rel in (TEST_DEFS, XFAIL_USER):
+            continue
+        for k, line in enumerate(read(root, rel).split('\n'), 1):
+            if XFAIL_NAME.search(raw_code(line)):
+                out.append('%s:%d: xfail: CUDA_EXPECTED is read by the test library\'s recorder alone' % (rel, k))
+
+
 def ledger_check(rule, counts, ledger, out):
     for rel, n in sorted(counts.items()):
         if rel not in ledger:
@@ -1647,6 +1792,7 @@ def main():
         check_ctorcall(rel, lines, api, out)
         check_ctorexpr(rel, lines, out, tree_functions)
         check_nanmax(rel, lines, out, nanmax)
+        check_kcontract(rel, lines, out)
         n = len(publist_singles(codes))
         if n:
             publist[rel] = n
@@ -1686,6 +1832,7 @@ def main():
     check_cbsig(root, out)
     check_parity(root, files, api, out)
     check_seam(root, files, out)
+    check_xfail(root, files, out)
     ledger_check('cbind', cbind, CBIND_LEDGER, out)
     ledger_check('libc', libc, LIBC_LEDGER, out)
     ledger_check('prints', prints, PRINT_LEDGER, out)
@@ -1700,6 +1847,8 @@ def main():
                              ('nanmax', NANMAX_LEDGER), ('publist', PUBLIST_LEDGER), ('size', SIZE_LEDGER)):
             for rel, (n, why) in sorted(ledger.items()):
                 print('ledger %-7s %-50s %3d  %s' % (name, rel, n, why))
+        for (suite, message), q in sorted(XFAIL_LEDGER.items()):
+            print('ledger %-7s [%s] %s: question %d' % ('xfail', suite, message, q))
     for line in out:
         print('check_rules: ' + line, file=sys.stderr)
     if not out:

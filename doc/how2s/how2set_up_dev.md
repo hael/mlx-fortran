@@ -255,12 +255,14 @@ device and the GPU-only checks skip, as with a CPU-only MLX on a Mac.
 
 ## 8. Linux with CUDA (NVIDIA)
 
-Prepared on dell2 (Ubuntu 26.04, no GPU, no driver) with CUDA 12.9 and cuDNN 9.28: MLX, mlx-c, the library and
-`mlxf_test_exec` build and link, and the tests' CUDA sources compile for Blackwell. Nothing has run on a GPU yet; the
-first session is at work (`doc/implementation_notes/planned/mlxf_cuda.md`, Part C).
+Prepared on dell2 (Ubuntu 26.04, no GPU, no driver) with CUDA 12.9 and cuDNN 9.28, and first run on a GPU on
+2026-11-29: an RTX PRO 5000 Blackwell (`sm_120a`, driver 580) under Red Hat Enterprise Linux 8.10 with CUDA 13.0,
+cuDNN 9.14 and GCC 15.2 (`doc/implementation_notes/completed/mlxf_cuda_blackwell_report.md`). The library, its
+suite and the six kernels' CUDA sources run there; three assertions of the fast gate fail on CUDA (under **Known**).
 
 - **The toolkit:** CUDA 12.8, 12.9 or 13.0 (Blackwell, `sm_100`/`sm_120`, needs 12.8 or newer; MLX 0.32.4 refuses 13.1),
-  with the NVIDIA driver it needs (575 or newer for 12.9, 580 for 13.0). Only 12.9 has been built so far. Where NVIDIA's
+  with the NVIDIA driver it needs (575 or newer for 12.9, 580 for 13.0). 12.9 and 13.0 have been built; only 13.0 has
+  run on a GPU. Where NVIDIA's
   installer cannot run (on Ubuntu 26.04 it needs `libxml2.so.2`), the runfile's components can be unpacked into a
   directory of one's own.
 - **cuDNN 9** for that CUDA major (`libcudnn9-dev-cuda-12`, or the archive unpacked anywhere and named by `CUDNN_ROOT`).
@@ -278,6 +280,10 @@ first session is at work (`doc/implementation_notes/planned/mlxf_cuda.md`, Part 
   with the GPU MLX compiles for that GPU; elsewhere name the architectures: `--cuda-arch 100a` (B200, GB200), `120a`
   (RTX-class Blackwell) or `'100a;120a'`. `libmlx.so` finds the toolkit's and cuDNN's libraries through its run path;
   `mlxf_deps.txt` records the toolkit, cuDNN, the host compiler, the architectures, glibc and the driver.
+- **Red Hat Enterprise Linux 8:** `python3` is 3.6, under the scripts' floor: put a `python3` of 3.7 or newer first on
+  `PATH`. OpenBLAS's `lapacke.h` and `cblas.h` are in `/usr/include/openblas`, where MLX's configure does not look:
+  `CMAKE_INCLUDE_PATH=/usr/include/openblas` in the environment of `build_mlx_deps.sh --cuda`. `nproc` counts the
+  hyperthreads, and so do the workflow records' `logical cores`.
 - **Build:** `MLXC_ROOT=$PWD/.deps/install-cuda`; nothing CUDA-specific is passed. CMake recognises the CUDA build (its
   `libmlx.so` links `libcuda.so.1`) and makes `MLXF_REQUIRE_GPU` default ON. On a machine without a driver the test
   executable links only through the toolkit's stub: `-DMLXF_CUDA_STUB_DIR=<prefix>/cuda-stub` (made by `--cuda`; build
@@ -295,4 +301,12 @@ first session is at work (`doc/implementation_notes/planned/mlxf_cuda.md`, Part 
   `build/cuda_session/<date>.tar.gz`; `--gate` is the CUDA release check.
 - **Known:** on CUDA, MLX 0.32.4 names a kernel with a negative integer template argument with a `-`, which does not
   compile (Apple question 40); one assertion of `unit_fast` ("a negative integer parameter compiles") fails there
-  until MLX changes.
+  until MLX changes. It is in the test library's list of what a CUDA session expects to fail (`CUDA_EXPECTED`):
+  printed as `EXPECTED ON CUDA`, named by the gate and not counted as failed (written on a Mac, not yet run on a
+  card). Two assertions of `unit_kernels` (`cartft_pose_opt`: the fused pose evaluation under the
+  correlation objective, one seed) failed on the Blackwell card; their fix is in the kernel's CUDA source and has
+  not run on a GPU. Until it has, expect the gate red on CUDA, and `compile_debug.sh` and `compile_clean.sh` to
+  install nothing there: use the build tree's `test/mlxf_test_exec` (`MLXF_TEST_EXEC` names it to the scripts that
+  take one). Both compile scripts start with `rm -rf build`: keep nothing under `build/` that must survive a
+  rebuild. On a host whose threads beyond a number slow one process down (the first card's host: 8),
+  `scripts/run_workflow.sh` takes `one_nthr=` for `pcg`.

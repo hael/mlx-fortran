@@ -1,6 +1,6 @@
 #!/bin/bash
-# step3_workflows.sh: the CPU passes of pcg and reproject at bench (mode=cpu: two invocations, a third beyond
-# 2.3 %) with the executable whose cube plans are FFTW_MEASURE.
+# step3_workflows.sh: the CPU passes of pcg and reproject at bench (mode=cpu: two invocations) with the
+# executable whose cube plans are FFTW_MEASURE.
 set -u
 source "$(dirname "$0")/common.sh" "$@"
 OUT="$K/records/step3_measure"

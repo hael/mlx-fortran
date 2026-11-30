@@ -8,7 +8,9 @@
 # a failure stops the gate before any test runs. Then `ctest -L fast` in BUILD_DIR with half
 # the cores rounded up, teed to BUILD_DIR/test_runs/ctest_fast.log and handed to scripts/ctest_budget.py,
 # which is silent when the gate passes within its 60 s budget, warns on an overrun and fails on a failed
-# entry. The per-entry timings are kept beside the log (ctest_fast.log.timing.txt).
+# entry. The per-entry timings are kept beside the log (ctest_fast.log.timing.txt). On a CUDA build the assertions
+# the test library expects to fail there (CUDA_EXPECTED of mlxf_test_defs: defects of MLX, each with its question)
+# do not fail an entry; the gate names them after the run.
 #
 # Called by every compile_*.sh between `make` and `make install` unless --exclude-tests is given (a failed
 # gate installs nothing), and by `make check`. The gate fails when ctest fails or when the transcript is not a
@@ -29,6 +31,12 @@ mkdir -p "$BUILD/test_runs"
 LOG="$BUILD/test_runs/ctest_fast.log"
 ( cd "$BUILD" && ctest -L fast --output-on-failure --parallel "$jobs" --timeout 600 2>&1 ) | tee "$LOG"
 ctest_status=${PIPESTATUS[0]}
+# what a CUDA session expects to fail (the test library's list CUDA_EXPECTED) does not fail the gate: named here
+LAST="$BUILD/Testing/Temporary/LastTest.log"
+if grep -q '^EXPECTED ON CUDA: ' "$LAST" 2>/dev/null; then
+    echo "run_fast_gate: expected on CUDA and not counted as failed (defects of MLX, each with its question):"
+    grep '^EXPECTED ON CUDA: ' "$LAST" | sort -u | sed 's/^EXPECTED ON CUDA: /    /'
+fi
 "$PY" "$ROOT/scripts/ctest_budget.py" "$LOG" --budget 60 --quiet
 budget_status=$?
 if [ "$ctest_status" -ne 0 ]; then

@@ -824,7 +824,7 @@ contains
         ncores = 1
         !$ ncores = omp_get_num_procs()
         if( cfg%nparts * cfg%nthr > ncores ) write(*,'(a,i0,a,i0,a)') '    warning: nparts x nthr = ', &
-            &cfg%nparts * cfg%nthr, ' threads on ', ncores, ' cores'
+            &cfg%nparts * cfg%nthr, ' threads on ', ncores, ' logical cores'
         if( .not. cfg%l_gpu .and. needs_fftw(cfg%name) .and. .not. fftw_available() )then
             write(*,'(a)') 'bench_workflow: refused: mode=cpu of '//cfg%name//' needs the host transform: '//FFTW_MISSING
             error stop 2
@@ -1002,7 +1002,7 @@ contains
         call rec%add('MLX', mlx_runtime_version())
         call rec%add('FFTW', fftw_version_text()//', threads '//fftw_threads_library())
         call rec%add('chip', chip)
-        call rec%add('cores', itoa(ncores))
+        call rec%add('logical cores', itoa(ncores))
         call rec%add('memory (B)', mem)
     end subroutine add_context
 

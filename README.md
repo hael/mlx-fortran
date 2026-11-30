@@ -84,8 +84,8 @@ does not depend on SIMPLE.
 - **Kinds and devices.** Transfers take eight kinds: `real32`, `real64`, `complex(real32)`, `int8`, `int16`,
   `int32`, `int64` and `logical(c_bool)`. The default device is the GPU (`MLX_DEVICES%gpu`); float64 runs only
   on the CPU, as in MLX. A CPU-only MLX (`mlx_metal_is_available()` and `mlx_cuda_is_available()` false) runs on
-  the CPU device alone; a CUDA build of MLX has an NVIDIA GPU for its GPU device (prepared and linked, not yet run
-  on a GPU).
+  the CPU device alone; a CUDA build of MLX has an NVIDIA GPU for its GPU device (first run on one Blackwell card;
+  three assertions of the test gate fail there).
 
 The full contract is [`doc/policies/binding_contract_policy.md`](doc/policies/binding_contract_policy.md).
 
@@ -149,9 +149,11 @@ lists, with a neighbourhood driver after SIMPLE's (cones and the two-stage state
 sparse lists ([K3](doc/implementation_notes/completed/mlxf_kernel_k3_report.md)), and runs SIMPLE's classic
 strategies (the best pair, the best peaks, the hill climb) under the correlation or the Euclidean objective on the
 host and on the GPU in graph form ([K7](doc/implementation_notes/completed/mlxf_kernel_k7_report.md)). For NVIDIA's GPUs the build, a
-backend query, one kernel type for Metal and CUDA sources and a measurement session are prepared on Linux without a
-GPU ([report](doc/implementation_notes/completed/mlxf_cuda_report.md)); the measurements on a Blackwell card come
-next. The three models have the file layout an
+backend query, one kernel type for Metal and CUDA sources and a measurement session were prepared on Linux without a
+GPU ([report](doc/implementation_notes/completed/mlxf_cuda_report.md)), and the library, its suite, the kernels and
+the workflow benchmark have run on one Blackwell card
+([report](doc/implementation_notes/completed/mlxf_cuda_blackwell_report.md),
+[record](benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md)); the other measurements there come next. The three models have the file layout an
 integration in SIMPLE would have: host files that build without MLX, glue submodules beside them and device
 modules behind one opaque component
 ([report](doc/implementation_notes/completed/mlxf_toy_seam_report.md)). The API is still growing, so expect
@@ -174,7 +176,10 @@ compiled graphs with `g++` at run time, as on a Mac. Every test runs on the CPU 
 
 On Linux with an NVIDIA GPU, `scripts/build_mlx_deps.sh --cuda` builds MLX with its CUDA backend (CUDA 12.8, 12.9 or
 13.0, cuDNN 9; for Blackwell `--cuda-arch 100a` or `120a` where the build host has no GPU) into `.deps/install-cuda`.
-The library and its tests build and link against it; nothing has run on a GPU yet (the roadmap's rank 5;
+The library and its tests build against it and have run on one card (an RTX PRO 5000 Blackwell, CUDA 13.0, Red Hat
+8.10). The test gate was not green there: one failure is MLX's and is now counted apart, two are a kernel's whose
+fix has not run on a card yet. Until it has, expect the compile scripts to install nothing on CUDA and give the
+workflow scripts the build tree's executable through `MLXF_TEST_EXEC` (the roadmap's rank 5;
 [the setup guide](doc/how2s/how2set_up_dev.md), section 8).
 
 ```bash
