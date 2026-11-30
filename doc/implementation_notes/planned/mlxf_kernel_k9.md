@@ -1,8 +1,9 @@
 # K9: the polar continuous solve: sections cut on polar samples, and the shift, joint and view solves in lockstep (runs `mlxf_kernel_k9a` and `mlxf_kernel_k9b`, on the M5 Ultra)
 
 Status, 2026-11-30: Part A delivered by run `mlxf_kernel_k9a` ([report](../completed/mlxf_kernel_k9a_report.md);
-rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the checkout by the M5 session; the
-hold for the maintainer's read is open, and Part B waits for it. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
+rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the checkout by the M5 session and
+committed in `e75045a`; the hold was ruled as recommended by Hans the same day (rulings R3 to R7, at the end of
+section 3), and Part B, run `mlxf_kernel_k9b`, was launched on the M5 from that commit. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
 [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
 launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
@@ -305,6 +306,28 @@ reads "ruled".
     third-party file of 3,400 lines that needs an exemption from the house rules (`goto`, the size rule), for
     counts on synthetic fixtures that would not settle the choice.
 
+**The hold after Part A** (Hans, 2026-11-30: "Rule the hold as recommended and launch Part B"; the recommendations
+are the controller's, written here on [Part A's report](../completed/mlxf_kernel_k9a_report.md), and open to his
+review):
+
+- **R3, the miniatures.** They stand as delivered, with the differences from SIMPLE that the report and the mirror
+  ledger declare: the constructors take the calculators, the solver is always `lm`, a refusal returns NaN with a
+  message where SIMPLE stops, the batch entries and the counts are additions. Part B changes no public name or
+  dummy list of Part A's types; the device's classes take the same shape.
+- **R4, the solver of each polar mode in SIMPLE.** Open, and SIMPLE's to settle on real data; nothing here changes
+  it, and the toy stays `lm` only (decision 19). Part B's report sets the device's break-even ratios beside the
+  host's (1.38, 1.13 and 1.44, *measured*) and SIMPLE's recorded counts.
+- **R5, decision 8.** It stands as written: the in-frame definition is a probe on the oracle only, and no route of
+  it is built. Part B reports its minimiser against the planted pose and against the minimiser of SIMPLE's
+  definition on the fixtures. Whether it may stand in for SIMPLE's definition in `cont_view` stays the
+  maintainer's, after those numbers; the bias measured on the host (at most 5.2e-4 cells at 72 samples a half
+  ring, *measured*) is no reason to change SIMPLE's definition.
+- **R6, SIMPLE's commit `9c17b8ca8`.** The cause of the sporadic failures it names is SIMPLE's investigation and
+  outside this plan; the toy follows SIMPLE at `211c6a24d`. What a toy can add is reported, not gated: per
+  fixture, solve and route, the count of solves that end at `maxits`, on a bound, refused or with a non-finite
+  cost (on the host the longest view solve took 61 evaluations at `maxits` 60).
+- **R7, decision 5.** The alternating shift mode stays reserved until Part B's measurement of its row.
+
 **Defaults taken without a question:** the padding factor, the window and the reference's preparation as the
 Cartesian toy has them; `maxits` 60; `factr` 1e7, `pgtol` 1e-5; the tilt bound 2 sqrt(4 pi / nspace) with nspace
 1,000; the shift bound the pose workflow's; the graph form the default and the CPU path of the MLX backend;
@@ -512,7 +535,7 @@ a commit message without an attribution line that names every new file.
 | `src/test/oracles/mlxf_oracle_polar_cont.f90` (new) | the oracle of decision 9 | 1 |
 | `src/test/oracles/mlxf_oracle_polar_cont_tester.f90` (new) | sub-suite `oracle_polar_cont` | 1 |
 | `src/test/oracles/oracles.inf` | the folder's description | 1 |
-| `src/test/framework/mlxf_test_defs.f90` | the records of the solves and their batch, the entries, the frozen values, the bench's records, the workflows' rows | 1, 2, 3, 4, 5, 11, 13, 14 |
+| `src/test/framework/mlxf_test_defs.f90` | the records of the solves and their batch, the entries, the frozen values, the bench's records, the workflows' rows | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `src/test/toys/cartft/mlxf_toy_lm_solver.f90` | only if the bounded problem needs a default the type lacks; the pose problem's behaviour unchanged | 1 |
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90` (new) | host: the bounded problem (Phase 1), type `pftc_shsrch_grad` (Phase 4), its lockstep batch (Phase 11) | 1, 4, 11 |
 | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_calc_mlx.f90` | `gather_ref`, `gather_ref_batch` | 2, 11 |
@@ -529,11 +552,11 @@ a commit message without an attribution line that names every new file.
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` (from Phase 1: the engine fed the oracle's terms) and `pftc_shsrch_grad_n64` | 1, 4, 11, 13 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the new cycles and refusals | 4, 11 |
 | `src/test/toys/polar/mlxf_toy_*.f90`, `src/test/toys/cartft/mlxf_toy_*.f90` (new, decision 18) | submodules past the size rule | 2, 3, 4, 11, 13 |
-| `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 5, 12 |
+| `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 5, 11, 12, 13 |
 | `src/test/bench/mlxf_bench_polar_solve.f90` (new) | `bench_polar_solve` | 5, 12, 13 |
 | `src/test/bench/mlxf_bench_workflow.f90` | the three workflows' names and types | 14 |
 | `src/test/bench/mlxf_bench_workflow_solve.f90` (new) | the three workflows' drivers | 14 |
-| `src/test/bench/bench.inf`, `src/test/toys/polar/polar.inf`, `src/test/toys/cartft/cartft.inf` | the folders' descriptions | 2, 4, 5, 12, 14 |
+| `src/test/bench/bench.inf`, `src/test/toys/polar/polar.inf`, `src/test/toys/cartft/cartft.inf` | the folders' descriptions | 2, 4, 5, 11, 12, 13, 14 |
 | `doc/code_base_map.md` | regenerated in each phase that adds a Fortran file or edits a folder's description | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `test/offstate/CMakeLists.txt`, `test/offstate/mlxf_offstate_exec.f90`, `test/offstate/offstate.inf` | the new host files and checks | 4, 11 |
 | `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 1, 2, 3, 4, 11, 13 |
@@ -590,6 +613,18 @@ maintainer places it.
   (*measured*), and `mode=agree` of `match` at `88l100 form=pairs keep=5` passing. Run `mlxf_kernel_k9a` was
   launched on the M5 from the checkout at `332c642` with this entry's edits; the machine's one-minute load was
   3.0 after that rebuild, of this session's own making.
+
+- **Before Part B's launch** (2026-11-30, M5 session). Part A's result is in `e75045a` (the entry of its merge is in
+  the history: rebuilt twice from scratch, the Release digests of the three solves equal to the run's, the fixture
+  drawing from the test library's own generator with the same bits). Hans ruled the hold as recommended (R3 to R7,
+  section 3) and asked for the launch. Run `mlxf_kernel_k9b` was prepared from Part A's: its prompt names the
+  rules added since this plan was written (`kcontract`, `xfail`, `scriptargs`, `ownrandom`), recovery as R1 and R2
+  judge it, and Part A's digests as bytes every phase's exit re-reads. Its fence was read phase by phase, which
+  added to the file table what Part A's phases had needed of the same kind: `mlxf_test_defs.f90` for Phase 12 (the
+  bench's records and the frozen tile), the registry for Phases 11 and 13 (a sub-suite's row), the folders'
+  descriptions for Phases 11 and 13 (new files). What Part A found that the device's design reads first: a view
+  solve cuts a new section at almost every evaluation, so the batched cut is in every view round, not only the
+  first; and the closest recovery number on the host is 7.27e-5 of the 1e-4 rad ceiling.
 
 (one entry per phase, written by the run: date, machine, base, `uptime` before each timed step, files changed,
 each exit item and how it was met, log paths, the frozen numbers, the planted violations and the check each
