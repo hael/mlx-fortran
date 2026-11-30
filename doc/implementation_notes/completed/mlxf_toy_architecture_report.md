@@ -1,7 +1,7 @@
 # Report: the polar toy as a miniature of SIMPLE's `polarft_calc` (run `mlxf_toy_arch`)
 
 Run on the M5 Ultra on 2026-11-24, 19:23 to 22:30, from `441873c`, unattended, Phases 0 to 4 of
-[`mlxf_toy_architecture.md`](../planned/mlxf_toy_architecture.md). Nothing is committed: the change is the
+[`mlxf_toy_architecture.md`](mlxf_toy_architecture.md). Nothing is committed: the change is the
 working tree, and the driver's diffs are `/Users/hael/agent_runs/mlxf_toy_arch/review/phase_<N>.diff` (and
 `full_after_<N>.diff`). The plan's Progress section holds the detail of each phase; evidence is under
 `/Users/hael/agent_runs/mlxf_toy_arch/scratch/keep/phase<N>/`. SIMPLE was read at `d354efee2`. The rulings
@@ -134,7 +134,7 @@ Each is recorded, with its reason, in the plan's Progress entry of its phase.
 ## 6. Left open for the maintainer
 
 **Reserved by the plan.** Whether the miniature reads like SIMPLE. The differences are listed in
-[`mlxf_kernel_families.md`](../planned/mlxf_kernel_families.md), section 3, and one by one in
+[`mlxf_kernel_families.md`](mlxf_kernel_families.md), section 3, and one by one in
 `scripts/toy_mirror.txt`.
 
 **Decisions most likely to be overturned, and what each costs.**

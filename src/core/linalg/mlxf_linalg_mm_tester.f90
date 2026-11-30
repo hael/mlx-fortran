@@ -9,8 +9,8 @@ use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                             MLX_DTYPES, matmul, mlx_astype, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm
-use mlxf_test_utils,  only: assert_true, test_devices, device_name, set_fixed_seed, bits_equal, judge_error, &
-                            find_tolerance
+use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, MM_TOLERANCES, elem_tolerance
 use mlxf_test_reduce, only: nan_maxval, nan_max
 implicit none
@@ -61,7 +61,7 @@ contains
         integer, intent(in) :: n, seed
         real(real64) :: x(n)
         call set_fixed_seed(seed)
-        call random_number(x)
+        call seeded_random(x)
         x = real(real(2*x-1, real32), real64)
     end function drawn
 
@@ -71,7 +71,7 @@ contains
         integer(int32) :: k(n)
         real(real64)   :: u(n)
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         k = int(1+min(top-1, int(top*u)), int32)
     end function drawn_indices
 
@@ -193,7 +193,7 @@ contains
         integer, intent(in) :: n1, n2, seed
         real(real64) :: mask(n1, n2), u(n1, n2)
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         mask = merge(1._real64, 0._real64, u < 0.67_real64)
         mask(1, 1) = 1
         mask(n1, n2) = 0

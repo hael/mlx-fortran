@@ -3,9 +3,10 @@
 ! of the whole array in array element order; positions are 1-based int32 and kth is a 1-based position.
 module mlxf_ops_sort_tester
 use, intrinsic :: iso_fortran_env, only: int32, real32
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DTYPES, &
-                           mlx_sort, mlx_argsort, mlx_partition, mlx_argpartition, mlx_topk
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, set_fixed_seed
+use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DTYPES, &
+                            mlx_sort, mlx_argsort, mlx_partition, mlx_argpartition, mlx_topk
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_ops_sort_tests
@@ -44,7 +45,7 @@ contains
         integer,      intent(in)  :: top, seed
         real :: u(size(x, 1), size(x, 2), size(x, 3))
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         x = real(int(u*real(top+1)), real32)
     end subroutine draw
 

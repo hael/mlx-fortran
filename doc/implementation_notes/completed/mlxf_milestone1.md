@@ -846,7 +846,7 @@ not exist at the base.
 | `src/test/mlxf_kernel_polar_table.f90`, `src/test/mlxf_kernel_polar_table_lifecycle.f90`, `src/test/mlxf_kernel_polar_table_shiftmap.f90`, `src/test/mlxf_kernel_polar_table_shiftmap_tester.f90` | decision 27: owned active-range metadata, graph experiments, requested outputs/cutoff, independent tests | 5c |
 | `src/test/mlxf_test_defs.f90`, `src/test/mlxf_bench_polar_table.f90`, `src/test/mlxf_test_registry.f90` | decision 27: test-only requests/tunables, benchmark provenance and work counts, manual accuracy dispatch if needed | 5c |
 | `doc/policies/test_environment_policy.md` | decision 27's manual accuracy and work modes; no new CTest entry | 5c |
-| `doc/implementation_notes/planned/mlxf_fusing_note.md` | fresh profile and remaining kernel candidates; roadmap only | 5c |
+| `doc/implementation_notes/completed/mlxf_fusing_note.md` | fresh profile and remaining kernel candidates; roadmap only | 5c |
 
 SIMPLE (`~/src/SIMPLE`) is outside this table: the runs read it and export it into scratch, never edit it.
 Decision 19's suite touched `src/main/commanders/test/simple_polar_matching_bench.f90`,

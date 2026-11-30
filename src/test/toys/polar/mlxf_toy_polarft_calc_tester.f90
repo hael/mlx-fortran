@@ -18,8 +18,9 @@ use mlxf_toy_polarft_workspace, only: tail_kernel_builds
 use mlxf_oracle_polar,          only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
                                       polar_first_min, polar_row_weights, polar_compare_rows, polar_draws_off, &
                                       polar_report_draws
-use mlxf_test_utils,            only: assert_true, assert_false, assert_int, device_name, set_fixed_seed, bits_equal, &
-                                      test_devices, tests_run
+use mlxf_test_utils,            only: assert_true, assert_false, assert_int, device_name, bits_equal, test_devices, &
+                                      tests_run
+use mlxf_test_random,           only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,           only: nan_maxval, nan_max
 implicit none
 private
@@ -170,7 +171,7 @@ contains
             amp(k) = exp(-real(k - 1, real64) / 6._real64)
         end do
         ! shell weights k / sigma2(k, half), sigma2 in [0.5, 1.5)
-        call random_number(s2)
+        call seeded_random(s2)
         do h = 1, 2
             do k = 1, NK
                 fx%w(k, h) = real(KFROM + k - 1, real32) / (0.5_real32 + s2(k, h))
@@ -178,8 +179,8 @@ contains
         end do
         do h = 1, 2
             do r = 1, NREFS
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 do k = 1, NK
                     fx%rring(:, k, r, h) = cmplx(real((2*re(:, k) - 1) * amp(k), real32), &
                         &real((2*im(:, k) - 1) * amp(k), real32), real32)
@@ -198,9 +199,9 @@ contains
             if( fx%l_bank(i) ) fx%shifts(:, i) = [1.25_real64 + 0.5_real64 * mod(i, 3), &
                 &-1.75_real64 - 0.5_real64 * mod(i, 2)]
             ph = translation_phase(fx%shifts(:, i))
-            call random_number(re)
+            call seeded_random(re)
             fx%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
-            call random_number(noise)
+            call seeded_random(noise)
             do k = 1, NK
                 f = polar_full_ring(cmplx(fx%rring(:, k, src, h), kind=real64))
                 do j = 1, PFTSZ

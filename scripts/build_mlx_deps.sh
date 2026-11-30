@@ -64,6 +64,11 @@
 # On a distribution that keeps OpenBLAS's lapacke.h and cblas.h in /usr/include/openblas (Red Hat's family), where
 # MLX's configure does not look, that directory is added to CMAKE_INCLUDE_PATH (CMake's variable) for the build.
 # mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
+# <prefix>/mlxf_deps.txt is the record of every build, written last: the two tags with their commits, the backend
+# and the recipe (RECIPE below). The configure reads it in the checkout's own prefixes (.deps/install*): one that
+# holds another pair, another backend or another recipe than the checkout's is built again (cmake/BuildMLX.cmake).
+# So a prefix under .deps holds the pinned pair and nothing else: what an earlier build left there is removed
+# when the new MLX is ready to be installed, and a build of other tags to keep goes to a prefix= elsewhere.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh"
@@ -71,6 +76,10 @@ usage() { sed -n '4,6p' "$0" >&2; exit 1; }
 # the pinned pair: CMakeLists.txt and the CI name the same tags (rule mlxpin)
 MLX_TAG=v0.32.4
 MLXC_TAG=v0.8.0
+# the recipe: raised by one in the change that makes this script build something else into a prefix (a flag of
+# MLX's or mlx-c's configure, the run path, what is installed), so that every checkout's prefix is built again
+RECIPE=1
+PINNED_PAIR="$MLX_TAG $MLXC_TAG"
 JOBS=""
 CPU_ONLY=0
 CUDA=0
@@ -93,7 +102,7 @@ while [[ $# -gt 0 ]]; do
             [[ $# -ge 2 ]] || { echo "build_mlx_deps.sh: --cuda-arch requires a list of architectures (100a, '100a;120a')" >&2; exit 1; }
             shift; CUDA_ARCH="$1" ;;
         --cuda-arch=*) CUDA_ARCH="${1#*=}" ;;
-        -h|--help) sed -n '2,61p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,/^set -euo pipefail$/p' "$0" | sed '$d'; exit 0 ;;
         mlx=?*) MLX_SOURCE="${1#*=}" ;;
         mlxc=?*) MLXC_SOURCE="${1#*=}" ;;
         mlx_ref=?*) MLX_TAG="${1#*=}" ;;
@@ -612,6 +621,13 @@ cmake -S "$WORK/mlx" -B "$WORK/build-mlx" "${BUILD_ARGS[@]}" \
     -DMLX_BUILD_TESTS=OFF -DMLX_BUILD_EXAMPLES=OFF -DMLX_BUILD_BENCHMARKS=OFF -DMLX_BUILD_PYTHON_BINDINGS=OFF \
     ${MLX_ARGS[@]+"${MLX_ARGS[@]}"}
 cmake --build "$WORK/build-mlx" -j "$JOBS"
+# the checkout's own prefix holds one build: an earlier one goes now that the new MLX is built, and not before, so
+# that a build that fails leaves it; its files would mix with the new ones (the bindings are generated from every
+# header of mlx-c in the prefix). A prefix named elsewhere is the caller's and is installed over
+if [[ "$PREFIX" == "$ROOT/.deps/install$KIND" ]]; then
+    rm -rf "$ROOT/.deps/install$KIND"
+    mkdir -p "$PREFIX"
+fi
 cmake --install "$WORK/build-mlx"
 cmake -S "$WORK/mlx-c" -B "$WORK/build-mlx-c" "${BUILD_ARGS[@]}" \
     -DMLX_C_USE_SYSTEM_MLX=ON -DMLX_C_BUILD_EXAMPLES=OFF -DCMAKE_PREFIX_PATH="$PREFIX" \
@@ -621,15 +637,13 @@ cmake --install "$WORK/build-mlx-c"
 [[ $CUDA -eq 0 ]] || cuda_link_check
 
 {
+    echo "MLX   $MLX_TAG  $MLX_COMMIT"
+    echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
+    echo "Metal $METAL"
+    echo "recipe $RECIPE"
     if [[ $OS == Darwin ]]; then
-        echo "MLX   $MLX_TAG  $MLX_COMMIT"
-        echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
-        echo "Metal $METAL"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) with $(/usr/bin/clang --version | head -n 1)"
     elif [[ $CUDA -eq 1 ]]; then
-        echo "MLX   $MLX_TAG  $MLX_COMMIT"
-        echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
-        echo "Metal $METAL"
         echo "CUDA  $CUDA_VERSION ($NVCC_LINE; $CUDA_HOME)"
         echo "cuDNN $CUDNN_LINE"
         echo "host compiler $("$HOST_CXX" --version | head -n 1) ($HOST_CXX, $HOST_CC)"
@@ -646,9 +660,6 @@ cmake --install "$WORK/build-mlx-c"
             "$CUDA_HOME/lib64 on LD_LIBRARY_PATH)"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) on Linux $(uname -m) with $("$HOST_CXX" --version | head -n 1)"
     else
-        echo "MLX   $MLX_TAG  $MLX_COMMIT"
-        echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
-        echo "Metal $METAL"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) on Linux $(uname -m) with $(g++ --version | head -n 1)"
     fi
 } > "$PREFIX/mlxf_deps.txt"
@@ -659,4 +670,9 @@ elif [[ "$PREFIX" != "$ROOT/.deps/install$KIND" ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX; mlx-fortran: MLXC_ROOT=$PREFIX"
 else
     echo "build_mlx_deps.sh: installed into $PREFIX (found by cmake/Dependencies.cmake)"
+    if [[ "$MLX_TAG $MLXC_TAG" != "$PINNED_PAIR" ]]; then
+        echo "build_mlx_deps.sh: $MLX_TAG and $MLXC_TAG are not the pinned pair ($PINNED_PAIR), and this prefix is" \
+            "the checkout's: its next configure builds the pinned pair there again. A build to keep goes to a" \
+            "prefix= elsewhere, named to the configure by MLXC_ROOT"
+    fi
 fi

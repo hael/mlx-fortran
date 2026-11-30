@@ -11,7 +11,8 @@ use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
 use mlxf_toy_polarft_workspace, only: tail_kernel_builds
 use mlxf_oracle_polar,          only: polar_keyed_u, polar_draws_off
-use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, set_fixed_seed, test_devices
+use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf_test_random,           only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_polarft_tail_tests
@@ -104,14 +105,14 @@ contains
         do k = 1, NK
             amp(k) = exp(-real(k - 1, real64) / 6._real64)
         end do
-        call random_number(s2)
+        call seeded_random(s2)
         do h = 1, 2
             do k = 1, NK
                 dat%w(k, h) = real(k + 1, real64) / (0.5_real64 + real(s2(k, h), real64))
             end do
             do r = 1, NREF
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 do k = 1, NK
                     dat%rring(:, k, r, h) = cmplx(real((2*re(:, k) - 1) * amp(k), real32), &
                         &real((2*im(:, k) - 1) * amp(k), real32), real32)
@@ -119,10 +120,10 @@ contains
             end do
         end do
         do i = 1, NPTCL
-            call random_number(re)
+            call seeded_random(re)
             dat%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
-            call random_number(re)
-            call random_number(im)
+            call seeded_random(re)
+            call seeded_random(im)
             do k = 1, NK
                 dat%xring(:, k, i) = cmplx(real(dat%ctf(:, k, i) * real(dat%rring(:, k, 1 + mod(i, NREF), half_of(i))) + &
                     &(2*re(:, k) - 1) * amp(k) / 3., real32), real(dat%ctf(:, k, i) * &

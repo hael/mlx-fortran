@@ -1,6 +1,6 @@
 # K8, family D: the PCG solve of the reconstruction as a toy `reconstructor_pcg` (run `mlxf_kernel_k8`, on the M5 Ultra)
 
-Status, 2026-11-25: planned and ruled (the maintainer's go); run in the session on the M5 Ultra, in order K1, K8, K2. **Run `mlxf_kernel_k8` stopped in Phase 0 (2026-11-25, 09:48): decision 10's F2 fails at 4N, 8N and 16N planes (section 7); a ruling is asked at the end of Phase 0's Progress. Ruled (R1, Progress): F2 reported, not gated; the solver judged at 2 and 5 iterations, as SIMPLE runs it; resumes at Phase 1 after K2.** **Resumed under R1 at 13:24: Phase 1 done; stopped in Phase 2 at 14:15 (section 7: rtol_t would exceed 1e-4; gate (a) at n = 32 fails on seed 3 at the stop iterate); rulings asked at the end of Phase 2's Progress.** **Resumed under R2 at 14:21; Phases 3 to 6 done at 16:30: delivered, the graph form only (Progress; [report](../completed/mlxf_kernel_k8_report.md)).** Run `mlxf_kernel_k8` on the M5 Ultra (arun host `local`), one run at a time on
+Status, 2026-11-25: planned and ruled (the maintainer's go); run in the session on the M5 Ultra, in order K1, K8, K2. **Run `mlxf_kernel_k8` stopped in Phase 0 (2026-11-25, 09:48): decision 10's F2 fails at 4N, 8N and 16N planes (section 7); a ruling is asked at the end of Phase 0's Progress. Ruled (R1, Progress): F2 reported, not gated; the solver judged at 2 and 5 iterations, as SIMPLE runs it; resumes at Phase 1 after K2.** **Resumed under R1 at 13:24: Phase 1 done; stopped in Phase 2 at 14:15 (section 7: rtol_t would exceed 1e-4; gate (a) at n = 32 fails on seed 3 at the stop iterate); rulings asked at the end of Phase 2's Progress.** **Resumed under R2 at 14:21; Phases 3 to 6 done at 16:30: delivered, the graph form only (Progress; [report](mlxf_kernel_k8_report.md)).** Run `mlxf_kernel_k8` on the M5 Ultra (arun host `local`), one run at a time on
 it. Base: the commit that holds this plan (the run pins its hash in Phase 0 and records it); the plan was
 checked against the working tree of 2026-11-25 on `1e0ae97`, the maintainer's uncommitted work included.
 SIMPLE is read at `d354efee2` with `git -C ~/src/SIMPLE show d354efee2:<path>`, never its working tree, and
@@ -98,7 +98,7 @@ so every time below is to be measured, not estimated.
   "pcg_assemble base solve iters even").
 
 **The oracles.**
-- `mlxf_oracle_recon_pcg` implements the system above (its section 9 in `planned/mlxf_oracles3.md`) with the
+- `mlxf_oracle_recon_pcg` implements the system above (its section 9 in `completed/mlxf_oracles3.md`) with the
   engine's rules as constants (`RTOL_RECON`, `XTOL_RECON`, `MAXITS_RECON`, `RECOMPUTE_EVERY`), a solve whose
   rules can be set (`set_rules`; `rtol <= 0` asks for exactly `maxits` iterations), and the packed arrays in
   the shape `(m/2 + 1, m, m)`.
@@ -645,7 +645,7 @@ or each missing cell says why; the two Phase 5 plants fail.
 
 ### Phase 6, the record (box: 45 min)
 
-1. `planned/mlxf_kernel_families.md`: section 6 gains the seam with measured bytes, "Differences from
+1. `completed/mlxf_kernel_families.md`: section 6 gains the seam with measured bytes, "Differences from
    SIMPLE" and the numbers in hand; section 2a's row and section 8's K8 row follow.
 2. `doc/policies/test_environment_policy.md` (the new suites and the benchmark), the plans' index, the
    history, `src/test/test.inf`, the root `README.md` where it names the kernels.
@@ -673,13 +673,13 @@ or each missing cell says why; the two Phase 5 plants fail.
 | `src/test/mlxf_test_registry.f90` | three `run_suite` rows, one `NAMED_ONLY` name, one `BENCHES` name | 0, 1, 2 |
 | `src/test/test.inf` | the directory's description | 6 |
 | `scripts/toy_mirror.txt` | the ledger's lines; SIMPLE's files in its header | 1, 2, 3, 4 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | sections 2a, 6 and 8 | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | sections 2a, 6 and 8 | 6 |
 | `doc/policies/test_environment_policy.md` | the suites and the benchmark | 6 |
 | `doc/implementation_notes/README.md` | the index | 6 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 6 |
 | `README.md` | the status, where it names the kernels | 6 |
 | `doc/collaboration/apple_questions.md` | if a question arises | 0, 3, 4, 5 |
-| `doc/implementation_notes/planned/mlxf_kernel_k8.md` | this note: Progress, decision 23's rows | 0, 1, 2, 3, 4, 5, 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_k8.md` | this note: Progress, decision 23's rows | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k8_report.md` (new) | the report | 6 |
 
 `src/test/mlxf_test_defs.f90`, `src/test/mlxf_test_registry.f90` and `scripts/toy_mirror.txt` are shared with
@@ -1252,7 +1252,7 @@ memory is the transforms' (1.14e10 B at n = 256).
 
 ### Phase 6, the record: done (2026-11-25, 14:50 to 16:30 EST, M5 Ultra, in the session)
 
-**Files changed:** `doc/implementation_notes/planned/mlxf_kernel_families.md` (section 2a's row D with the methods
+**Files changed:** `doc/implementation_notes/completed/mlxf_kernel_families.md` (section 2a's row D with the methods
 kept and the driver, section 6's K8 record: the seam with measured bytes, "Differences from SIMPLE", the numbers in
 hand, the open decisions answered; section 8's K8 row), `doc/policies/test_environment_policy.md` (the suites
 `pcg_solver`, `reconstructor_pcg` and `reconstructor_pcg_n32`, the benchmark `bench_recon_pcg`),

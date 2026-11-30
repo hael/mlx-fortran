@@ -1,6 +1,6 @@
 # K2: the polar projection (B1) as a toy `projector`, and the protected-update probe (run `mlxf_kernel_k2`, on the M5 Ultra)
 
-Status, 2026-11-25: delivered by run `mlxf_kernel_k2` (Phases 0 to 6, [report](../completed/mlxf_kernel_k2_report.md)):
+Status, 2026-11-25: delivered by run `mlxf_kernel_k2` (Phases 0 to 6, [report](mlxf_kernel_k2_report.md)):
 the fused gather and the device route kept; the probe's outcome C by the letter, B by the diagnosis (a ruling for
 K6). Planned and ruled (the maintainer's go); run in the session on the M5 Ultra, in order K1, K8, K2 (R0: K2 before
 K8's remaining phases). Base: the commit that holds this plan (the maintainer commits it with the pending
@@ -639,13 +639,13 @@ the probe is not finished); the phase's gates.
 | `doc/policies/toy_example_policy.md` | section 4 (public procedures); section 6 | 1, 6 |
 | `doc/policies/binding_contract_policy.md` | section 12, if Phase 0 measured what it lists as not tested (a complex64 output, a float32 atomic output) | 6 |
 | `doc/policies/test_environment_policy.md` | the area `kernels`; the benches | 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | sections 2a, 4, 5 and 8 | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | sections 2a, 4, 5 and 8 | 6 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | the rank 2 row; decision 14's result | 6 |
 | `doc/collaboration/apple_questions.md` | the question of decision 21 | 5 |
 | `doc/implementation_notes/README.md` | the index | 6 |
 | `doc/history/2026-11.md` | the entry | 6 |
 | `README.md` | the status, where it names the toys | 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_k2.md` | this note: Progress, decision 24's rows | 0, 1, 2, 3, 4, 5, 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_k2.md` | this note: Progress, decision 24's rows | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k2_report.md` (new) | the report | 6 |
 
 ## Progress
@@ -1044,7 +1044,7 @@ the probe is not finished); the phase's gates.
 ### Phase 6, the record (2026-11-25, 13:16 to 13:25, M5 Ultra)
 
 - **Files.** New: `doc/implementation_notes/completed/mlxf_kernel_k2_report.md`. Changed:
-  `doc/implementation_notes/planned/mlxf_kernel_families.md` (section 2a's row B1; section 4: B1 as built, the
+  `doc/implementation_notes/completed/mlxf_kernel_families.md` (section 2a's row B1; section 4: B1 as built, the
   seam with measured bytes, "Differences from SIMPLE (B1)", the numbers, the open decision on the intermediate
   array closed; section 5: the probe; section 8's row K2; its Progress), `mlxf_roadmap.md` (the rank 2 row,
   decision 14's measurement), `doc/policies/toy_example_policy.md` (section 6), `test_environment_policy.md` (the

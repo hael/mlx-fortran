@@ -1,6 +1,6 @@
 # Report of run `mlxf_linux`: Linux, CPU only, on dell2, and the inventory for CUDA (roadmap rank 2h)
 
-Plan: [`mlxf_linux.md`](../planned/mlxf_linux.md) (its Progress holds the detail, phase by phase). Run on dell2
+Plan: [`mlxf_linux.md`](mlxf_linux.md) (its Progress holds the detail, phase by phase). Run on dell2
 (Ubuntu 26.04.1, kernel 7.0, Intel Core Ultra 7 366H, 16 CPUs, 61 GB, no GPU), 2026-11-26, 22:39 to 23:48 EST,
 unattended, from base `0f8252b` (the plan's commit), in a copy of the checkout; nothing committed. No ruling. GCC and
 GNU Fortran 15.2, CMake 4.2.3, MLX 0.32.4 and mlx-c 0.8.0 built CPU-only by the run. Evidence paths are under

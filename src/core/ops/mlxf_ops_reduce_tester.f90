@@ -11,7 +11,8 @@ use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device,
                             MLX_DTYPES, mlx_astype, mlx_zeros, reshape, sum, product, maxval, minval, all, any, count, &
                             mlx_mean, mlx_median, mlx_var, mlx_std, mlx_logsumexp, maxloc, minloc, mlx_cumsum, abs, &
                             mlx_cumprod, mlx_cummax, mlx_cummin, mlx_logcumsumexp, mlx_softmax, cmplx
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, set_fixed_seed
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, REDUCE_TOLERANCES, REDUCE_NBATCH, &
                             elem_tolerance
 use mlxf_test_reduce, only: nan_maxval, nan_max
@@ -118,7 +119,7 @@ contains
         logical,      intent(in)  :: integral
         real(real64) :: u(size(x, 1), size(x, 2), size(x, 3), size(x, 4))
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         x = lo+(hi-lo)*u
         if( integral ) x = anint(x)
         x = real(real(x, real32), real64)
@@ -564,9 +565,9 @@ contains
         endif
         ! mixed magnitudes from 1e-30 to 1e37, random signs: a partial sum may pass 3e38 in any order
         call set_fixed_seed(ELEM_SEED_CALIBRATION)
-        call random_number(u)
+        call seeded_random(u)
         x = real(10._real64**(-30._real64+67._real64*real(u, real64)), real32)
-        call random_number(u)
+        call seeded_random(u)
         x = merge(x, -x, u > 0.5_real32)
         x(1:8) = 3.e38_real32
         want = sum(real(x, real64))/NMIX

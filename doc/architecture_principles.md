@@ -71,7 +71,8 @@ is imported is how Fortran is written, built, tested, checked, documented and ha
   process-global state is limited to the handle registry, the last error and the initialisation flag, each
   private to one module, single-threaded by the one-thread rule, and listed in `check_rules.py`'s `state`
   ledger; nothing else may be added without an owner decision. Test code's counters (the assertion totals)
-  are the other ledger entry, as in XEMA.
+  are the other ledger entry, as in XEMA, and with them the state of the test library's random sequence
+  (`mlxf_test_random`, owner's go of 2026-11-30): it stands in place of the intrinsic generator's hidden state.
 - **Adopt (both): exported = defs, local = stay** (owner, 2026-11-21, reversing this register's first
   rejection). A named constant, a vocabulary or a behaviourless record that another module imports lives in
   `src/defs/`; one used only inside its module stays there, and a move happens on export, never in
@@ -188,7 +189,16 @@ the style of the others and checked where reading can check them.
   because mlx-c's package and headers are read while configuring; an installed mlx-c (Homebrew's) is taken before
   anything is built, where SIMPLE and XEMA build their own OpenBLAS unless a system BLAS is asked for (their
   threading is the reason there, and has no counterpart here); and it stops rather than build another backend than
-  the machine's. `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI. The
+  the machine's. **Adopt (XEMA): the recipe beside the library.** XEMA writes the version and every flag that
+  shapes its OpenBLAS beside the install and compares at every configure, so that a library built under another
+  recipe, or before recipes were recorded, is built again without anyone knowing to remove `.deps`. Here the
+  record is `<prefix>/mlxf_deps.txt` (the two tags, the backend, the script's `RECIPE`), and the configure builds
+  a checkout's own prefix again when it differs (`mlxf_refresh_prefix`). **Adapt:** the recipe is a number in
+  the script, raised by hand, because the flags are the script's and not a list the configure holds; the build
+  that was there is removed when the new MLX is built and not before (XEMA removes first), because a CUDA build
+  can fail on the site's toolkit and the old one still runs; and a record without a recipe is of the first, so
+  that the prefixes built before the record had one are not all built again.
+  `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI. The
   script's settings are arguments (`key=value`, as the workflow driver's), and so are every script's: none of
   the root's or of `scripts/` reads an environment variable of its own, only those of others, each listed with
   its owner (`scriptargs`); the compile scripts take CMake's options in CMake's own form (`-D<option>=<value>`).
@@ -234,6 +244,13 @@ the style of the others and checked where reading can check them.
   tolerances; `MLXF_REQUIRE_GPU` (a compile definition of the test executable, not an environment variable)
   makes a missing GPU a failure. Three sessions are told apart (Metal with a GPU, Metal without one, a CPU-only
   MLX, on which the device tests run on the CPU), so that a runner without Metal still runs them.
+- **New here (owner, 2026-11-30): test code draws from the test library's own generator**, never from the
+  intrinsic `random_number`. The intrinsic's sequence belongs to the runtime library a program loads, and that
+  is not always the compiler's own (Red Hat's toolset runs its programs on the system's older `libgfortran`):
+  a seeded fixture is then other data, and the tolerances frozen on it judge what they were never calibrated
+  on. `seeded_random` after `set_fixed_seed` (`src/test/framework/mlxf_test_random.f90`) draws the sequence the
+  fixtures were calibrated with on every compiler; its tester holds it to known numbers, and rule `ownrandom`
+  forbids the intrinsic's names under `src/` and `test/`.
 
 ## 8. The static gate
 

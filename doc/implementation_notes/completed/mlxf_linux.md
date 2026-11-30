@@ -195,7 +195,7 @@ that names every new file. Exit: acceptance 4.
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | the rank's row | 5 |
 | `doc/implementation_notes/README.md` | the index | 5 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 5 |
-| `doc/implementation_notes/planned/mlxf_linux.md` | this note: Progress | 0, 1, 2, 3, 4, 5 |
+| `doc/implementation_notes/completed/mlxf_linux.md` | this note: Progress | 0, 1, 2, 3, 4, 5 |
 | `doc/implementation_notes/completed/mlxf_linux_report.md` | new: the report with the CUDA inventory | 5 |
 
 ## Progress

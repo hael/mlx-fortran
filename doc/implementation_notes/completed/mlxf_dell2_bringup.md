@@ -6,7 +6,7 @@ plan checks). Documentation only: the run edits this note's Progress and nothing
 
 ## 1. Why
 
-The first batch of the [roadmap](mlxf_roadmap.md) sends CPU-only work to dell2: the plain-Fortran oracles of
+The first batch of the [roadmap](../planned/mlxf_roadmap.md) sends CPU-only work to dell2: the plain-Fortran oracles of
 the toy kernels. mlx-fortran has never been copied to a Linux machine. Its library builds on macOS only,
 because MLX needs Metal. Before a plan relies on dell2, one short run establishes what works there with this
 repository: arun end to end, the static gate under Linux, and a standalone gfortran build of Fortran that
@@ -88,7 +88,7 @@ fails).
 
 | File | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_dell2_bringup.md` | this note: Progress | 0 |
+| `doc/implementation_notes/completed/mlxf_dell2_bringup.md` | this note: Progress | 0 |
 
 ## Progress
 

@@ -74,7 +74,7 @@ repository; the rest is to measure. A claim without evidence by submission is cu
 | C2 | The library keeps Fortran's view and is safe to use | [Binding contract](../../policies/binding_contract_policy.md); generated C layer; lifetime, errors, threads; the static gate's rules | In hand |
 | C3 | It is correct | Double-precision host oracles independent of the code under test; about 4,500 assertions per build on the CPU and GPU devices of two Apple GPU generations and on Linux CPU | In hand; NVIDIA to add |
 | C4 | It is fast on real science, against an honest baseline | Cryo-EM: the PCG reconstruction on the GPU is measured (K8), SIMPLE's CPU solve at the same boxes is not; supporting: dense scoring 4.69 times SIMPLE on all 30 cores of the M5 Ultra, standalone rates (M2 Ultra 4.29 to 4.55) ([milestone 1](../completed/mlxf_milestone1_report.md)); CFD and MD: to measure | Partly in hand |
-| C5 | The same Fortran runs on NVIDIA | CUDA Part A builds and links; Part C on Blackwell ([CUDA plan](mlxf_cuda.md)) | To measure |
+| C5 | The same Fortran runs on NVIDIA | CUDA Part A builds and links; Part C on Blackwell ([CUDA plan](../completed/mlxf_cuda.md)) | To measure |
 | C6 | Porting is cheap | Lines changed, procedures touched, effort, per case study | To measure |
 | C7 | The approach reaches codes beyond cryo-EM, bounded by precision | Section 6's table, with its references; the three case studies as instances | To write, with references verified |
 

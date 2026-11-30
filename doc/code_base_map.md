@@ -121,6 +121,8 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_test_defs.f90` — what test modules share: the polar pipeline's constants, tunables, tolerances and behaviourless records
       - `mlxf_test_fftw.f90` — the host transform of test code: FFTW in single precision (batched transforms of rows, inverse real and forward, 3D real transforms) behind plans, and its stub without FFTW
       - `mlxf_test_fftw_tester.f90` — tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
+      - `mlxf_test_random.f90` — the test library's own random numbers (test only): one sequence on every compiler and runtime library, the one gfortran's random_number draws after the same seed
+      - `mlxf_test_random_tester.f90` — tests of the test library's random numbers (mlxf_test_random): the numbers after a seed are the known ones bit for bit, an array is drawn in array element order, and a seed repeats its sequence
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec

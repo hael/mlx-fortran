@@ -8,7 +8,7 @@ necessary to do the work. Impractical otherwise"), which is decision 15 and rewr
 decisions stand as recommended, open to his read. The goal he set (decision 16): `scripts/run_workflow.sh` running
 on the Blackwell machines, and a benchmark record from it beside the Macs'. Base: the commit that holds this
 document, a descendant of `9badaae`; every premise below was checked at `9badaae`. Supersedes: Part C of
-[`mlxf_cuda.md`](mlxf_cuda.md) (its Phases 20 to 26, the order of its decision 11 and the place of its decision 13's
+[`mlxf_cuda.md`](../completed/mlxf_cuda.md) (its Phases 20 to 26, the order of its decision 11 and the place of its decision 13's
 deletion); that plan's other decisions stand and the ones this session needs are restated here, so this document can
 be carried out without reading it. Depends on: the CUDA plan's Parts A and B (validated: built and linked on dell2,
 **never run on a GPU**, [report](../completed/mlxf_cuda_report.md)); the workflow benchmark and its driver

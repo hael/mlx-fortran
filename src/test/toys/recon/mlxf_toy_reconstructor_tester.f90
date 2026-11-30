@@ -23,7 +23,8 @@ use mlxf_oracle_gridding,             only: oracle_grid_plane, oracle_grid_latti
                                             oracle_grid_selfcheck
 use mlxf_oracle_projection,           only: oracle_proj_matrix
 use mlxf_test_utils,                  only: assert_true, assert_int, test_devices, device_name, judge_error, &
-                                            family_seeds, set_fixed_seed, bits_equal
+                                            family_seeds, bits_equal
+use mlxf_test_random,                 only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,                 only: nan_maxval
 implicit none
 private
@@ -611,7 +612,7 @@ contains
             nvox = product(lattice_shape(n))
             allocate(yr(nvox, 3))
             call set_fixed_seed(ADJ_SEED + seeds(is) + n)
-            call random_number(yr)
+            call seeded_random(yr)
             y  = cmplx(2._real64 * yr(:, 1) - 1._real64, 2._real64 * yr(:, 2) - 1._real64, real64)
             yd = 2._real64 * yr(:, 3) - 1._real64
             deallocate(yr)

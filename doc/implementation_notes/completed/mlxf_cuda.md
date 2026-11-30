@@ -7,7 +7,7 @@ Depends on: rank 2h's Linux build and its CUDA inventory (validated: yes, `compl
 A to F); MLX `v0.32.4` with CUDA 12.9 building on dell2 for `100a;120a` (validated: yes, built
 and linked under mlx-fortran in the compile-only probe of 2026-11-27, `~/cuda_probe/logs/` on dell2, section 2,
 item 5); the roadmap's decisions 19 and 20.
-Part C superseded, 2026-11-29, by [`mlxf_cuda_blackwell.md`](mlxf_cuda_blackwell.md), the document the session at
+Part C superseded, 2026-11-29, by [`mlxf_cuda_blackwell.md`](../planned/mlxf_cuda_blackwell.md), the document the session at
 work carries out: its phases replace Phases 20 to 26, its order replaces decision 11's, and decision 13's deletion
 is made there on Hans's yes, else on the M5. Parts A and B and every other decision stand as written here.
 
@@ -294,7 +294,7 @@ Exit: the report's section, Progress, a commit message.
 
 ### Part C, run `mlxf_cuda_blackwell` (one Blackwell machine at work)
 
-As written 2026-11-27; superseded by [`mlxf_cuda_blackwell.md`](mlxf_cuda_blackwell.md) (the banner).
+As written 2026-11-27; superseded by [`mlxf_cuda_blackwell.md`](../planned/mlxf_cuda_blackwell.md) (the banner).
 
 #### Phase 20, the machine (box: 60 min)
 
@@ -365,7 +365,7 @@ roadmap, the history, the index. Exit: acceptance 3.
 | `doc/code_base_map.md` | regenerated | 2, 3, 4, 5, 11, 26 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md` | rows | 5, 12, 26 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` | entries | 5, 12, 26 |
-| `doc/implementation_notes/planned/mlxf_cuda.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 10, 11, 12, 20, 21, 22, 23, 24, 25, 26 |
+| `doc/implementation_notes/completed/mlxf_cuda.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 10, 11, 12, 20, 21, 22, 23, 24, 25, 26 |
 | `doc/implementation_notes/completed/mlxf_cuda_report.md` | new: the report, a part per run | 5, 12, 26 |
 
 ## Progress

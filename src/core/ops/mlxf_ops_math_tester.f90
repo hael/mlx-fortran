@@ -11,7 +11,8 @@ use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device,
                             mlx_reciprocal, mlx_rsqrt, mlx_expm1, mlx_log1p, mlx_log2, mlx_erfinv, mlx_degrees, &
                             mlx_radians, mlx_stop_gradient, mlx_copy, atan2, modulo, min, max, mlx_logaddexp, &
                             mlx_floor_divide, mlx_divmod, mlx_clip, mlx_nan_to_num, mlx_astype
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, set_fixed_seed, shaped_error
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, shaped_error
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_TOLERANCES, ELEM_CEILING, &
                             ELEM_GPU_EXPM1, elem_tolerance
 use mlxf_test_reduce, only: nan_maxval
@@ -116,7 +117,7 @@ contains
         logical,      intent(in)  :: integral
         real(real64) :: u(size(x))
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         x = lo+(hi-lo)*u
         if( integral ) x = anint(x)
         x = real(real(x, real32), real64)

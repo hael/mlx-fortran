@@ -33,7 +33,7 @@ under `/private/tmp`. Only this report, the notes index and the history entry ar
 ## Status of the findings (2026-11-26, run `mlxf_toy_seam`, Phase 1)
 
 Each fix came with its regression test, shown to fail without the fix; the record is the Progress of
-[`mlxf_toy_seam.md`](../planned/mlxf_toy_seam.md).
+[`mlxf_toy_seam.md`](mlxf_toy_seam.md).
 
 - **F1: fixed.** `history_errors` returns +infinity when a history is missing, short or not finite, and reduces with
   `nan_maxval`; `mlxf_test_reduce` gained the scalar `nan_max`; rule `nanmax` now also fails on

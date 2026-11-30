@@ -3,7 +3,7 @@
 Status, 2026-11-24: active roadmap, not a separate implementation plan. Phase 5c's graph alternatives
 are implemented and validated, and run `mlxf_m1_m5` measured them on the M5 Ultra: none is retained, and the
 fresh requested-output profile is section 1a. Completed implementation evidence is in
-[the M2 record](../completed/mlxf_milestone1_m2.md), based on mlx-fortran `c93ee0d` and SIMPLE `0a8b0903e`. Metal work remains later, after its wrapper and fresh profiles. Originally written by Claude
+[the M2 record](mlxf_milestone1_m2.md), based on mlx-fortran `c93ee0d` and SIMPLE `0a8b0903e`. Metal work remains later, after its wrapper and fresh profiles. Originally written by Claude
 at Hans's request after decisions 25 and 26; updated by Codex's review of SIMPLE's committed optimizations.
 
 ## 1. Why
@@ -66,7 +66,7 @@ direction transform) at each map's best particle tile; µs per map of wall time,
   construction 10 % shorter on the screen and 46 % shorter on the window; a 2.0 go needs 81 % and 95 %). No speedup is assumed; item 3's 30 % rule and gates stand. A fused selection and reduction
   (item 4) has at most the reduction's 23 % (screen) to gain.
 
-**Reading and direction** (added 2026-11-24, [roadmap](mlxf_roadmap.md) decisions 3 and 6). The ratios above
+**Reading and direction** (added 2026-11-24, [roadmap](../planned/mlxf_roadmap.md) decisions 3 and 6). The ratios above
 compare standalone rates: SIMPLE runs as several part processes that share the GPU, so a GPU map at 0.68 to
 0.97 of the 30 cores' rate is capacity the GPU could add, at most, to busy cores. The maps' formulation is replaced, not tuned further:
 family A of [`mlxf_kernel_families.md`](mlxf_kernel_families.md) builds them as the dense score at a lattice

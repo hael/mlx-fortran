@@ -1,6 +1,6 @@
 # Report of run `mlxf_kernel_forms`: the review against mlx3D, and the ways of writing a kernel measured (roadmap rank 2f)
 
-Plan: [`mlxf_kernel_forms.md`](../planned/mlxf_kernel_forms.md) (its Progress holds the detail, phase by phase). Run on
+Plan: [`mlxf_kernel_forms.md`](mlxf_kernel_forms.md) (its Progress holds the detail, phase by phase). Run on
 the M5 Ultra, 2026-11-26, unattended, from base `bb59c21` (run `mlxf_toy_layout`'s result), in a copy of the
 checkout; nothing committed. No ruling. Evidence paths are under the run's `scratch/keep/phaseN/`; the diffs are the
 run's `review/phase_N.diff`. MLX 0.32.4, mlx-c 0.8.0, Homebrew GCC 16.2.
@@ -22,7 +22,7 @@ current form before it was timed (decision 5), every gate failed on a planted vi
 | `insert` | K6 at small n: the probe's atomic push (D0) against a pull with one thread per voxel (D1) and with each plane's patch staged (D2) | D1 within the push's own noise (1.3 to 2.0e-06 against `FORMS_INSERT_TOL` 3.6e-06), D2 = D1 bit for bit, both repeatable; D0/D1 0.068 (n = 64), 0.18 (n = 96); D2 9 to 47 % slower than D1; extrapolated factor at n = 160 1.66 (*derived*) | **D1 worse** at small n; staging worse |
 | `waits` | K3's two-stage pass: a wait per tile (F0) against a persistent capacity with a sentinel and one wait per pass (F1) | bit for bit equal; F0/F1 **2.42 / 2.38**; a wait inside the busy queue 0.34 ms (*derived*) | **F1 preferred** |
 
-**Corrections to the lessons note** (written in place, [`mlxf_mlx3d_lessons.md`](../planned/mlxf_mlx3d_lessons.md)):
+**Corrections to the lessons note** (written in place, [`mlxf_mlx3d_lessons.md`](mlxf_mlx3d_lessons.md)):
 mlx3D uses no SIMD-group function, so it is evidence for threadgroup memory only; P3 (no waits) is the viewer's path,
 the training path waits mid-pass; P2 relies on a stable sort that MLX does not document; a negative result the note
 omitted (`nn/fused_mlp.py`: a per-thread fused MLP is slower than MLX's matrix products); K5 reduces 23 sums, not

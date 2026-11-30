@@ -9,8 +9,8 @@ use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                             MLX_DTYPES, MLX_FFT_NORMS, mlx_fft2, mlx_fftn, mlx_ifftn, mlx_rfft2, mlx_irfft2, mlx_rfftn, &
                             mlx_irfftn, mlx_fftshift, mlx_ifftshift, mlx_fftfreq, mlx_rfftfreq
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, set_fixed_seed, bits_equal, &
-                            judge_error, find_tolerance
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, find_tolerance
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, FFT_TOLERANCES, FFT_NBATCH, &
                             elem_tolerance
 use mlxf_test_reduce, only: nan_maxval, nan_max
@@ -80,7 +80,7 @@ contains
         real(real64), intent(out) :: x(:,:,:,:)
         integer,      intent(in)  :: seed
         call set_fixed_seed(seed)
-        call random_number(x)
+        call seeded_random(x)
         x = real(real(2*x-1, real32), real64)
     end subroutine draw
 
@@ -487,7 +487,7 @@ contains
         seeds = family_seeds()
         do k = 1, size(seeds)
             call set_fixed_seed(5000*seeds(k))
-            call random_number(u)
+            call seeded_random(u)
             err_full = 0
             err_half = 0
             shaped = .true.

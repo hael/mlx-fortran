@@ -1,6 +1,6 @@
 # Report: refactoring of the library and of the test tree (run `mlxf_refactor`)
 
-Plan: [`mlxf_refactor.md`](../planned/mlxf_refactor.md) (its Progress section holds the detail, the numbers and
+Plan: [`mlxf_refactor.md`](mlxf_refactor.md) (its Progress section holds the detail, the numbers and
 their logs). The roadmap's rank 2d. Run on the M5 Ultra, 2026-11-26, in a copy of the checkout at `96c5c5c`,
 nothing committed; Phases 0 to 7 all DONE. One ruling (R1). The diffs per phase are in the run's review
 directory, `/Users/hael/agent_runs/mlxf_refactor/review/phase_N.diff` (N = 0 to 7; `full_after_N.diff` is the

@@ -10,8 +10,8 @@ Originally planned on 2026-11-26 at Hans's request.
 Written against `96c5c5c272af7b688047f841897dfc98e9f30fdf`, with the existing working-tree RoPE test adjustment
 and Claude review. The implementation pins its actual base in Phase 0. Supersedes: no implementation plan;
 this note is the single owner of the two user reviews' follow-up work. Related work:
-[refactoring](mlxf_refactor.md), [release hardening](../completed/mlxf_release_hardening.md), and
-[kernel-form measurements](mlxf_kernel_forms.md). No simultaneous edits to their shared files.
+[refactoring](../completed/mlxf_refactor.md), [release hardening](../completed/mlxf_release_hardening.md), and
+[kernel-form measurements](../completed/mlxf_kernel_forms.md). No simultaneous edits to their shared files.
 
 ## 1. Why and consolidated findings
 

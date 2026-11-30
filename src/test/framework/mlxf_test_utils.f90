@@ -8,13 +8,14 @@ use mlxf,             only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_to
                             mlx_default_device, mlx_metal_is_available, mlx_cuda_is_available
 use mlxf_test_defs,   only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, CUDA_EXPECTED, expected_failure
 use mlxf_test_reduce, only: nan_maxval
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 private
 
 public :: assert_true, assert_false, assert_int, assert_real, assert_double, assert_char
 public :: begin_test_suite, end_test_suite, report_summary
 public :: tests_run, tests_failed
-public :: set_fixed_seed, bits_equal, test_devices, device_name, gpu_present, cpu_only_mlx, gpu_check_runs
+public :: bits_equal, test_devices, device_name, gpu_present, cpu_only_mlx, gpu_check_runs
 public :: gpu_only_skip, cpu_matmul_shape_exact, metal_check_runs
 public :: judge_error, find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, digest_bits
 public :: wait_for_go_file, expected_question
@@ -281,7 +282,7 @@ contains
         integer, intent(in) :: n, seed
         real(real64) :: x(n)
         call set_fixed_seed(seed)
-        call random_number(x)
+        call seeded_random(x)
         x = real(real(2*x-1, real32), real64)
     end function seeded_uniform
 
@@ -409,19 +410,6 @@ contains
         real(real64) :: err
         err = flat_error(r, shape(ref), reshape(ref, [size(ref)]), reshape(bound, [size(bound)]))
     end function shaped_error5
-
-    ! seeds the intrinsic generator with a fixed, reproducible state derived from base_seed
-    subroutine set_fixed_seed( base_seed )
-        integer, intent(in) :: base_seed
-        integer, allocatable :: seed(:)
-        integer              :: n, i
-        call random_seed(size=n)
-        allocate(seed(n))
-        do i = 1, n
-            seed(i) = int(modulo(int(base_seed, int64) + 2654435761_int64 * int(i, int64), 2147483647_int64))
-        end do
-        call random_seed(put=seed)
-    end subroutine set_fixed_seed
 
     subroutine begin_test_suite( name )
         character(len=*), intent(in) :: name

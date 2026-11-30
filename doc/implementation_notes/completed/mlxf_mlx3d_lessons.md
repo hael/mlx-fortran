@@ -1,7 +1,7 @@
 # What mlx3D teaches the remaining toy kernels
 
 Status: reviewed and measured by run `mlxf_kernel_forms`, 2026-11-26 (its plan
-[`mlxf_kernel_forms.md`](mlxf_kernel_forms.md) and [report](../completed/mlxf_kernel_forms_report.md)); advisory, not
+[`mlxf_kernel_forms.md`](mlxf_kernel_forms.md) and [report](mlxf_kernel_forms_report.md)); advisory, not
 ruled. Written 2026-11-25 at `271c241`, with mlx3D read at `7101ec3` (`~/src/mlx3D`, MIT, Python on MLX). It
 changes no plan; decisions at the end are proposals for the plans of K3 to K7, each now marked measured, derived
 or still a proposal. Corrections from the review are marked **corrected**.

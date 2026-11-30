@@ -1,6 +1,6 @@
 # Review of the mlx-fortran roadmap
 
-2026-11-24. Advisory review of the [roadmap](mlxf_roadmap.md), not a change to its rulings.
+2026-11-24. Advisory review of the [roadmap](../planned/mlxf_roadmap.md), not a change to its rulings.
 
 **Keep the four kernel families, the public-API-first rule and the independent host oracles.**
 Milestone 1 makes a strong case for dense scoring and a good case for dropping accelerated precision.
@@ -10,7 +10,7 @@ The existing dense scorer can answer much of that before a new wrapper or fused 
 
 ## 1. Measure added capacity with the scorer already in hand
 
-The [milestone 1 report](../completed/mlxf_milestone1_report.md) measured dense GPU scoring at 4.69 times
+The [milestone 1 report](mlxf_milestone1_report.md) measured dense GPU scoring at 4.69 times
 the standalone rate of 30 CPU threads. That is not a measurement of the throughput the GPU *adds* while
 the cores are busy. A concurrent CPU streaming load slowed the GPU path by 18%; one benchmark process
 had a 21-23 GB footprint despite an MLX active peak of 10.3-10.7 GB. Neither number tells us the

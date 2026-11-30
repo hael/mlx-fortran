@@ -3,7 +3,7 @@
 Run on the M5 Ultra on 2026-11-25, 11:54 to 13:20, in the session, in a scratch copy of the maintainer's tree: base
 `6a4d5f9` plus the maintainer's uncommitted working tree of 2026-11-25 with K1's kept result and K8's Phase 0
 (ruling R0; 65 lines of `git status`, checksums in the run's `scratch/keep/phase0/base_checksums.txt`). Plan:
-[`mlxf_kernel_k2.md`](../planned/mlxf_kernel_k2.md), Phases 0 to 6, every phase run. SIMPLE read at `d354efee2`.
+[`mlxf_kernel_k2.md`](mlxf_kernel_k2.md), Phases 0 to 6, every phase run. SIMPLE read at `d354efee2`.
 Rulings: R0 only. Nothing is committed. Evidence:
 `/private/tmp/claude-501/-Users-hael--claude-spares-spare-j03Dq7/b43a4d7a-d6e9-44b1-9278-f4eb389a9694/scratchpad/k2_work/scratch/keep/phase{0..5}/`;
 the journal is the run's `state/journal.md`.
@@ -209,5 +209,5 @@ n = 160 in 0.037 s per 500, plain additions lose 59 to 98 % of the mass;
 the error 1.07e-4 is above the cap 1e-5 (outcome C) but equals the floor
 of float32 coordinates (B in character); a ruling for K6. Apple question 26.
 
-Run mlxf_kernel_k2; plan doc/implementation_notes/planned/mlxf_kernel_k2.md.
+Run mlxf_kernel_k2; plan doc/implementation_notes/completed/mlxf_kernel_k2.md.
 ```

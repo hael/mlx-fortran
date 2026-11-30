@@ -16,7 +16,7 @@ use mlxf_test_defs,            only: OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DE
 use mlxf_toy_cartft_pose_opt,  only: right_increment_rotation
 use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_rotation_error
-use mlxf_test_utils,           only: set_fixed_seed
+use mlxf_test_random,          only: set_fixed_seed, seeded_random
 implicit none
 
 ! the stages of a pass: the references of both halves, then the batches' staging and solves
@@ -103,7 +103,7 @@ contains
         npool = CARTFT_BENCH_POOL
         call set_fixed_seed(WORKFLOW_POSE_SEED + 7)
         allocate(self%ctf(-b2:b2, -b2:b2))
-        call random_number(u)
+        call seeded_random(u)
         do k = -b2, b2
             do h = -b2, b2
                 self%ctf(h, k) = real(-sin(0.3_real64 + u(1) + (20._real64 + 10._real64 * u(2)) * real(h * h + k * k, &
@@ -114,11 +114,11 @@ contains
         allocate(self%rot(3, 3, npool), self%shift(2, npool), pred(-b2:b2, -b2:b2))
         do i = 1, npool
             self%half(i) = 1 + modulo(i - 1, 2)
-            call random_number(u)
+            call seeded_random(u)
             q = [sqrt(1._real64 - u(1)) * sin(2._real64 * PI * u(2)), sqrt(1._real64 - u(1)) * cos(2._real64 * PI * u(2)), &
                 &sqrt(u(1)) * sin(2._real64 * PI * u(3)), sqrt(u(1)) * cos(2._real64 * PI * u(3))]
             self%rot0(:, :, i) = quaternion_matrix(q)
-            call random_number(u)
+            call seeded_random(u)
             self%shift0(:, i) = PLANT_SHIFT * (2._real64 * u(1:2) - 1._real64)
             call maker%predict(1, self%half(i) == 1, self%rot0(:, :, i), self%shift0(:, i), pred)
             pw = 0._real64
@@ -135,12 +135,12 @@ contains
             ! the draws are made in both cases, so that the poses and the starts are the same
             call add_noise(pred, merge(0._real64, sigma, cfg%l_agree))
             self%obs(:, :, i) = pred
-            call random_number(u)
+            call seeded_random(u)
             axis = 2._real64 * u(1:3) - 1._real64
             axis = axis / norm2(axis)
             ang  = CARTFT_BENCH_START_DEG * PI / 180._real64 * u(4)
             self%rot(:, :, i) = right_increment_rotation(self%rot0(:, :, i), ang * axis)
-            call random_number(u)
+            call seeded_random(u)
             self%shift(:, i) = self%shift0(:, i) + CARTFT_BENCH_START_PX * u(1) * [cos(2._real64 * PI * u(2)), &
                                &sin(2._real64 * PI * u(2))]
         end do
@@ -158,7 +158,7 @@ contains
         do k = -b2, b2
             do h = 0, b2
                 if( h == 0 .and. k < 0 ) cycle
-                call random_number(u)
+                call seeded_random(u)
                 u(1) = max(u(1), tiny(1._real64))
                 nz   = sigma * sqrt(-2._real64 * log(u(1))) * cmplx(cos(2._real64 * PI * u(2)), sin(2._real64 * PI * u(2)), &
                        &real64)

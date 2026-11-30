@@ -23,7 +23,7 @@ owner's untracked `workflow_runs/`; preserve it. Record the implementation base 
 starts. Depends on the delivered workflow Parts A/B, the CPU insertion slabs, and the FFTW/M2
 repairs (validated by their records and the November 29 measurements). Supersedes no numerical decision.
 This batch owns the PCG/reference-preparation follow-ups and connected benchmark previously left outside
-[the workflow plan](mlxf_cpu_gpu_workflows.md); that plan's historical results remain intact.
+[the workflow plan](../completed/mlxf_cpu_gpu_workflows.md); that plan's historical results remain intact.
 
 ## 1. Why and priorities
 

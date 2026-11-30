@@ -1,6 +1,6 @@
 # CPU and GPU workflows, Part A report: the framework, `insert` and `match` (run `mlxf_workflows_a`)
 
-Plan: [`planned/mlxf_cpu_gpu_workflows.md`](../planned/mlxf_cpu_gpu_workflows.md) (its Progress section holds every
+Plan: [`completed/mlxf_cpu_gpu_workflows.md`](mlxf_cpu_gpu_workflows.md) (its Progress section holds every
 number with its log). Machine: the M5 Ultra, in the session, 2026-11-28. Base: `da6a932` with the maintainer's
 uncommitted formatter pass (31 files, ruling R1); nothing is committed, the change is the working tree. Diffs per
 phase: `/Users/hael/agent_runs/mlxf_workflows_a/review/phase_N.diff`. Rulings (`spec/rulings.md`): R1 (the base), R2

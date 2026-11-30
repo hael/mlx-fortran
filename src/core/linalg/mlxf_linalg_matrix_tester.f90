@@ -14,8 +14,9 @@ use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device,
                             mlx_cholesky_inv, mlx_qr, mlx_lu, mlx_lu_factor, mlx_svd, mlx_eigh, mlx_eigvalsh, mlx_eig, &
                             mlx_eigvals, mlx_solve, mlx_solve_triangular, mlx_norm, mlx_norm_matrix, norm2, reshape, &
                             mlx_astype, mlx_zeros
-use mlxf_test_utils,  only: set_fixed_seed, assert_true, assert_int, test_devices, device_name, judge_error, &
-                            find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, judge_error, find_tolerance, &
+                            family_seeds, seeded_uniform, seeded_array, shaped_error
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_CEILING, MATRIX_TOLERANCES, LINALG_RESIDUAL_FACTOR, elem_tolerance, &
                             ELEM_SEED_CALIBRATION
 use mlxf_test_reduce, only: nan_maxval, nan_max
@@ -84,9 +85,9 @@ contains
         call near(norm2(mlx_from(m), dim=2), sqrt(2._real64)*real(1.e20_real32, real64), 8._real64*eps, &
             &'its norm along dimension 2')
         call set_fixed_seed(ELEM_SEED_CALIBRATION)
-        call random_number(u)
+        call seeded_random(u)
         x = real(10._real64**(-30._real64+67._real64*real(u, real64)), real32)
-        call random_number(u)
+        call seeded_random(u)
         x = merge(x, -x, u > 0.5_real32)
         call near(norm2(mlx_from(x)), sqrt(sum(real(x, real64)**2)), real(NMIX+2, real64)*eps, &
             &'norm2 of 1024 values of mixed magnitudes (1e-30 to 1e37) and signs')

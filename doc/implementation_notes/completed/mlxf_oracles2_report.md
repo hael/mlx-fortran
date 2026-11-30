@@ -5,7 +5,7 @@ maintainer's session (not on dell2: the commit a dell2 launch needs could not be
 modules are written and checked standalone under GNU Fortran 16.2; they are not yet built inside the
 repository's Debug and Release trees, and not yet compared with the existing polar oracle, with an MLX kernel
 or with SIMPLE (decision 9). The plan, with the contract and one Progress entry per phase, is
-[`../planned/mlxf_oracles2.md`](../planned/mlxf_oracles2.md); it stays in `planned/` until the maintainer has
+[`../completed/mlxf_oracles2.md`](mlxf_oracles2.md); it stays in `planned/` until the maintainer has
 read it. Base `3b3f4fd` plus the maintainer's uncommitted tree. Rulings: none. No history entry (decision 11).
 
 ## What was learned

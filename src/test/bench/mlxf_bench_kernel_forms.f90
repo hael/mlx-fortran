@@ -22,7 +22,8 @@ use mlxf_oracle_polar,            only: polar_first_min, polar_draws_off
 use mlxf_bench_kernel_forms_src,  only: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, &
                                         tail_plain_spec, reduce_spec, sizes_in_input, select_spec, insert_pull_spec
 use mlxf_test_utils,              only: assert_true, gpu_present, seeded_uniform, bits_equal, digest_bits, &
-                                        set_fixed_seed, wait_for_go_file
+                                        wait_for_go_file
+use mlxf_test_random,             only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,             only: nan_maxval
 implicit none
 private
@@ -694,12 +695,12 @@ contains
         integer      :: nrots, b, r, i, m
         nrots = size(raw, 1)
         do b = 1, size(raw, 3)
-            call random_number(wsq)
+            call seeded_random(wsq)
             iw(b)    = real(1._real64 / (2._real64 * (0.5_real64 + 1.5_real64 * wsq)), real32)
             temps(b) = TEMP_LEVELS(mod(b - 1, size(TEMP_LEVELS)) + 1)
             do r = 1, size(raw, 2)
-                call random_number(v)
-                call random_number(noise)
+                call seeded_random(v)
+                call seeded_random(noise)
                 do i = 1, nrots
                     d(i) = 1._real64 - 0.3_real64 * v(1) * cos(2._real64 * PI * (real(i - 1, real64) - v(3) * nrots) / &
                         &nrots) - 0.1_real64 * v(2) * cos(4._real64 * PI * (real(i - 1, real64) - v(4) * nrots) / nrots) + &
@@ -1097,7 +1098,7 @@ contains
             end do
         end do
         do d = 1, tn
-            call random_number(quat)
+            call seeded_random(quat)
             quat = quat - 0.5_real64
             quat = quat / sqrt(sum(quat**2))
             r(1, :) = [1._real64 - 2._real64 * (quat(3)**2 + quat(4)**2), 2._real64 * (quat(2)*quat(3) - quat(1)*quat(4)), &
@@ -1117,8 +1118,8 @@ contains
         integer                      :: e
         e = m + 5
         allocate(re(e, e, e), im(e, e, e))
-        call random_number(re)
-        call random_number(im)
+        call seeded_random(re)
+        call seeded_random(im)
         c = cmplx(2._real64 * re - 1._real64, 2._real64 * im - 1._real64, kind=real32)
         a = mlx_from(c)
     end function gather_cube
@@ -1415,7 +1416,7 @@ contains
         real(real64), allocatable :: u(:,:)
         allocate(u(SEL_NREF, SEL_NPART))
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         tab = real(u, real32)
     end function select_table
 
@@ -1430,7 +1431,7 @@ contains
         real(real32) :: val(k)
         call set_fixed_seed(seed + 100)
         do p = 1, size(tab, 2)
-            call random_number(u)
+            call seeded_random(u)
             if( u(1) >= SEL_SHARE ) cycle
             im = maxloc(tab(:, p), dim=1)
             r  = 1 + int(u(2) * size(tab, 1))
@@ -1780,23 +1781,23 @@ contains
         allocate(v(WAIT_BT, WAIT_RT))
         cmax = 0
         do t = 1, WAIT_TILES
-            call random_number(v)
+            call seeded_random(v)
             cmax = max(cmax, count(real(v, real32) < WAIT_SHARE))
         end do
         b%cap = ceiling(WAIT_CAP * cmax)
         call set_fixed_seed(seed)
         allocate(b%pt(WAIT_TILES), b%u(WAIT_TILES))
         do t = 1, WAIT_TILES
-            call random_number(v)
+            call seeded_random(v)
             b%u(t) = mlx_from(real(v, real32))
         end do
         allocate(a(WAIT_K4, 2 * WAIT_RT, WAIT_BINS))
-        call random_number(a)
+        call seeded_random(a)
         b%g = mlx_from(real(2._real64 * a - 1._real64, real32))
         deallocate(a)
         allocate(a(WAIT_BT, WAIT_K4, WAIT_BINS))
         do t = 1, WAIT_TILES
-            call random_number(a)
+            call seeded_random(a)
             b%pt(t) = mlx_from(real(2._real64 * a - 1._real64, real32))
         end do
         b%pairs = mlx_from([(i, i = 1, np)])

@@ -4,7 +4,7 @@ Run on the M5 Ultra on 2026-11-25, in the session, in a scratch copy of the main
 to 09:48 on `6a4d5f9` plus 60 lines of `git status --porcelain` and stopped at decision 10 (ruling R1). Phases 1
 and 2 ran from 13:24 to 14:15 on the maintainer's checkout of that moment (`6a4d5f9` plus 78 lines, holding K1, K2
 and Phase 0) and stopped at gate (b) (ruling R2). Phases 3 to 6 ran from 14:21 to 16:30. Plan:
-[`mlxf_kernel_k8.md`](../planned/mlxf_kernel_k8.md), with one Progress entry per phase, both rulings and every
+[`mlxf_kernel_k8.md`](mlxf_kernel_k8.md), with one Progress entry per phase, both rulings and every
 log's path. SIMPLE read at `d354efee2`. Nothing is committed.
 
 ## 1. What was learned
@@ -178,5 +178,5 @@ src/test/mlxf_toy_reconstructor_pcg_tester.f90,
 src/test/mlxf_toy_reconstructor_pcg_tester_solve.f90,
 doc/implementation_notes/completed/mlxf_kernel_k8_report.md.
 
-Run mlxf_kernel_k8; plan doc/implementation_notes/planned/mlxf_kernel_k8.md.
+Run mlxf_kernel_k8; plan doc/implementation_notes/completed/mlxf_kernel_k8.md.
 ```

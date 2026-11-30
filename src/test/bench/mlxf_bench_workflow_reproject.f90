@@ -14,7 +14,7 @@ use mlxf_toy_polarft_calc,        only: vol_pad2ref_pfts_opt
 use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
 use mlxf_toy_projector_workspace, only: gather_kernel_builds
 use mlxf_oracle_projection,       only: oracle_proj_stencil
-use mlxf_test_utils,              only: set_fixed_seed
+use mlxf_test_random,             only: set_fixed_seed, seeded_random
 implicit none
 
 ! the stages of a pass: the three steps of each half, then the memoization of both
@@ -100,7 +100,7 @@ contains
         call set_fixed_seed(seed)
         do b = 1, NBLOBS
             do
-                call random_number(u)
+                call seeded_random(u)
                 c(:, b) = (2._real64 * u(1:3) - 1._real64) * rad
                 sig(b)  = (BLOB_SIG(1) + (BLOB_SIG(2) - BLOB_SIG(1)) * u(4)) * real(n, real64)
                 amp(b)  = BLOB_AMP(1) + (BLOB_AMP(2) - BLOB_AMP(1)) * u(5)
@@ -127,7 +127,7 @@ contains
                 do i = 1, n
                     x = real([i, j, k] - 1 - n / 2, real64)
                     if( sum(x**2) <= rad**2 )then
-                        call random_number(u(1))
+                        call seeded_random(u(1))
                         w(i, j, k) = w(i, j, k) + PARITY_NOISE * (2._real64 * u(1) - 1._real64)
                     endif
                 end do

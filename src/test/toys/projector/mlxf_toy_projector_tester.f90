@@ -27,7 +27,8 @@ use mlxf_oracle_projection,       only: oracle_proj_phantom, oracle_proj_rotatio
                                         oracle_proj_pack, oracle_proj_edge_gather, oracle_proj_edge_index, &
                                         oracle_proj_matrix, oracle_proj_gather
 use mlxf_oracle_polar,            only: polar_full_ring, polar_compare_rows
-use mlxf_test_utils,              only: assert_true, assert_int, device_name, bits_equal, set_fixed_seed, test_devices
+use mlxf_test_utils,              only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf_test_random,             only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,             only: nan_maxval
 implicit none
 private
@@ -192,7 +193,7 @@ contains
         fx%kfromto = [1, 3]
         fx%tile    = 4
         call set_fixed_seed(SEED_BASE + 1000 * seed)
-        call random_number(v)
+        call seeded_random(v)
         fx%vol  = real(v - 0.5_real64, real32)
         fx%rots = seeded_rotations(6, fx%pftsz, fx%kfromto)
     end function seeded_fixture
@@ -209,7 +210,7 @@ contains
         hk = polar_table(pftsz, kfromto)
         do i = 1, n
             do
-                call random_number(u)
+                call seeded_random(u)
                 e = [360._real64 * u(1), acos(2._real64 * u(2) - 1._real64) * 180._real64 / PI, 360._real64 * u(3)]
                 rots(:, :, i) = real(euler2m(e), real32)
                 if( count_ties(rots(:, :, i:i), hk) == 0 ) exit
@@ -1003,7 +1004,7 @@ contains
         call set_fixed_seed(CH_SEED + 1000 * seed)
         allocate(fx%vols(CH_N, CH_N, CH_N, 2), v(CH_N, CH_N, CH_N), f(2 * CH_N, 2 * CH_N, 2 * CH_N))
         do h = 1, 2
-            call random_number(v)
+            call seeded_random(v)
             fx%vols(:, :, :, h) = real(v - 0.5_real64, real32)
         end do
         fx%rots = seeded_rotations(CH_NSPACE, CH_PFTSZ, [CH_KFROM, CH_KTO])
@@ -1016,7 +1017,7 @@ contains
             fx%yo(:, :, :, h) = reshape(y, [CH_PFTSZ, CH_NK, CH_NSPACE])
         end do
         ! shell weights k / sigma2, sigma2 in [0.5, 1.5)
-        call random_number(s2)
+        call seeded_random(s2)
         allocate(fx%w(CH_NK, 2))
         do h = 1, 2
             do k = 1, CH_NK
@@ -1029,8 +1030,8 @@ contains
             h     = chain_half(i)
             src   = 1 + mod(3 * i, CH_NSPACE)
             shift = mod(5 * i, CH_NROTS)
-            call random_number(re)
-            call random_number(noise)
+            call seeded_random(re)
+            call seeded_random(noise)
             fx%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * re, real32)
             do k = 1, CH_NK
                 full = polar_full_ring(fx%yo(:, k, src, h))

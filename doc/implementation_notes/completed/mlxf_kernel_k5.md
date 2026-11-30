@@ -796,7 +796,7 @@ gates of every phase pass.
 | `test/offstate/offstate.inf` | its description, if the program's line there names its checks | 2 |
 | `doc/implementation_notes/planned/mlxf_kernel_k5.md` | Progress; moved to `completed/` at the end | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k5_report.md` | new: the report | 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | B2 as delivered | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | B2 as delivered | 6 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | K5's state | 6 |
 | `doc/implementation_notes/README.md` | the index | 6 |
 | `doc/policies/toy_example_policy.md` | the new classes and their backend answers | 6 |

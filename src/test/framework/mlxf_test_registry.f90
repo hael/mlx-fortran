@@ -78,6 +78,7 @@ use mlxf_bench_workflow,                only: run_bench_workflow
 use mlxf_test_fftw_tester,              only: run_all_test_fftw_tests
 use mlxf_test_bench_io_tester,          only: run_all_test_bench_io_tests
 use mlxf_test_utils_tester,             only: run_all_test_utils_tests
+use mlxf_test_random_tester,            only: run_all_test_random_tests
 use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
 implicit none
 private
@@ -163,6 +164,7 @@ contains
                 call run_suite('recovery_half', run_all_recovery_half_tests, suite, ran)
                 call run_suite('abi',           run_all_abi_tests,           suite, ran)
                 call run_suite('test_utils',    run_all_test_utils_tests,    suite, ran)
+                call run_suite('test_random',   run_all_test_random_tests,   suite, ran)
                 call run_suite('stream',        run_all_stream_tests,        suite, ran)
             case('array')
                 call run_suite('array',    run_all_array_tests,    suite, ran)

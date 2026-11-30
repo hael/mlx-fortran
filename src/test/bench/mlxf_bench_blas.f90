@@ -10,7 +10,8 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_eval, matmul, conjg, transpose, mlx_set_default_device, &
                             MLX_DEVICES
 use mlxf_test_defs,   only: BLAS_POLAR_NB, BLAS_POLAR_NR, BLAS_POLAR_N2K, BLAS_POLAR_N1
-use mlxf_test_utils,  only: set_fixed_seed, test_devices, device_name
+use mlxf_test_utils,  only: test_devices, device_name
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_reduce, only: nan_maxval
 implicit none
 private
@@ -124,19 +125,19 @@ contains
                 bc%k = n
                 bc%nb = 1
                 allocate(bc%ra(n, n), bc%rb(n, n), bc%rc(n, n), bc%rd(n, n))
-                call random_number(bc%ra)
-                call random_number(bc%rb)
+                call seeded_random(bc%ra)
+                call seeded_random(bc%rb)
             case( 'cgemm' )
                 bc%m = n
                 bc%n = n
                 bc%k = n
                 bc%nb = 1
                 allocate(re(n, n, 1), im(n, n, 1))
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 bc%ca = cmplx(re, im, real32)
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 bc%cb = cmplx(re, im, real32)
                 allocate(bc%cc(n, n, 1), bc%cd(n, n, 1))
             case default
@@ -145,13 +146,13 @@ contains
                 bc%k = BLAS_POLAR_N2K
                 bc%nb = BLAS_POLAR_N1
                 allocate(re(bc%k, bc%m, bc%nb), im(bc%k, bc%m, bc%nb))
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 bc%ca = cmplx(re, im, real32)
                 deallocate(re, im)
                 allocate(re(bc%k, bc%n, bc%nb), im(bc%k, bc%n, bc%nb))
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 bc%cb = cmplx(re, im, real32)
                 allocate(bc%cc(bc%m, bc%n, bc%nb), bc%cd(bc%m, bc%n, bc%nb))
         end select

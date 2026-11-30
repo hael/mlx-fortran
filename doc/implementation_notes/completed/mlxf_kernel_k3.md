@@ -835,14 +835,14 @@ Exit: `scripts/check_tree.sh` passes; `git status` shows paths of the file table
 | `doc/policies/toy_example_policy.md` | section 7: the second driver | 6 |
 | `doc/policies/test_environment_policy.md` | the area `kernels`; the suite `neigh` | 6 |
 | `doc/policies/binding_contract_policy.md` | the gathered product, if Phase 1 measured what it does not state | 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | sections 2a, 3 and 8 | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | sections 2a, 3 and 8 | 6 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | the row of K3 | 6 |
-| `doc/implementation_notes/planned/mlxf_mlx3d_lessons.md` | proposal 2's outcome | 6 |
+| `doc/implementation_notes/completed/mlxf_mlx3d_lessons.md` | proposal 2's outcome | 6 |
 | `doc/collaboration/apple_questions.md` | entries 32 and following | 6 |
 | `doc/implementation_notes/README.md` | the index | 6 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 6 |
 | `README.md` | the status, where it names the toys | 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_k3.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_k3.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k3_report.md` (new) | the report | 6 |
 
 ## Progress
@@ -1571,10 +1571,10 @@ its origin, the values frozen before the runs they judge, the plants' failing li
 ### Phase 6, the record (2026-11-27, 10:46 to 11:15, done)
 
 - **Files changed:**
-  - `doc/implementation_notes/planned/mlxf_kernel_families.md`: section 2a's driver, section 3's block and two of
+  - `doc/implementation_notes/completed/mlxf_kernel_families.md`: section 2a's driver, section 3's block and two of
     its open decisions answered, section 8's row K3.
   - `doc/implementation_notes/planned/mlxf_roadmap.md`: the row of K3.
-  - `doc/implementation_notes/planned/mlxf_mlx3d_lessons.md`: proposal 2's outcome.
+  - `doc/implementation_notes/completed/mlxf_mlx3d_lessons.md`: proposal 2's outcome.
   - `doc/policies/toy_example_policy.md` (section 7: the second driver), `doc/policies/test_environment_policy.md`
     (sub-suite `eul_prob_tab_neigh`, suite `neigh`), `doc/policies/binding_contract_policy.md` (the gathered
     product's bits as measured).

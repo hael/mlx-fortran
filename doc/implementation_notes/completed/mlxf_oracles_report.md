@@ -3,7 +3,7 @@
 Status, 2026-11-24: Phases 0 to 4 done on dell2, unattended. The three oracle modules are "delivered on
 dell2", not integrated: decision 8's Debug and Release builds under GNU Fortran 16.2 on the Mac are still to
 come. The plan, with the contract and one Progress entry per phase, is
-[`../planned/mlxf_oracles.md`](../planned/mlxf_oracles.md); it stays in `planned/` until the maintainer has read
+[`../completed/mlxf_oracles.md`](mlxf_oracles.md); it stays in `planned/` until the maintainer has read
 it. Base `dc3f5d7`. Rulings: none. No history entry (decision 10).
 
 ## What was learned

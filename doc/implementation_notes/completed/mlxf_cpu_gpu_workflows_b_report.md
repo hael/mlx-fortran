@@ -1,6 +1,6 @@
 # CPU and GPU workflows, Part B report: three host routes, `reproject`, `pose`, `pcg` and the full table (run `mlxf_workflows_b`)
 
-Plan: [`planned/mlxf_cpu_gpu_workflows.md`](../planned/mlxf_cpu_gpu_workflows.md) (its Progress section holds every
+Plan: [`completed/mlxf_cpu_gpu_workflows.md`](mlxf_cpu_gpu_workflows.md) (its Progress section holds every
 number with its log). Machine: the M5 Ultra, in the session, 2026-11-28 22:55 to 2026-11-29. Base: `dff8010` (ruling
 R6); nothing is committed, the change is the working tree. Diffs per phase:
 `/Users/hael/agent_runs/mlxf_workflows_b/review/phase_N.diff`. Evidence:
@@ -64,7 +64,7 @@ R7 (Phase 10's ratios within 4.6 %). Part A's report is
 Files changed against `dff8010`, none under `src/core`, `src/defs` or `build/gen`:
 `doc/algorithms/06_polar_matching.md`, `07_projection_and_insertion.md`, `08_pose_refinement.md`,
 `09_pcg_reconstruction.md`, `13_cpu_and_gpu.md`, `README.md` (the index); `README.md`; `doc/code_base_map.md`;
-`doc/implementation_notes/planned/mlxf_cpu_gpu_workflows.md`; `doc/policies/toy_example_policy.md`,
+`doc/implementation_notes/completed/mlxf_cpu_gpu_workflows.md`; `doc/policies/toy_example_policy.md`,
 `test_environment_policy.md`; `scripts/run_workflow.sh`, `workflow_summary.py`, `toy_mirror.txt`;
 `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_match.f90`; `src/test/framework/mlxf_test_defs.f90`,
 `mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90`; `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`,

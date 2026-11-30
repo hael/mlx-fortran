@@ -33,8 +33,9 @@ use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
 use mlxf_toy_polarft_workspace,  only: tail_kernel_builds, pair_kernel_builds
 use mlxf_oracle_polar,           only: polar_dft_matrix, polar_keyed_u, polar_compare_rows, polar_draws_off, &
                                        polar_report_draws, polar_memo_rows, polar_draw_row
-use mlxf_test_utils,             only: assert_true, assert_int, test_devices, device_name, set_fixed_seed, bits_equal, &
-                                       digest_bits, wait_for_go_file
+use mlxf_test_utils,             only: assert_true, assert_int, test_devices, device_name, bits_equal, digest_bits, &
+                                       wait_for_go_file
+use mlxf_test_random,            only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,            only: nan_maxval, nan_max
 implicit none
 private
@@ -606,14 +607,14 @@ contains
         d%ids     = [(r, r = 1, cs%nrefs)]
         call set_fixed_seed(seed)
         allocate(s2(nk, 2), re(cs%pftsz, nk), im(cs%pftsz, nk), d%rpool(cs%pftsz, nk, npool, 2), d%w(nk, 2))
-        call random_number(s2)
+        call seeded_random(s2)
         do h = 1, 2
             do k = 1, nk
                 d%w(k, h) = real(real(cs%kfrom + k - 1, real64) / (0.5_real64 + real(s2(k, h), real64)), real32)
             end do
             do r = 1, npool
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 do k = 1, nk
                     amp = exp(-real(k - 1, real64) / real(max(1, nk / 2), real64))
                     d%rpool(:, k, r, h) = cmplx(real(2*re(:, k) - 1, real64) * amp, real(2*im(:, k) - 1, real64) * amp, &
@@ -666,9 +667,9 @@ contains
             h        = half_of(i)
             src      = mod(7 * i, npool) + 1
             shift    = mod(13 * i, nrots)
-            call random_number(re)
+            call seeded_random(re)
             ctf = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
-            call random_number(noise)
+            call seeded_random(noise)
             d%wsq(i) = 0._real64
             do k = 1, nk
                 amp = exp(-real(k - 1, real64) / real(max(1, nk / 2), real64))
@@ -2550,13 +2551,13 @@ contains
         call set_fixed_seed(seed + 101)
         allocate(geo%uniform(3, cs%nptcls), geo%clustered(3, cs%nptcls))
         do k = 1, 4
-            call random_number(u)
+            call seeded_random(u)
             z  = 2._real64 * u(1) - 1._real64
             ph = 2._real64 * acos(-1._real64) * u(2)
             axes(:, k) = [sqrt(1._real64 - z * z) * cos(ph), sqrt(1._real64 - z * z) * sin(ph), z]
         end do
         do i = 1, cs%nptcls
-            call random_number(u)
+            call seeded_random(u)
             z  = 2._real64 * u(1) - 1._real64
             ph = 2._real64 * acos(-1._real64) * u(2)
             geo%uniform(:, i)   = [sqrt(1._real64 - z * z) * cos(ph), sqrt(1._real64 - z * z) * sin(ph), z]

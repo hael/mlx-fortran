@@ -364,7 +364,7 @@ This change, in mlx-fortran:
 | `doc/history/2026-11.md` | the entry |
 
 On the ruling (2026-11-29): the plans of ranks 2l and 2m by `doc/how2s/how2write_agent_plans.md`,
-[`mlxf_match2d_preset.md`](mlxf_match2d_preset.md) and [`mlxf_kernel_k9.md`](mlxf_kernel_k9.md), with their rows in
+[`mlxf_match2d_preset.md`](../completed/mlxf_match2d_preset.md) and [`mlxf_kernel_k9.md`](mlxf_kernel_k9.md), with their rows in
 the roadmap. Decision 10's section of the user hardening plan is written when Hans lifts the hold on rank 4 or
 earlier at his word, as the decision says.
 
@@ -379,7 +379,7 @@ earlier at his word, as the decision says.
 - 2026-11-29, M5 session, later the same day: Hans ruled decisions 1 to 11 as recommended. The plans of ranks 2l
   and 2m are drafted in the same session (section 11); decision 10's plan waits as it says.
 - 2026-11-29, M5 session, the same evening: the two plans written
-  ([rank 2l](mlxf_match2d_preset.md), [rank 2m](mlxf_kernel_k9.md)), their decisions ruled as recommended by Hans
+  ([rank 2l](../completed/mlxf_match2d_preset.md), [rank 2m](mlxf_kernel_k9.md)), their decisions ruled as recommended by Hans
   later the same evening. Checking their
   premises corrected two things here after the ruling, each marked where it stands: section 5's sentence on the
   joint solve's solver (SIMPLE's shift and joint solves run L-BFGS-B at `211c6a24d`; only `cont_view=lm` runs

@@ -537,7 +537,7 @@ Logs are under the run's `scratch/keep/` (`p0/`, `p1/`, ...); `K` below stands f
   warnings; the fast gate 9 of 9 (CTest 10.46 s); the archive's 59 members equal the checkout's (`ar t`,
   `K/p0/ar_*.txt`). Read outside `src/` by configure, build and the static gate: `CMakeLists.txt`, `cmake/*`,
   `test/` (its CMake file, the program, the consumer is not built), `scripts/` (the generator, the prototype
-  list, the gate scripts, `mlxc_parity.txt`, `toy_mirror.txt`), `doc/implementation_notes/planned/mlxf_mlxc_parity.md`
+  list, the gate scripts, `mlxc_parity.txt`, `toy_mirror.txt`), `doc/implementation_notes/completed/mlxf_mlxc_parity.md`
   (rule `parity`), every `CLAUDE.md` under `src/` and `test/` with its imports in `.github/skills/` (through the
   tracked symlink `.claude/skills`), and mlx-c's headers. `git archive` carries all of them; the static gate's
   untracked-file warning does not run there (no work tree).

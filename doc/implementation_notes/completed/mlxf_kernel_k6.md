@@ -824,14 +824,14 @@ Exit: acceptance 10 and 11.
 | `test/offstate/CMakeLists.txt` | only if a non-toy file must be named | 1 |
 | `scripts/check_toy_offstate.sh` | only with decision 15's host route: the second table | 1 |
 | `doc/collaboration/apple_questions.md` | decision 32 | 5 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | family C, row K6, section 2a row C | 5 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | family C, row K6, section 2a row C | 5 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | K6's item and decision 14's outcome | 5 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the batch, negative results | 5 |
 | `doc/policies/toy_example_policy.md` | the new toy in the toys' list | 5 |
 | `doc/policies/test_environment_policy.md` | the new sub-suites and the bench | 5 |
 | `doc/implementation_notes/README.md` | the index | 5 |
 | `doc/implementation_notes/completed/mlxf_kernel_k6_report.md` | new: the report | 5 |
-| `doc/implementation_notes/planned/mlxf_kernel_k6.md` | Progress | 0, 1, 2, 3, 4, 5 |
+| `doc/implementation_notes/completed/mlxf_kernel_k6.md` | Progress | 0, 1, 2, 3, 4, 5 |
 
 ## Progress
 
@@ -1497,7 +1497,7 @@ objects; both stay, and their file-table rows now cover Phase 4.
 Files changed: `doc/collaboration/apple_questions.md` (question 12 amended with the pull's measured cost; question 41,
 the repeatability of `scatter_add` on the GPU, which the documentation does not state; decision 32's contraction entry
 not written: the kernel's and the host's coordinates agreed bit for bit, Metal honouring an explicit `fma` and not
-contracting `a b + c`), `doc/implementation_notes/planned/mlxf_kernel_families.md` (family C's outcome and closed
+contracting `a b + c`), `doc/implementation_notes/completed/mlxf_kernel_families.md` (family C's outcome and closed
 decisions, row K6, section 2a row C), `doc/implementation_notes/planned/mlxf_roadmap.md` (rank 2's item, decision 14's
 outcome), `doc/history/2026-11.md`, `doc/policies/toy_example_policy.md` (the gridding reconstructor's host route),
 `doc/policies/test_environment_policy.md` (the four sub-suites and `bench_reconstructor`),

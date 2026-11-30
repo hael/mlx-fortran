@@ -1,8 +1,8 @@
 # The workflow `match` at 2D sizes: the dense fill, the keyed prefix and the classic reductions on a bank of classes (run `mlxf_match2d`, on the M5 Ultra)
 
-Status, 2026-11-30: delivered by run `mlxf_match2d` ([report](../completed/mlxf_match2d_preset_report.md)), rebuilt and
+Status, 2026-11-30: delivered by run `mlxf_match2d` ([report](mlxf_match2d_preset_report.md)), rebuilt and
 merged into the checkout by the M5 session and committed in `332c642`; Progress holds every phase. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3. Drafted the same
-day on the ruling of decision 5 of [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1` and
+day on the ruling of decision 5 of [the modes note](../planned/mlxf_modes_and_integration.md); committed in `afae8d1` and
 launched the same evening on Hans's go. Run `mlxf_match2d` on the M5 Ultra (30 cores, 103.1 GB,
 the only GPU and the only machine that builds the library), one run at a time, on a quiet machine. Base: the
 commit that holds this plan (the run pins its hash in Phase 0); the draft was checked against `11449a4`, and after
@@ -346,7 +346,7 @@ phrases of decision 7; nothing was added to the table.
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | rank 2l's row | 4 |
 | `doc/implementation_notes/README.md` | the index | 4 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 4 |
-| `doc/implementation_notes/planned/mlxf_match2d_preset.md` | this note: Progress | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/completed/mlxf_match2d_preset.md` | this note: Progress | 0, 1, 2, 3, 4 |
 | `doc/implementation_notes/completed/mlxf_match2d_preset_report.md` (new) | the report | 4 |
 
 Not in the table and not to be touched: everything under `src/core/`, `src/defs/`, `src/test/toys/` and
@@ -356,8 +356,8 @@ Not in the table and not to be touched: everything under `src/core/`, `src/defs/
 ## 9. The queue
 
 One run holds the M5 at a time, and this run's tables need it quiet. It competes with Part B of the
-[hybrid batch](mlxf_hybrid_workflow_batch.md) (rank 2k, at its hold) and with rank 2m
-([the polar continuous solve](mlxf_kernel_k9.md)). It shares no file with rank 2m but `mlxf_test_defs.f90`, the
+[hybrid batch](../planned/mlxf_hybrid_workflow_batch.md) (rank 2k, at its hold) and with rank 2m
+([the polar continuous solve](../planned/mlxf_kernel_k9.md)). It shares no file with rank 2m but `mlxf_test_defs.f90`, the
 index, the roadmap and the history; whichever runs second starts from the commit that holds the first's result.
 The order among the three is the maintainer's; recommended: this run first (the shortest, about a day), since its
 crossover is a number the modes note's decision 1 waits for.

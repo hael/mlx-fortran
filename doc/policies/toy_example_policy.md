@@ -90,7 +90,7 @@ points of section 7 the same day.
 ## 5. Bringing a toy in
 
 1. Its design note names the SIMPLE classes it mirrors, the methods kept, the seam and the differences
-   ([`mlxf_kernel_families.md`](../implementation_notes/planned/mlxf_kernel_families.md) for the kernel
+   ([`mlxf_kernel_families.md`](../implementation_notes/completed/mlxf_kernel_families.md) for the kernel
    families).
 2. Its plan follows `doc/how2s/how2write_agent_plans.md` and pins the SIMPLE commit it reads.
 3. The ledger gains the toy's lines in the change that adds the code.
@@ -105,7 +105,7 @@ with its submodules `_core`, `_memo`, `_block`, `_shiftmap`), its GPU workspace 
 (`mlxf_toy_polarft_workspace.f90` and its submodules) and the driver `eul_prob_tab`
 (`mlxf_toy_eul_prob_tab.f90`). No code is exempt any more: the ledger `scripts/toy_mirror.txt` lists every
 public type and binding of the three modules, and rule `mirror` holds it to the code. The toy's differences
-from SIMPLE are in [`mlxf_kernel_families.md`](../implementation_notes/planned/mlxf_kernel_families.md),
+from SIMPLE are in [`mlxf_kernel_families.md`](../implementation_notes/completed/mlxf_kernel_families.md),
 section 3. The projector of family B1 (run `mlxf_kernel_k2`, 2026-11-25: `mlxf_toy_projector` with its workspace
 and `mlxf_toy_projector_pft_batch`) was written under the policy from the start; its two mirrored module
 procedures (`fproject_polar_batch_opt`, `vol_pad2ref_pfts_opt`) brought public procedures into the ledger

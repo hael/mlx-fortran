@@ -3,7 +3,7 @@
 Status, 2026-11-24: Phases 0 to 4 done, unattended, on the Mac (Apple M5 Ultra, GNU Fortran 16.2.0) by Claude
 in the maintainer's session, in a scratch copy of the checkout: a dell2 launch needs the maintainer's commit of
 the plan, which could not be made. Base `3b3f4fd` plus the maintainer's uncommitted tree. The plan, with the
-contract and one Progress entry per phase, is [`../planned/mlxf_oracles3.md`](../planned/mlxf_oracles3.md); it
+contract and one Progress entry per phase, is [`../completed/mlxf_oracles3.md`](mlxf_oracles3.md); it
 stays in `planned/` until read. Rulings: none. No history entry (decision 10). Nothing was compared with
 SIMPLE, and the repository's own builds were not run (another job was being timed on the machine): the
 modules were built one file at a time by decision 6's recipe only.

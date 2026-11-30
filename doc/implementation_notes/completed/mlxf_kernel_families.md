@@ -1,10 +1,10 @@
 # Kernel families as toy examples: polar matching, the 3D Fourier gather and scatter, and the PCG solve
 
 Status, 2026-11-24: design note, accepted. Hans ruled the roadmap's decisions 6 to 9 on 2026-11-24
-([`mlxf_roadmap.md`](mlxf_roadmap.md)): the families are milestone 2, the order K1 to K7 is accepted, and the
+([`mlxf_roadmap.md`](../planned/mlxf_roadmap.md)): the families are milestone 2, the order K1 to K7 is accepted, and the
 PCG solve entered as family D. Each deliverable becomes its own plan before work starts. Written at
 `3a13403`, with SIMPLE read at `d354efee2`. Supersedes: examples 2 and 3 of
-[`mlxf_scientific_examples.md`](mlxf_scientific_examples.md). The fixtures and oracle design of its example
+[`mlxf_scientific_examples.md`](../planned/mlxf_scientific_examples.md). The fixtures and oracle design of its example
 3 and of its PCG problem are kept here by reference; its filter bank is deferred. Depends on: the custom Metal kernel wrapper, the n-dimensional FFTs, the gathered
 and masked matrix products, and parity Phases 2 and 3 (validated: no; roadmap ranks 1a and 1b).
 
@@ -230,7 +230,7 @@ as mirrored or as an addition with its reason):
     direction steps).
   - **Reference-side shifts:** SIMPLE's exact cells, at one ring transform per (reference, shift) and map
     shell: 30 transforms of length 364 on the maps' band (shells 2 to 31), not the 61 of the full band.
-  - **K4's outcome** (run `mlxf_kernel_k4`, [report](../completed/mlxf_kernel_k4_report.md)): both were built as
+  - **K4's outcome** (run `mlxf_kernel_k4`, [report](mlxf_kernel_k4_report.md)): both were built as
     graphs on the dense score's resident tiles and reproduce the oracle's cells to float32 rounding (6.4e-7).
     The reference-side lattice reaches 0.18 of the Fourier-Bessel form's ceiling (construction 219 us per screen
     map against 33 us: nothing is shared at the benchmark's candidates) and was removed. The particle-side lattice
@@ -242,7 +242,7 @@ as mirrored or as an addition with its reason):
     Fourier-Bessel form with its compiled graph reductions stays.
 - **A4, the cc finish and the classic reductions:** the best pair, the best k, and the first improvement in
   a keyed random order (stochastic hill climbing evaluated in full, then decided in the CPU's order).
-  **Delivered by K7 (2026-11-28, [report](../completed/mlxf_kernel_k7_report.md)), the graph forms kept, no fused
+  **Delivered by K7 (2026-11-28, [report](mlxf_kernel_k7_report.md)), the graph forms kept, no fused
   form built.** The correlation is the memoised one of SIMPLE's `gen_corrs` (no shell weight, normalised by the
   particle's raw power), the one the classic strategies reduce; the Euclidean score is `exp(-max(0, d))`. Both
   objectives on the host route (`gen_objfun_vals`) and on the device (two products and two inverse transforms for
@@ -296,7 +296,7 @@ exist.
 - Which reductions enter first: the graph forms of the best pair, the best k and the hill climb (K7); no fused
   reduction repays itself at SIMPLE's sizes.
 - The tile shapes: for the list route K3 measured bt 64 and rt 64 the fastest at the 10-degree cone and for the
-  `state` fill (fused tail; [report](../completed/mlxf_kernel_k3_report.md)).
+  `state` fill (fused tail; [report](mlxf_kernel_k3_report.md)).
 
 ## 4. Family B: the 3D Fourier gather
 
@@ -323,7 +323,7 @@ exist.
   - The optimizer runs in lockstep across particles, with its small step solved on the host in double
     precision.
 
-**B2 as built (K5, 2026-11-27; [plan](../completed/mlxf_kernel_k5.md), [report](../completed/mlxf_kernel_k5_report.md)).**
+**B2 as built (K5, 2026-11-27; [plan](mlxf_kernel_k5.md), [report](mlxf_kernel_k5_report.md)).**
 A toy `cartft_calc` (the references expanded to a full cube on the device, the batch's slots, `predict`,
 `pose_normal_terms`, `shift_normal_terms` and a batched evaluation) and a toy `cartft_pose_opt` (SIMPLE's
 transaction, run in lockstep over a batch through a resumable form of SIMPLE's `lm_solve`). The objective, gradient
@@ -334,7 +334,7 @@ a `simd_sum` tree), kept: 6.5 times faster at one process and 9 at three on the 
 particles a pass at box 160, 10,000 against 69,000 evaluations a second at one process). SIMPLE's 10 degree guard
 about the start trapped one start in eight on seeds 1 and 2 of the recovery fixture.
 
-**B1 as built (K2, 2026-11-25; [plan](mlxf_kernel_k2.md), [report](../completed/mlxf_kernel_k2_report.md)).** A toy
+**B1 as built (K2, 2026-11-25; [plan](mlxf_kernel_k2.md), [report](mlxf_kernel_k2_report.md)).** A toy
 `projector` with the `image` procedures the reprojection calls, `fproject_polar_batch_opt` and a miniature
 `vol_pad2ref_pfts_opt` on the calculator. Two forms of the gather: the graph (27 positions and weights per sample,
 one `mlx_take`, a sum), kept as the reference and the CPU path, and one fused Metal kernel with a thread per
@@ -563,7 +563,7 @@ expected to pay; that is measured before any is written.
   these boxes; the preconditioner of SIMPLE's `finalize_density_accum` on full coverage (worse iterates at 2 and 5,
   reported for SIMPLE).
 
-**K8, delivered 2026-11-25** (run `mlxf_kernel_k8`, M5 Ultra; [report](../completed/mlxf_kernel_k8_report.md)). A toy
+**K8, delivered 2026-11-25** (run `mlxf_kernel_k8`, M5 Ultra; [report](mlxf_kernel_k8_report.md)). A toy
 `reconstructor_pcg` (`src/test/mlxf_toy_reconstructor_pcg.f90`, its device state in
 `mlxf_toy_reconstructor_pcg_workspace.f90`) and the engine `pcg_solve` (`mlxf_toy_pcg_solver.f90`): one half's
 assembly from the raw packed accumulators to the shipped map, under SIMPLE's names, with the graph form only.
@@ -663,14 +663,14 @@ solution of the near-singular system either way. Reported for SIMPLE, not a K8 g
 
 | | Deliverable | Needs from the library | Exit |
 | --- | --- | --- | --- |
-| K1 | A1: the fused tail of the dense score | Metal kernel wrapper; the refactored polar toy and its baseline (roadmap rank 0b) | the polar-table checks pass on the GPU at their recorded counts; judged on the canonical driver's elapsed time against the compiled graph tail (roadmap decision 15), alone and at 3 and 6 processes. **Kept** (2026-11-25, the maintainer's ruling): 1.80 (`2500_4`) and 1.65 (`2500_1`) at one process, 1.74 at six of `2500_1`; `2500_4` at three not resolved by per-process rates (1.52 to 1.59 on the time to the last exit); +6e9 B peak per process; selectable, the default `graph` ([report](../completed/mlxf_kernel_k1_report.md)). K7's decision 27 (the same draw a SIMD group per pair, T1): not built, its ceiling on this driver 1.31 at one process of `2500_4` but 1.27 at three parts, below the 1.30 it needed there; the kept tail is unchanged ([report](../completed/mlxf_kernel_k7_report.md)) |
-| K2 | B1: the polar projection | Metal kernel wrapper; `mlx_rfftn` for the bench | the host matrix oracle and controls pass; the chained test with A passes; timed at 2,500 directions, pftsz 182, 61 shells. **Delivered** (2026-11-25, [report](../completed/mlxf_kernel_k2_report.md)): the fused gather kept (24.6 and 24.4 at one process, 5.27 and 6.30 at three from go to the last exit), the device route kept (32.5 and 35.1); the probe's outcome C by the letter, B by the diagnosis, **ruled B**; the defaults kept (graph form, host route) |
-| K3 | A2: arbitrary reference sets | `mlx_gather_mm` or `mlx_block_masked_mm` | listed pairs equal the dense kernel's; occupancy and rate reported for cone-shaped sets, with and without orientation order. **Delivered 2026-11-27, the list route and the pair-list kernel kept** ([report](../completed/mlxf_kernel_k3_report.md)): neither wrapper is used; the listed references are gathered (`mlx_gather`) into list tiles of the dense graph; on `2500_4` the route is 2.49 times faster than the dense fill with selection at the 10-degree cone and 1.84 times for the `state` fill; the pair-list kernel (a SIMD group per pair and bin) is 3.65 times faster than the route at the cone and is not built for `state`; occupancy 5 to 15 % at the cone, 67 to 80 % for `state` |
-| K4 | A3: the shift lattice and the map reductions | K1's tail | the reference-side variant reproduces the Fourier-Bessel oracle's cells; a particle-side variant passes a decision-level test frozen before timing (roadmap decision 13); the chosen variant passes the map gates; timed against milestone 1's maps at the M5 grids. **Delivered 2026-11-27, nothing kept** ([report](../completed/mlxf_kernel_k4_report.md)): both lattices reproduce the oracle's cells; the particle-side one failed the decision-level test (2 of 12 rows) and the reference-side one its ceiling (0.18); the fused map reductions gave 1.23 (below 1.30, rulings R1 and R2); the Fourier-Bessel maps with the graph reductions stay; the oracles' self-checks and the modes' shifts (`shiftmap_shifts`) were added |
-| K5 | B2: the pose objective with gradient and Gauss-Newton matrix | Metal kernel wrapper | the objective, gradient and matrix match the host oracle; planted poses are recovered; evaluations per second timed. **Delivered 2026-11-27, the fused form kept** ([report](../completed/mlxf_kernel_k5_report.md); rulings R1 to R4): the terms within about 1e-6 of the double oracle on both devices; planted poses recovered (Euclidean to 4.5e-7, the correlation within 1e-3); the fused kernel 6.53 times the graph at one process, 8.8 to 9.0 at three, 10.3 to 10.6 at six; the graph form stays the default |
+| K1 | A1: the fused tail of the dense score | Metal kernel wrapper; the refactored polar toy and its baseline (roadmap rank 0b) | the polar-table checks pass on the GPU at their recorded counts; judged on the canonical driver's elapsed time against the compiled graph tail (roadmap decision 15), alone and at 3 and 6 processes. **Kept** (2026-11-25, the maintainer's ruling): 1.80 (`2500_4`) and 1.65 (`2500_1`) at one process, 1.74 at six of `2500_1`; `2500_4` at three not resolved by per-process rates (1.52 to 1.59 on the time to the last exit); +6e9 B peak per process; selectable, the default `graph` ([report](mlxf_kernel_k1_report.md)). K7's decision 27 (the same draw a SIMD group per pair, T1): not built, its ceiling on this driver 1.31 at one process of `2500_4` but 1.27 at three parts, below the 1.30 it needed there; the kept tail is unchanged ([report](mlxf_kernel_k7_report.md)) |
+| K2 | B1: the polar projection | Metal kernel wrapper; `mlx_rfftn` for the bench | the host matrix oracle and controls pass; the chained test with A passes; timed at 2,500 directions, pftsz 182, 61 shells. **Delivered** (2026-11-25, [report](mlxf_kernel_k2_report.md)): the fused gather kept (24.6 and 24.4 at one process, 5.27 and 6.30 at three from go to the last exit), the device route kept (32.5 and 35.1); the probe's outcome C by the letter, B by the diagnosis, **ruled B**; the defaults kept (graph form, host route) |
+| K3 | A2: arbitrary reference sets | `mlx_gather_mm` or `mlx_block_masked_mm` | listed pairs equal the dense kernel's; occupancy and rate reported for cone-shaped sets, with and without orientation order. **Delivered 2026-11-27, the list route and the pair-list kernel kept** ([report](mlxf_kernel_k3_report.md)): neither wrapper is used; the listed references are gathered (`mlx_gather`) into list tiles of the dense graph; on `2500_4` the route is 2.49 times faster than the dense fill with selection at the 10-degree cone and 1.84 times for the `state` fill; the pair-list kernel (a SIMD group per pair and bin) is 3.65 times faster than the route at the cone and is not built for `state`; occupancy 5 to 15 % at the cone, 67 to 80 % for `state` |
+| K4 | A3: the shift lattice and the map reductions | K1's tail | the reference-side variant reproduces the Fourier-Bessel oracle's cells; a particle-side variant passes a decision-level test frozen before timing (roadmap decision 13); the chosen variant passes the map gates; timed against milestone 1's maps at the M5 grids. **Delivered 2026-11-27, nothing kept** ([report](mlxf_kernel_k4_report.md)): both lattices reproduce the oracle's cells; the particle-side one failed the decision-level test (2 of 12 rows) and the reference-side one its ceiling (0.18); the fused map reductions gave 1.23 (below 1.30, rulings R1 and R2); the Fourier-Bessel maps with the graph reductions stay; the oracles' self-checks and the modes' shifts (`shiftmap_shifts`) were added |
+| K5 | B2: the pose objective with gradient and Gauss-Newton matrix | Metal kernel wrapper | the objective, gradient and matrix match the host oracle; planted poses are recovered; evaluations per second timed. **Delivered 2026-11-27, the fused form kept** ([report](mlxf_kernel_k5_report.md); rulings R1 to R4): the terms within about 1e-6 of the double oracle on both devices; planted poses recovered (Euclidean to 4.5e-7, the correlation within 1e-3); the fused kernel 6.53 times the graph at one process, 8.8 to 9.0 at three, 10.3 to 10.6 at six; the graph form stays the default |
 | K6 | C: the insertion (done, run `mlxf_kernel_k6`) | `mlx_scatter_add`, `mlx_custom_kernel`; K2's probe | the toy `reconstructor` and `calc_3Drec` with a host route, the graph form (reference, CPU) and the pull with a stencil pre-pass (kept on the GPU): T1 to T6 on both devices and seeds, repeatability over repeats, invocations, batch splits and tile shapes, the host route's bits reproduced; 0.037 s a batch of 500 at n = 160, the insertion 0.7 times the atomic kernel |
-| K7 | A4: the cc finish and the classic reductions | `mlx_argpartition` or `mlx_topk` | both objectives and each reduction match the oracle. **Delivered 2026-11-28, the graph forms kept** ([report](../completed/mlxf_kernel_k7_report.md)): `gen_objfun_vals` and SIMPLE's `strategy3D_greedy`, `strategy3D_shc` with their batch owner, on the host and on the device; both objectives within 4.2e-7 of the double oracle, the reductions the oracle's exactly on both devices, repeatable over invocations; the fused pair stage's ceiling at most 1.28 and the fused reduction's 1.01, so none is built; `maxloc`, `minloc` and `mlx_take_along_dim` used, not `mlx_argpartition` |
-| K8 | D: the PCG solve | `mlx_rfftn`, `mlx_irfftn` | the operator matches the explicit matrix; the solution and true residual match host Cholesky; the termination gates pass; judged by the time to the same true residual at N = 160 and 256, with the iteration count and peak memory beside it. **Delivered 2026-11-25** (rulings R1 and R2: judged at SIMPLE's 2 and 5 iterations; [report](../completed/mlxf_kernel_k8_report.md)) |
+| K7 | A4: the cc finish and the classic reductions | `mlx_argpartition` or `mlx_topk` | both objectives and each reduction match the oracle. **Delivered 2026-11-28, the graph forms kept** ([report](mlxf_kernel_k7_report.md)): `gen_objfun_vals` and SIMPLE's `strategy3D_greedy`, `strategy3D_shc` with their batch owner, on the host and on the device; both objectives within 4.2e-7 of the double oracle, the reductions the oracle's exactly on both devices, repeatable over invocations; the fused pair stage's ceiling at most 1.28 and the fused reduction's 1.01, so none is built; `maxloc`, `minloc` and `mlx_take_along_dim` used, not `mlx_argpartition` |
+| K8 | D: the PCG solve | `mlx_rfftn`, `mlx_irfftn` | the operator matches the explicit matrix; the solution and true residual match host Cholesky; the termination gates pass; judged by the time to the same true residual at N = 160 and 256, with the iteration count and peak memory beside it. **Delivered 2026-11-25** (rulings R1 and R2: judged at SIMPLE's 2 and 5 iterations; [report](mlxf_kernel_k8_report.md)) |
 
 The order K1 to K7 is accepted (roadmap decision 7). K8 entered afterwards. It needs only the n-dimensional
 FFTs and its own files, so its proposed slot is right after K2; that slot is open to a veto. A deliverable

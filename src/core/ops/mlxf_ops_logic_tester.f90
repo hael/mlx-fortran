@@ -7,11 +7,12 @@ use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, ieee_class, ieee_value, ieee_quiet_nan, &
                                          ieee_positive_inf, ieee_negative_inf, operator(==)
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                           MLX_DTYPES, mlx_astype, mlx_isnan, mlx_isinf, mlx_isfinite, mlx_isposinf, mlx_isneginf, &
-                           mlx_isclose, mlx_allclose, mlx_array_equal, iand, ior, ieor, not, shiftl, mlx_right_shift
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, set_fixed_seed
-use mlxf_test_defs,  only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED
+use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
+                            MLX_DTYPES, mlx_astype, mlx_isnan, mlx_isinf, mlx_isfinite, mlx_isposinf, mlx_isneginf, &
+                            mlx_isclose, mlx_allclose, mlx_array_equal, iand, ior, ieor, not, shiftl, mlx_right_shift
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf_test_defs,   only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED
 implicit none
 private
 public :: run_all_ops_logic_tests
@@ -300,7 +301,7 @@ contains
         integer,        intent(in)  :: seed
         real(real64) :: u(size(x))
         call set_fixed_seed(seed)
-        call random_number(u)
+        call seeded_random(u)
         x = lo+min(hi-lo, int(real(hi-lo+1, real64)*u, int64))
     end subroutine draw_integers
 

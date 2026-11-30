@@ -21,7 +21,7 @@ on per-process passes, frozen before its rows. Details: the plan's Progress, "Ru
 Run on the M5 Ultra on 2026-11-25, 06:43 to 09:00, in the session, in a scratch copy of the maintainer's tree:
 base `1e0ae97` plus the maintainer's uncommitted working tree of 2026-11-25 (44 lines of `git status`;
 checksums in the run's `scratch/keep/phase0/base_checksums.txt`). Plan:
-[`mlxf_kernel_k1.md`](../planned/mlxf_kernel_k1.md), Phases 0 to 3 run, Phase 4 replaced by this record because
+[`mlxf_kernel_k1.md`](mlxf_kernel_k1.md), Phases 0 to 3 run, Phase 4 replaced by this record because
 the run stopped at decision 18's verdict. SIMPLE read at `d354efee2`; the rulings file stayed empty. Nothing is
 committed. Evidence: `/private/tmp/claude-501/-Users-hael--claude-spares-spare-j03Dq7/b43a4d7a-d6e9-44b1-9278-f4eb389a9694/scratchpad/k1_work/scratch/keep/phase{0,1,2,3}/`
 (below `keep/`); the journal is the run's `state/journal.md`.
@@ -199,5 +199,5 @@ three processes of 2500_4 the median ratio is 1.246 against graph rows
 whose parts drifted apart. The run stopped before decision 20 for a
 ruling. The fused form raises a process's MLX peak by about 6e9 B.
 
-Run mlxf_kernel_k1; plan doc/implementation_notes/planned/mlxf_kernel_k1.md.
+Run mlxf_kernel_k1; plan doc/implementation_notes/completed/mlxf_kernel_k1.md.
 ```

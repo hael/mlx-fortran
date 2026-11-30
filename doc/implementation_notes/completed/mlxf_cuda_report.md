@@ -4,7 +4,7 @@ A part per run: [Part A](#part-a-run-mlxf_cuda_prep-the-preparation), then [Part
 
 ## Part A, run `mlxf_cuda_prep`: the preparation
 
-Plan: [`mlxf_cuda.md`](../planned/mlxf_cuda.md), Part A, Phases 0 to 5 (its Progress holds the detail, phase by
+Plan: [`mlxf_cuda.md`](mlxf_cuda.md), Part A, Phases 0 to 5 (its Progress holds the detail, phase by
 phase). Run on dell2 (Ubuntu 26.04.1, kernel 7.0, Intel Core Ultra 7 366H, 16 CPUs, 61 GB, no GPU and no NVIDIA
 driver), 2026-11-27, 09:29 to 12:10 EST, unattended, from base `1426c10` (the plan's commit), in a copy of the
 checkout; nothing committed. One ruling, R1 (below). CUDA 12.9.1 in `/opt/cuda-12.9` (six declarations of its
@@ -193,7 +193,7 @@ doc/implementation_notes/completed/mlxf_cuda_report.md
 
 ## Part B, run `mlxf_cuda_twins`: the kept kernels' CUDA sources
 
-Plan: [`mlxf_cuda.md`](../planned/mlxf_cuda.md), Part B, Phases 10 to 12 (its Progress holds the detail, phase by
+Plan: [`mlxf_cuda.md`](mlxf_cuda.md), Part B, Phases 10 to 12 (its Progress holds the detail, phase by
 phase). Run on dell2 (the machine of Part A, no GPU and no NVIDIA driver), 2026-11-28, 07:58 to 09:22 EST,
 unattended, from base `0e9ad43` (K7 committed), in a copy of the checkout; nothing committed. No ruling was applied
 beyond the plan's. The toolchain and the prefixes are Part A's (`install-cpu`, `install-cuda-final`, read-only).

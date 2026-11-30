@@ -27,8 +27,9 @@ use mlxf_toy_reconstructor_workspace, only: pull_kernels_build
 use mlxf_toy_matcher_3drec,           only: init_state_half_rec, update_state_half_rec, write_state_half_partial, &
                                             kill_state_half_rec
 use mlxf_oracle_projection,           only: oracle_proj_stencil
-use mlxf_test_utils,                  only: assert_true, assert_int, gpu_present, set_fixed_seed, bits_equal, &
-                                            digest_bits, wait_for_go_file
+use mlxf_test_utils,                  only: assert_true, assert_int, gpu_present, bits_equal, digest_bits, &
+                                            wait_for_go_file
+use mlxf_test_random,                 only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -490,12 +491,12 @@ contains
         call set_fixed_seed(6001)
         i = 0
         do while( i < NTRIPLE )
-            call random_number(u)
+            call seeded_random(u)
             h = int(u(1) * real(2 * nyq + 1, real64)) - nyq
             k = int(u(2) * real(nyq + 1, real64)) - nyq
             if( h * h + k * k > nyq * (nyq + 1) ) cycle
             i = i + 1
-            call random_number(u)
+            call seeded_random(u)
             e = [2._real64 * PI * u(1), acos(2._real64 * u(2) - 1._real64), 2._real64 * PI * u(3)]
             r = euler_rotation(e)
             a = 1 + mod(i, 3)
@@ -588,7 +589,7 @@ contains
         allocate(num(nvox), dens(nvox), onum(nvox), odens(nvox))
         call set_fixed_seed(6002)
         do i = 1, nvox
-            call random_number(x)
+            call seeded_random(x)
             num(i)  = cmplx(2._real64 * x(1) - 1._real64, 2._real64 * x(2) - 1._real64, real32)
             dens(i) = real(x(1) * x(2), real32)
         end do
@@ -728,7 +729,7 @@ contains
         allocate(num(nvox), dens(nvox), onum(nvox), odens(nvox))
         call set_fixed_seed(6003)
         do i = 1, nvox
-            call random_number(x)
+            call seeded_random(x)
             num(i)  = cmplx(x(1), x(2), real32)
             dens(i) = real(x(2), real32)
         end do
@@ -827,7 +828,7 @@ contains
         allocate(hkeys(NKEYS), hidx(NKEYS))
         call set_fixed_seed(6004)
         do i = 1, NKEYS
-            call random_number(x)
+            call seeded_random(x)
             hkeys(i) = int(x * real(nvox, real64), int32)
         end do
         keys = mlx_astype(mlx_from(hkeys), MLX_DTYPES%uint32)

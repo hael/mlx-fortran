@@ -86,7 +86,8 @@ Rules:
              GitHub's archive of its tag, 64 hexadecimal digits), and the other places that name the pair name
              the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
-             hand, the CI's and the configure's are one pair
+             hand, the CI's and the configure's are one pair; and the script names its recipe in one line
+             RECIPE=<number>, which the configure compares with the record of a checkout's own prefix
   scriptargs a script's settings are its arguments: no shell script of the checkout's root or under scripts/
              reads an environment variable of its own. The first use of every capital name in it is a plain
              assignment (a name set by for, local or read, or by a script of the tree it sources, is its own;
@@ -177,6 +178,11 @@ Rules:
              expression: NVRTC fuses such a multiply into the add (its default, and MLX passes no option
              against it), so it is written __fmul_rn(a, b), which is never merged. Read per statement and per
              parenthesis, the contents of [...] and integer declarations (uint, int) aside
+  ownrandom  no Fortran file under src/ or test/ names the intrinsic generator (random_number, random_seed,
+             random_init): its sequence is the runtime library's, and a program does not always load the
+             compiler's own, so a seeded fixture would be other data there and its frozen tolerances would judge
+             what they were never calibrated on. Test code draws with seeded_random after set_fixed_seed
+             (src/test/framework/mlxf_test_random.f90), whose sequence its tester holds to known numbers
   xfail      the failures a CUDA session expects (CUDA_EXPECTED of mlxf_test_defs, which the test library
              counts apart on a CUDA build) may only shrink: every line is written
              expected_failure('<suite>', '<message>', <question>), is in XFAIL_LEDGER with the same question,
@@ -217,6 +223,7 @@ STATE_LEDGER = {
     'src/core/runtime/mlxf_device.f90': (1, 'the initialisation flag: error handler installed, and whether MLX can allocate'),
     'src/core/runtime/mlxf_error.f90': (1, 'the last error: MLX reports it through a C callback, read by mlx_last_error'),
     'src/core/runtime/mlxf_registry.f90': (1, 'the handle registry: one table of the live MLX objects, serials and counts'),
+    'src/test/framework/mlxf_test_random.f90': (2, 'the state of the test library\'s random sequence and whether it was seeded, in place of the intrinsic\'s hidden state'),
     'src/test/framework/mlxf_test_utils.f90': (5, 'the assertion totals and the suite and failure records of the test library'),
 }
 MAX_DUMMIES = 5
@@ -300,7 +307,7 @@ SHELL_ASSIGN = re.compile(r'(?:^|[\s;({])([A-Z][A-Z0-9_]*)\+?=')
 SHELL_DECLARE = re.compile(r'\b(?:for|local|read(?:\s+-\w+)*)\s+((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*)')
 FIND_PACKAGE = re.compile(r'\bfind_package\s*\(([^)]*)\)', re.I)
 PARITY_LEDGER = 'scripts/mlxc_parity.txt'
-PARITY_PLAN = 'doc/implementation_notes/planned/mlxf_mlxc_parity.md'
+PARITY_PLAN = 'doc/implementation_notes/completed/mlxf_mlxc_parity.md'
 PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending')
 PARITY_PHASES = range(1, 9)
 # the mlx-c release the ledger lists: the minimum; a newer one's differences are warnings, an older one fails
@@ -969,6 +976,18 @@ def check_fftw(root, files, out):
     return out
 
 
+# rule ownrandom: the intrinsic generator's names, not a longer name that holds one (mlx_random_seed)
+OWNRANDOM = re.compile(r'(?<![\w%])random_(number|seed|init)\b', re.I)
+
+
+def check_ownrandom(rel, codes, out):
+    for k, c in enumerate(codes, 1):
+        m = OWNRANDOM.search(c)
+        if m:
+            out.append('%s:%d: ownrandom: %s is the runtime library\'s generator; draw with seeded_random after '
+                       'set_fixed_seed (mlxf_test_random)' % (rel, k, m.group(0).lower()))
+
+
 NANMAX = re.compile(r'(?<![\w%])maxval\s*\(\s*abs\s*\(', re.I)
 # an assignment whose right side opens with max( and holds an abs(: the scalar accumulation of an error
 NANMAX_SCALAR = re.compile(r'=\s*max\s*\(.*(?<![\w%])abs\s*\(', re.I)
@@ -1274,6 +1293,9 @@ def check_mlxpin(root, out):
             if found != [tag]:
                 out.append('%s: mlxpin: %s is %s, and CMakeLists.txt pins %s (MLXF_%s_PINNED_VERSION): one pair '
                            'everywhere' % (rel, ref, ', '.join(found) or 'not set in the expected form', tag, key))
+    if len(re.findall(r'^RECIPE=\d+$', script, re.M)) != 1:
+        out.append('scripts/build_mlx_deps.sh: mlxpin: the recipe is one line RECIPE=<number> (the configure reads '
+                   "it and builds again a checkout's prefix of another recipe)")
     return out
 
 
@@ -2041,6 +2063,7 @@ def main():
         check_ctorexpr(rel, lines, out, tree_functions)
         check_nanmax(rel, lines, out, nanmax)
         check_kcontract(rel, lines, out)
+        check_ownrandom(rel, codes, out)
         n = len(publist_singles(codes))
         if n:
             publist[rel] = n

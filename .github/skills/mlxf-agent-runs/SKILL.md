@@ -83,7 +83,7 @@ reasonable orders of work, a finding that can be recorded and returned to, "shal
 - **One run per machine;** `arun launch` refuses a machine that is busy. The M5 is the only machine with a GPU
   and the only one that builds the library; timings need it quiet.
 - **dell2** builds plain Fortran and runs the static gate and the formatters; it cannot build the library or any
-  file that imports it (`doc/implementation_notes/planned/mlxf_dell2_bringup.md`, Progress). **dell** is the
+  file that imports it (`doc/implementation_notes/completed/mlxf_dell2_bringup.md`, Progress). **dell** is the
   maintainer's production machine: its first use in a batch is asked for in the sitting of section 1.
 - **The fence reads the plan's `### File table`.** Check it per phase before launch (arun's README, "Starting a
   run", step 3).

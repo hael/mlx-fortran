@@ -63,7 +63,7 @@ Diffs: `~/agent_runs/mlxf_m1_m5/review/phase_N.diff`.
 | 0 (`phase_0.diff`) | 2: `planned/mlxf_m1_m5.md`, `planned/mlxf_m5_preparation.md` | machine record, base builds and suites, HEAD's release gate, the launch audit |
 | 1 (`phase_1.diff`) | 1: `planned/mlxf_m1_m5.md` | SIMPLE built and gated; CPU denominators; the case and grid files |
 | 2 (`phase_2.diff`) | 1: `planned/mlxf_m1_m5.md` | dense accuracy, sweep, profile, traces, overlap, memory, verdict |
-| 3 (`phase_3.diff`) | 2: `planned/mlxf_m1_m5.md`, `planned/mlxf_fusing_note.md` | Stages A and B, retention, map verdicts, accelerated mode, traces, memory, fusing note §1a |
+| 3 (`phase_3.diff`) | 2: `planned/mlxf_m1_m5.md`, `completed/mlxf_fusing_note.md` | Stages A and B, retention, map verdicts, accelerated mode, traces, memory, fusing note §1a |
 | 4 (`phase_4.diff`) | 7 + 1 new | milestone 1's banner and summary, this note's banner, the index, history, setup-guide corrections, the follow-up's update, this report |
 
 ## 3. Decisions taken under delegation

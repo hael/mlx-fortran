@@ -147,7 +147,7 @@ SIMPLE (the loop's shape, the two constants, the one-thread rule) and what was n
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_insert_host_slabs.md` | Progress | each |
+| `doc/implementation_notes/completed/mlxf_insert_host_slabs.md` | Progress | each |
 | `doc/implementation_notes/completed/mlxf_insert_host_slabs_report.md` | the report (new) | 1 |
 | `src/test/toys/recon/` | the slab loop on the host route; the tester's byte checks | 1 |
 | `src/test/framework/mlxf_test_defs.f90` | the slab constants | 1 |

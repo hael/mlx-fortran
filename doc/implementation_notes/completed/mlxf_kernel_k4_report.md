@@ -2,7 +2,7 @@
 
 Run `mlxf_kernel_k4`, 2026-11-26 to 2026-11-27, unattended on the M5 Ultra (macOS, GPU `applegpu_g17d`, GNU Fortran
 16.2.0, MLX 0.32.4, mlx-c 0.8.0), base `90f5932f10197247baf001a1087682fc34bd353d` (rank 2g committed), everything in
-the working tree. The plan is [`planned/mlxf_kernel_k4.md`](../planned/mlxf_kernel_k4.md); its Progress section
+the working tree. The plan is [`completed/mlxf_kernel_k4.md`](mlxf_kernel_k4.md); its Progress section
 holds every phase's numbers and evidence paths (the evidence lives under
 `/Users/hael/agent_runs/mlxf_kernel_k4/scratch/keep/`). Rulings applied: the plan's decisions as recommended
 (roadmap decision 18, which rules decision 1 B), the standing ruling of roadmap decision 19 (MLX-centric), R1 (the

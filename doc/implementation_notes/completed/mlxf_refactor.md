@@ -376,7 +376,7 @@ Exit: acceptance 9 and 10; `git status` shows paths of the file table only.
 | `doc/implementation_notes/README.md` | the index | 7 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 7 |
 | `README.md` | the layout | 7 |
-| `doc/implementation_notes/planned/mlxf_refactor.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 6, 7 |
+| `doc/implementation_notes/completed/mlxf_refactor.md` | this note: Progress | 0, 1, 2, 3, 4, 5, 6, 7 |
 | `doc/implementation_notes/completed/mlxf_refactor_report.md` | new: the report | 7 |
 
 ## Progress

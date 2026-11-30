@@ -1,6 +1,6 @@
 # K6 report: the insertion of particle planes into the Fourier volume (run `mlxf_kernel_k6`)
 
-Plan: [`planned/mlxf_kernel_k6.md`](../planned/mlxf_kernel_k6.md) (its Progress section holds every number with its
+Plan: [`completed/mlxf_kernel_k6.md`](mlxf_kernel_k6.md) (its Progress section holds every number with its
 log). Machine: the M5 Ultra, in the session, 2026-11-27. Base: `913f560` (K5 committed); nothing is committed, the
 change is the working tree. Diffs per phase: `/Users/hael/agent_runs/mlxf_kernel_k6/review/phase_N.diff`.
 Rulings of the run (`spec/rulings.md`): R1 and R4 (Hans: the ceilings of T1, T5, T2 and T3), R2 and R3 (the

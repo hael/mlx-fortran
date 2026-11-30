@@ -11,7 +11,7 @@ use mlxf_test_defs,         only: PROJ_TIE_MARGIN, INSERT_PROBE_SEED, FIXTURE_CO
 use mlxf_oracle_gridding,   only: oracle_grid_plane, oracle_grid_lattice
 use mlxf_oracle_projection, only: oracle_proj_stencil
 use mlxf_test_reduce,       only: nan_maxval
-use mlxf_test_utils,        only: set_fixed_seed
+use mlxf_test_random,       only: set_fixed_seed, seeded_random
 implicit none
 
 public :: disc_pixels, fill_pixels, drop_ties, oracle_case, seeded_case, oracle_insert, coordinate_floor
@@ -156,7 +156,7 @@ contains
         call set_fixed_seed(s0 + n + merge(1, 0, one))
         do p = 1, np
             if( p == 1 .or. .not. one )then
-                call random_number(u)
+                call seeded_random(u)
                 e   = [360._real64 * u(1), acos(2._real64 * u(2) - 1._real64) * 180._real64 / PI, 360._real64 * u(3)]
                 r1  = rot_z(e(1))
                 r2  = rot_y(e(2))
@@ -166,11 +166,11 @@ contains
             else
                 cs%rot(:, :, p) = cs%rot(:, :, 1)
             endif
-            call random_number(ws)
+            call seeded_random(ws)
             cs%omega(p) = real(0.5_real64 + ws, real32)
-            call random_number(re)
-            call random_number(im)
-            call random_number(qq)
+            call seeded_random(re)
+            call seeded_random(im)
+            call seeded_random(qq)
             cs%oc(:, :, p) = (0._real64, 0._real64)
             cs%oq(:, :, p) = 0._real64
             do k = -nyq, 0

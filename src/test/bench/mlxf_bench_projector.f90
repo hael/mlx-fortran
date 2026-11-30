@@ -22,7 +22,8 @@ use mlxf_toy_projector,           only: projector
 use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
 use mlxf_toy_projector_workspace, only: gather_kernel_builds
 use mlxf_oracle_projection,       only: oracle_proj_stencil, oracle_proj_edge_gather, oracle_proj_edge_index
-use mlxf_test_utils,              only: assert_true, set_fixed_seed, digest_bits, wait_for_go_file
+use mlxf_test_utils,              only: assert_true, digest_bits, wait_for_go_file
+use mlxf_test_random,             only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,             only: nan_maxval
 implicit none
 private
@@ -238,7 +239,7 @@ contains
         call set_fixed_seed(7919 * seed)
         do b = 1, NBLOBS
             do
-                call random_number(u)
+                call seeded_random(u)
                 c(:, b) = (2._real64 * u(1:3) - 1._real64) * BLOB_RADIUS
                 sig(b)  = BLOB_SIG(1) + (BLOB_SIG(2) - BLOB_SIG(1)) * u(4)
                 amp(b)  = BLOB_AMP(1) + (BLOB_AMP(2) - BLOB_AMP(1)) * u(5)
@@ -265,7 +266,7 @@ contains
                 do i = 1, BOX_CROP
                     x = real([i, j, h] - 1 - BOX_CROP / 2, real64)
                     if( sum(x**2) <= BLOB_RADIUS**2 )then
-                        call random_number(u(1))
+                        call seeded_random(u(1))
                         w(i, j, h) = w(i, j, h) + PARITY_NOISE * (2._real64 * u(1) - 1._real64)
                     endif
                 end do
@@ -385,15 +386,15 @@ contains
         real(real64) :: w(NK, 2)
         integer      :: i, k
         call set_fixed_seed(104729 * seed)
-        call random_number(s2)
+        call seeded_random(s2)
         do k = 1, NK
             w(k, :) = real(KFROM + k - 1, real64) / (0.5_real64 + real(s2(k, :), real64))
         end do
         call pftc%set_sigma2_weights(w)
         call pftc%reallocate_ptcls(2 * NPTCL_HALF, [(i, i = 1, 2 * NPTCL_HALF)])
         do i = 1, 2 * NPTCL_HALF
-            call random_number(re)
-            call random_number(im)
+            call seeded_random(re)
+            call seeded_random(im)
             call pftc%set_eo(i, mod(i, 2) == 1)
             call pftc%set_ptcl_pft(i, cmplx(2._real32 * re - 1._real32, 2._real32 * im - 1._real32, real32))
         end do

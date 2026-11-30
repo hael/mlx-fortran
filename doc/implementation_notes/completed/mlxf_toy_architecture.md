@@ -1,7 +1,7 @@
 # The polar toy as a miniature of SIMPLE's `polarft_calc` (run `mlxf_toy_arch`, on the M5 Ultra)
 
 Status, 2026-11-24: delivered in the working tree by run `mlxf_toy_arch` (Phases 0 to 4, Progress below;
-[report](../completed/mlxf_toy_architecture_report.md)); awaits the maintainer's read. Planned the same day as
+[report](mlxf_toy_architecture_report.md)); awaits the maintainer's read. Planned the same day as
 the roadmap's rank 0b. The maintainer told the batch to proceed, so decisions 1 to
 14 stand as recommended and any of them may be overturned at the review. Base: the maintainer's commit of
 parity's Phases 2 and 3 and of this note (the run records its HEAD); the code this note was checked against is
@@ -285,12 +285,12 @@ file-table paths.
 | `scripts/toy_mirror.txt` (new) | the mirror ledger | 1, 2, 3 |
 | `scripts/check_rules.py` | rule `mirror`; the arity exemption | 1 |
 | `doc/policies/toy_example_policy.md` | section 6 | 4 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | section 2a; family A's differences | 4 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | section 2a; family A's differences | 4 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | the rank 0b row | 4 |
 | `doc/implementation_notes/README.md` | the index | 4 |
 | `doc/history/2026-11.md` | the entry | 4 |
 | `README.md` | the status, where it names the kernels | 4 |
-| `doc/implementation_notes/planned/mlxf_toy_architecture.md` | this note: Progress, decision 12's rows | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/completed/mlxf_toy_architecture.md` | this note: Progress, decision 12's rows | 0, 1, 2, 3, 4 |
 | `doc/implementation_notes/completed/mlxf_toy_architecture_report.md` (new) | the report | 4 |
 
 ## Progress
@@ -769,7 +769,7 @@ file was empty. No source file changed in this phase: the baseline ran on Phase 
 are under `/Users/hael/agent_runs/mlxf_toy_arch/scratch`.
 
 **Files changed.** `doc/policies/toy_example_policy.md` (section 6),
-`doc/implementation_notes/planned/mlxf_kernel_families.md` (section 2a's row for family A; in section 3 "What
+`doc/implementation_notes/completed/mlxf_kernel_families.md` (section 2a's row for family A; in section 3 "What
 exists", "The seam" and "Differences from SIMPLE"), `doc/implementation_notes/planned/mlxf_roadmap.md` (the
 rank 0b row), `doc/implementation_notes/README.md` (the index), `doc/history/2026-11.md` (the entry),
 `README.md` (the status and the table's row for `src/test/`),

@@ -2,7 +2,7 @@
 
 Status, 2026-11-24: completed delivery record at `26387c1`. Phase 0's ledger/probes and Phase 1's
 65 elementwise wrappers are delivered; 274 entries remain pending. Phases 2–9 remain in
-[the active parity plan](../planned/mlxf_mlxc_parity.md), with the Phase 3 review hold unchanged.
+[the active parity plan](mlxf_mlxc_parity.md), with the Phase 3 review hold unchanged.
 
 The original phase instructions and Progress follow. Base measurements, Phase 1a calibration and
 rulings R1–R4 remain authoritative for the continuing run. In particular, its build/gate timing limits
@@ -111,7 +111,7 @@ conventions: decision 6's name, and decision 8's one-based, unchecked indices. P
 
 - *Machine and base.* FWM-S116118, the M2 Ultra (24 cores, 192 GB, macOS 26.7.3), Homebrew GFortran 16.2.0
   (`gfortran-16`), CMake 4.2.1, Homebrew MLX 0.32.4 and mlx-c 0.8.0. HEAD `4706ecb2b8e1a4f77c8e9b67753a66e62b3c3b47`;
-  launch `git status --short`: ` M doc/history/2026-11.md`, ` M doc/implementation_notes/planned/mlxf_mlxc_parity.md`,
+  launch `git status --short`: ` M doc/history/2026-11.md`, ` M doc/implementation_notes/completed/mlxf_mlxc_parity.md`,
   ` M src/core/array/mlxf_array.f90`, ` M src/core/array/mlxf_array_tester.f90`, the four launch edits of
   ruling R2 (decision 25 and the file table here, Codex's history entry, a one-line use-block alignment in the
   two array files). The run keeps them and builds on them.

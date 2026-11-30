@@ -444,7 +444,7 @@ derivatives are per unit of the padded lattice.
 | `src/test/mlxf_oracle_polar_shiftmap.f90` (new) | the shift map | 2, 3 (a comment; row extended by the run) |
 | `src/test/mlxf_oracle_pose.f90` (new) | the pose objective and its reference solve | 3 |
 | `src/test/mlxf_oracle_dft.f90` | only to export a helper two oracles would otherwise copy, its checks rerun | 1, 2, 3 |
-| `doc/implementation_notes/planned/mlxf_oracles2.md` | this note: Progress | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/completed/mlxf_oracles2.md` | this note: Progress | 0, 1, 2, 3, 4 |
 | `doc/implementation_notes/completed/mlxf_oracles2_report.md` (new) | the report | 4 |
 
 ## Progress

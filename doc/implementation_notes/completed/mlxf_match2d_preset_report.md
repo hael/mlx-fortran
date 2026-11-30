@@ -1,6 +1,6 @@
 # Report: the workflow `match` at 2D sizes (run `mlxf_match2d`, the M5 Ultra, 2026-11-29 to 30)
 
-The plan is [`planned/mlxf_match2d_preset.md`](../planned/mlxf_match2d_preset.md); its Progress section holds every
+The plan is [`completed/mlxf_match2d_preset.md`](mlxf_match2d_preset.md); its Progress section holds every
 phase's detail, log path and number. Base `afae8d1`; nothing committed; the phases' diffs are
 `~/agent_runs/mlxf_match2d/review/phase_0.diff` to `phase_4.diff`. Every number is a toy's, on the M5 Ultra; none is
 SIMPLE's. Raw records: `~/agent_runs/mlxf_match2d/scratch/keep/` (outs `wf_phase0`, `wf_phase1`, `wf_phase1_final`,
@@ -209,5 +209,5 @@ src/test/bench/mlxf_bench_workflow_match.f90, scripts/run_workflow.sh, scripts/w
 README.md, doc/policies/test_environment_policy.md, doc/algorithms/06_polar_matching.md,
 doc/algorithms/13_cpu_and_gpu.md, doc/implementation_notes/planned/mlxf_modes_and_integration.md,
 doc/implementation_notes/planned/mlxf_simple_crossings.md,
-doc/implementation_notes/planned/mlxf_match2d_preset.md
+doc/implementation_notes/completed/mlxf_match2d_preset.md
 ```

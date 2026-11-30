@@ -1,6 +1,6 @@
 # Report of run `mlxf_toy_layout`: the polar toys on SIMPLE's memo layout (roadmap rank 2e)
 
-Plan: [`mlxf_toy_layout.md`](../planned/mlxf_toy_layout.md) (its Progress holds the detail, phase by phase). Run on
+Plan: [`mlxf_toy_layout.md`](mlxf_toy_layout.md) (its Progress holds the detail, phase by phase). Run on
 the M5 Ultra, 2026-11-26, 15:15 to 17:10, unattended, from base `6a1a03e` (run `mlxf_refactor`'s result), in
 a copy of the checkout; nothing committed. SIMPLE read at `28c753993` (and `d354efee2`) through `git show` and
 `git grep` only; nothing of SIMPLE copied. Evidence paths are under the run's `scratch/keep/`; the diffs are the

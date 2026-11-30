@@ -1,6 +1,6 @@
 # The toy reconstructor's CPU insertion threaded over the batch: the report
 
-The report of the plan `planned/mlxf_insert_host_slabs.md` (run `mlxf_insert_slabs`, 2026-11-28, 18:51 to 20:12,
+The report of the plan `completed/mlxf_insert_host_slabs.md` (run `mlxf_insert_slabs`, 2026-11-28, 18:51 to 20:12,
 M5 Ultra, 30 cores, unattended). The base is `4dca8bf` with the maintainer's formatter pass, the tree of `0cd773f`
 (rulings R1 and R2); the run committed nothing. The detail of each phase, with every log path, is in the plan's
 Progress section; the diffs per phase are in `/Users/hael/agent_runs/mlxf_insert_slabs/review/`. Paths below are
@@ -179,7 +179,7 @@ Changed: `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `src/test/toys/recon/
 `src/test/framework/mlxf_test_defs.f90`, `src/test/bench/mlxf_bench_workflow_insert.f90`, `scripts/toy_mirror.txt`,
 `doc/policies/toy_example_policy.md`, `doc/algorithms/07_projection_and_insertion.md`,
 `doc/algorithms/12_determinism.md`, `doc/algorithms/13_cpu_and_gpu.md`, `doc/history/2026-11.md`,
-`doc/implementation_notes/planned/mlxf_insert_host_slabs.md`.
+`doc/implementation_notes/completed/mlxf_insert_host_slabs.md`.
 
 New: `doc/implementation_notes/completed/mlxf_insert_host_slabs_report.md` (this report).
 

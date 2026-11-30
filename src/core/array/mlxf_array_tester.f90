@@ -2,17 +2,18 @@
 module mlxf_array_tester
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_f_pointer
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
-use mlxf_c_array,    only: mlxc_array_ndim, mlxc_array_shape
-use mlxf_c_ops,      only: mlxc_transpose
-use mlxf,            only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, MLX_DTYPES, mlx_from, mlx_to, &
-                           mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, mlx_synchronize, &
-                           mlx_clear_cache, mlx_active_memory, mlx_live_count, mlx_is_live, mlx_last_error, &
-                           mlx_default_device, mlx_set_default_device, exp, sum, sqrt, reshape, transpose, matmul, &
-                           mlx_rfft, mlx_irfft
-use mlxf_registry,   only: registry_stale_releases
-use mlxf_array,      only: mlxf_handle
-use mlxf_calls,      only: mlxf_unary
-use mlxf_test_utils, only: assert_true, assert_int, bits_equal, test_devices, device_name, set_fixed_seed
+use mlxf_c_array,     only: mlxc_array_ndim, mlxc_array_shape
+use mlxf_c_ops,       only: mlxc_transpose
+use mlxf,             only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, MLX_DTYPES, mlx_from, mlx_to, &
+                            mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, mlx_synchronize, &
+                            mlx_clear_cache, mlx_active_memory, mlx_live_count, mlx_is_live, mlx_last_error, &
+                            mlx_default_device, mlx_set_default_device, exp, sum, sqrt, reshape, transpose, matmul, &
+                            mlx_rfft, mlx_irfft
+use mlxf_registry,    only: registry_stale_releases
+use mlxf_array,       only: mlxf_handle
+use mlxf_calls,       only: mlxf_unary
+use mlxf_test_utils,  only: assert_true, assert_int, bits_equal, test_devices, device_name
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -286,7 +287,7 @@ contains
         integer, intent(in) :: n
         real(real32) :: x(n)
         real(real64) :: r(n)
-        call random_number(r)
+        call seeded_random(r)
         x = transfer(int(r * 4294967295._real64 - 2147483648._real64, int32), x)
     end function random_r32
 
@@ -294,7 +295,7 @@ contains
         integer, intent(in) :: n
         integer(int64) :: k(n)
         real(real64)   :: r(n)
-        call random_number(r)
+        call seeded_random(r)
         k = ieor(ishft(int(r * 2._real64**31, int64), 33), int(r * 2._real64**52, int64))
     end function random_i64
 

@@ -16,7 +16,8 @@ use mlxf_test_defs,             only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_FA
 use mlxf_toy_polarft_calc,      only: keyed_variate
 use mlxf_toy_polarft_workspace, only: pair_kernel_builds
 use mlxf_oracle_polar,          only: polar_compare_rows, polar_draws_off, polar_keyed_u
-use mlxf_test_utils,            only: set_fixed_seed, bits_equal
+use mlxf_test_utils,            only: bits_equal
+use mlxf_test_random,           only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,           only: nan_max
 use mlxf_test_fftw,             only: fftw_available
 implicit none
@@ -48,15 +49,15 @@ contains
         call set_fixed_seed(WORKFLOW_MATCH_SEED)
         allocate(s2(nk, 2), re(cfg%ws%pftsz, nk), im(cfg%ws%pftsz, nk), pool(cfg%ws%pftsz, nk, npool, 2), &
             &self%w(nk, 2))
-        call random_number(s2)
+        call seeded_random(s2)
         do h = 1, 2
             do k = 1, nk
                 self%w(k, h) = real(real(real(cfg%ws%kfrom + k - 1, real64) / (0.5_real64 + real(s2(k, h), real64)), &
                     &real32), real64)
             end do
             do r = 1, npool
-                call random_number(re)
-                call random_number(im)
+                call seeded_random(re)
+                call seeded_random(im)
                 do k = 1, nk
                     amp = exp(-real(k - 1, real64) / real(max(1, nk / 2), real64))
                     pool(:, k, r, h) = cmplx(real(2 * re(:, k) - 1, real64) * amp, real(2 * im(:, k) - 1, real64) * &
@@ -138,8 +139,8 @@ contains
             src   = mod(7 * g, size(pool, 3)) + 1
             shift = mod(13 * g, nrots)
             call set_fixed_seed(WORKFLOW_MATCH_SEED + g)
-            call random_number(re)
-            call random_number(noise)
+            call seeded_random(re)
+            call seeded_random(noise)
             self%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
             do k = 1, nk
                 amp = exp(-real(k - 1, real64) / real(max(1, nk / 2), real64))

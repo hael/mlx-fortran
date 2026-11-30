@@ -10,8 +10,9 @@ use mlxf,             only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_
                             mlx_eval, mlx_slice, mlx_set_default_device, mlxf_runtime_description, exp
 use mlxf_test_defs,   only: USER_COST_TOL
 use mlxf_test_reduce, only: nan_maxval
-use mlxf_test_utils,  only: test_devices, device_name, set_fixed_seed, begin_test_suite, end_test_suite, assert_true, &
-                            assert_int, bits_equal
+use mlxf_test_utils,  only: test_devices, device_name, begin_test_suite, end_test_suite, assert_true, assert_int, &
+                            bits_equal
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -52,7 +53,7 @@ contains
         real(real64)    :: t(0:REPEATS), w, ref(NSMALL)
         integer         :: rep, k, step
         call set_fixed_seed(31)
-        call random_number(x)
+        call seeded_random(x)
         ! the host recurrence uses the same representable coefficients in double precision
         ref = real(x, real64)
         do step = 1, NSTEP
@@ -100,7 +101,7 @@ contains
         real(real64)    :: t(0:REPEATS), w
         integer         :: rep, i
         call set_fixed_seed(32)
-        call random_number(x)
+        call seeded_random(x)
         b = mlx_from(x)
         call mlx_eval(b)
         do rep = 0, REPEATS
@@ -184,7 +185,7 @@ contains
         real(real64)                 :: t(0:REPEATS), w, cold, ref(NSMALL)
         integer                      :: rep, k, i, st
         call set_fixed_seed(33)
-        call random_number(x)
+        call seeded_random(x)
         ref = exp(real(x, real64))*2._real64+1._real64
         a = mlx_from(x)
         call mlx_eval(a)

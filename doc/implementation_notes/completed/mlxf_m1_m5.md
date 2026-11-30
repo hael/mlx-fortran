@@ -344,7 +344,7 @@ nthr=30`, plus the keys named below. Full precision unless stated.
    transient full-half staging (16 · nrots · band shells · half particles bytes). Reconcile.
 8. (deferrable) The verdict graph once each with `widths=quarter`, `widths=none` and `evidence=1`, labelled
    synthetic, with no CPU ratio.
-9. Refresh [the fusing note](../planned/mlxf_fusing_note.md) from the final requested-output profile: which stages
+9. Refresh [the fusing note](mlxf_fusing_note.md) from the final requested-output profile: which stages
    dominate, and which remain kernel candidates. No speedup is assumed.
 
 Exit: Stage A complete with two clean invocations per graph; retention per decision 7 with its numbers;
@@ -378,7 +378,7 @@ passes; no file outside the table.
 | `doc/implementation_notes/completed/mlxf_milestone1_report.md` (new) | milestone 1's report, arun's review report | 4 |
 | `doc/implementation_notes/planned/mlxf_milestone1.md` | Progress entry and status banner | 4 |
 | `doc/implementation_notes/planned/mlxf_m5_preparation.md` | the launch audit's Progress entry | 0, 4 |
-| `doc/implementation_notes/planned/mlxf_fusing_note.md` | the fresh profile and remaining candidates | 3 |
+| `doc/implementation_notes/completed/mlxf_fusing_note.md` | the fresh profile and remaining candidates | 3 |
 | `doc/implementation_notes/README.md` | the index row | 4 |
 | `doc/how2s/how2set_up_dev.md` | M5 setup corrections, if needed | 0, 4 |
 | `doc/collaboration/apple_questions.md` | questions met, if any | each |
@@ -665,7 +665,7 @@ Machine: the M5 Ultra as in Phase 0. Sources: mlx-fortran `4706ecb2b8e1a4f77c8e9
 Release base tree), SIMPLE `0a8b0903eee151700305399e8e3ff53c2c21caae` (Phase 1's rows). Inputs `$C`
 (`90a974fa…f1d9`) and `$G` (`aa05ca27…2eca`; its `maps_per_s_t24` holds Phase 1's two 30-thread rates, and
 the rows' `cpu_maps_per_s` is the faster of them). Rulings: none. Files changed: this note (Progress) and
-[the fusing note](../planned/mlxf_fusing_note.md) (status and a new section 1a). Evidence under `keep/phase3_runs/` (one
+[the fusing note](mlxf_fusing_note.md) (status and a new section 1a). Evidence under `keep/phase3_runs/` (one
 directory per invocation, with `sidecar.txt`, `samples.tsv`, `/usr/bin/time -l`) and `keep/phase3_logs/`
 (the driver scripts `stage{A,B,C}.sh`, `mem_regions.sh`, `summarize_maps.py` and its outputs
 `stage{A,B}_summary.txt`). **All 35 timed invocations are clean at their first attempt** (largest
@@ -850,7 +850,7 @@ Files changed:
 
    MLX questions: none. Every trace matched decision 11's expectation, so `apple_questions.md` is unchanged.
 5. `scripts/check_tree.sh` passes in the repository copy. `git status` shows only files in the table: the
-   seven above and `planned/mlxf_fusing_note.md` (Phase 3).
+   seven above and `completed/mlxf_fusing_note.md` (Phase 3).
 
 Exit: the report exists and cites every entry; milestone 1's Progress and banner; history; the static gate
 passes; no file outside the table. Neither plan is moved (decision 13).

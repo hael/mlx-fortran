@@ -1,6 +1,6 @@
 # Run `mlxf_kernel_k3`: arbitrary reference sets for polar matching (A2), report
 
-Run of [the K3 plan](../planned/mlxf_kernel_k3.md) on the M5 Ultra, in the session, 2026-11-27, in the working
+Run of [the K3 plan](mlxf_kernel_k3.md) on the M5 Ultra, in the session, 2026-11-27, in the working
 tree at base `07b86bc` (nothing committed). The plan's Progress section holds every number with its origin and log;
 this report is the summary to read in one sitting. Each phase's diff is in the run's review directory
 (`~/agent_runs/mlxf_kernel_k3/review/phase_N.diff`), the cumulative diff in `full_after_N.diff`.

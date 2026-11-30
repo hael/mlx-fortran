@@ -29,7 +29,8 @@ use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
 use mlxf_cartft_fixture,       only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
                                      cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
 use mlxf_oracle_pose,          only: oracle_pose_problem
-use mlxf_test_utils,           only: assert_true, set_fixed_seed, digest_bits, wait_for_go_file
+use mlxf_test_utils,           only: assert_true, digest_bits, wait_for_go_file
+use mlxf_test_random,          only: set_fixed_seed, seeded_random
 use mlxf_test_reduce,          only: nan_maxval
 implicit none
 private
@@ -271,7 +272,7 @@ contains
         call set_fixed_seed(6271 * seed)
         do b = 1, NBLOBS
             do
-                call random_number(u)
+                call seeded_random(u)
                 c(:, b) = (2._real64 * u(1:3) - 1._real64) * BLOB_RADIUS
                 sig(b)  = BLOB_SIG(1) + (BLOB_SIG(2) - BLOB_SIG(1)) * u(4)
                 amp(b)  = BLOB_AMP(1) + (BLOB_AMP(2) - BLOB_AMP(1)) * u(5)
@@ -314,7 +315,7 @@ contains
         cfg%set_ref_s = clock_s() - t0
         call set_fixed_seed(15485863 * cfg%seed)
         allocate(dat%ctf(-b2:b2, -b2:b2), dat%sigma2(KFROM:KTO, 2), source=1._real32)
-        call random_number(u)
+        call seeded_random(u)
         do k = -b2, b2
             do h = -b2, b2
                 dat%ctf(h, k) = real(-sin(0.3_real64 + u(1) + (20._real64 + 10._real64 * u(2)) * real(h * h + k * k, &
@@ -326,11 +327,11 @@ contains
         allocate(dat%rot(3, 3, CARTFT_BENCH_POOL), dat%shift(2, CARTFT_BENCH_POOL), pred(-b2:b2, -b2:b2))
         do i = 1, CARTFT_BENCH_POOL
             dat%half(i) = 1 + modulo(i - 1, 2)
-            call random_number(u)
+            call seeded_random(u)
             q = [sqrt(1._real64 - u(1)) * sin(2._real64 * PI * u(2)), sqrt(1._real64 - u(1)) * cos(2._real64 * PI * u(2)), &
                 &sqrt(u(1)) * sin(2._real64 * PI * u(3)), sqrt(u(1)) * cos(2._real64 * PI * u(3))]
             dat%rot0(:, :, i) = quaternion_matrix(q)
-            call random_number(u)
+            call seeded_random(u)
             dat%shift0(:, i) = PLANT_SHIFT * (2._real64 * u(1:2) - 1._real64)
             call calc%predict(1, dat%half(i) == 1, dat%rot0(:, :, i), dat%shift0(:, i), pred)
             pw = 0._real64
@@ -346,12 +347,12 @@ contains
             sigma = sqrt(CARTFT_BENCH_NOISE * pw / real(max(n, 1), real64) / 2._real64)
             call add_noise(pred, sigma)
             dat%obs(:, :, i) = pred
-            call random_number(u)
+            call seeded_random(u)
             axis = 2._real64 * u(1:3) - 1._real64
             axis = axis / norm2(axis)
             ang  = CARTFT_BENCH_START_DEG * PI / 180._real64 * u(4)
             dat%rot(:, :, i) = right_increment_rotation(dat%rot0(:, :, i), ang * axis)
-            call random_number(u)
+            call seeded_random(u)
             dat%shift(:, i) = dat%shift0(:, i) + CARTFT_BENCH_START_PX * u(1) * [cos(2._real64 * PI * u(2)), &
                               &sin(2._real64 * PI * u(2))]
         end do
@@ -368,7 +369,7 @@ contains
         do k = -b2, b2
             do h = 0, b2
                 if( h == 0 .and. k < 0 ) cycle
-                call random_number(u)
+                call seeded_random(u)
                 u(1) = max(u(1), tiny(1._real64))
                 nz   = sigma * sqrt(-2._real64 * log(u(1))) * cmplx(cos(2._real64 * PI * u(2)), sin(2._real64 * PI * u(2)), &
                        &real64)

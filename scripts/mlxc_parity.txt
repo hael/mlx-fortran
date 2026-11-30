@@ -1,5 +1,5 @@
 # mlxc_parity.txt -- the parity ledger: every function of mlx-c 0.8.0, one line each, and what mlx-fortran does
-# with it (doc/implementation_notes/planned/mlxf_mlxc_parity.md, decision 5). scripts/check_rules.py, rule
+# with it (doc/implementation_notes/completed/mlxf_mlxc_parity.md, decision 5). scripts/check_rules.py, rule
 # `parity`, checks it against the headers and the library on every static gate.
 #
 #     <mlx-c name>  <class>  <Fortran name, or the reason>

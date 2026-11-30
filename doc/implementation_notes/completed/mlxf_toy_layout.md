@@ -475,8 +475,8 @@ Exit: the gates pass; `git status` shows paths of the file table only; the repor
 | `test/offstate/mlxf_offstate_exec.f90` | a call site, if needed | 1, 2 |
 | `scripts/toy_mirror.txt` | lines of decisions 4, 5, 10; the pin | 1, 2, 3 |
 | `doc/code_base_map.md` (the code-base map of 2d; the static gate checks it, Phase 0) | regenerated when a `!@descr:` line changes | 1, 2, 3 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | section 3 and the seam paragraph | 3 |
-| `doc/implementation_notes/planned/mlxf_toy_layout.md` | Progress | 0, 1, 2, 3, 4, 5 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | section 3 and the seam paragraph | 3 |
+| `doc/implementation_notes/completed/mlxf_toy_layout.md` | Progress | 0, 1, 2, 3, 4, 5 |
 | `doc/implementation_notes/completed/mlxf_toy_layout_report.md` (new) | the report | 5 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | row 2e | 5 |
 | `doc/implementation_notes/README.md` | the index | 5 |

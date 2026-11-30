@@ -14,7 +14,7 @@ a scratch copy of the working tree, nothing committed. Sections 1 to 7 are the r
 
 Status, 2026-11-24: delivered in the working tree, nothing committed. Base `8305556`, the M5 Ultra. The run
 ends at the hold after Phase 3. The detail is in the Progress section of
-[the plan](../planned/mlxf_mlxc_parity.md); the diffs are `/Users/hael/agent_runs/mlxf_parity/review/phase_2.diff`
+[the plan](mlxf_mlxc_parity.md); the diffs are `/Users/hael/agent_runs/mlxf_parity/review/phase_2.diff`
 and `phase_3.diff`.
 
 ## 1. What was learned

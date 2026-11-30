@@ -396,7 +396,7 @@ and what is left open.
 
 | File | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_cpu_gpu_workflows.md` | Progress only | each |
+| `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows.md` | Progress only | each |
 | `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_a_report.md`, `doc/implementation_notes/completed/mlxf_cpu_gpu_workflows_b_report.md` | new: the reports | 4, 14 |
 | `doc/algorithms/` (folder) | new page 13; its line in the folder's index; one pointing line in pages 06 to 09 | 4, 14 |
 | `README.md` | the section on comparing the CPU and the GPU | 4, 14 |

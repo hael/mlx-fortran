@@ -45,6 +45,18 @@ a rounding miss of the library, and a tolerance is never the way out. Rule `xfai
 holds every line to its own ledger, to an open question and to a message a tester has. `unit_core
 suite=test_utils` tests which assertion a list owns.
 
+**Random numbers are the test library's own.** A seeded fixture and the tolerances frozen on it are valid only
+where the same numbers are drawn. The intrinsic `random_number` draws from the Fortran runtime library the program
+loads, which is not always the compiler's own: a program built with Red Hat's `gcc-toolset` runs on the system's
+`libgfortran` (GCC 8.5 on Red Hat 8), whose generator is another one, so every seeded fixture is other data there.
+Test code therefore draws with `seeded_random` after `set_fixed_seed` (`src/test/framework/mlxf_test_random.f90`):
+xoshiro256**, seeded and turned into reals as gfortran's library does from version 10 on, so that the fixtures are
+the numbers their tolerances were calibrated on. An array is filled in array element order, and a draw before any
+seed starts from a fixed one, so no test draws data that changes between runs. `unit_core suite=test_random` holds
+the sequence to known numbers bit for bit, and rule `ownrandom` of `scripts/check_rules.py` forbids the intrinsic's
+names (`random_number`, `random_seed`, `random_init`) under `src/` and `test/`. MLX's own draws
+(`mlx_random_*`) take MLX's key and are not concerned.
+
 **Checks are free, processes are budgeted.** A CTest entry is an isolation unit, not an assertion.
 `MLXF_CTEST_BUDGET` in `test/CMakeLists.txt` must equal the registered count or configuration fails; it
 changes only with an owner decision or a plan that names the new entry, recorded in `doc/history/`.

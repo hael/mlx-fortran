@@ -10,7 +10,8 @@ use mlxf_test_defs,   only: FFTW_MISSING, FFTW_DIRECT_TOL, fftw_rows_spec
 use mlxf_test_fftw,   only: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, fftw_status_text, &
                             fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 use mlxf_test_reduce, only: nan_maxval
-use mlxf_test_utils,  only: assert_true, bits_equal, set_fixed_seed
+use mlxf_test_utils,  only: assert_true, bits_equal
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_test_fftw_tests
@@ -77,8 +78,8 @@ contains
         complex(real32) :: c(n / 2 + 1, nb)
         real(real64)    :: re(n / 2 + 1, nb), im(n / 2 + 1, nb)
         call set_fixed_seed(seed)
-        call random_number(re)
-        call random_number(im)
+        call seeded_random(re)
+        call seeded_random(im)
         im(1, :)         = 0._real64
         im(n / 2 + 1, :) = 0._real64
         c = cmplx(2._real64 * re - 1._real64, 2._real64 * im - 1._real64, real32)
@@ -243,8 +244,8 @@ contains
         write(*,'(a)') 'test_fwd_buffers'
         do i = 1, NTEAM
             call set_fixed_seed(40 + i)
-            call random_number(re)
-            call random_number(im)
+            call seeded_random(re)
+            call seeded_random(im)
             z(:, :, i) = cmplx(re - 0.5_real64, im - 0.5_real64, real32)
             x(:, :, i) = real(im - 0.5_real64, real32)
             call fftw_alloc_cbuf(b(i)%z, NROW, NBATCH, s3(1))
@@ -347,7 +348,7 @@ contains
             &c(NCUBE / 2 + 1, NCUBE, NCUBE), h(NCUBE / 2 + 1, NCUBE, NCUBE), spec(NCUBE / 2 + 1, NCUBE, NCUBE), &
             &back(NCUBE, NCUBE, NCUBE))
         call set_fixed_seed(13)
-        call random_number(xd)
+        call seeded_random(xd)
         x  = real(2._real64 * xd - 1._real64, real32)
         xd = real(x, real64)
         spec = direct_forward(xd)
@@ -388,7 +389,7 @@ contains
         allocate(xd(NCUBE, NCUBE, NCUBE, NWORK), one(NCUBE / 2 + 1, NCUBE, NCUBE, NWORK), &
             &team(NCUBE / 2 + 1, NCUBE, NCUBE, NWORK), x(NCUBE, NCUBE, NCUBE, NWORK))
         call set_fixed_seed(14)
-        call random_number(xd)
+        call seeded_random(xd)
         x = real(xd, real32)
         call plan%new_r2c_3d([NCUBE, NCUBE, NCUBE], 1, msg)
         call assert_true(len(msg) == 0, 'the team''s 3D plan is made: '//msg)
@@ -435,7 +436,7 @@ contains
         ! FFTW built without SIMD codelets has no alignment to keep: there the shifted cube is transformed, to the
         ! bytes of its aligned copy
         call set_fixed_seed(15)
-        call random_number(flat)
+        call seeded_random(flat)
         shifted(1:NCUBE, 1:NCUBE, 1:NCUBE) => flat(2:)
         call cube_plan%r2c_3d(shifted, cc, st)
         if( st == 0 )then

@@ -4,7 +4,7 @@ Status, 2026-11-25: planned and ruled (Hans: "Yes, go", on the decisions of sect
 launches when release hardening's result is committed. Ordered by Hans on 2026-11-25: "We should implement the toy examples in mlx-fortran in the
 same way so that we can model safely over here and make the integration easier downstream", and the same day:
 "integrate the follow-up review items in your plan" (Codex's review of `0071f5a`, findings F1 to F4:
-[`mlxf_quality_review_followup.md`](../completed/mlxf_quality_review_followup.md)). Base: the commit that holds
+[`mlxf_quality_review_followup.md`](mlxf_quality_review_followup.md)). Base: the commit that holds
 the result of run `mlxf_release_hardening` (the run pins its hash in Phase 0); the plan was checked against
 `271c241`, whose sources are those of `0071f5a`. SIMPLE is read at `d354efee2` with
 `git -C ~/src/SIMPLE show d354efee2:<path>`, never its working tree, and is never edited. Machine: the M5 Ultra
@@ -410,7 +410,7 @@ paths.
 | `src/test/mlxf_test_defs.f90`, `src/test/mlxf_test_registry.f90`, `src/test/test.inf` | `l_mlx`, the sub-suites' rows, the new files' lines | 2 to 6 |
 | `scripts/toy_mirror.txt` | the additions and the renamed module | 3 to 6 |
 | `doc/compiler_issues/` | a reproducer, if a probe finds a defect | 0 |
-| `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md`, `doc/how2s/how2use_from_simple.md`, `doc/implementation_notes/planned/mlxf_kernel_families.md`, `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md`, `README.md` | the record | 7 |
+| `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md`, `doc/how2s/how2use_from_simple.md`, `doc/implementation_notes/completed/mlxf_kernel_families.md`, `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md`, `README.md` | the record | 7 |
 | `doc/implementation_notes/completed/mlxf_toy_seam_report.md` (new) | the report | 7 |
 | this plan | Progress | every phase |
 
@@ -1102,7 +1102,7 @@ Written while Phase 6's measurements ran and after them; no source file changed.
 - `doc/policies/toy_example_policy.md`: section 8, "The integration shape" (the three classes, the opaque
   component, the glue's form, the backend, the device engine beside a host module, the build without MLX, how a
   new toy enters), and section 4's line on rule `mirror`'s exception.
-- `doc/implementation_notes/planned/mlxf_kernel_families.md`: the shape as a rule for every toy; "The seam in
+- `doc/implementation_notes/completed/mlxf_kernel_families.md`: the shape as a rule for every toy; "The seam in
   files" for families A, B1 and D; the differences that changed (the host route's additions, the backend, the
   reconstructor's five on host arrays, the engine's two halves).
 - `doc/how2s/how2use_from_simple.md`: decision 20's two tables (each toy file, its class and the SIMPLE file it

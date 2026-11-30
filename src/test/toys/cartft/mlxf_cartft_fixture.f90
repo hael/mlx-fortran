@@ -17,7 +17,8 @@ use mlxf_toy_cartft_pose_opt, only: cartft_pose_problem
 use mlxf_oracle_pose,         only: oracle_pose_problem, oracle_pose_euler, oracle_pose_rotate, oracle_pose_reference, &
                                     oracle_pose_gather
 use mlxf_test_reduce,         only: nan_max, nan_maxval
-use mlxf_test_utils,          only: set_fixed_seed, assert_true, bits_equal
+use mlxf_test_utils,          only: assert_true, bits_equal
+use mlxf_test_random,         only: set_fixed_seed, seeded_random
 implicit none
 
 public :: cartft_terms_fixture, cartft_middle_fixture, cartft_bench_fixture, cartft_recovery_fixture, &
@@ -157,7 +158,7 @@ contains
             do k = -b2, b2
                 do h = 0, b2
                     if( h == 0 .and. k < 0 ) cycle
-                    call random_number(u)
+                    call seeded_random(u)
                     u(1) = max(u(1), tiny(1._real64))
                     nz = sigma * sqrt(-2._real64 * log(u(1))) * cmplx(cos(2._real64 * PI * u(2)), sin(2._real64 * PI * u(2)), &
                          &real64)
@@ -204,9 +205,9 @@ contains
         ! five blobs: signed amplitude, centre within a quarter box of the origin, width 0.6 to 1.2 voxels, so that the
         ! spectrum stays within a few orders of its largest value up to the band's edge
         do b = 1, NBLOBS
-            call random_number(u)
+            call seeded_random(u)
             blob(1, b)   = merge(1._real64, -0.6_real64, b <= 3) * (0.5_real64 + u(1))
-            call random_number(blob(2:4, b))
+            call seeded_random(blob(2:4, b))
             blob(2:4, b) = (blob(2:4, b) - 0.5_real64) * 0.5_real64 * real(n, real64)
             blob(5, b)   = BLOB_WIDTH(1) + (BLOB_WIDTH(2) - BLOB_WIDTH(1)) * u(2)
         end do
@@ -225,7 +226,7 @@ contains
         end do
         fx%vol = real(vol, real32)
         ! a CTF even in (h, k): -sin(a + b r**2 + c (h**2 - k**2)), r in units of the half box
-        call random_number(u)
+        call seeded_random(u)
         allocate(ctf(n + 1, n + 1))
         do k = -b2, b2
             do h = -b2, b2
@@ -239,7 +240,7 @@ contains
         allocate(fx%sigma2(0:b2, 2))
         do i = 1, 2
             do sh = 0, b2
-                call random_number(u(1))
+                call seeded_random(u(1))
                 fx%sigma2(sh, i) = real((1._real64 + 0.25_real64 * real(sh, real64)) * (0.8_real64 + 0.4_real64 * u(1)), &
                     &real32)
             end do
@@ -251,10 +252,10 @@ contains
         do i = 1, fx%nptcls
             fx%half(i) = 1 + modulo(i - 1, 2)
             fx%mult(i) = mults(i)
-            call random_number(u)
+            call seeded_random(u)
             fx%rot0(:, :, i) = oracle_pose_euler(2._real64 * PI * u(1), acos(2._real64 * u(2) - 1._real64), &
                                                  2._real64 * PI * u(3))
-            call random_number(fx%shift0(:, i))
+            call seeded_random(fx%shift0(:, i))
             fx%shift0(:, i) = PLANT_SHIFT * (2._real64 * fx%shift0(:, i) - 1._real64)
             m64 = prob%model(real(fx%ctf, real64), fx%rot0(:, :, i), fx%shift0(:, i))
             fx%obs(:, :, i) = cmplx(mults(i) * m64, kind=real32)
@@ -274,12 +275,12 @@ contains
         type(cartft_fixture), intent(inout) :: fx
         integer,              intent(in)    :: i, p
         real(real64) :: u(4), axis(3), ang, len
-        call random_number(u)
+        call seeded_random(u)
         axis = 2._real64 * u(1:3) - 1._real64
         axis = axis / norm2(axis)
         ang  = DISPLACE_ROT(1) + (DISPLACE_ROT(2) - DISPLACE_ROT(1)) * u(4)
         fx%rot(:, :, p, i) = oracle_pose_rotate(fx%rot0(:, :, i), ang * axis)
-        call random_number(u)
+        call seeded_random(u)
         len  = DISPLACE_SHIFT(1) + (DISPLACE_SHIFT(2) - DISPLACE_SHIFT(1)) * u(1)
         fx%shift(:, p, i) = fx%shift0(:, i) + len * [cos(2._real64 * PI * u(2)), sin(2._real64 * PI * u(2))]
     end subroutine draw_pose

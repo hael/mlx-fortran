@@ -1,6 +1,6 @@
 # K1: the fused tail of the dense score (run `mlxf_kernel_k1`, on the M5 Ultra)
 
-Status, 2026-11-25: **delivered; kept by the maintainer's ruling R2** (Progress, "Ruling R2 and Phase 4"; report [`mlxf_kernel_k1_report.md`](../completed/mlxf_kernel_k1_report.md)): the fused tail is 1.65 to 1.80 times the compiled tail's rate, selectable, the default `graph`. Planned and ruled (the maintainer's go); run in the session on the M5 Ultra, in order K1, K8, K2. Deliverable K1 (A1) of [`mlxf_kernel_families.md`](mlxf_kernel_families.md),
+Status, 2026-11-25: **delivered; kept by the maintainer's ruling R2** (Progress, "Ruling R2 and Phase 4"; report [`mlxf_kernel_k1_report.md`](mlxf_kernel_k1_report.md)): the fused tail is 1.65 to 1.80 times the compiled tail's rate, selectable, the default `graph`. Planned and ruled (the maintainer's go); run in the session on the M5 Ultra, in order K1, K8, K2. Deliverable K1 (A1) of [`mlxf_kernel_families.md`](mlxf_kernel_families.md),
 the roadmap's rank 2. Base: the commit that holds this plan (the maintainer commits it with the pending work:
 the Metal kernel wrapper, the n-dimensional FFTs, the linear algebra and the oracles; the run pins its hash in
 Phase 0). The code this note was checked against is `1e0ae97` with the working tree of 2026-11-25. SIMPLE is
@@ -559,14 +559,14 @@ passes; `git status` shows only file-table paths.
 | `src/test/test.inf` | if needed | 2, 4 |
 | `test/CMakeLists.txt` | only if a comment names the area's suites | 2, 4 |
 | `scripts/toy_mirror.txt` | the addition's line | 2, 4 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | section 3 and K1's row of section 8 | 4 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | section 3 and K1's row of section 8 | 4 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | the rank 2 row; the note under decision 15 | 4 |
 | `doc/policies/test_environment_policy.md` | the area `kernels` and the benchmark's keys | 4 |
 | `doc/policies/binding_contract_policy.md` | section 12, if Phase 1 measured what it states as untested | 4 |
 | `doc/collaboration/apple_questions.md` | if a question arises or an answer is measured | 4 |
 | `doc/implementation_notes/README.md` | the index | 4 |
 | `doc/history/2026-11.md` | the entry | 4 |
-| `doc/implementation_notes/planned/mlxf_kernel_k1.md` | this note: Progress, decision 21's rows, the banner | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/completed/mlxf_kernel_k1.md` | this note: Progress, decision 21's rows, the banner | 0, 1, 2, 3, 4 |
 | `doc/implementation_notes/completed/mlxf_kernel_k1_report.md` (new) | the report | 4 |
 
 ## Progress
@@ -902,7 +902,7 @@ graph rows overstate the compiled form's rate because the parts drifted apart, a
 ### Phase 4, the record (2026-11-25, 08:55 to 09:00)
 
 Phase 4 is replaced by the stop of Phase 3. Done: the report
-[`mlxf_kernel_k1_report.md`](../completed/mlxf_kernel_k1_report.md) in the order of the how-to's section 8 with
+[`mlxf_kernel_k1_report.md`](mlxf_kernel_k1_report.md) in the order of the how-to's section 8 with
 its commit message; this note's banner. Not done, pending the ruling: decision 20's removals or the record of a
 kept form, and the documents of Phase 4's step 2 (kernel families, roadmap, test policy, plans index, history,
 binding policy section 12, Apple questions); the report lists what each would say. The working tree holds only

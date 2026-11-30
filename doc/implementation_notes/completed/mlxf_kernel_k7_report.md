@@ -1,6 +1,6 @@
 # K7 report: the cc objective and the classic strategies' reductions in the polar toy (run `mlxf_kernel_k7`)
 
-Plan: [`planned/mlxf_kernel_k7.md`](../planned/mlxf_kernel_k7.md) (its Progress section holds every number with its
+Plan: [`completed/mlxf_kernel_k7.md`](mlxf_kernel_k7.md) (its Progress section holds every number with its
 log). Machine: the M5 Ultra, in the session, 2026-11-28. Base: `6289153` (K6 committed); nothing is committed, the
 change is the working tree. Diffs per phase: `/Users/hael/agent_runs/mlxf_kernel_k7/review/phase_N.diff`.
 Rulings of the run (`spec/rulings.md`): the standing ruling on an MLX-centric design that ports to NVIDIA, the kernel

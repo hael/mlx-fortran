@@ -703,7 +703,7 @@ complete or each missing row has its `run_parts` status; the tree holds only kep
 
 ### Phase 6, the record and the last gates (box: 60 min)
 
-1. `planned/mlxf_kernel_families.md`: section 3 (A4 delivered, which correlation, the seam's measured bytes,
+1. `completed/mlxf_kernel_families.md`: section 3 (A4 delivered, which correlation, the seam's measured bytes,
    "Differences from SIMPLE"), section 2a's row A, section 8's row K7.
 2. `doc/policies/test_environment_policy.md` (the sub-suites, the suite `classic`, any fast entry above 0.5
    s), `doc/policies/toy_example_policy.md` where it lists the toys, the plans' index, the history,
@@ -753,7 +753,7 @@ complete or each missing row has its `run_parts` status; the tree holds only kep
 | `scripts/check_toy_offstate.sh` | only if its comparison names the lines it reads; else untouched | 1 |
 | `scripts/toy_mirror.txt` | the new lines; SIMPLE's strategy files in its header | 1, 2, 4 |
 | `scripts/toy_seam.txt` | seven lines (six host, one device) | 1, 2 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | sections 2a, 3 and 8 (rows K1 and K7) | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | sections 2a, 3 and 8 (rows K1 and K7) | 6 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | K7's row; decision 27's outcome | 6 |
 | `doc/policies/test_environment_policy.md` | the sub-suites `polarft_objfun` and `strategy3D` and their cost in the fast gate (Phase 2, decision 23's excess); the suite `classic`, the bench | 2, 6 |
 | `doc/policies/toy_example_policy.md` | the toys' list | 6 |
@@ -761,7 +761,7 @@ complete or each missing row has its `run_parts` status; the tree holds only kep
 | `README.md` | the status | 6 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 6 |
 | `doc/collaboration/apple_questions.md` | if a question arises (decision 26) | 2, 3, 4, 5 |
-| `doc/implementation_notes/planned/mlxf_kernel_k7.md` | this note: Progress, decision 24's rows | 0, 1, 2, 3, 4, 5, 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_k7.md` | this note: Progress, decision 24's rows | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k7_report.md` (new) | the report | 6 |
 
 ## 9. The queue
@@ -1356,7 +1356,7 @@ the GPU is saturated by one process, so SIMPLE's parts gain nothing on one GPU b
 
 ### Phase 6, 2026-11-28 05:15 to 05:35, the M5 Ultra: the record and the last gates
 
-**Base** `6289153` with Phases 0 to 5. **Files changed:** `planned/mlxf_kernel_families.md` (section 2a's row A,
+**Base** `6289153` with Phases 0 to 5. **Files changed:** `completed/mlxf_kernel_families.md` (section 2a's row A,
 section 3's A4 delivered with the correlation, the seam's bytes, the rates, the differences from SIMPLE and the
 ceilings, its library needs and open decision, section 8's rows K1 (decision 27's outcome) and K7),
 `planned/mlxf_roadmap.md` (K7's row, decision 27's outcome under decision 18), `doc/policies/test_environment_policy.md`

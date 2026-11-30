@@ -23,12 +23,21 @@ Metal compiler (without it the configure stops and names `brew install mlx-c` an
 NVIDIA's driver (section 8; the toolkit and cuDNN come from the shell's modules, or are found beside the tools on
 `PATH` where a site keeps its software as `<root>/<name>/<version>`), CPU-only into `.deps/install-cpu` on Linux
 without one (section 7). A later configure
-finds that prefix and builds nothing. `-DMLXF_BUILD_MLX=CPU` asks for a CPU-only MLX, `-DMLXF_BUILD_MLX=OFF` for
-none (the configure then stops with what it searched); `MLXC_ROOT` set means an mlx-c of your own, and nothing is
+finds that prefix and builds nothing: MLX is built once for a checkout. It is built again, in the same place and
+without anyone removing `.deps`, only when the prefix is no longer the build the checkout pins: its record
+(`<prefix>/mlxf_deps.txt`, which the script writes last) names another pair of tags, another backend than the
+place's, or another recipe than the script's (`RECIPE` in `scripts/build_mlx_deps.sh`, raised in the change that
+makes the script build something else into a prefix), or there is no record. The build that was there stays until
+the new MLX is built, then goes whole, so that no header of the earlier mlx-c is left for the bindings to be
+generated from. A prefix under `.deps` is therefore the pinned pair's; another pair to try goes to a prefix of its
+own (`scripts/build_mlx_deps.sh mlx_ref=... prefix=<elsewhere>`, then `MLXC_ROOT`). `-DMLXF_BUILD_MLX=CPU` asks for a CPU-only MLX, `-DMLXF_BUILD_MLX=OFF` for
+none (the configure then stops with what it searched, and takes an own prefix as it is, with a warning when it is
+not the pinned build); `MLXC_ROOT` set means an mlx-c of your own, and nothing is
 built. On a host that cannot download, the two archives placed in `.deps/downloads` are taken when their sums
 match, but MLX's own configure fetches its dependencies, so the build needs the network anyway. A new pair is a
 new version and sum in `CMakeLists.txt`, the same tags in the script's defaults and the CI's (rule `mlxpin`), and
-the sum is taken only after the archive's tree was compared with the tag.
+the sum is taken only after the archive's tree was compared with the tag; every checkout's own prefix is then
+built again at its next configure.
 
 The ways to provide it oneself:
 

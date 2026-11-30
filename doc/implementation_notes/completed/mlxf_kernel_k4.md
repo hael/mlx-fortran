@@ -1,6 +1,6 @@
 # K4: the shift lattice and the map reductions (A3) of the toy polar calculator (run `mlxf_kernel_k4`, on the M5 Ultra)
 
-Status, 2026-11-27: **delivered by run `mlxf_kernel_k4`, nothing of the lattices or the fused reductions kept** ([report](../completed/mlxf_kernel_k4_report.md)); 2026-11-26: planned; ruled as recommended by Hans, 2026-11-26 ("Rule as recommended"), every decision of section 3 and the run order K4, K3, K5, K6, K7; revised after ranks 2d to 2f (runs `mlxf_refactor`, `mlxf_toy_layout`,
+Status, 2026-11-27: **delivered by run `mlxf_kernel_k4`, nothing of the lattices or the fused reductions kept** ([report](mlxf_kernel_k4_report.md)); 2026-11-26: planned; ruled as recommended by Hans, 2026-11-26 ("Rule as recommended"), every decision of section 3 and the run order K4, K3, K5, K6, K7; revised after ranks 2d to 2f (runs `mlxf_refactor`, `mlxf_toy_layout`,
 `mlxf_kernel_forms`). Base: the commit that holds this plan, after rank 2g's result (K4 runs before K3 by the ruling; the maintainer
 commits this plan with the pending work; the run pins the hash in Phase 0 and records it). The revision was
 checked against `ae7d623` (ranks 2d to 2f committed) with the three uncommitted document edits of 2026-11-26;
@@ -804,7 +804,7 @@ stopped on decision 16's mixed outcome with the rows.
    losing benchmark keys are deleted, with their ledger lines; "dead" is proved by a clean build.
 2. Decision 18, if its condition holds: the refusal lifted, its gate and its plant.
 3. The counts of `unit_kernels` and of each polar sub-suite frozen; decision 20 on what remains.
-4. `planned/mlxf_kernel_families.md` (section 3's variants and numbers in hand, the seam facts with measured
+4. `completed/mlxf_kernel_families.md` (section 3's variants and numbers in hand, the seam facts with measured
    bytes, the differences from SIMPLE, section 8's row K4); the roadmap (decision 13's ruling and outcome,
    section 5); `doc/policies/test_environment_policy.md` (the suites, `suite=maps`, check 13's sentence); the
    plans' index; the history; `src/test/toys/polar/polar.inf` and `doc/code_base_map.md` for the files kept
@@ -847,14 +847,14 @@ report exists; `scripts/check_tree.sh` and the last-phase gates pass; `git statu
 | `test/offstate/mlxf_offstate_exec.f90` | one check: the maps refuse the host backend | 1 |
 | `scripts/toy_mirror.txt` | the additions' lines; the declared difference of `ialpha`; decision 17's lines | 1, 3, 6 |
 | `scripts/toy_seam.txt` | the two device submodules | 1, 3, 4, 6 |
-| `doc/implementation_notes/planned/mlxf_kernel_families.md` | sections 3 and 8, the seam facts | 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_families.md` | sections 3 and 8, the seam facts | 6 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md` | decision 13's ruling and outcome; section 5 | 6 |
 | `doc/policies/test_environment_policy.md` | the suites, the benchmark, the unread-key sentence | 6 |
 | `doc/implementation_notes/README.md` | the index | 6 |
 | `doc/history/2026-11.md`, or `doc/history/2026-12.md` if the run ends in December | the entry | 6 |
 | `README.md` | the status, where it names the maps | 6 |
 | `doc/collaboration/apple_questions.md` | if a question arises (decision 24) | 0, 3, 4, 5 |
-| `doc/implementation_notes/planned/mlxf_kernel_k4.md` | this note: Progress, decision 23's rows | 0, 1, 2, 3, 4, 5, 6 |
+| `doc/implementation_notes/completed/mlxf_kernel_k4.md` | this note: Progress, decision 23's rows | 0, 1, 2, 3, 4, 5, 6 |
 | `doc/implementation_notes/completed/mlxf_kernel_k4_report.md` (new) | the report | 6 |
 
 Phase 3 was added to the rows above whose files the removal of the lattices (decisions 10 and 17, Phase 3's item
@@ -1551,7 +1551,7 @@ members, dispatch and refusal removed), `mlxf_toy_polarft_calc.f90`, `_core.f90`
 `mlxf_toy_polarft_shiftmap_tester.f90` (HEAD's tests and the exact-tie and seeded-width tests),
 `mlxf_toy_seam_tester.f90`, `mlxf_test_defs.f90` (`POLARFT_MAP_FORMS`, `polarft_map_block%tail`, the fused form's
 constants removed), `mlxf_bench_polar_table.f90` (`form=` and `tail=` removed), both ledgers, `polar.inf` (HEAD's),
-`doc/code_base_map.md`, `planned/mlxf_kernel_families.md`, `planned/mlxf_roadmap.md`,
+`doc/code_base_map.md`, `completed/mlxf_kernel_families.md`, `planned/mlxf_roadmap.md`,
 `doc/policies/test_environment_policy.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md`,
 `README.md`, this note; new `completed/mlxf_kernel_k4_report.md`.
 

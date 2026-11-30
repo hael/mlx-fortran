@@ -1,6 +1,6 @@
 # Scientific examples: remaining volume processing and Fourier projection
 
-Status, 2026-11-24: **re-scoped** by [`mlxf_kernel_families.md`](mlxf_kernel_families.md) (Hans,
+Status, 2026-11-24: **re-scoped** by [`mlxf_kernel_families.md`](../completed/mlxf_kernel_families.md) (Hans,
 [roadmap](mlxf_roadmap.md) decision 6). Example 1 grew into its family A. Example 3 became families B and C.
 Example 2's PCG problem became family D, and its filter bank is deferred without a date. The fixtures,
 oracles, tolerances and decisions below stay the design basis of the parts kept. Section 7's phase table is

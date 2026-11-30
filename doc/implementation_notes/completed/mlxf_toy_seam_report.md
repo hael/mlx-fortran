@@ -1,7 +1,7 @@
 # Report: the review's fixes, then the toys in the shape of SIMPLE's integration (run `mlxf_toy_seam`)
 
 Run on the M5 Ultra on 2026-11-26, 01:09 to 03:30 (stopped from 02:49 to 02:52), in the session, in a scratch
-copy of the repository at `6f1af0d` (clean). Plan: [`mlxf_toy_seam.md`](../planned/mlxf_toy_seam.md), whose Progress has one entry per
+copy of the repository at `6f1af0d` (clean). Plan: [`mlxf_toy_seam.md`](mlxf_toy_seam.md), whose Progress has one entry per
 phase with every log's path. Phases 0, 1, 2, 3, 5 and 4 ran in that order, each to its exit. **Phase 6 stopped
 before any edit at 02:49, on section 7, was ruled in the session (R1 to R6, below), and was then carried to its
 exit with Phase 7.** SIMPLE read at `d354efee2`. Nothing is committed. Evidence: the run's
@@ -295,5 +295,5 @@ benchmarks within 0.2 % of the base.
 The Phase 6 stop was ruled in the session under the maintainer's go
 (R1 to R6 in the plan's Progress), open to his review.
 
-Run mlxf_toy_seam; plan doc/implementation_notes/planned/mlxf_toy_seam.md.
+Run mlxf_toy_seam; plan doc/implementation_notes/completed/mlxf_toy_seam.md.
 ```

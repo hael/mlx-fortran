@@ -2,7 +2,7 @@
 
 Status, 2026-11-26 (run `mlxf_parity_rest`, closed): Phases 5 to 9 complete in a scratch copy of the working
 tree, nothing committed. Every function of mlx-c 0.8.0 is classed and none is pending. Report:
-[`mlxf_mlxc_parity_report.md`](../completed/mlxf_mlxc_parity_report.md), section 10; what waits for the maintainer is
+[`mlxf_mlxc_parity_report.md`](mlxf_mlxc_parity_report.md), section 10; what waits for the maintainer is
 its section 10.6.
 
 Status, 2026-11-26 (morning): Phase 8 complete in the same scratch copy (files, streams, the remaining runtime
@@ -22,15 +22,15 @@ which the same run continues.
 Status, 2026-11-25: Phase 4 complete in a scratch copy of the working tree (linear algebra, products and
 convolutions: 37 lines public); 76 lines pending for Phases 5 to 8. One gate waits for a ruling: the Release
 build-time bound of R3, which the base itself exceeds (15.0 s against 14.08 s; the phase adds 0.5 s). Report:
-[`mlxf_mlxc_parity_report.md`](../completed/mlxf_mlxc_parity_report.md), section 9.
+[`mlxf_mlxc_parity_report.md`](mlxf_mlxc_parity_report.md), section 9.
 
 Status, 2026-11-24 (night): Phase 10 complete in a scratch copy of the working tree (decisions 27 and 28: the
 custom Metal kernel, the FFT lines of Phase 5, three matrix products of Phase 4); 113 lines pending for Phases
-4 to 8. Report: [`mlxf_mlxc_parity_report.md`](../completed/mlxf_mlxc_parity_report.md), section 8.
+4 to 8. Report: [`mlxf_mlxc_parity_report.md`](mlxf_mlxc_parity_report.md), section 8.
 
 Status, 2026-11-24 (later): Phases 0 to 3 complete; the run `mlxf_parity` stands at the hold after Phase 3
 (decision 4): the maintainer reads the API in the Phase 3 Progress entry. Report:
-[`mlxf_mlxc_parity_report.md`](../completed/mlxf_mlxc_parity_report.md). After the hold, the wrappers that
+[`mlxf_mlxc_parity_report.md`](mlxf_mlxc_parity_report.md). After the hold, the wrappers that
 milestone 2's kernels need come first (decision 27).
 
 Earlier status, 2026-11-24: Phases 0 and 1 complete. Phases 2 and 3 run next, on the M5 Ultra (decision 26), from the
@@ -376,7 +376,7 @@ Defaults taken without a question (cheap to veto): the ledger's path and format;
 
 The ledger/probe work and 65 elementwise wrappers are complete. Their original instructions, base
 measurements, Phase 1a tolerance freeze and rulings R1–R4 are in
-[the completed Phase 1 record](../completed/mlxf_mlxc_parity_phase1.md). Read those measurements and
+[the completed Phase 1 record](mlxf_mlxc_parity_phase1.md). Read those measurements and
 rulings before continuing Phase 2. No `pending 1` entry remains; 274 entries remain across later phases.
 
 ### Phase 2, reductions, scans, sorting and shape
@@ -500,7 +500,7 @@ times against Phase 0. Exit: the report exists; `check_tree.sh` passes.
 ### Phase 0, the ledger, rule `parity` and the probes: 2026-11-23 - complete
 
 Delivered evidence and the pre-launch `mlx_take`/`mlx_bitcast` adoption are in
-[the completed record](../completed/mlxf_mlxc_parity_phase1.md).
+[the completed record](mlxf_mlxc_parity_phase1.md).
 
 ### Phase 1, elementwise: 2026-11-23 - complete
 

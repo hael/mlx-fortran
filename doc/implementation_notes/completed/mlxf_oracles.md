@@ -5,7 +5,7 @@ review (Progress, last entry); it stays in `planned/` until the maintainer has r
 stood as recommended, on the maintainer's word to proceed, and any of them may be overturned at the review. Base: the maintainer's commit of this note
 on top of `8305556` (the run records its HEAD). Supersedes: none. Depends on: dell2 for plain Fortran
 (validated: yes, run `mlxf_dell2_bringup`, 2026-11-24); the fixtures and oracle design of
-[`mlxf_scientific_examples.md`](mlxf_scientific_examples.md), sections 4 (part B), 5 and 6 (validated: design
+[`mlxf_scientific_examples.md`](../planned/mlxf_scientific_examples.md), sections 4 (part B), 5 and 6 (validated: design
 reviewed; a Python check of them ran on the laptop; no Fortran exists).
 
 ## 1. Why
@@ -216,7 +216,7 @@ The report in the order of `doc/how2s/how2write_agent_plans.md`, section 8. It i
 | `src/test/mlxf_oracle_dft.f90` (new) | the direct transforms; from Phase 2 also the error helpers the three oracles share | 1, 2 |
 | `src/test/mlxf_oracle_projection.f90` (new) | the projection, its adjoint, the density, the packed half | 2 |
 | `src/test/mlxf_oracle_pcg.f90` (new) | the PCG problem's matrix, preconditioner and reference solves | 3 |
-| `doc/implementation_notes/planned/mlxf_oracles.md` | this note: Progress | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/completed/mlxf_oracles.md` | this note: Progress | 0, 1, 2, 3, 4 |
 | `doc/implementation_notes/completed/mlxf_oracles_report.md` (new) | the report | 4 |
 
 ## Progress

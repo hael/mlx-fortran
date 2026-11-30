@@ -3,7 +3,7 @@
 #
 #   scripts/cuda_session.sh [--gate] [--out DIR] [--cases FILE] [--grid FILE] [mlx=<tree|archive>]
 #
-# The experiments of doc/implementation_notes/planned/mlxf_cuda.md (decision 11), each with fixed parameters, every
+# The experiments of doc/implementation_notes/completed/mlxf_cuda.md (decision 11), each with fixed parameters, every
 # log and table under one directory (default build/cuda_session/<date>):
 #   facts  the machine: nvidia-smi -q and -L, the driver, the toolkit, cuDNN, glibc, the compilers, the CPU, memory,
 #          the load, the commit and its uncommitted files, the mlx-c prefix's mlxf_deps.txt
