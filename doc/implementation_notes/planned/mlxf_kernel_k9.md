@@ -12,7 +12,10 @@ that holds the plan, `afae8d1`, also holds the Blackwell follow-up, which was re
 2026-11-29: it rewrote the CUDA source of the fused pose kernel in `mlxf_toy_cartft_workspace_fused.f90` under a
 new rule of the static gate, `kcontract`, added the rule `xfail` with its list in `mlxf_test_defs.f90`, a tester
 of the test utilities in the registry, and a series file and a seed per mode in `scripts/run_workflow.sh`. None
-of it changes a decision; section 9's table names what Part B does with the two rules. SIMPLE is read at `211c6a24d`
+of it changes a decision; section 9's table names what Part B does with the two rules. Rank 2l's result was
+committed in `332c642` on 2026-11-30 with the change that made every script's settings its arguments (rule
+`scriptargs`), and Part A was launched from that commit the same morning; section 9's table names what the rule
+asks of a run. SIMPLE is read at `211c6a24d`
 with `git -C ~/src/SIMPLE show 211c6a24d:<path>` only and never edited. The mirror ledger's pin is `28c753993`;
 of the SIMPLE files this plan reads, only `simple_pftc_shsrch_grad.f90` differs between the two commits (26
 lines), and `simple_lm_solver.f90`, `simple_opt_lm.f90`, `simple_polarft_cont_calc.f90`, `simple_polarft_corr.f90`,
@@ -547,6 +550,7 @@ maintainer places it.
 | The fast gate 13 entries; `unit_kernels`' counts; the registry's tables | rank 2l (none planned), the hybrid batch | the counts and the time |
 | The Cartesian toy's bank, gather and fused kernel | the hybrid batch (reference preparation, its P2) | `set_ref`, `ensure_bank`, the gather's dummy lists; a changed preparation is taken as found, since the oracle prepares its own reference |
 | The static gate's rules `kcontract` and `xfail` (added by `afae8d1`) | the Blackwell work | F1 and F2 are written under `kcontract`: a kernel whose Metal source turns contraction off builds its CUDA source from named character constants and writes each multiply that feeds an add or subtract as `__fmul_rn`. No line enters the list of failures expected on CUDA from a run: it needs an open question to the MLX team and the maintainer's word |
+| The static gate's rule `scriptargs` in its full extent, and the launchers' argument form (both of `332c642`) | the work on settings as arguments | a script's settings are `key=value` arguments and no script reads an environment variable of its own: `scripts/run_parts.sh` takes `test=`, `suite=`, `unit=`, `tsv=` and `mem_share=`, `scripts/run_workflow.sh` takes `exec=`, the compile scripts take CMake's options as arguments, and each refuses a run that still sets a former setting (`scripts/mlxf_former_settings.sh`). A command of this plan written in an earlier form is run in the form the script has; a script Part B adds or edits follows the rule |
 | SIMPLE at `211c6a24d` | SIMPLE (the PorF read, a change of `SHSRCH_JOINT_SOLVER`, the ruling that `refine3D_local` requires `cont_view`) | `git -C ~/src/SIMPLE log 211c6a24d..HEAD` on the mirrored files; a change is recorded and the pin stays unless the hold moves it |
 
 ## Progress
@@ -559,6 +563,16 @@ maintainer places it.
   described there, and a row's description no longer reads as a file name. The controller's notes are those of
   rank 2l's launch: hand-configured build trees, a way on for a timed step on a busy machine, and the roadmap,
   the index and the history kept with the controller.
+- **Part A's launch** (2026-11-30, M5 session). Rank 2l's result is in `332c642`, which Hans committed at 05:47
+  with the change that made every script's settings its arguments. The plan was read against that commit: Part A
+  adds and edits no script, the tools its prompt names keep their forms (`scripts/run_fast_gate.sh <tree>`,
+  `scripts/check_toy_offstate.sh --exec`, `scripts/release_gate.sh --allow-dirty`, the identity tool of the
+  hybrid batch, which sets none of the former settings), and section 9's table gained the row of rule
+  `scriptargs`. The commit was rebuilt from scratch in a scratch copy before the launch, since the merge that
+  made it had not been: Debug and Release with warnings as errors, no warning, the fast gate 13 of 13 in both
+  (*measured*), and `mode=agree` of `match` at `88l100 form=pairs keep=5` passing. Run `mlxf_kernel_k9a` was
+  launched on the M5 from the checkout at `332c642` with this entry's edits; the machine's one-minute load was
+  3.0 after that rebuild, of this session's own making.
 
 (one entry per phase, written by the run: date, machine, base, `uptime` before each timed step, files changed,
 each exit item and how it was met, log paths, the frozen numbers, the planted violations and the check each

@@ -1,7 +1,7 @@
 # The workflow `match` at 2D sizes: the dense fill, the keyed prefix and the classic reductions on a bank of classes (run `mlxf_match2d`, on the M5 Ultra)
 
 Status, 2026-11-30: delivered by run `mlxf_match2d` ([report](../completed/mlxf_match2d_preset_report.md)), rebuilt and
-merged into the checkout by the M5 session; Progress holds every phase. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3. Drafted the same
+merged into the checkout by the M5 session and committed in `332c642`; Progress holds every phase. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3. Drafted the same
 day on the ruling of decision 5 of [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1` and
 launched the same evening on Hans's go. Run `mlxf_match2d` on the M5 Ultra (30 cores, 103.1 GB,
 the only GPU and the only machine that builds the library), one run at a time, on a quiet machine. Base: the
