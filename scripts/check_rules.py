@@ -81,6 +81,11 @@ Rules:
   findpkg    no `find_package(... REQUIRED ...)` in the CMake files (CMakeLists.txt, cmake/*.cmake): a missing
              dependency is tested by its _FOUND variable and fails with a FATAL_ERROR that says what was
              searched and how to install it (SIMPLE's and XEMA's policy), never with CMake's own message
+  mlxpin     the pair of MLX and mlx-c the configure builds for a checkout that holds none is pinned in
+             CMakeLists.txt (MLXF_MLX_PINNED_VERSION, MLXF_MLXC_PINNED_VERSION, each with the SHA-256 of
+             GitHub's archive of its tag, 64 hexadecimal digits), and the other places that name the pair name
+             the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_REF, MLXC_REF) and the CI's
+             (.github/workflows/ci.yml), so that a build by hand, the CI's and the configure's are one pair
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
              headers (MLXC_ROOT, .deps/install, Homebrew, or the build's prototype list when no header is
              found), each with a known class (mlx-c PARITY_MLXC_VERSION is the minimum: headers of an older
@@ -1180,6 +1185,29 @@ def check_findpkg(root, out):
     return out
 
 
+def check_mlxpin(root, out):
+    cmake = read(root, 'CMakeLists.txt')
+    script = read(root, 'scripts/build_mlx_deps.sh')
+    ci = read(root, '.github/workflows/ci.yml')
+    for key, ref in (('MLX', 'MLX_REF'), ('MLXC', 'MLXC_REF')):
+        m = re.search(r'^set\(MLXF_%s_PINNED_VERSION ([\d.]+)\)$' % key, cmake, re.M)
+        if not m:
+            out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_VERSION <version>)' % key)
+            continue
+        tag = 'v' + m.group(1)
+        if not re.search(r'^set\(MLXF_%s_PINNED_SHA256 [0-9a-f]{64}\)$' % key, cmake, re.M):
+            out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_SHA256 <64 hexadecimal digits>), the sum of '
+                       "GitHub's archive of %s" % (key, tag))
+        for rel, text, pattern in (
+                ('scripts/build_mlx_deps.sh', script, r'^%s="\$\{%s:-(\S+)\}"$' % (ref, ref)),
+                ('.github/workflows/ci.yml', ci, r'^  %s: (\S+)$' % ref)):
+            found = re.findall(pattern, text, re.M)
+            if found != [tag]:
+                out.append('%s: mlxpin: %s is %s, and CMakeLists.txt pins %s (MLXF_%s_PINNED_VERSION): one pair '
+                           'everywhere' % (rel, ref, ', '.join(found) or 'not set in the expected form', tag, key))
+    return out
+
+
 def version_tuple(text):
     return tuple(int(x) for x in re.findall(r'\d+', text)[:3])
 
@@ -1823,6 +1851,7 @@ def main():
     check_handles(root, files, out)
     check_entry(root, files, api, out)
     check_findpkg(root, out)
+    check_mlxpin(root, out)
     check_cmakeroot(root, out)
     check_fortlsoff(root, out)
     check_devquery(root, files, out)

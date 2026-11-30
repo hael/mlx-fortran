@@ -26,7 +26,8 @@
 # card's processes before it (steps.tsv). The directory is packed as <dir>.tar.gz without the build trees and MLX's
 # caches. --gate runs facts, build and E1 alone and exits 1 on any failure: the CUDA release check. Exit status: 1
 # when the build or E1 failed, 2 on a usage error, else 0 (E2 to E6 are reported, not gated). MLX_ENABLE_TF32=0.
-#   MLXC_ROOT             the mlx-c prefix (scripts/build_mlx_deps.sh --cuda; without a GPU, one whose MLX runs here)
+#   MLXC_ROOT             the mlx-c prefix (default .deps/install-cuda, which scripts/build_mlx_deps.sh --cuda makes;
+#                         without a GPU, one whose MLX runs here)
 #   CUDA_HOME             the toolkit (default /usr/local/cuda): nvcc's version, NVRTC for the source check
 #   MLX_SRC               MLX's source tree or its tag's archive, for the source check (without it, skipped)
 #   CUDA_VISIBLE_DEVICES  pins the card
@@ -43,13 +44,14 @@ while [[ $# -gt 0 ]]; do
         --out) [[ $# -ge 2 ]] || usage; shift; OUT="$1" ;;
         --cases) [[ $# -ge 2 ]] || usage; shift; CASES="$1" ;;
         --grid) [[ $# -ge 2 ]] || usage; shift; GRID="$1" ;;
-        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
         *) usage ;;
     esac
     shift
 done
 [[ "$(uname -s)" == Linux ]] || { echo "cuda_session: Linux only" >&2; exit 2; }
-[[ -n "${MLXC_ROOT:-}" && -d "$MLXC_ROOT" ]] || { echo "cuda_session: set MLXC_ROOT to the mlx-c prefix" >&2; exit 2; }
+MLXC_ROOT="${MLXC_ROOT:-$ROOT/.deps/install-cuda}"
+[[ -d "$MLXC_ROOT" ]] || { echo "cuda_session: no mlx-c prefix $MLXC_ROOT (scripts/build_mlx_deps.sh --cuda makes it; MLXC_ROOT names another)" >&2; exit 2; }
 MLXC_ROOT="$(cd "$MLXC_ROOT" && pwd)"
 for f in "$CASES" "$GRID"; do
     [[ -z "$f" || -f "$f" ]] || { echo "cuda_session: no file $f" >&2; exit 2; }
@@ -62,6 +64,8 @@ mkdir -p "$OUT/tmp" || exit 2
 OUT="$(cd "$OUT" && pwd)"
 CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
 NCORES=$(nproc)
+source "$ROOT/scripts/mlxf_python.sh"
+PY=$(mlxf_python) || exit 2
 export MLX_ENABLE_TF32=0 TMPDIR="$OUT/tmp"
 # CUDA numbers the cards by PCI bus, as nvidia-smi does, so that an index in CUDA_VISIBLE_DEVICES names the card the
 # facts and the memory guard read
@@ -171,7 +175,7 @@ if [[ $FAILED_E1 -eq 0 ]]; then
     # the fast gate's transcripts, and their counts per entry
     cp "$RELEASE/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_release.log"
     cp "$DEBUG/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_debug.log"
-    python3 -I - "$OUT/E1/LastTest_release.log" "$OUT/E1/LastTest_debug.log" > "$OUT/E1/counts.tsv" <<'PYEOF'
+    "$PY" -I - "$OUT/E1/LastTest_release.log" "$OUT/E1/LastTest_debug.log" > "$OUT/E1/counts.tsv" <<'PYEOF'
 import re
 import sys
 print('build\tentry\tgroups_run\tgroups_failed\tassertions\tassertions_failed\tguard_members_ok\tskips\texpected')

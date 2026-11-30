@@ -30,7 +30,10 @@ summary, the suite registry, the test definitions, the NaN-safe reductions, the 
 --check`, a warning for untracked sources), then `ctest -L fast` with half the cores, then
 `ctest_budget.py`, which fails the build on a failed entry and only warns when the gate takes more than
 60 s of real time. A failed gate installs nothing. Each fast entry has a 600 s CTest deadline and runs with
-`OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4` and `MLX_ENABLE_TF32=0`.
+`OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4` and `MLX_ENABLE_TF32=0`. Off macOS an entry
+also runs with `TMPDIR=<checkout>/.deps/tmp`: MLX loads the CPU kernels of compiled graphs as shared objects from its
+cache under `TMPDIR`, which a `/tmp` mounted `noexec` refuses, and there the caches outlive the compile scripts'
+`rm -rf build`.
 
 **What a CUDA session expects to fail is listed, and only shrinks.** `CUDA_EXPECTED` of `mlxf_test_defs.f90` has
 one line per assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message and the

@@ -10,5 +10,5 @@ Name: mlx-fortran
 Description: @PROJECT_DESCRIPTION@
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -lmlxf
-Libs.private: -L${mlxc_libdir} -Wl,-rpath,${mlxc_libdir} -lmlxc @MLXF_PC_OPENMP@
+Libs.private: -L${mlxc_libdir} -Wl,-rpath,${mlxc_libdir} -lmlxc @MLXF_PC_CUDA@ @MLXF_PC_OPENMP@
 Cflags: -I${includedir}/mlxf

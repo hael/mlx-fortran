@@ -1,13 +1,17 @@
 #!/bin/bash
-# scripts/build_mlx_deps.sh -- build MLX and mlx-c as shared libraries into .deps/install from local clones.
+# scripts/build_mlx_deps.sh -- build MLX and mlx-c as shared libraries into .deps/install from the pinned tags.
 #
 #   scripts/build_mlx_deps.sh [--cpu-only | --cuda [--cuda-arch LIST]] [--jobs N]
 #
-# Exports the pinned tags with git archive (the clones are read, never checked out or changed), builds
-# them with Apple's clang, and installs both under one prefix that cmake/Dependencies.cmake searches.
-# Homebrew's mlx-c (brew install mlx-c) is the alternative; this script pins the versions.
-#   MLX_SRC   clone of ml-explore/mlx    (default ~/src/mlx)     MLX_REF   tag (default v0.32.4)
-#   MLXC_SRC  clone of ml-explore/mlx-c  (default ~/src/mlx-c)   MLXC_REF  tag (default v0.8.0)
+# The configure runs it by itself when a checkout holds no mlx-c (cmake/Dependencies.cmake, which fetches the
+# archives); by hand it rebuilds a prefix. It takes the pinned tags from clones (git archive: read, never checked
+# out or changed) or from GitHub's archives of the tags, builds them with Apple's clang, and installs both under
+# one prefix that cmake/Dependencies.cmake searches. Homebrew's mlx-c (brew install mlx-c) is the alternative.
+#   MLX_SRC   clone of ml-explore/mlx   or the archive of its tag    MLX_REF   tag (default v0.32.4)
+#   MLXC_SRC  clone of ml-explore/mlx-c or the archive of its tag    MLXC_REF  tag (default v0.8.0)
+#             defaults: ~/src/mlx and ~/src/mlx-c where they are clones, else the archives the configure fetched,
+#             <repo>/.deps/downloads/mlx-<version>.tar.gz and mlx-c-<version>.tar.gz
+#             (https://github.com/ml-explore/<repo>/archive/refs/tags/<tag>.tar.gz; the header's commit is recorded)
 #   PREFIX    install prefix (default <repo>/.deps/install; with --cpu-only <repo>/.deps/install-cpu)
 #   WORK      scratch directory (default <repo>/.deps/work; with --cpu-only <repo>/.deps/work-cpu)
 # --cpu-only builds MLX without the Metal backend (MLX_BUILD_METAL=OFF): no Xcode, no GPU; it allocates on the CPU.
@@ -16,12 +20,13 @@
 # --cpu-only.
 # On Linux MLX is built CPU-only (--cpu-only is implied) with GCC (gcc and g++ on PATH), the libraries find each
 # other through $ORIGIN, and MLX needs BLAS, LAPACK and LAPACKE's headers (Ubuntu: liblapacke-dev and either
-# libopenblas-dev or libblas-dev and liblapack-dev). There MLX_SRC and MLXC_SRC may also name GitHub's archive of
-# the tag (https://github.com/ml-explore/<repo>/archive/refs/tags/<tag>.tar.gz); its header's commit is recorded.
+# libopenblas-dev or libblas-dev and liblapack-dev).
 # --cuda (Linux) builds MLX with its CUDA backend into <repo>/.deps/install-cuda (work: .deps/work-cuda), MLX and
 # mlx-c with nvcc's host compiler:
-#   CUDA_HOME    the toolkit, 12.8, 12.9 or 13.0 (default /usr/local/cuda; MLX 0.32.4 refuses 13.1)
-#   CUDNN_ROOT   cuDNN 9 for that CUDA (include/, lib/), passed to MLX and mlx-c; unset: the system's
+#   CUDA_HOME    the toolkit, 12.8, 12.9 or 13.0 (MLX 0.32.4 refuses 13.1); unset: CUDA_PATH, then the toolkit of
+#                the nvcc on PATH (a site's module), then /usr/local/cuda
+#   CUDNN_ROOT   cuDNN 9 for that CUDA (include/, lib/), passed to MLX and mlx-c; unset: the one whose library
+#                directory is on LD_LIBRARY_PATH (a site's module), then the system's
 #   CUDAHOSTCXX  the host compiler, a g++ (default: the newest g++-N or g++ nvcc accepts, GCC 14 for 12.x and 15
 #                for 13.0); the gcc beside it compiles their C
 #   --cuda-arch  MLX_CUDA_ARCHITECTURES, 100a (B200), 120a (RTX-class Blackwell) or '100a;120a'; default the GPU's
@@ -30,9 +35,14 @@
 # is in its message; the toolkit is never edited). libmlx.so finds the toolkit's and cuDNN's libraries through its
 # run path, so only the driver's libcuda.so.1 comes from the system. Without a driver the prefix is build-only: a
 # link takes libcuda.so.1 from <prefix>/cuda-stub, the toolkit's stub (mlx-fortran: -DMLXF_CUDA_STUB_DIR=<that>).
-# At run time MLX compiles kernels with NVRTC, which reads the toolkit's headers from CUDA_HOME (MLX's variable)
-# or /usr/local/cuda and opens libnvrtc-builtins by name: a toolkit outside the loader's default path needs its
-# lib64 on LD_LIBRARY_PATH (or in ld.so.conf) beside the driver, whatever the libraries' run path says.
+# At run time MLX compiles kernels with NVRTC, which reads the toolkit's headers from <prefix>/../nvidia/<cu13, or
+# cuda_runtime for CUDA 12>/include, then from CUDA_HOME (MLX's variable) or /usr/local/cuda, and opens
+# libnvrtc-builtins by name, which the libraries' run path does not serve. mlx-fortran's configure provides both for
+# every program that links it (cmake/Dependencies.cmake: a link to the toolkit's headers at the first place, the
+# builtins as a needed library). Another consumer of this prefix sets CUDA_HOME and puts the toolkit's lib64 on
+# LD_LIBRARY_PATH (or in ld.so.conf).
+# On a distribution that keeps OpenBLAS's lapacke.h and cblas.h in /usr/include/openblas (Red Hat's family), where
+# MLX's configure does not look, that directory is added to CMAKE_INCLUDE_PATH for the build.
 # mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -53,7 +63,7 @@ while [[ $# -gt 0 ]]; do
             [[ $# -ge 2 ]] || { echo "build_mlx_deps.sh: --cuda-arch requires a list of architectures (100a, '100a;120a')" >&2; exit 1; }
             shift; CUDA_ARCH="$1" ;;
         --cuda-arch=*) CUDA_ARCH="${1#*=}" ;;
-        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
         *) echo "build_mlx_deps.sh: unknown option: $1" >&2; exit 1 ;;
     esac
     shift
@@ -75,10 +85,18 @@ if [[ $CUDA -eq 1 ]]; then
     [[ $OS == Linux ]] || { echo "build_mlx_deps.sh: --cuda is for Linux (MLX's CUDA backend); on macOS MLX runs on Metal" >&2; exit 1; }
     CPU_ONLY=0
 fi
-MLX_SRC="${MLX_SRC:-$HOME/src/mlx}"
-MLXC_SRC="${MLXC_SRC:-$HOME/src/mlx-c}"
 MLX_REF="${MLX_REF:-v0.32.4}"
 MLXC_REF="${MLXC_REF:-v0.8.0}"
+# default_source NAME REF: the clone ~/src/NAME where it is one, else the archive the configure fetched
+default_source() {
+    if git -C "$HOME/src/$1" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "$HOME/src/$1"
+    else
+        echo "$ROOT/.deps/downloads/$1-${2#v}.tar.gz"
+    fi
+}
+MLX_SRC="${MLX_SRC:-$(default_source mlx "$MLX_REF")}"
+MLXC_SRC="${MLXC_SRC:-$(default_source mlx-c "$MLXC_REF")}"
 if [[ $CUDA -eq 1 ]]; then
     PREFIX="${PREFIX:-$ROOT/.deps/install-cuda}"
     WORK="${WORK:-$ROOT/.deps/work-cuda}"
@@ -100,13 +118,16 @@ if [[ $METAL == ON ]]; then
         exit 1; }
 fi
 for src in "$MLX_SRC" "$MLXC_SRC"; do
-    [[ $OS == Linux && -f "$src" ]] && continue
-    git -C "$src" rev-parse --git-dir >/dev/null 2>&1 || { echo "build_mlx_deps.sh: $src is not a git clone" >&2; exit 1; }
+    [[ -f "$src" ]] && continue
+    git -C "$src" rev-parse --git-dir >/dev/null 2>&1 || {
+        echo "build_mlx_deps.sh: $src is neither a git clone nor an archive of the tag: a build of the checkout" \
+            "fetches the archives by itself (./compile_clean.sh); by hand, name them in MLX_SRC and MLXC_SRC" >&2
+        exit 1; }
 done
 
-# linux_source SRC REF NAME: the tree of tag REF as $WORK/NAME, its commit in COMMIT; from a clone (git archive) or
+# tag_source SRC REF NAME: the tree of tag REF as $WORK/NAME, its commit in COMMIT; from a clone (git archive) or
 # from GitHub's archive of the tag (top directory NAME-<tag without v>, the commit in its pax header)
-linux_source() {
+tag_source() {
     local src="$1" ref="$2" name="$3" top commit
     if [[ -f "$src" ]]; then
         read -r top commit < <(python3 -I -c 'import sys, tarfile
@@ -144,10 +165,18 @@ gcc_major() {
 # math header (GLIBC), cuDNN (CUDNN_ARGS, CUDNN_LINE), the architectures (ARCH_ARGS, ARCH_LINE), the driver (DRIVER:
 # 1 when libcuda.so.1 loads) and the run path of the installed libraries (RUNPATH)
 cuda_setup() {
-    local gcc_max c major best=-1 hdr decl clash="" minor inc="" lib d re='^[0-9]+[a-z]?(;[0-9]+[a-z]?)*$'
+    local gcc_max c major best=-1 hdr decl clash="" minor inc="" lib d dirs re='^[0-9]+[a-z]?(;[0-9]+[a-z]?)*$'
     local fix='s/^(extern .*[[:space:]](rsqrtf?|sinpif?|cospif?)\((double|float) x\));/\1 noexcept (true);/'
-    CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
-    [[ -x "$CUDA_HOME/bin/nvcc" ]] || die "no nvcc in $CUDA_HOME/bin: set CUDA_HOME to the CUDA toolkit (12.8, 12.9 or 13.0)"
+    if [[ -z "${CUDA_HOME:-}" ]]; then
+        CUDA_HOME="${CUDA_PATH:-}"
+        if [[ -z "$CUDA_HOME" ]] && c="$(command -v nvcc 2>/dev/null)"; then
+            CUDA_HOME="$(cd "$(dirname "$c")/.." && pwd -P)"
+        fi
+        CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
+    fi
+    [[ -x "$CUDA_HOME/bin/nvcc" ]] || die "no CUDA toolkit found (no nvcc in $CUDA_HOME/bin; looked at CUDA_HOME," \
+        "CUDA_PATH, the nvcc on PATH and /usr/local/cuda): load the site's CUDA module or set CUDA_HOME to the" \
+        "toolkit (12.8, 12.9 or 13.0)"
     CUDA_HOME="$(cd "$CUDA_HOME" && pwd -P)"
     NVCC_LINE="$("$CUDA_HOME/bin/nvcc" --version | grep 'release' || true)"
     CUDA_VERSION="$(sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p' <<< "$NVCC_LINE")"
@@ -205,6 +234,16 @@ cuda_setup() {
             exit 1
         fi
     fi
+    if [[ -z "${CUDNN_ROOT:-}" ]]; then
+        # a site's cuDNN module: the library directory it put on the loader's path, under a root with the header
+        IFS=: read -r -a dirs <<< "${LD_LIBRARY_PATH:-}"
+        for d in ${dirs[@]+"${dirs[@]}"}; do
+            if [[ -e "$d/libcudnn.so.9" && -f "$d/../include/cudnn_version.h" ]]; then
+                CUDNN_ROOT="$(cd "$d/.." && pwd -P)"
+                break
+            fi
+        done
+    fi
     if [[ -n "${CUDNN_ROOT:-}" ]]; then
         [[ -d "$CUDNN_ROOT" ]] || die "CUDNN_ROOT=$CUDNN_ROOT: no such directory"
         CUDNN_ROOT="$(cd "$CUDNN_ROOT" && pwd -P)"
@@ -217,8 +256,8 @@ cuda_setup() {
         for d in "$CUDA_HOME/include" /usr/include "/usr/include/$(uname -m)-linux-gnu"; do
             if [[ -f "$d/cudnn_version.h" ]]; then inc="$d"; break; fi
         done
-        [[ -n "$inc" ]] || die "no cuDNN found (cudnn_version.h): set CUDNN_ROOT to cuDNN 9 for CUDA ${CUDA_VERSION%%.*}" \
-            "(include/, lib/) or install it (Ubuntu: libcudnn9-dev-cuda-${CUDA_VERSION%%.*})"
+        [[ -n "$inc" ]] || die "no cuDNN found (cudnn_version.h): load the site's cuDNN module, set CUDNN_ROOT to" \
+            "cuDNN 9 for CUDA ${CUDA_VERSION%%.*} (include/, lib/) or install it (Ubuntu: libcudnn9-dev-cuda-${CUDA_VERSION%%.*})"
         CUDNN_ARGS=()
     fi
     CUDNN_LINE="$(awk '/#define CUDNN_MAJOR /{a=$3} /#define CUDNN_MINOR /{b=$3} /#define CUDNN_PATCHLEVEL /{c=$3}
@@ -278,18 +317,20 @@ fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$PREFIX"
+tag_source "$MLX_SRC" "$MLX_REF" mlx
+MLX_COMMIT="$COMMIT"
+tag_source "$MLXC_SRC" "$MLXC_REF" mlx-c
+MLXC_COMMIT="$COMMIT"
 if [[ $OS == Darwin ]]; then
-    git -C "$MLX_SRC"  archive --prefix=mlx/   "$MLX_REF"  | tar -x -C "$WORK"
-    git -C "$MLXC_SRC" archive --prefix=mlx-c/ "$MLXC_REF" | tar -x -C "$WORK"
     # MLX and mlx-c are C++ built with Apple's clang, whatever CC and CXX say (the Fortran side uses gcc).
     COMPILER_ARGS=(-DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++)
     MLX_ARGS=(-DMLX_BUILD_METAL="$METAL")
     PLATFORM_ARGS=()
 else
-    linux_source "$MLX_SRC" "$MLX_REF" mlx
-    MLX_COMMIT="$COMMIT"
-    linux_source "$MLXC_SRC" "$MLXC_REF" mlx-c
-    MLXC_COMMIT="$COMMIT"
+    # OpenBLAS's lapacke.h and cblas.h where Red Hat's family installs them, which MLX's configure does not search
+    if [[ ! -f /usr/include/lapacke.h && -f /usr/include/openblas/lapacke.h ]]; then
+        export CMAKE_INCLUDE_PATH="${CMAKE_INCLUDE_PATH:+$CMAKE_INCLUDE_PATH:}/usr/include/openblas"
+    fi
     # GCC builds both, and MLX leaves Metal out by itself off Apple. mlx-c links mlx privately and an executable's
     # run path does not reach its libraries' own dependencies, so libmlxc.so finds libmlx.so beside it ($ORIGIN).
     COMPILER_ARGS=(-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++)
@@ -323,8 +364,8 @@ cmake --install "$WORK/build-mlx-c"
 
 {
     if [[ $OS == Darwin ]]; then
-        echo "MLX   $MLX_REF  $(git -C "$MLX_SRC" rev-parse "$MLX_REF^{commit}")"
-        echo "mlx-c $MLXC_REF $(git -C "$MLXC_SRC" rev-parse "$MLXC_REF^{commit}")"
+        echo "MLX   $MLX_REF  $MLX_COMMIT"
+        echo "mlx-c $MLXC_REF $MLXC_COMMIT"
         echo "Metal $METAL"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) with $(/usr/bin/clang --version | head -n 1)"
     elif [[ $CUDA -eq 1 ]]; then
@@ -342,8 +383,9 @@ cmake --install "$WORK/build-mlx-c"
             echo "build-only: no NVIDIA driver (libcuda.so.1) on this host; a link takes it from $STUB_DIR" \
                 "(mlx-fortran: -DMLXF_CUDA_STUB_DIR=$STUB_DIR), and a program runs only where the driver is"
         fi
-        echo "run time: libmlx.so runs with RUNPATH $RUNPATH; MLX's NVRTC reads the toolkit's headers from CUDA_HOME" \
-            "(MLX's variable) or /usr/local/cuda"
+        echo "run time: libmlx.so runs with RUNPATH $RUNPATH; NVRTC's headers and builtins are provided by" \
+            "mlx-fortran's configure for the programs it links (another consumer: CUDA_HOME, MLX's variable, and" \
+            "$CUDA_HOME/lib64 on LD_LIBRARY_PATH)"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) on Linux $(uname -m) with $("$HOST_CXX" --version | head -n 1)"
     else
         echo "MLX   $MLX_REF  $MLX_COMMIT"
@@ -355,7 +397,7 @@ cmake --install "$WORK/build-mlx-c"
 cat "$PREFIX/mlxf_deps.txt"
 if [[ $CUDA -eq 1 && $DRIVER -eq 0 ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX, build only; mlx-fortran: MLXC_ROOT=$PREFIX -DMLXF_CUDA_STUB_DIR=$STUB_DIR"
-elif [[ $CUDA -eq 1 ]]; then
+elif [[ $CUDA -eq 1 && "$PREFIX" != "$ROOT/.deps/install-cuda" ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX; mlx-fortran: MLXC_ROOT=$PREFIX"
 else
     echo "build_mlx_deps.sh: installed into $PREFIX (found by cmake/Dependencies.cmake)"

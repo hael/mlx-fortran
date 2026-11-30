@@ -145,6 +145,14 @@ set(MLXF_TEST_RUNS_DIR "${PROJECT_BINARY_DIR}/test_runs")
 # mlxf_add_test(<name> <label> <timeout> COMMAND <args...>): runs in its own directory under test_runs/
 # on one OpenMP thread, with MLX's float32 matrix products in full precision (MLX_ENABLE_TF32=0: on GPUs
 # with matrix units MLX otherwise computes them at reduced precision, and the tolerances assume float32).
+# Off macOS an entry's temporary directory is the checkout's .deps/tmp: MLX keeps the CPU kernels of compiled graphs
+# under TMPDIR and loads them as shared objects, which a /tmp mounted noexec refuses, and there its caches (the CUDA
+# kernels' too) outlive the compile scripts' rm -rf build, so a clean build's gate does not compile them again.
+set(MLXF_TEST_ENVIRONMENT "OMP_NUM_THREADS=1;OMP_WAIT_POLICY=PASSIVE;OMP_THREAD_LIMIT=4;GFORTRAN_UNBUFFERED_ALL=y;MLX_ENABLE_TF32=0")
+if(NOT APPLE)
+    file(MAKE_DIRECTORY "${PROJECT_SOURCE_DIR}/.deps/tmp")
+    list(APPEND MLXF_TEST_ENVIRONMENT "TMPDIR=${PROJECT_SOURCE_DIR}/.deps/tmp")
+endif()
 function(mlxf_add_test name label timeout)
     cmake_parse_arguments(ARG "" "" "COMMAND" ${ARGN})
     file(MAKE_DIRECTORY "${MLXF_TEST_RUNS_DIR}/${name}")
@@ -152,7 +160,7 @@ function(mlxf_add_test name label timeout)
     set_tests_properties(${name} PROPERTIES
         LABELS "${label}"
         TIMEOUT ${timeout}
-        ENVIRONMENT "OMP_NUM_THREADS=1;OMP_WAIT_POLICY=PASSIVE;OMP_THREAD_LIMIT=4;GFORTRAN_UNBUFFERED_ALL=y;MLX_ENABLE_TF32=0")
+        ENVIRONMENT "${MLXF_TEST_ENVIRONMENT}")
 endfunction()
 
 # ---- the fast gate: one entry per area suite -------------------------------------------------------

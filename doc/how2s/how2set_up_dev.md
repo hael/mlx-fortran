@@ -13,12 +13,30 @@
 
 ## 2. MLX and mlx-c
 
-Either of:
+Nothing to do for a build of a clone: the configure takes the mlx-c it finds, and where it finds none it builds
+the pinned pair itself (`cmake/BuildMLX.cmake`, as SIMPLE and XEMA build OpenBLAS). It fetches GitHub's archives of
+MLX `v0.32.4` and mlx-c `v0.8.0` into `.deps/downloads`, refuses one whose SHA-256 is not the one pinned in
+`CMakeLists.txt`, and runs `scripts/build_mlx_deps.sh` once, for several minutes, with its log in
+`.deps/build_mlx_<backend>.log`. The backend is the machine's: Metal into `.deps/install` on a Mac that has Xcode's
+Metal compiler (without it the configure stops and names `brew install mlx-c` and
+`xcodebuild -downloadComponent MetalToolchain`), CUDA into `.deps/install-cuda` on Linux where the loader finds
+NVIDIA's driver (section 8), CPU-only into `.deps/install-cpu` on Linux without one (section 7). A later configure
+finds that prefix and builds nothing. `-DMLXF_BUILD_MLX=CPU` asks for a CPU-only MLX, `-DMLXF_BUILD_MLX=OFF` for
+none (the configure then stops with what it searched); `MLXC_ROOT` set means an mlx-c of your own, and nothing is
+built. On a host that cannot download, the two archives placed in `.deps/downloads` are taken when their sums
+match, but MLX's own configure fetches its dependencies, so the build needs the network anyway. A new pair is a
+new version and sum in `CMakeLists.txt`, the same tags in the script's defaults and the CI's (rule `mlxpin`), and
+the sum is taken only after the archive's tree was compared with the tag.
 
-- **Pinned, from the local clones** (the default for development): `scripts/build_mlx_deps.sh`. It
-  exports MLX `v0.32.4` and mlx-c `v0.8.0` from `~/src/mlx` and `~/src/mlx-c` with `git archive` (the
-  clones are not touched), builds them as shared libraries with Apple's clang, and installs them in
-  `.deps/install`, where `cmake/Dependencies.cmake` looks first after `MLXC_ROOT`. Other tags:
+The ways to provide it oneself:
+
+- **Pinned, by hand** (a rebuild, or from the local clones): `scripts/build_mlx_deps.sh`. It
+  takes MLX `v0.32.4` and mlx-c `v0.8.0` from `~/src/mlx` and `~/src/mlx-c` with `git archive` (the
+  clones are not touched; without clones there, from the archives in `.deps/downloads`), builds them as shared
+  libraries with Apple's clang, and installs them in
+  `.deps/install`, where `cmake/Dependencies.cmake` looks first after `MLXC_ROOT` (nobody names mlx-c for a build
+  of the checkout: the search takes `MLXC_ROOT`, then `.deps/install`, on Linux with NVIDIA's driver
+  `.deps/install-cuda`, then Homebrew's and the system's prefixes, and last `.deps/install-cpu`). Other tags:
   `MLX_REF=... MLXC_REF=... scripts/build_mlx_deps.sh`; the pair must match (mlx-c names its MLX in
   its `CMakeLists.txt`).
 - **Homebrew**: `brew install mlx-c` (it brings `mlx`; on 2026-11-20 the bottles were MLX 0.32.4 and
@@ -29,8 +47,9 @@ Either of:
   `brew unlink python@3.14 && brew link python@3.14` (with your versions).
 
 - **CPU-only, pinned**: `scripts/build_mlx_deps.sh --cpu-only` builds the same tags without the Metal backend
-  (`MLX_BUILD_METAL=OFF`; no Xcode needed) into `.deps/install-cpu`, which no build searches by default:
-  `MLXC_ROOT=$PWD/.deps/install-cpu`. Such an MLX has no GPU and allocates on the CPU device, so the device tests
+  (`MLX_BUILD_METAL=OFF`; no Xcode needed) into `.deps/install-cpu`, which a build takes only when it finds no
+  other mlx-c (beside Homebrew's or `.deps/install`, name it: `MLXC_ROOT=$PWD/.deps/install-cpu`). Such an MLX has
+  no GPU and allocates on the CPU device, so the device tests
   run on the CPU where no GPU opens, as on GitHub's runners (the CI's CPU-only jobs run
   `scripts/ci_cpu_job.sh Debug|Release gfortran-1x`, which builds it when the prefix is empty). `PREFIX=` and
   `WORK=` move the install and the scratch directory.
@@ -233,22 +252,25 @@ device and the GPU-only checks skip, as with a CPU-only MLX on a Mac.
   headers: `libopenblas-openmp-dev liblapacke-dev` (MLX's guide names `libblas-dev liblapack-dev liblapacke-dev`;
   OpenBLAS's development package provides the first two). GNU Fortran 14 builds and passes the whole tree on Linux
   (14.3), unlike 14.4 on macOS (section 1).
-- **MLX and mlx-c:** `scripts/build_mlx_deps.sh` (CPU only: `--cpu-only` is implied; into `.deps/install-cpu`; about
+- **MLX and mlx-c:** built by the first `./compile_clean.sh` of a clone (section 2), or by hand with
+  `scripts/build_mlx_deps.sh` (CPU only: `--cpu-only` is implied; into `.deps/install-cpu`; about
   1.5 minutes on 16 cores). `MLX_SRC` and `MLXC_SRC` name clones, or GitHub's archives of the tags
   (`https://github.com/ml-explore/mlx/archive/refs/tags/v0.32.4.tar.gz`, mlx-c's likewise), whose commit the script
   checks and records in `mlxf_deps.txt`; an unattended run whose fence refuses `git clone` uses the archives. GCC
   builds both, and the installed libraries find each other through `$ORIGIN`.
-- **Build:** point the build at the prefix, as for a CPU-only MLX on a Mac:
-  `export MLXC_ROOT=$PWD/.deps/install-cpu` and
-  `MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF" ./compile_clean.sh`;
-  `scripts/check_install.sh` finds mlx-c through the same `MLXC_ROOT`.
+- **Build:** `./compile_clean.sh` finds `.deps/install-cpu` by itself. The CI's setting is
+  `MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF" ./compile_clean.sh` with
+  `MLXC_ROOT=$PWD/.deps/install-cpu`, which `scripts/check_install.sh` reads for the installed consumer.
 - **CI:** `scripts/ci_linux_job.sh Debug|Release gfortran-1x` is the Linux job: `scripts/ci_cpu_job.sh` (the CPU-only
   MLX, the build, the fast gate, the installed consumer), then `scripts/check_embed.sh` and
   `scripts/check_toy_offstate.sh` (with `--exec` in Release).
 - **At run time** MLX compiles the CPU kernels of compiled graphs with `g++`, as on a Mac (it must be on `PATH`;
   without it they run uncompiled) and caches them under `$TMPDIR/mlx/0.32.4/cpu`; where Open MPI is installed,
-  `unit_distributed` starts an MPI singleton, whose session directory also goes to `$TMPDIR`. On a shared machine
-  point `TMPDIR` at a scratch directory for test runs.
+  `unit_distributed` starts an MPI singleton, whose session directory also goes to `$TMPDIR`. MLX loads those
+  kernels as shared objects, which a `/tmp` mounted `noexec` refuses ("failed to map segment from shared object",
+  seen on a Red Hat 8 host), so off macOS CTest gives every entry `TMPDIR=<checkout>/.deps/tmp`: the caches are
+  outside `build/`, which the compile scripts remove, and a clean build's gate does not compile the kernels again.
+  A test executable run by hand on such a host needs a `TMPDIR` of its own that maps executables.
 - **Compiler notes:** GCC built with native-language support quotes names in its messages with typographic quotes
   in a UTF-8 locale (the scripts match around them); GNU Fortran 15 on Linux gives a private module procedure whose
   body is in its module internal linkage, so a submodule cannot call it (`scripts/check_submodule_linkage.py`).
@@ -275,24 +297,39 @@ suite and the six kernels' CUDA sources run there; three assertions of the fast 
   `sed -i.orig -E 's/^(extern .*[[:space:]](rsqrtf?|sinpif?|cospif?)\((double|float) x\));/\1 noexcept (true);/'
   <toolkit>/include/crt/math_functions.h`. `build_mlx_deps.sh --cuda` stops with this command when the header
   needs it and never edits the toolkit; CUDA 13.0 has the fix.
-- **MLX and mlx-c:** `CUDA_HOME=<toolkit> CUDNN_ROOT=<cudnn> scripts/build_mlx_deps.sh --cuda` (into
+- **MLX and mlx-c:** built by the first `./compile_clean.sh` of a clone on a host with the driver (section 2), with
+  the toolkit and cuDNN of the shell: a site's modules are enough (the toolkit of the `nvcc` on `PATH`, the cuDNN
+  whose library directory is on `LD_LIBRARY_PATH`), else `CUDA_HOME` (or `CUDA_PATH`, or `/usr/local/cuda`) and
+  `CUDNN_ROOT` (or the system's). Without a toolkit the configure stops and says so; it never builds a CPU-only MLX
+  on a host with a card unless asked (`-DMLXF_BUILD_MLX=CPU`). By hand: `scripts/build_mlx_deps.sh --cuda` (into
   `.deps/install-cuda`; both took 9 minutes on dell2's 16 cores, and MLX's configure needs the network). On a machine
   with the GPU MLX compiles for that GPU; elsewhere name the architectures: `--cuda-arch 100a` (B200, GB200), `120a`
   (RTX-class Blackwell) or `'100a;120a'`. `libmlx.so` finds the toolkit's and cuDNN's libraries through its run path;
   `mlxf_deps.txt` records the toolkit, cuDNN, the host compiler, the architectures, glibc and the driver.
-- **Red Hat Enterprise Linux 8:** `python3` is 3.6, under the scripts' floor: put a `python3` of 3.7 or newer first on
+- **Red Hat Enterprise Linux 8:** `python3` is 3.6, under the scripts' floor. The configure finds a newer one by
+  itself (`python3.11`, `python3.12`), the gate runs with the configure's, and the workflow driver takes the newest
+  `python3.N` on `PATH` (`scripts/mlxf_python.sh`); a script run by hand with `python3` needs a newer one first on
   `PATH`. OpenBLAS's `lapacke.h` and `cblas.h` are in `/usr/include/openblas`, where MLX's configure does not look:
-  `CMAKE_INCLUDE_PATH=/usr/include/openblas` in the environment of `build_mlx_deps.sh --cuda`. `nproc` counts the
-  hyperthreads, and so do the workflow records' `logical cores`.
-- **Build:** `MLXC_ROOT=$PWD/.deps/install-cuda`; nothing CUDA-specific is passed. CMake recognises the CUDA build (its
+  `build_mlx_deps.sh` adds that directory to `CMAKE_INCLUDE_PATH` where it finds them there (written on a Mac, not
+  yet run on such a host). `nproc` counts the hyperthreads, and so do the workflow records' `logical cores`.
+- **Build:** `./compile_clean.sh`, with nothing named: where the loader finds NVIDIA's driver, CMake searches
+  `.deps/install-cuda` (elsewhere that prefix is build only and is named with `MLXC_ROOT`). CMake recognises the
+  CUDA build (its
   `libmlx.so` links `libcuda.so.1`) and makes `MLXF_REQUIRE_GPU` default ON. On a machine without a driver the test
   executable links only through the toolkit's stub: `-DMLXF_CUDA_STUB_DIR=<prefix>/cuda-stub` (made by `--cuda`; build
   only, refused where a driver is installed).
-- **At run time:** the driver's `libcuda.so.1` comes from the system. MLX compiles kernels with NVRTC, which needs the
-  toolkit's headers (`CUDA_HOME` or `CUDA_PATH`, MLX's variables, unless the toolkit is `/usr/local/cuda`) and opens
-  `libnvrtc-builtins` by name: a toolkit outside the loader's default path needs its `lib64` on `LD_LIBRARY_PATH` or in
-  `ld.so.conf`. MLX caches the compiled kernels under `TMPDIR` (`mlx/<version>/ptx`, or `MLX_PTX_CACHE_DIR`).
-  `CUDA_VISIBLE_DEVICES` selects the card; `MLX_ENABLE_TF32=0` keeps float32 products in full precision, as in CTest.
+- **At run time:** the driver's `libcuda.so.1` comes from the system, and no variable is needed in the shell of a
+  program built on mlx-fortran. MLX compiles kernels with NVRTC, which needs two things of the toolkit that
+  `libmlx.so`'s run path does not serve, and the configure provides both from the toolkit that run path names. NVRTC
+  opens `libnvrtc-builtins` by name: every executable that links `mlxf` carries it as a needed library, so the
+  loader has it mapped (measured on dell2 with CUDA 12.9: NVRTC fails without it and compiles with it, no
+  `LD_LIBRARY_PATH`). MLX reads the toolkit's headers from `<prefix>/../nvidia/cu13/include` (`cuda_runtime` for
+  CUDA 12) before `CUDA_HOME`, `CUDA_PATH` (MLX's variables) or `/usr/local/cuda`: the configure links that place
+  to the toolkit's `include/` (for `.deps/install-cuda`, `.deps/nvidia/`). **Not yet run on a GPU.** Another
+  consumer of the prefix sets `CUDA_HOME` and puts the toolkit's `lib64` on `LD_LIBRARY_PATH`. MLX caches the
+  compiled kernels under `TMPDIR` (`mlx/<version>/ptx`, or `MLX_PTX_CACHE_DIR`); for the tests' `TMPDIR` see
+  section 7. `CUDA_VISIBLE_DEVICES` selects the card; `MLX_ENABLE_TF32=0` keeps float32 products in full precision,
+  as in CTest.
 - **Checks without a GPU:** `scripts/check_cuda_sources.sh <build>` (with `CUDA_HOME` and `MLX_SRC`, MLX's source or its
   tag's archive) wraps every CUDA source of the tests' kernels as MLX does and compiles it with NVRTC for `sm_100a` and
   `sm_120a`.

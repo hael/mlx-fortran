@@ -61,6 +61,12 @@ add_custom_command(TARGET mlxf POST_BUILD
             "${MLXF_PUBLIC_MODULE_DIR}/mlxf.mod"
     VERBATIM)
 target_link_libraries(mlxf PUBLIC mlxc)
+# A CUDA MLX: NVRTC's builtins are a needed library of every executable that links mlxf, whatever the linker's
+# default about unused libraries (cmake/Dependencies.cmake has the reason); CMake puts its directory in the
+# executable's run path.
+if(MLXF_CUDA_BUILTINS)
+    target_link_libraries(mlxf PUBLIC "-Wl,--push-state,--no-as-needed" "${MLXF_CUDA_BUILTINS}" "-Wl,--pop-state")
+endif()
 if(USE_OPENMP)
     target_link_libraries(mlxf PUBLIC OpenMP::OpenMP_Fortran)
 endif()

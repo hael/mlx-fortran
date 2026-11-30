@@ -570,6 +570,92 @@ recommended, open to his read.
     changes a route the record timed. The visit's report is a file of its own,
     `completed/mlxf_cuda_blackwell_report_2.md`, with the same sections as the first.
 
+25. **Nobody names mlx-c or sets a variable: clone, compile, run workflows** (Hans, 2026-11-29, at the card's
+    host: "We shouldn't have to worry about mlx-c. It should be dealt with by the cmake environment", "clone,
+    compile, run workflows. That's the idea", with SIMPLE's and XEMA's own OpenBLAS as the template). What
+    happened: `./compile_clean.sh` found no mlx-c beside `.deps/install-cuda`; with `MLXC_ROOT` it built, and seven
+    entries of the gate failed for the shell's settings, none for the code. The first visit's `env.sh` had set
+    them and went with `build/`:
+    - "Can not find locations of CUDA headers" (`unit_ops`, `unit_fast`, `unit_linalg`, `unit_random`, on the
+      card): MLX's NVRTC reads the toolkit's headers from `CUDA_HOME`, unset. The three failed shape assertions of
+      `mlx_gather_mm` are this too (a checked evaluation that failed).
+    - "failed to map segment from shared object" under `/tmp/mlx/0.32.4/cpu` (`unit_compile`, `unit_array`,
+      `unit_kernels`, on the CPU device): MLX loads the CPU kernels of compiled graphs from its cache under
+      `TMPDIR`, and that host's `/tmp` does not map shared objects. The first visit's gates ran through
+      `cuda_session.sh`, which sets `TMPDIR`, and its workflows load no CPU kernel.
+    - not reached, and next in line: NVRTC opens `libnvrtc-builtins` by name, which `libmlx.so`'s run path does
+      not serve; the first visit had the toolkit's `lib64` on `LD_LIBRARY_PATH`.
+
+    Done in the M5 session, for a checkout that holds its MLX (this host's):
+    (a) `cmake/Dependencies.cmake` searches `MLXC_ROOT`, `.deps/install`, `.deps/install-cuda` where the loader
+    finds NVIDIA's driver, the default prefixes, and `.deps/install-cpu` last;
+    (b) on a CUDA MLX it reads the toolkit from `libmlx.so`'s run path, links `libnvrtc-builtins` into every
+    executable that links `mlxf` as a needed library (also in `mlxf.pc`), and links the toolkit's `include/` at
+    `<prefix>/../nvidia/cu13/include` (`cuda_runtime` for CUDA 12), where MLX 0.32.4 looks before `CUDA_HOME`
+    (`mlx/backend/cuda/jit_module.cpp`, `include_path_args`);
+    (c) off macOS CTest runs every entry with `TMPDIR=<checkout>/.deps/tmp`;
+    (d) `scripts/run_workflow.sh` and `scripts/cuda_session.sh` take a Python of 3.7 or newer by themselves
+    (`scripts/mlxf_python.sh`), and `cuda_session.sh` takes `.deps/install-cuda` when `MLXC_ROOT` is not set;
+    (e) `scripts/build_mlx_deps.sh` adds `/usr/include/openblas` to `CMAKE_INCLUDE_PATH` where OpenBLAS's
+    `lapacke.h` is there and not in `/usr/include`.
+    Run on dell2 (no GPU): the search with and without a driver, the configure and a build against a CUDA MLX
+    of 12.9 through the stub (toolkit, header link, the builtins needed by `mlxf_test_exec`), Debug and Release
+    with the gate against the CPU-only prefix, and NVRTC 12.9 opening its builtins when the program needs them
+    and not otherwise. **Nothing of it has run on a card.**
+    To check at the second visit, in a shell with none of `MLXC_ROOT`, `CUDA_HOME`, `CUDA_PATH`, `LD_LIBRARY_PATH`
+    (for the toolkit) and `TMPDIR` set: `./compile_clean.sh` configures against `.deps/install-cuda`, names the
+    toolkit and the link it made, and its gate shows none of the three messages; then
+    `scripts/run_workflow.sh all nparts=6 nthr=8 one_nthr=8 size=bench out=...` runs its GPU passes.
+    (f), a clone that holds no MLX, is decision 26.
+
+26. **A clone that holds no MLX builds it: the configure fetches the pinned pair and builds it into `.deps`**
+    (Hans, 2026-11-29: "Yes, build it"; SIMPLE's and XEMA's OpenBLAS is the template: a pinned version with its
+    SHA-256, fetched at the configure into `.deps/downloads`, built at the first build outside `build/`, quiet with
+    a log, one option to turn it off). The parts stand as recommended, open to the review:
+    - **When.** Only after the whole search of decision 25 (a) found nothing, and only when `MLXC_ROOT` is not
+      set (a named place that holds nothing is an error of the name, answered as before). `-DMLXF_BUILD_MLX=OFF`
+      gives the earlier message and builds nothing.
+    - **At the configure, not in the build.** mlx-c's CMake package and its headers are read while configuring
+      (the generated layer follows the headers found), where OpenBLAS is only linked. The configure runs
+      `scripts/build_mlx_deps.sh`, the one recipe; no second one in CMake.
+    - **Sources.** GitHub's archives of the two tags, MLX v0.32.4 and mlx-c v0.8.0
+      (`https://github.com/ml-explore/<repo>/archive/refs/tags/<tag>.tar.gz`), into `<checkout>/.deps/downloads`,
+      kept for a rebuild. Their SHA-256 are pinned in `CMakeLists.txt` beside the versions; taken on 2026-11-29,
+      and checked three ways: the trees equal `git archive` of the tags in the clones on the M5, the commits in
+      the archives' headers are the pinned ones (`36969c09`, `a26f2d58`), and Homebrew's formulae of the same
+      versions carry the same two sums. An archive that does not match is refused, never built; one placed by
+      hand under the same name is taken when it matches (a host that cannot download). MLX's own configure
+      fetches its dependencies, so the build needs the network either way.
+    - **The backend is the machine's.** macOS: Metal into `.deps/install`, only where Xcode's Metal compiler is
+      present, checked before anything is fetched; without it the configure stops and names `brew install mlx-c`
+      and the toolchain's download. It never runs Homebrew and never builds a CPU-only MLX on a Mac by itself.
+      Linux where the loader finds NVIDIA's driver: `--cuda` into `.deps/install-cuda`, the toolkit from
+      `CUDA_HOME`, `CUDA_PATH`, the `nvcc` on `PATH` or `/usr/local/cuda`, cuDNN from `CUDNN_ROOT`, the
+      `LD_LIBRARY_PATH` entry that holds `libcudnn.so.9`, or the system (so a site's modules are enough); no
+      toolkit stops the configure with that list, never a silent CPU-only MLX on a host with a card
+      (`-DMLXF_BUILD_MLX=CPU` asks for one). Linux without a driver: CPU-only into `.deps/install-cpu`, said in
+      a status line.
+    - **Quiet, with a log.** One status line (what is built, where, the log), the log under `.deps/`, its last
+      lines in the error when the build fails. A second configure finds the prefix through the search and builds
+      nothing.
+    - **The script** takes the archives on macOS too, and by hand it takes `.deps/downloads` when there is no
+      clone at `MLX_SRC`.
+    Not covered, and said: the script's settings are still environment variables (`MLX_SRC`, `PREFIX`, ...),
+    older than the rule that settings are arguments; replacing them touches the CI's workflow and is a change of
+    its own.
+    Run on dell2 (no GPU): a copy of the tree without `.deps` builds the CPU-only pair by itself in a bare
+    `./compile_clean.sh` (the CI's three options), passes the gate 13 of 13 and installs; `./compile_debug.sh`
+    after it finds the prefix and builds nothing, 13 of 13; the refusals each stop with their message (the option
+    off, `MLXC_ROOT` naming an empty place, no network, a wrong sum, a driver without a toolkit, a toolkit without
+    cuDNN); with a driver planted, the `nvcc` on `PATH` and cuDNN's directory on `LD_LIBRARY_PATH`, the CUDA build
+    reaches the choice of architectures, where a host without a card stops. On the Mac only the refusal without
+    the Metal compiler and the unchanged Homebrew route. **The automatic CUDA build has not run on a card, nor any
+    automatic build on a Mac.**
+    To check at a visit, in a fresh clone with the site's CUDA and cuDNN modules loaded and nothing else set:
+    `./compile_clean.sh` names the CUDA build and its log, builds into `.deps/install-cuda` (about ten minutes),
+    and goes on to the gate; if it stops at cuDNN, the module does not put its library directory on
+    `LD_LIBRARY_PATH`, and `CUDNN_ROOT` names it for that one build.
+
 Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
 5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; the report,
 opening with its findings for the M5 and holding its list "To check on a Mac".

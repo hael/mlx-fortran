@@ -1,20 +1,71 @@
 # cmake/Dependencies.cmake
 #
-# mlx-c (the C API of MLX), OpenMP, the Python of the build scripts and, for a CUDA MLX without a driver, its stub.
+# The Python of the build scripts, mlx-c (the C API of MLX) with what a CUDA MLX needs at run time, OpenMP and, for
+# a CUDA MLX without a driver, its stub.
 # ------------------------------------------------------------------------------
-# mlx-c: an installed package with its CMake config (share/cmake/MLXC). Searched, in order, under
-# MLXC_ROOT (cache or environment), the tree scripts/build_mlx_deps.sh installs (.deps/install) and the
-# default prefixes (Homebrew's when its bin/ is on PATH: brew install mlx-c).
+# The interpreter of the build's scripts and of the fast gate (scripts/run_fast_gate.sh reads MLXF_PYTHON3),
+# not the python3 on PATH; the floor is the newest Python those scripts need (SIMPLE's floor).
+# ------------------------------------------------------------------------------
+find_package(Python3 3.7 COMPONENTS Interpreter)
+if(NOT Python3_Interpreter_FOUND)
+    message(FATAL_ERROR
+        "No Python 3.7 or newer found; the build generates its C layer and runs its gate with it.\n"
+        "  macOS: xcode-select --install, or brew install python\n"
+        "  A specific one: cmake -S . -B build -DPython3_EXECUTABLE=/path/to/python3")
+endif()
+set(MLXF_PYTHON3 "${Python3_EXECUTABLE}" CACHE INTERNAL "Python of the build scripts and the fast gate")
+
+# ------------------------------------------------------------------------------
+# mlx-c: an installed package with its CMake config (share/cmake/MLXC). Nobody names it for a build of the checkout:
+# searched, in order, under MLXC_ROOT (cache or environment, for an install elsewhere), the prefixes
+# scripts/build_mlx_deps.sh installs with a GPU backend (.deps/install, Metal; .deps/install-cuda, CUDA, only where
+# the loader finds NVIDIA's driver: without one that prefix links through a stub and runs nothing), the default
+# prefixes (Homebrew's when its bin/ is on PATH: brew install mlx-c) and last the CPU-only prefix
+# (.deps/install-cpu), so that a CPU-only MLX never hides one with a GPU. A checkout where all of that finds nothing
+# builds the pinned MLX and mlx-c itself into the prefix of the backend the machine has (cmake/BuildMLX.cmake; SIMPLE's
+# and XEMA's way with OpenBLAS), unless MLXC_ROOT names a place (which then holds nothing: an error of the name) or
+# MLXF_BUILD_MLX is OFF.
 # ------------------------------------------------------------------------------
 # mlx-c's MLXCConfig.cmake (0.8.0) calls find_package_handle_standard_args(MLX_C ...) inside the package MLXC,
 # which makes CMake print a developer warning on every configure. FPHSA_NAME_MISMATCHED acknowledges that one
 # mismatch; it is set only around this call, so a mismatch in any other package still warns. Our checks below
 # read the target and MLXC_VERSION, never MLX_C_FOUND.
-# Not REQUIRED: a miss is answered with what was searched and the three ways to provide mlx-c (SIMPLE's and
-# XEMA's policy: a missing dependency fails loudly and says how to install it), not CMake's list of file names.
+# Not REQUIRED: a miss that the build does not answer itself is answered with what was searched and the ways to
+# provide mlx-c (SIMPLE's and XEMA's policy: a missing dependency fails loudly and says how to install it), not
+# CMake's list of file names.
+set(_mlxf_own "${PROJECT_SOURCE_DIR}/.deps/install")
+set(_mlxf_cuda_line "")
+# NVIDIA's driver, as the loader finds it: what makes a CUDA MLX runnable here, and the backend of an own build
+set(MLXF_NVIDIA_DRIVER OFF)
+if(NOT APPLE)
+    execute_process(COMMAND "${MLXF_PYTHON3}" -I -c "import ctypes; ctypes.CDLL('libcuda.so.1')"
+        RESULT_VARIABLE _mlxf_driver_status OUTPUT_QUIET ERROR_QUIET)
+    if(_mlxf_driver_status EQUAL 0)
+        set(MLXF_NVIDIA_DRIVER ON)
+    endif()
+endif()
+if(NOT APPLE AND EXISTS "${PROJECT_SOURCE_DIR}/.deps/install-cuda")
+    if(MLXF_NVIDIA_DRIVER)
+        list(APPEND _mlxf_own "${PROJECT_SOURCE_DIR}/.deps/install-cuda")
+    else()
+        string(CONCAT _mlxf_cuda_line "${PROJECT_SOURCE_DIR}/.deps/install-cuda: present, not searched (no NVIDIA "
+            "driver, libcuda.so.1, on this host: build only, with MLXC_ROOT and -DMLXF_CUDA_STUB_DIR)")
+    endif()
+endif()
 set(FPHSA_NAME_MISMATCHED TRUE)
-find_package(MLXC CONFIG QUIET
-    HINTS "${PROJECT_SOURCE_DIR}/.deps/install")
+find_package(MLXC CONFIG QUIET HINTS ${_mlxf_own})
+if(NOT MLXC_FOUND AND NOT MLXC_DIR)
+    find_package(MLXC CONFIG QUIET HINTS "${PROJECT_SOURCE_DIR}/.deps/install-cpu")
+endif()
+if(NOT MLXC_FOUND AND NOT MLXC_DIR AND NOT MLXC_ROOT AND "$ENV{MLXC_ROOT}" STREQUAL "" AND MLXF_BUILD_MLX)
+    include(BuildMLX)
+    mlxf_build_mlx(_mlxf_built)
+    find_package(MLXC CONFIG QUIET HINTS "${_mlxf_built}")
+    if(NOT MLXC_FOUND AND NOT MLXC_DIR)
+        message(FATAL_ERROR "MLX and mlx-c were built into ${_mlxf_built}, which holds no share/cmake/MLXC: see "
+            "${PROJECT_SOURCE_DIR}/.deps/build_mlx_*.log")
+    endif()
+endif()
 unset(FPHSA_NAME_MISMATCHED)
 # A config that was found but rejected itself (a dependency of it missing) leaves MLXC_DIR set: its own
 # reason is the useful message there, not the search.
@@ -32,11 +83,17 @@ if(NOT MLXC_FOUND)
     else()
         set(_mlxf_root "MLXC_ROOT: not set")
     endif()
-    if(EXISTS "${PROJECT_SOURCE_DIR}/.deps/install")
-        set(_mlxf_deps "${PROJECT_SOURCE_DIR}/.deps/install: present, but holds no mlx-c")
-    else()
-        set(_mlxf_deps "${PROJECT_SOURCE_DIR}/.deps/install: absent (scripts/build_mlx_deps.sh not run)")
-    endif()
+    set(_mlxf_deps "")
+    foreach(_mlxf_kind "" "-cuda" "-cpu")
+        set(_mlxf_one "${PROJECT_SOURCE_DIR}/.deps/install${_mlxf_kind}")
+        if(_mlxf_kind STREQUAL "-cuda" AND NOT _mlxf_cuda_line STREQUAL "")
+            string(APPEND _mlxf_deps "    ${_mlxf_cuda_line}\n")
+        elseif(EXISTS "${_mlxf_one}")
+            string(APPEND _mlxf_deps "    ${_mlxf_one}: present, but holds no mlx-c\n")
+        else()
+            string(APPEND _mlxf_deps "    ${_mlxf_one}: absent\n")
+        endif()
+    endforeach()
     find_program(_mlxf_brew brew)
     if(_mlxf_brew)
         get_filename_component(_mlxf_brew_prefix "${_mlxf_brew}" DIRECTORY)
@@ -50,13 +107,15 @@ if(NOT MLXC_FOUND)
         "  mlx-fortran needs mlx-c (the C API of MLX) as a shared library, and none was found.\n"
         "  Searched:\n"
         "    ${_mlxf_root}\n"
-        "    ${_mlxf_deps}\n"
+        "${_mlxf_deps}"
         "    ${_mlxf_brew_line}\n"
         "  Provide it one way, then reconfigure (./compile_clean.sh, or rm -rf build && cmake -S . -B build):\n"
-        "    Homebrew, no Xcode needed:   brew install mlx-c\n"
-        "    the pinned source build:     scripts/build_mlx_deps.sh   (mlx-c ${MLXF_MLXC_PINNED_VERSION}; clones of\n"
-        "                                 ml-explore/mlx and mlx-c, Xcode's Metal toolchain and the network)\n"
-        "    an install elsewhere:        MLXC_ROOT=<prefix holding share/cmake/MLXC> ./compile_clean.sh\n"
+        "    the build's own:                    leave MLXC_ROOT unset and MLXF_BUILD_MLX ON (its default): the configure\n"
+        "                                        fetches and builds the pinned MLX ${MLXF_MLX_PINNED_VERSION} and mlx-c ${MLXF_MLXC_PINNED_VERSION} into .deps\n"
+        "    macOS, Homebrew, no Xcode needed:   brew install mlx-c\n"
+        "    by hand, the same recipe:           scripts/build_mlx_deps.sh   (macOS: Xcode's Metal toolchain. Linux: --cuda\n"
+        "                                        with an NVIDIA GPU, CPU-only otherwise; its --help has the rest)\n"
+        "    an install elsewhere:               MLXC_ROOT=<prefix holding share/cmake/MLXC> ./compile_clean.sh\n"
         "================================================================================\n")
 endif()
 if(NOT TARGET mlxc)
@@ -89,6 +148,84 @@ elseif(NOT APPLE)
     message(STATUS "No libmlx.so read beside ${MLXF_MLXC_LIBRARY}: whether MLX is a CUDA build is not known, and "
         "MLXF_REQUIRE_GPU defaults OFF")
 endif()
+# ------------------------------------------------------------------------------
+# What a CUDA MLX needs at run time beyond the driver, provided here so that no program built on mlx-fortran needs a
+# variable in its shell. MLX compiles its kernels with NVRTC:
+#   - NVRTC opens libnvrtc-builtins by name, and libmlx.so's run path does not reach a library opened that way, so
+#     every executable that links mlxf carries the builtins as a needed library (MLXF_CUDA_BUILTINS, linked by
+#     src/CMakeLists.txt): the loader has it mapped when NVRTC asks for it;
+#   - MLX reads the toolkit's headers from <prefix>/../nvidia/<cu13, or cuda_runtime for CUDA 12>/include before it
+#     reads CUDA_HOME, CUDA_PATH or /usr/local/cuda: a link to the toolkit's include/ is made there unless something
+#     is there already, so the headers are those of the toolkit MLX was built with whatever the shell names.
+# The toolkit is the one MLX was built with, read from libmlx.so: the directory of its run path that holds the
+# libnvrtc it needs.
+# ------------------------------------------------------------------------------
+set(MLXF_CUDA_BUILTINS "")
+set(MLXF_CUDA_TOOLKIT "")
+if(MLXF_MLX_CUDA)
+    set(_mlxf_toolkit_lib "")
+    if(_mlxf_dynamic MATCHES "\\[libnvrtc\\.so\\.([0-9]+)\\]")
+        set(_mlxf_cuda_major "${CMAKE_MATCH_1}")
+        if(_mlxf_dynamic MATCHES "(RUNPATH|RPATH)[^[]*\\[([^]]*)\\]")
+            string(REPLACE ":" ";" _mlxf_runpath "${CMAKE_MATCH_2}")
+            foreach(_mlxf_dir IN LISTS _mlxf_runpath)
+                if(NOT _mlxf_toolkit_lib AND EXISTS "${_mlxf_dir}/libnvrtc.so.${_mlxf_cuda_major}")
+                    set(_mlxf_toolkit_lib "${_mlxf_dir}")
+                endif()
+            endforeach()
+        endif()
+    endif()
+    if(_mlxf_toolkit_lib)
+        get_filename_component(MLXF_CUDA_TOOLKIT "${_mlxf_toolkit_lib}" DIRECTORY)
+        file(GLOB _mlxf_builtins "${_mlxf_toolkit_lib}/libnvrtc-builtins.so.${_mlxf_cuda_major}.*")
+        foreach(_mlxf_one IN LISTS _mlxf_builtins)
+            if(_mlxf_one MATCHES "/libnvrtc-builtins\\.so\\.[0-9]+\\.[0-9]+$")
+                set(MLXF_CUDA_BUILTINS "${_mlxf_one}")
+            endif()
+        endforeach()
+    endif()
+    if(MLXF_CUDA_BUILTINS)
+        list(APPEND CMAKE_INSTALL_RPATH "${_mlxf_toolkit_lib}")
+        message(STATUS "CUDA toolkit of this MLX: ${MLXF_CUDA_TOOLKIT}; executables link ${MLXF_CUDA_BUILTINS}")
+    else()
+        message(WARNING "The CUDA toolkit this MLX was built with is not found through libmlx.so's run path "
+            "(${_mlxf_mlxc_dir}/libmlx.so): programs then need its lib64 on LD_LIBRARY_PATH for NVRTC's builtins "
+            "and CUDA_HOME for its headers (MLX's variable).")
+    endif()
+    if(MLXF_CUDA_TOOLKIT)
+        if(_mlxf_cuda_major EQUAL 12)
+            set(_mlxf_cudart_dir cuda_runtime)
+        else()
+            set(_mlxf_cudart_dir "cu${_mlxf_cuda_major}")
+        endif()
+        get_filename_component(_mlxf_mlx_root "${_mlxf_mlxc_dir}" DIRECTORY)
+        get_filename_component(_mlxf_headers "${_mlxf_mlx_root}/../nvidia/${_mlxf_cudart_dir}/include" ABSOLUTE)
+        # a link of an earlier configure that names another toolkit (MLX rebuilt with it) is made again
+        if(IS_SYMLINK "${_mlxf_headers}")
+            file(READ_SYMLINK "${_mlxf_headers}" _mlxf_linked)
+            if(NOT _mlxf_linked STREQUAL "${MLXF_CUDA_TOOLKIT}/include")
+                file(REMOVE "${_mlxf_headers}")
+            endif()
+        endif()
+        if(EXISTS "${_mlxf_headers}")
+            message(STATUS "MLX reads the CUDA headers from ${_mlxf_headers}")
+        else()
+            get_filename_component(_mlxf_headers_dir "${_mlxf_headers}" DIRECTORY)
+            execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${_mlxf_headers_dir}"
+                RESULT_VARIABLE _mlxf_link_status OUTPUT_QUIET ERROR_QUIET)
+            if(_mlxf_link_status EQUAL 0)
+                file(CREATE_LINK "${MLXF_CUDA_TOOLKIT}/include" "${_mlxf_headers}" SYMBOLIC RESULT _mlxf_link_status)
+            endif()
+            if(_mlxf_link_status EQUAL 0)
+                message(STATUS "Linked ${_mlxf_headers} to ${MLXF_CUDA_TOOLKIT}/include: MLX reads the CUDA headers "
+                    "there, and no program needs CUDA_HOME")
+            else()
+                message(WARNING "No link could be made at ${_mlxf_headers} (${_mlxf_link_status}): programs need "
+                    "CUDA_HOME=${MLXF_CUDA_TOOLKIT} in their shell (MLX's variable) to compile kernels.")
+            endif()
+        endif()
+    endif()
+endif()
 # libmlxc and libmlx are named @rpath/... when built from source; CMAKE_INSTALL_RPATH_USE_LINK_PATH adds
 # only directories outside the project, and .deps/install is inside it, so installed executables get the
 # mlx-c library directory explicitly (dyld searches the executable's rpaths for libmlx too).
@@ -107,19 +244,6 @@ if(USE_OPENMP)
             "  Without OpenMP (calls from inside a parallel region are then not refused): -DUSE_OPENMP=OFF")
     endif()
 endif()
-
-# ------------------------------------------------------------------------------
-# The interpreter of the build's scripts and of the fast gate (scripts/run_fast_gate.sh reads MLXF_PYTHON3),
-# not the python3 on PATH; the floor is the newest Python those scripts need (SIMPLE's floor).
-# ------------------------------------------------------------------------------
-find_package(Python3 3.7 COMPONENTS Interpreter)
-if(NOT Python3_Interpreter_FOUND)
-    message(FATAL_ERROR
-        "No Python 3.7 or newer found; the build generates its C layer and runs its gate with it.\n"
-        "  macOS: xcode-select --install, or brew install python\n"
-        "  A specific one: cmake -S . -B build -DPython3_EXECUTABLE=/path/to/python3")
-endif()
-set(MLXF_PYTHON3 "${Python3_EXECUTABLE}" CACHE INTERNAL "Python of the build scripts and the fast gate")
 
 # ------------------------------------------------------------------------------
 # A CUDA build of MLX linked where NVIDIA's driver is not installed (build only): libmlx.so needs the driver's

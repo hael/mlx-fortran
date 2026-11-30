@@ -4,7 +4,7 @@
 #   ./compile_clean.sh                  library and tests; the fast test gate runs before installation
 #   ./compile_clean.sh --exclude-tests  library only, no gate
 #   ./compile_clean.sh --jobs 4         limit concurrent compiler processes
-# mlx-c is found as cmake/Dependencies.cmake says (MLXC_ROOT, .deps/install, Homebrew).
+# mlx-c is found as cmake/Dependencies.cmake says (MLXC_ROOT, the checkout's .deps prefixes, Homebrew): not named.
 # MLXF_CMAKE_ARGS (environment, optional) adds CMake options to the configuration, e.g.
 #   MLXF_CMAKE_ARGS="-DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON" (the CI's setting).
 BUILD_TESTS=ON

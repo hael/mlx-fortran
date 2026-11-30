@@ -9,7 +9,7 @@
 #                               described <dir>.inf in every source directory
 #   generate_codeoverview.py    --check: doc/code_base_map.md matches the !@descr: lines and the .inf files
 #   check_rules.py              the rules reading can check (layout, inf, surface, cbind, libc, reexport,
-#                               cbstop, prints, state, arity, ctorcall, ctorexpr, entry, defs, findpkg, parity, mirror,
+#                               cbstop, prints, state, arity, ctorcall, ctorexpr, entry, defs, findpkg, mlxpin, parity, mirror,
 #                               nanmax, cmakeroot, fortlsoff, devquery, docex, cbsig, handle), with ledgers
 #                               that may only shrink
 #   check_test_registry.py      the suite registry, the testers and the CTest areas agree

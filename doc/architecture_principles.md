@@ -180,6 +180,15 @@ the style of the others and checked where reading can check them.
 - **Adopt (both): a missing dependency fails loudly too.** No `find_package(... REQUIRED)`: each miss (mlx-c,
   OpenMP, Python) is tested by its `_FOUND` variable and stops with what was searched and how to install it,
   never with CMake's list of config file names. `check_rules.py` (`findpkg`) checks it.
+- **Adopt (both): the build provides its heavy dependency itself.** SIMPLE and XEMA fetch a pinned OpenBLAS (version
+  and SHA-256) at the configure and build it quietly at the first build into `.deps`, outside `build/`; a user
+  configures nothing. Here it is MLX and mlx-c: a clone whose search finds no mlx-c fetches the two pinned archives
+  and builds them with the backend the machine has (`cmake/BuildMLX.cmake`, which runs
+  `scripts/build_mlx_deps.sh`, the one recipe). **Adapt:** built at the configure and not at the first build,
+  because mlx-c's package and headers are read while configuring; an installed mlx-c (Homebrew's) is taken before
+  anything is built, where SIMPLE and XEMA build their own OpenBLAS unless a system BLAS is asked for (their
+  threading is the reason there, and has no counterpart here); and it stops rather than build another backend than
+  the machine's. `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI.
 - **Adopt (XEMA over SIMPLE): flags on an interface target, never forced into the cache**
   (`mlxf_build_flags`), so a consumer that embeds the project keeps its own flags. **Adopt (XEMA):
   per-library module directories** (`mlxf_add_library`): the library's modules and the test executable's

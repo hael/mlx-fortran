@@ -340,7 +340,7 @@ branch) and this note's Progress. Evidence: `/home/hael/agent_runs/mlxf_linux/sc
    `libmlxc.so` finds `libmlx.so` beside it. Linux only (`PLATFORM_ARGS` is empty on macOS, where install names
    and `@rpath` do this already).
 4. *The sources* (decision under delegation, below): on Linux `MLX_SRC` and `MLXC_SRC` may name a clone, exported
-   at the tag with `git archive` as on macOS, or GitHub's archive of the tag (`linux_source`). An archive is
+   at the tag with `git archive` as on macOS, or GitHub's archive of the tag (`tag_source`). An archive is
    accepted only if its top directory is `<repo>-<tag without v>` and its pax header holds a 40-hex commit, which
    `mlxf_deps.txt` records. On macOS a file given as a source is still refused as "not a git clone" (traced).
 5. *`mlxf_deps.txt` names the platform* on Linux: `built <date> on Linux <arch> with <g++ --version>`; the macOS

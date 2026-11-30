@@ -66,7 +66,9 @@ EXEC="${MLXF_TEST_EXEC:-$ROOT/build/bin/mlxf_test_exec}"
 case "$EXEC" in /*) ;; *) EXEC="$PWD/$EXEC" ;; esac
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 mkdir -p "$OUT/runs" "$OUT/series" "$OUT/BENCH" || exit 2
-PY=python3
+# a Python the summary runs with: python3 where it is 3.7 or newer, else the newest python3.N on PATH
+. "$ROOT/scripts/mlxf_python.sh"
+PY=$(mlxf_python) || exit 2
 export MLX_ENABLE_TF32="${MLX_ENABLE_TF32:-0}"
 if command -v nproc > /dev/null 2>&1; then NCPU=$(nproc); else NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 0); fi
 [ $((NPARTS * NTHR)) -gt "$NCPU" ] && echo "run_workflow: warning: nparts x nthr = $((NPARTS * NTHR)) threads on $NCPU logical cores"

@@ -165,17 +165,25 @@ See the [implementation-notes index](doc/implementation_notes/README.md) for act
 
 Requirements: macOS on Apple silicon, CMake 3.25+, GFortran 14+ (`brew install gcc cmake`; tested with 16.2.0,
 and 14.4.0 for the library and its installed consumer), and mlx-c as a
-shared library, either `brew install mlx-c` (no Xcode needed) or the pinned source build
-`scripts/build_mlx_deps.sh` (MLX v0.32.4 and mlx-c v0.8.0 from local clones; needs Xcode's Metal toolchain).
+shared library: `brew install mlx-c` (no Xcode needed), or none at all, and the configure builds the pinned pair
+itself.
+
+Nobody names mlx-c for a build of a clone: `./compile_clean.sh` takes the one it finds (a prefix under the clone's
+`.deps`, Homebrew's, the system's), and where there is none it fetches GitHub's archives of MLX v0.32.4 and mlx-c
+v0.8.0 (checked against pinned SHA-256), builds them once into `.deps` with the backend the machine has (Metal on a
+Mac with Xcode's Metal toolchain, CUDA on Linux with NVIDIA's driver, CPU-only on Linux without), and goes on.
+`scripts/build_mlx_deps.sh` is that recipe by hand; `MLXC_ROOT` names an mlx-c installed elsewhere, and
+`-DMLXF_BUILD_MLX=OFF` stops instead of building.
 
 On Linux (x86-64) the library runs on the CPU device alone: GFortran 14+ and GCC (tested with 15.2 and 14.3 on Ubuntu
 26.04), CMake 3.25+, and BLAS, LAPACK and LAPACKE's headers (Ubuntu: `libopenblas-openmp-dev liblapacke-dev`).
-`scripts/build_mlx_deps.sh` builds the pinned pair CPU-only there, from clones or from GitHub's archives of the tags,
-into `.deps/install-cpu`, which a build is pointed at with `MLXC_ROOT`; MLX's CPU backend compiles the kernels of
+The pinned pair is built CPU-only there into `.deps/install-cpu`; MLX's CPU backend compiles the kernels of
 compiled graphs with `g++` at run time, as on a Mac. Every test runs on the CPU device; the GPU-only checks skip.
 
-On Linux with an NVIDIA GPU, `scripts/build_mlx_deps.sh --cuda` builds MLX with its CUDA backend (CUDA 12.8, 12.9 or
-13.0, cuDNN 9; for Blackwell `--cuda-arch 100a` or `120a` where the build host has no GPU) into `.deps/install-cuda`.
+On Linux with an NVIDIA GPU, MLX is built with its CUDA backend into `.deps/install-cuda`: CUDA 12.8, 12.9 or 13.0
+and cuDNN 9, taken from a site's modules (the `nvcc` on `PATH`, the cuDNN on `LD_LIBRARY_PATH`) or from `CUDA_HOME`
+and `CUDNN_ROOT`. By hand, for a card the build host does not have: `scripts/build_mlx_deps.sh --cuda --cuda-arch
+100a` or `120a` (Blackwell).
 The library and its tests build against it and have run on one card (an RTX PRO 5000 Blackwell, CUDA 13.0, Red Hat
 8.10). The test gate was not green there: one failure is MLX's and is now counted apart, two are a kernel's whose
 fix has not run on a card yet. Until it has, expect the compile scripts to install nothing on CUDA and give the

@@ -26,6 +26,16 @@ option(MLXF_DEBUG_TRAPS  "Debug build: trap invalid, zero and overflow; initiali
 # MLXF_REQUIRE_GPU is declared after the dependencies, whose CUDA build of MLX makes it default ON
 # The mlx-c release the hand-written layer is written against; another one configures with a warning.
 set(MLXF_MLXC_PINNED_VERSION 0.8.0)
+# The MLX that mlx-c release pins, and the SHA-256 of GitHub's archives of the two tags
+# (https://github.com/ml-explore/<repo>/archive/refs/tags/v<version>.tar.gz): what the configure fetches and builds
+# when a checkout holds no mlx-c (cmake/BuildMLX.cmake). A sum changes only with its version, after the new
+# archive's tree is compared with the tag; scripts/build_mlx_deps.sh and the CI name the same tags (rule mlxpin).
+set(MLXF_MLX_PINNED_VERSION 0.32.4)
+set(MLXF_MLX_PINNED_SHA256 0276db8d7bf1af8db6d4ae25c7c550abea4d5b3b6a16207610a5d4a0c19fe1a0)
+set(MLXF_MLXC_PINNED_SHA256 ea6251d37968ec3a7975982d2eb38b008ee2a6bfa75bee1132cae178a39765e2)
+set(MLXF_BUILD_MLX ON CACHE STRING
+    "No mlx-c found: build the pinned MLX and mlx-c into .deps (ON: the machine's backend; CPU: CPU-only; OFF: stop)")
+set_property(CACHE MLXF_BUILD_MLX PROPERTY STRINGS ON CPU OFF)
 
 # ------------------------------------------------------------------------------
 # Install layout and default build type
@@ -94,6 +104,12 @@ install(FILES "${PROJECT_BINARY_DIR}/mlxfConfig.cmake" "${PROJECT_BINARY_DIR}/ml
 set(MLXF_PC_OPENMP "")
 if(USE_OPENMP)
     set(MLXF_PC_OPENMP "${OpenMP_Fortran_FLAGS}")
+endif()
+# a CUDA MLX: NVRTC's builtins, a needed library of every executable (cmake/Dependencies.cmake)
+set(MLXF_PC_CUDA "")
+if(MLXF_CUDA_BUILTINS)
+    get_filename_component(_mlxf_builtins_dir "${MLXF_CUDA_BUILTINS}" DIRECTORY)
+    set(MLXF_PC_CUDA "-Wl,--push-state,--no-as-needed ${MLXF_CUDA_BUILTINS} -Wl,--pop-state -Wl,-rpath,${_mlxf_builtins_dir}")
 endif()
 configure_file(cmake/mlxf.pc.in "${PROJECT_BINARY_DIR}/mlxf.pc" @ONLY)
 install(FILES "${PROJECT_BINARY_DIR}/mlxf.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig" COMPONENT mlxf)

@@ -7,7 +7,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
 ## Build and gates
 
 - Toolchain: macOS on Apple silicon, GNU Fortran 14 or newer (tested: 16.2; the CI also runs 15), CMake 3.25+,
-  mlx-c as a shared library (`brew install mlx-c`, or `scripts/build_mlx_deps.sh`), `pkgconf` for the install
+  mlx-c as a shared library (`brew install mlx-c`; where none is found the configure builds the pinned pair into
+  `.deps` itself, which on a Mac needs Xcode's Metal toolchain), `pkgconf` for the install
   check. [`doc/how2s/how2set_up_dev.md`](doc/how2s/how2set_up_dev.md) has the details.
 - `./compile_debug.sh` and `./compile_clean.sh` build Debug and Release from scratch, run the fast gate between
   build and install (a failed gate installs nothing); `./recompile.sh` rebuilds incrementally. Pass
