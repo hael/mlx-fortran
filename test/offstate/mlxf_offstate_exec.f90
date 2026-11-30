@@ -15,11 +15,12 @@
 ! Exit status 1 when a check fails.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
-use mlxf_test_defs,                  only: PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
-                                           OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
-                                           polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
-                                           RH_BOX, RH_NPTCLS, builder, rec_partial, strategy3D_fixture, &
-                                           strategy3D_table, FFTW_MISSING, fftw_rows_spec
+use, intrinsic :: ieee_arithmetic,   only: ieee_is_nan
+use mlxf_test_defs,                  only: polar_cont_round, POLAR_CONT_SOLVES, PH_PFTSZ, PH_CONES, NEIGH_ORDERS, &
+                                           LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, &
+                                           parameters, polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
+                                           lm_options, cartft_pose_batch, RH_BOX, RH_NPTCLS, builder, rec_partial, &
+                                           strategy3D_fixture, strategy3D_table, FFTW_MISSING, fftw_rows_spec
 use mlxf_test_fftw,                  only: fftw_plan, fftw_available
 use mlxf_toy_polarft_calc,           only: polarft_calc
 use mlxf_toy_projector,              only: projector
@@ -61,6 +62,7 @@ type(cartft_pose_batch)    :: pb
 type(cartft_lm_quadratic)  :: quad
 type(polarft_cont_calc)    :: pcont
 type(pftc_shsrch_grad)     :: psrch
+type(polar_cont_round)     :: rnd
 real(real32)               :: pcxy(3), plims(3, 2)
 real(real64)               :: prot
 integer                    :: pirot
@@ -204,6 +206,23 @@ call psrch%set_indices(1, 1)
 pcxy = psrch%minimize_joint(pirot, [0._real32, 0._real32], .false., prot, evaluation_valid=pvalid, irot_in=1)
 call check(.not. pvalid .and. pirot == 1, 'pftc_shsrch_grad evaluates nothing without the continuous evaluators')
 call psrch%kill()
+! the device rounds: the host backend is refused with its message and NaN, and a view round needs the device's
+! Cartesian references
+call check(.not. pftc%uses_device(), 'the host backend''s calculator does not use the device')
+allocate(rnd%iptcl(1), rnd%iref(1), rnd%irot(1), rnd%x(5, 1))
+rnd%iptcl = 1
+rnd%iref  = 1
+rnd%irot  = 1
+rnd%x     = 0._real64
+rnd%solve = POLAR_CONT_SOLVES%joint
+call pftc%eval_round(rnd)
+call check(index(pftc%message(), 'host backend') > 0 .and. ieee_is_nan(rnd%f(1)), &
+    &'a device round on the host backend is refused with NaN: '//pftc%message())
+allocate(rnd%rref(3, 3, 1))
+rnd%rref = 0._real64
+call pcont%new(pftc, cftc)
+call pcont%eval_batch(rnd)
+call check(len(pcont%message()) > 0, 'a view round of a calculator that does not exist is refused: '//pcont%message())
 call pcont%kill()
 call pftc%kill()
 call cftc%kill()

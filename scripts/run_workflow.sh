@@ -6,6 +6,8 @@
 #
 # match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
 # or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
+# shift, joint and view (the polar continuous solves of a part's particles) take form=graph|fused: the form of the
+# solve's stage on the GPU (the graph by default; the CPU route ignores it; only shift has a fused form).
 #
 # Runs `mlxf_test_exec test=bench_workflow suite=<workflow>` through scripts/run_parts.sh: nparts processes of nthr
 # threads, gated on one go file, each with its share of the work. mode=both runs four invocations interleaved, CPU,
@@ -39,7 +41,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage() { sed -n '2,8p' "$0" >&2; exit 2; }
 refuse() { echo "run_workflow: refused: $1" >&2; exit 2; }
 # the workflows `all` runs, in the order of the table
-ALL_WORKFLOWS="insert match reproject pose pcg"
+ALL_WORKFLOWS="insert match reproject pose pcg shift joint view"
 # the workflows that one process runs with nparts x nthr threads
 ONE_PROCESS="pcg"
 [ $# -ge 1 ] || usage
@@ -73,7 +75,17 @@ esac
 case "$MODE" in both|cpu|gpu) ;; *) usage ;; esac
 # match's form of a row and the percent of the bank it keeps (the benchmark refuses the same combinations)
 if [ -n "$FORM$KEEP" ]; then
-    [ "$WHAT" = match ] || refuse "form= and keep= are keys of the workflow match"
+    case "$WHAT" in
+        match) ;;
+        shift|joint|view)
+            # the polar solves' form: the graph or the fused form of the solve's stage on the GPU
+            case "$FORM" in graph|fused) ;; *) refuse "form= of $WHAT is graph or fused" ;; esac
+            [ "$FORM" = graph ] || [ "$WHAT" = shift ] || refuse "form=fused is the form of the shift solve only"
+            [ -z "$KEEP" ] || refuse "keep= is a key of the workflow match" ;;
+        *) refuse "form= and keep= are keys of the workflows match, shift, joint and view" ;;
+    esac
+fi
+if [ -n "$FORM$KEEP" ] && [ "$WHAT" = match ]; then
     case "${FORM:-dense}" in dense|prefix|pairs|greedy|shc) ;; *) refuse "form= is dense, prefix, pairs, greedy or shc" ;; esac
     case "$SIZE" in bench|small) [ "${FORM:-dense}" = dense ] || refuse "form=$FORM runs at a 2D size only" ;; esac
     case "${FORM:-dense}" in

@@ -102,7 +102,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_insert_probe.f90` — the protected-update probe: SIMPLE's gridding insertion as one Metal kernel with atomic float32 deposits, against the oracle
       - `mlxf_bench_kernel_forms.f90` — the kernel-forms benchmark: ways of writing a Metal kernel, set beside the toys' current kernels on the GPU
       - `mlxf_bench_kernel_forms_src.f90` — the kernel-forms benchmark's Metal sources and their specs: the probe's kernels and the alternative forms
-      - `mlxf_bench_polar_solve.f90` — benchmark of the polar continuous solve's host route at the bench fixture: solves a second, evaluations and sections a solve, each evaluation with and without its matrix, the shares of a view evaluation
+      - `mlxf_bench_polar_solve.f90` — benchmark of the polar continuous solve at the bench fixture on the host route and on a device: solves a second, evaluations and sections a solve, each evaluation with and without its matrix, the shares of a round, the ceilings of the fused forms, the objective's other definition
       - `mlxf_bench_polar_table.f90` — benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists, classic strategies
       - `mlxf_bench_projector.f90` — benchmark of the toy projector at SIMPLE's sizes: the reprojection of one state timed, chained to family A, and judged
       - `mlxf_bench_recon_pcg.f90` — benchmark of the toy reconstructor_pcg at SIMPLE's boxes: transforms, timing, profile, probe, accuracy
@@ -115,6 +115,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_bench_workflow_pcg.f90` — the workflow benchmark's pcg workflow: a state's half maps reconstructed from their raw accumulators by the toy reconstructor_pcg (set_raw_accum, end_accum, the solve at two and at five iterations), on the host route (FFTW's threaded transforms) or with the GPU
       - `mlxf_bench_workflow_pose.f90` — the workflow benchmark's pose workflow: one state's two references prepared and a part's batches of particles refined by the bounded five-parameter transaction, as SIMPLE's Cartesian alignment, on the host route (one particle per thread to its solve's end) or with the GPU's fused pose kernel in lockstep
       - `mlxf_bench_workflow_reproject.f90` — the workflow benchmark's reproject workflow: one state's two half volumes projected into the polar calculator's reference bank and memoized, as SIMPLE prepares its references, on the host route with FFTW's transforms or with the GPU's fused gather and device route
+      - `mlxf_bench_workflow_solve.f90` — the workflow benchmark's polar solve workflows (shift, joint, view): a part's particles refined by SIMPLE's continuous searches, on the host route (one solve a thread to its end) or on the device in lockstep rounds
     - **framework/** — the test library: assertions and the summary, the suite registry, the test definitions, the NaN-safe reductions, the host transform (FFTW, test code only) and the benchmark records, with their testers, and the ABI probe of the generated layer (a C header, its echo functions compiled by Apple's clang, and the tester)
       - `mlxf_abi_tester.f90` — the ABI probe: every argument and result class of the generated bind(c) layer echoed by C, and the C layouts
       - `mlxf_test_bench_io.f90` — benchmark records in the layout of SIMPLE's reports: a header, `label : value` lines and stage times with their shares, appended per part to <dir>/<FAMILY>_BENCH_PART<p>.txt, and read back
@@ -180,6 +181,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_core_mlx.f90` — the toy polar calculator's core on MLX (glue): the device state of a new calculator, the device route's projected bank
         - `mlxf_toy_polarft_corr.f90` — the toy polar calculator's correlations: gen_objfun_vals, SIMPLE's scores of one pair at every rotation on the host memos
         - `mlxf_toy_polarft_grad.f90` — the toy polar calculator's continuous evaluators (host): SIMPLE's Euclidean losses at a shift and a fractional rotation (a supplied section, a reference, a grid rotation) with their gradients and Gauss-Newton matrices
+        - `mlxf_toy_polarft_grad_mlx.f90` — the toy polar calculator's continuous evaluations on MLX (glue): the resident rings and terms and the tiles of a round
         - `mlxf_toy_polarft_host_tester.f90` — tests of the polar toy's host route: SIMPLE's block kernel against the ring oracle, the team's table, the fill's two branches
         - `mlxf_toy_polarft_memo.f90` — the toy polar calculator's memoization: the setters' staging, the ring transforms of references and particles, the reference tiles
         - `mlxf_toy_polarft_memo_mlx.f90` — the toy polar calculator's memoization on MLX (glue): the device route's sections and memos, the resident reference tiles
@@ -189,6 +191,8 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_shiftmap_tester.f90` — tests of the toy polar calculator's shift maps: analytic ring fixtures, the direct residual oracle, mode, width, evidence
         - `mlxf_toy_polarft_tail_tester.f90` — tests of the polar calculator's fused tail: the refusal on the CPU device, the two kernels' identity, repeatability, small tiles, objects
         - `mlxf_toy_polarft_workspace.f90` — the polar calculator's GPU workspace (test only): one parity's resident reference tiles, the entries' graph, the shift maps
+        - `mlxf_toy_polarft_workspace_fused.f90` — the polar workspace's fused shift evaluation (test only, device): one custom kernel, its Metal and CUDA sources, spec and launch
+        - `mlxf_toy_polarft_workspace_grad.f90` — the polar workspace's continuous evaluations (test only, device): the resident rings and terms, and the shift, joint and view evaluations of a round's entries in graph form
         - `mlxf_toy_polarft_workspace_lifecycle.f90` — the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
         - `mlxf_toy_polarft_workspace_lists.f90` — the polar workspace's list tiles: a block's reference list gathered from the resident tiles into tiles of the same plan
         - `mlxf_toy_polarft_workspace_mapreduce.f90` — the polar workspace's shift-map reductions: a tile's mode, widths and evidence from its maps, and their compiled callbacks

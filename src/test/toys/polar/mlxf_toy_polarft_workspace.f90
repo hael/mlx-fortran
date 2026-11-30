@@ -9,7 +9,8 @@ module mlxf_toy_polarft_workspace
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                 only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
 use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, polarft_block_spec, &
-                                polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks
+                                polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks, &
+                                polar_cont_resident, polar_cont_round, POLAR_CONT_TILE
 use mlxf_toy_device_work, only: device_work
 implicit none
 
@@ -138,6 +139,36 @@ type :: tail_outputs
     type(mlx_array) :: irots
 end type tail_outputs
 
+! the continuous evaluations' resident data (set_cont_data, set_cont_cut): the references' rings of both parities
+! (pftsz, nk, 2 nrefs), the particles' rings and CTF and its square (pftsz, nk, nptcls), the memos of the CTF and its
+! square and the weighted terms (pftsz+1, nk, nptcls), the references' power memos (pftsz+1, nk, 2 nrefs), the argument
+! transfer constants (pftsz, nk), the shell weights (nk, 2), the polar sample positions of the section cut (pftsz nk),
+! the ring derivative's frequencies (nrots, 1, 1) and the constants of the phase's derivative
+type :: polarft_cont_device
+    logical                 :: ready = .false.
+    logical                 :: l_cut = .false.
+    integer                 :: np    = 0
+    integer                 :: nk    = 0
+    integer                 :: nr    = 0
+    integer                 :: nrefs = 0
+    real(real32)            :: rx    = 0._real32
+    real(real32)            :: ry    = 0._real32
+    type(mlx_array)         :: refs
+    type(mlx_array)         :: ptcl
+    type(mlx_array)         :: ctf
+    type(mlx_array)         :: ctf2
+    type(mlx_array)         :: pc
+    type(mlx_array)         :: c2
+    type(mlx_array)         :: pw
+    type(mlx_array)         :: rt
+    type(mlx_array)         :: ax
+    type(mlx_array)         :: ay
+    type(mlx_array)         :: wk
+    type(mlx_array)         :: qx
+    type(mlx_array)         :: qy
+    type(mlx_array)         :: freq
+end type polarft_cont_device
+
 ! the device route of one parity's references: sections the projected banks (pftsz nk, nrefs) until memoize_refs,
 ! memo_terms their memos (2nk, pftsz+1, nrefs), the host memos' layout, until the tiles are made from them; their
 ! flags and the sections' shape. The workspace of one parity: refs holds the reference tiles (4nk, 2rt, pftsz+1,
@@ -176,13 +207,13 @@ type, extends(device_work) :: polarft_workspace
     logical                      :: l_prep_prof = .false.
     real(real64)                 :: prep_s(6)   = 0._real64
     type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
-    real(real32),     allocatable :: rows_host(:,:,:)
+    real(real32),            allocatable :: rows_host(:,:,:)
     type(mlx_array)              :: refs
     type(mlx_array)              :: refs_pow
     type(mlx_array)              :: refs_cross
     type(mlx_function)           :: pair_fn
     logical                      :: l_pair     = .false.
-    integer,          allocatable :: list_refs(:)
+    integer,                 allocatable :: list_refs(:)
     type(mlx_array)              :: list_tiles
     integer                      :: pair_cap   = 0
     integer                      :: pair_grown = 0
@@ -199,7 +230,11 @@ type, extends(device_work) :: polarft_workspace
     integer                      :: sec_nrefs  = 0
     type(mlx_array)              :: sections
     type(mlx_array)              :: memo_terms
-    character(len=:), allocatable :: msg
+    type(polarft_cont_device)    :: cont
+    type(mlx_custom_kernel), allocatable :: shift_kern(:)
+    integer                      :: shift_conf(3, 2) = 0
+    logical                      :: shift_refuse = .false.
+    character(len=:),        allocatable :: msg
   contains
     procedure :: new           => polarft_workspace_new
     procedure :: set_sections
@@ -225,6 +260,13 @@ type, extends(device_work) :: polarft_workspace
     procedure :: map_order
     procedure :: map_term_counts
     procedure :: map_seconds
+    procedure :: set_cont_data
+    procedure :: set_cont_cut
+    procedure :: cont_locations
+    procedure :: eval_shift
+    procedure :: eval_joint
+    procedure :: eval_view
+    procedure :: eval_shift_fused
     final     :: polarft_workspace_final
 end type polarft_workspace
 
@@ -557,6 +599,71 @@ interface
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         integer,                      intent(out) :: status
     end subroutine map_evidence_callback
+
+    ! the continuous evaluations' resident data from the host calculator's arrays, evaluated
+    module subroutine set_cont_data( self, res, status )
+        class(polarft_workspace),  intent(inout) :: self
+        type(polar_cont_resident), intent(in)    :: res
+        integer,                   intent(out)   :: status
+    end subroutine set_cont_data
+
+    ! the polar sample positions (2, pftsz, nk) in the section frame, kept for the cut
+    module subroutine set_cont_cut( self, q, status )
+        class(polarft_workspace), intent(inout) :: self
+        real(real32),             intent(in)    :: q(:,:,:)
+        integer,                  intent(out)   :: status
+    end subroutine set_cont_cut
+
+    ! the positions (3, pftsz nk, tile) of the samples of the tile of entries from t0 (padded to the tile's size): q1
+    ! F(1, :) + q2 F(2, :) of each frame
+    module subroutine cont_locations( self, rnd, t0, loc )
+        class(polarft_workspace), intent(in)  :: self
+        type(polar_cont_round),   intent(in)  :: rnd
+        integer,                  intent(in)  :: t0
+        type(mlx_array),          intent(out) :: loc
+    end subroutine cont_locations
+
+    ! the series' coefficients and sums of the shift solve's tile of entries from t0 into rnd, evaluated
+    module subroutine eval_shift( self, rnd, t0, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer,                  intent(in)    :: t0
+        integer,                  intent(out)   :: status
+    end subroutine eval_shift
+
+    ! the same for the joint solve's entries
+    module subroutine eval_joint( self, rnd, t0, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer,                  intent(in)    :: t0
+        integer,                  intent(out)   :: status
+    end subroutine eval_joint
+
+    ! the same for the view solve's entries, from the gathered sections gv (the values then the three derivatives
+    ! of the Cartesian reference at the entries' positions, (pftsz nk, tn))
+    module subroutine eval_view( self, rnd, t0, gv, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer,                  intent(in)    :: t0
+        type(mlx_array),          intent(in)    :: gv(4)
+        integer,                  intent(out)   :: status
+    end subroutine eval_view
+
+    ! the entries of the tile that starts at t0, padded to the tile's size with the last entry
+    module function tile_index( rnd, t0 ) result(idx)
+        type(polar_cont_round), intent(in) :: rnd
+        integer,                intent(in) :: t0
+        integer :: idx(POLAR_CONT_TILE)
+    end function tile_index
+
+    ! the shift solve's tile by the fused kernel (one launch, one threadgroup an entry); a refusal leaves status
+    ! nonzero and the tile to the graph form
+    module subroutine eval_shift_fused( self, rnd, t0, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer,                  intent(in)    :: t0
+        integer,                  intent(out)   :: status
+    end subroutine eval_shift_fused
 
     ! the clock of the profiled map stages, in seconds
     module function map_clock() result(t)

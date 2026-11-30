@@ -76,6 +76,7 @@ type, extends(device_work) :: cartft_workspace
     procedure :: set_ref
     procedure :: upload
     procedure :: evaluate
+    procedure :: gather_batch
     procedure :: predict
     procedure :: set_tile
     procedure :: set_form
@@ -307,6 +308,43 @@ contains
         end do
         self%counts(1) = self%counts(1) + int(n, int64)
     end subroutine evaluate
+
+    ! the Cartesian references of entries refs (reference slots) gathered at positions loc (3, np, tn) in native lattice
+    ! units: the value (np, tn) then its three derivatives, at the padded coordinates and scaled back by the padding
+    subroutine gather_batch( self, loc, refs, gv, status )
+        class(cartft_workspace), intent(inout) :: self
+        type(mlx_array),         intent(in)    :: loc
+        integer,                 intent(in)    :: refs(:)
+        type(mlx_array),         intent(out)   :: gv(4)
+        integer,                 intent(out)   :: status
+        type(mlx_array) :: padded, rb, v, dv(3)
+        integer(int32)  :: b(size(refs))
+        real(real32)    :: padf
+        integer         :: i, a
+        status   = 1
+        self%msg = ''
+        if( any(refs < 1) .or. any(refs > size(self%cubes)) )then
+            self%msg = 'cartft_calc: refused: a reference slot of the batch is outside the calculator'
+            return
+        endif
+        if( .not. all(self%l_cube(refs)) )then
+            self%msg = 'cartft_calc: refused: a reference of the batch is not set'
+            return
+        endif
+        call ensure_bank(self, status)
+        if( status /= 0 ) return
+        padf = real(self%m, real32) / real(self%box, real32)
+        do i = 1, size(refs)
+            b(i) = int(self%bank_pos(refs(i)), int32)
+        end do
+        rb     = mlx_from(b)
+        padded = loc * padf
+        call gather(self, padded, rb, v, dv)
+        gv(1) = v
+        do a = 1, 3
+            gv(a + 1) = dv(a) * padf
+        end do
+    end subroutine gather_batch
 
     ! the entries' partials by the fused kernel of their launch, built on the first launch of its shape (the count
     ! rounded up to the entry quantum): the inputs are the resident arrays and the entries' rows, slots and offsets

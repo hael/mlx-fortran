@@ -327,7 +327,19 @@ All ruled as recommended by Hans on 2026-11-29 ("Rule as recommended"). Never re
    oracle on the host, and the polar objective's minimum at a pose a quarter cell off the grid lies up to 3e-2 pixels
    and cells from that pose on the small fixture (the definition's bias, which the device phase's probe of the
    in-frame objective weighs). On the host at box 160 a view evaluation takes 0.45 ms (0.65 ms with its matrix) and
-   cuts a new section at almost every evaluation (0.48 ms). The device and the workflows wait for the hold.
+   cuts a new section at almost every evaluation (0.48 ms). **The device route and the workflows are built and measured**
+   (run `mlxf_kernel_k9b`, [report](../completed/mlxf_kernel_k9b_report.md)): the solves of a batch advance in lockstep
+   rounds of tiles of 16 and agree with the host route. At three processes of ten threads the host's route is faster
+   than the GPU shared by those processes at every workflow and size, by 1.7 times (joint and view at box 160) to 33
+   times (shift at the small size); the one kernel kept is the shift evaluation's (1.69 times the graph form's pass at
+   three processes, 1.57 at one), the cut's was deleted (1.17 at one process). So for the three solves the toy's
+   verdict on decision 7's reach is that the GPU does not pay where the CPU cores are at hand; the in-frame
+   objective's minimiser, the shifted row's cost (half a shift evaluation on the device) and the matrix's costs
+   (1.09, 1.96 and 1.24 times an evaluation; the host's 1.38, 1.13 and 1.44) are what carries to the choice of solver.
+   **A qualification from the merge** (the M5 session, 2026-11-30): the tile of 16 was swept on the view solve alone;
+   with a tile of 256 the device's shift pass is 2.5 times and its joint pass 2.0 times faster (one invocation each),
+   so the shift rows stay the host's by a wide margin, the joint row at box 160 comes near parity, and the two kernels'
+   verdicts were taken at a tile that is not the shift's or the fused cut's best. Not measured again as workflows.
 8. **No FLEX toy until a run's logged stage seconds exist.** If the coupled solve leads, it is taken first, as
    MLX operations with a component axis on the PCG toy, no custom kernel. If the scatters lead, the family's
    verdict on a shared GPU is measured again at 65 channels a tap before anything is built.

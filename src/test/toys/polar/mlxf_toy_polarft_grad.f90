@@ -5,8 +5,10 @@
 ! double precision; the matrices by their direct sums in double precision. Each thread works in its own buffers (one
 ! solve a thread); a refused evaluation returns NaN and writes nothing shared, since a team calls these.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_grad
-use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+use, intrinsic :: iso_fortran_env, only: int32
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
 !$ use omp_lib,     only: omp_get_thread_num
+use mlxf_test_defs, only: POLAR_CONT_SOLVES
 use mlxf_test_fftw, only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
@@ -39,6 +41,7 @@ contains
         endif
         call kill_grad_work(self)
         self%msg = ''
+        self%cont_gen = -1_int64
         allocate(self%gwork(max(1, self%nthr)), self%gplans(3))
         do ithr = 1, size(self%gwork)
             associate( w => self%gwork(ithr) )
@@ -113,7 +116,8 @@ contains
         if( allocated(self%refs_rings) ) deallocate(self%refs_rings)
         if( allocated(self%ptcl_rings) ) deallocate(self%ptcl_rings)
         if( allocated(self%ptcl_ctfs) ) deallocate(self%ptcl_ctfs)
-        self%l_rings = .false.
+        self%l_rings  = .false.
+        self%cont_gen = -1_int64
     end subroutine kill_grad_work
 
     module subroutine gen_sect_euclid_grad_at_angle( self, iptcl, sect, dsect, shvec, rotind_frac, f, grad, curv )
@@ -514,6 +518,168 @@ contains
         curv(2, 1) = g(2)
         curv(2, 2) = g(3)
     end subroutine gen_shift_curv_for_rot_8_aln
+
+    module logical function uses_device( self )
+        class(polarft_calc), intent(in) :: self
+        uses_device = self%existence .and. self%l_mlx
+    end function uses_device
+
+    module subroutine prepare_round( self, rnd )
+        class(polarft_calc),    intent(in)    :: self
+        type(polar_cont_round), intent(inout) :: rnd
+        integer :: n, e, i, nser, nsum, p, irot, ieo, np, nr
+        logical :: conj_half
+        n  = size(rnd%iptcl)
+        np = self%pftsz
+        nr = self%nrots
+        nser = 0
+        nsum = 6
+        if( rnd%solve == POLAR_CONT_SOLVES%joint ) nser = 3
+        if( rnd%solve == POLAR_CONT_SOLVES%view )then
+            nser = 5
+            nsum = 15
+        endif
+        if( allocated(rnd%f) ) deallocate(rnd%f, rnd%g, rnd%c)
+        if( allocated(rnd%ient) ) deallocate(rnd%ient, rnd%rval, rnd%coeffs, rnd%sums)
+        if( allocated(rnd%rp) ) deallocate(rnd%rp, rnd%sg)
+        allocate(rnd%f(n), rnd%g(5, n), rnd%c(5, 5, n), rnd%ient(3, n), rnd%rval(3, n), rnd%coeffs(np + 1, max(nser, 1), n), &
+            &rnd%sums(nsum, n))
+        if( allocated(rnd%sect) ) deallocate(rnd%sect, rnd%dsect)
+        if( rnd%keep_sect .and. rnd%solve == POLAR_CONT_SOLVES%view )then
+            allocate(rnd%sect(np, self%nk, n), rnd%dsect(np, self%nk, n, 2))
+            rnd%sect  = cmplx(0._real32, 0._real32, real32)
+            rnd%dsect = cmplx(0._real32, 0._real32, real32)
+        endif
+        rnd%f      = ieee_value(1._real64, ieee_quiet_nan)
+        rnd%g      = ieee_value(1._real64, ieee_quiet_nan)
+        rnd%c      = ieee_value(1._real64, ieee_quiet_nan)
+        rnd%ient   = 1_int32
+        rnd%rval   = 0._real32
+        rnd%coeffs = cmplx(0._real32, 0._real32, real32)
+        rnd%sums   = 0._real32
+        if( rnd%solve == POLAR_CONT_SOLVES%shift )then
+            allocate(rnd%rp(np, n), rnd%sg(np, n))
+            rnd%rp = 1_int32
+            rnd%sg = 1._real32
+        endif
+        do e = 1, n
+            i = 0
+            if( self%existence .and. self%l_rings .and. self%cc_objfun == OBJFUN_EUCLID .and. self%l_weights .and. &
+                &self%ptcl_gen_memo == self%ptcl_gen ) i = ptcl_slot(self, rnd%iptcl(e))
+            if( i == 0 ) cycle
+            ieo = merge(REF_EVEN, REF_ODD, self%iseven(i))
+            rnd%ient(1, e) = int(i, int32)
+            rnd%ient(2, e) = int((ieo - 1) * self%nrefs + max(1, rnd%iref(e)), int32)
+            rnd%ient(3, e) = int(merge(1, 2, self%iseven(i)), int32)
+            rnd%rval(1:2, e) = real(rnd%x(1:2, e), real32)
+            rnd%rval(3, e)   = real(rnd%x(3, e) - 1._real64, real32)
+            rnd%f(e) = 0._real64
+            if( rnd%solve /= POLAR_CONT_SOLVES%shift ) cycle
+            irot = rnd%irot(e)
+            if( irot < 1 .or. irot > nr )then
+                rnd%f(e) = ieee_value(1._real64, ieee_quiet_nan)
+                cycle
+            endif
+            do p = 1, np
+                rnd%rp(p, e) = int(ring_partner(self, p, irot), int32)
+                if( irot <= np )then
+                    conj_half = p < irot
+                else
+                    conj_half = p >= irot - np
+                endif
+                rnd%sg(p, e) = merge(-1._real32, 1._real32, conj_half)
+            end do
+        end do
+    end subroutine prepare_round
+
+    module subroutine finish_round( self, rnd )
+        class(polarft_calc),    intent(in)    :: self
+        type(polar_cont_round), intent(inout) :: rnd
+        complex(real32) :: coeffs(self%pftsz + 1, 5)
+        real(real64)    :: wsq, val, dval, g(15)
+        real(real32)    :: a_sp
+        integer         :: e, i, a, b, k, nser
+        do e = 1, size(rnd%iptcl)
+            if( .not. ieee_is_finite(rnd%f(e)) ) cycle
+            i   = rnd%ient(1, e)
+            wsq = self%wsqsums_ptcls(i)
+            if( rnd%solve == POLAR_CONT_SOLVES%shift )then
+                rnd%f(e)       = real(rnd%sums(1, e), real64) / wsq
+                rnd%g(1:2, e)  = 2._real64 * real(rnd%sums(2:3, e), real64) / wsq
+                if( rnd%want_curv )then
+                    g(1:3) = 2._real64 * real(rnd%sums(4:6, e), real64) / wsq
+                    rnd%c(1, 1, e) = g(1)
+                    rnd%c(1, 2, e) = g(2)
+                    rnd%c(2, 1, e) = g(2)
+                    rnd%c(2, 2, e) = g(3)
+                endif
+                cycle
+            endif
+            nser  = merge(5, 3, rnd%solve == POLAR_CONT_SOLVES%view)
+            a_sp  = real(wsq * real(2 * self%nrots, real64), real32)
+            coeffs(:, 1:nser) = rnd%coeffs(:, 1:nser, e) / a_sp
+            coeffs(1, 1) = coeffs(1, 1) + cmplx(1._real32, 0._real32, real32)
+            call eval_joint_coeffs_at_rotind(self, coeffs(:, 1:3), rnd%x(3, e), rnd%f(e), rnd%g(1:3, e))
+            do a = 1, nser - 3
+                call eval_series_at_rotind(self, coeffs(:, 3 + a), rnd%x(3, e), val, dval)
+                rnd%g(3 + a, e) = val
+            end do
+            if( .not. rnd%want_curv ) cycle
+            if( rnd%solve == POLAR_CONT_SOLVES%joint )then
+                g(1:6) = 2._real64 * real(rnd%sums(1:6, e), real64) / wsq
+                rnd%c(1, 1, e) = g(1)
+                rnd%c(1, 2, e) = g(2)
+                rnd%c(2, 2, e) = g(3)
+                rnd%c(1, 3, e) = g(4)
+                rnd%c(2, 3, e) = g(5)
+                rnd%c(3, 3, e) = g(6)
+                do b = 1, 3
+                    do a = b + 1, 3
+                        rnd%c(a, b, e) = rnd%c(b, a, e)
+                    end do
+                end do
+            else
+                g = 2._real64 * real(rnd%sums(1:15, e), real64) / wsq
+                k = 0
+                do b = 1, 5
+                    do a = 1, b
+                        k = k + 1
+                        rnd%c(a, b, e) = g(k)
+                        rnd%c(b, a, e) = g(k)
+                    end do
+                end do
+            endif
+        end do
+    end subroutine finish_round
+
+    module subroutine eval_round( self, rnd, cws )
+        class(polarft_calc),          intent(inout) :: self
+        type(polar_cont_round),       intent(inout) :: rnd
+        class(device_work), optional, intent(inout) :: cws
+        integer :: status
+        call prepare_round(self, rnd)
+        self%msg = ''
+        if( .not. self%l_mlx )then
+            self%msg = 'polarft_calc%eval_round: refused: the calculator is on the host backend'
+        else if( rnd%solve == POLAR_CONT_SOLVES%view .and. .not. present(cws) )then
+            self%msg = 'polarft_calc%eval_round: refused: the view solve needs the Cartesian calculator''s device state'
+        else if( rnd%solve == POLAR_CONT_SOLVES%view .and. .not. allocated(rnd%rows) )then
+            self%msg = 'polarft_calc%eval_round: refused: the view solve needs its frames'
+        endif
+        if( len(self%msg) == 0 )then
+            if( present(cws) )then
+                call eval_round_mlx(self, rnd, cws, status)
+            else
+                call eval_round_mlx(self, rnd, status=status)
+            endif
+            if( status /= 0 .and. len(self%msg) == 0 ) self%msg = 'polarft_calc%eval_round: the device round failed'
+        endif
+        if( len(self%msg) > 0 )then
+            rnd%f = ieee_value(1._real64, ieee_quiet_nan)
+            return
+        endif
+        call finish_round(self, rnd)
+    end subroutine eval_round
 
     ! ---- helpers ---------------------------------------------------------------------------------------------------
 

@@ -650,6 +650,20 @@ layout does 2.9 million pairs per second on 24 cores; the target machine is an M
       weak particle has every distance far above the invalid one (score 0), so they cannot show the effect there,
       and the Euclidean errors measured stay within 4.2e-7; a production particle of low power would meet it.
 
+45. **Does a column of a batched GPU `rfft` depend on the column it is paired with?** Status: open, not sent; found
+    2026-11-30 with MLX 0.32.4 on an M5 Ultra (run `mlxf_kernel_k9b`), the forward counterpart of question 42.
+    - Ask: `mlx_rfft` along the first axis of a real batch (32, 15, 64) float32 on the GPU gives a column other bits
+      when the batch's entries are taken in the reverse order (all 64 entries differ in the last bits), while the
+      complex `mlx_fft` of the same shape gives the same bits for every column in either order, and the same input
+      twice gives the same bits. This is what one would see if the real transform packs two real columns into one
+      complex transform and the pairing depends on the position. Is that the case, and is a column's result meant
+      to depend on its neighbour?
+    - Where: MLX `mlx/backend/metal/fft.cpp` (the real-transform path).
+    - Reproducer: `scratch/keep/probe/bitprobe.f90` of the run (seed 3, 960 columns of length 32, the batch reversed
+      along its last axis against the batch as it was).
+    - Meanwhile: the polar continuous evaluations transform their real columns as complex ones with a zero imaginary
+      part, so that a solve's bits do not depend on the other solves of its round.
+
 ## For information (not Apple's to fix)
 
 - gfortran mis-finalizes derived types in four patterns (allocatable components with defined assignment,

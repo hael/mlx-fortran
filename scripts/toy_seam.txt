@@ -33,12 +33,15 @@ mlxf_toy_polarft_core host
 mlxf_toy_polarft_core_mlx glue
 mlxf_toy_polarft_corr host
 mlxf_toy_polarft_grad host
+mlxf_toy_polarft_grad_mlx glue
 mlxf_toy_polarft_memo host
 mlxf_toy_polarft_memo_mlx glue
 mlxf_toy_polarft_shiftmap host
 mlxf_toy_polarft_shiftmap_mlx glue
 mlxf_toy_polarft_workspace device
 mlxf_toy_polarft_workspace_lifecycle device
+mlxf_toy_polarft_workspace_grad device
+mlxf_toy_polarft_workspace_fused device
 mlxf_toy_polarft_workspace_lists device
 mlxf_toy_polarft_workspace_mapreduce device
 mlxf_toy_polarft_workspace_reduce device

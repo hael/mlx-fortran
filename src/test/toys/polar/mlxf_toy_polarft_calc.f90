@@ -9,9 +9,9 @@
 ! interface block declares.
 module mlxf_toy_polarft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,       only: POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, NSHIFTMAPS, POLARFT_TAILS, &
-                                POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, parameters, &
-                                polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
+use mlxf_test_defs,       only: polar_cont_round, POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, NSHIFTMAPS, &
+                                POLARFT_TAILS, POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, &
+                                parameters, polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
                                 polar_block_peaks
 use mlxf_test_fftw,       only: fftw_plan
 use mlxf_toy_device_work, only: device_work
@@ -218,6 +218,7 @@ type :: polarft_calc
     real(real32),            allocatable :: ptcl_ctfs(:,:,:)
     type(polarft_grad_work), allocatable :: gwork(:)
     type(fftw_plan),         allocatable :: gplans(:)
+    integer(int64)                       :: cont_gen(3)             = -1_int64
   contains
     ! core
     procedure :: new
@@ -275,6 +276,10 @@ type :: polarft_calc
     procedure :: gen_joint_curv_at_angle
     procedure :: load_ref_aln_8
     procedure :: gen_shift_curv_for_rot_8_aln
+    procedure :: uses_device
+    procedure :: prepare_round
+    procedure :: finish_round
+    procedure :: eval_round
     ! shift maps
     procedure :: new_shiftmap
     procedure :: setup_shiftmaps
@@ -919,6 +924,34 @@ interface
         real(real64),           intent(out)           :: f, grad(2)
         real(real64), optional, intent(out)           :: curv(2, 2)
     end subroutine gen_shift_curv_for_rot_8_aln
+
+    ! whether the calculator runs on the device (MLX backend made)
+    module logical function uses_device( self )
+        class(polarft_calc), intent(in) :: self
+    end function uses_device
+
+    ! a round's device inputs from its entries (particle, reference or grid rotation, point) and its outputs allocated
+    ! (NaN where an entry cannot be evaluated: the calculator's state is not that of the evaluators)
+    module subroutine prepare_round( self, rnd )
+        class(polarft_calc),    intent(in)    :: self
+        type(polar_cont_round), intent(inout) :: rnd
+    end subroutine prepare_round
+
+    ! a round's objectives, gradients and matrices, in double precision, from the raw coefficients and sums the
+    ! device returned
+    module subroutine finish_round( self, rnd )
+        class(polarft_calc),    intent(in)    :: self
+        type(polar_cont_round), intent(inout) :: rnd
+    end subroutine finish_round
+
+    ! the evaluations of a round's entries (SIMPLE's evaluators at each entry's point) in graph form on the device:
+    ! the round prepared, the tiles evaluated and the terms finished; the view solve's entries cut their sections from
+    ! the Cartesian calculator's device state cws
+    module subroutine eval_round( self, rnd, cws )
+        class(polarft_calc),          intent(inout) :: self
+        type(polar_cont_round),       intent(inout) :: rnd
+        class(device_work), optional, intent(inout) :: cws
+    end subroutine eval_round
 end interface
 
 ! MLX: the glue procedures, private to the class. A host procedure's whole knowledge of the device is a guarded
@@ -1058,6 +1091,17 @@ interface
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(4)
     end function shiftmap_seconds_mlx
+
+    ! ---- continuous evaluations ----
+
+    ! the round's tiles evaluated on the device (the resident data made current first), the coefficients and sums
+    ! written into rnd; status 0 when every tile evaluated
+    module subroutine eval_round_mlx( self, rnd, cws, status )
+        class(polarft_calc),          target, intent(inout) :: self
+        type(polar_cont_round),       intent(inout)         :: rnd
+        class(device_work), optional, intent(inout)         :: cws
+        integer,                      intent(out)           :: status
+    end subroutine eval_round_mlx
 end interface
 
 end module mlxf_toy_polarft_calc

@@ -234,6 +234,19 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      batch nor on the team. Without FFTW the evaluators are refused with a message, and the searches evaluate
      nothing. The route is held to the polar continuous oracle (`mlxf_oracle_polar_cont`) and timed by
      `bench_polar_solve`; no speed of SIMPLE's is claimed from it.
+   - The polar continuous solve has a device route beside it, in the polar toys' device submodules: the rings of the
+     references and the particles' terms resident, the cut on the Cartesian bank, the three evaluations as a graph
+     (`mlxf_toy_polarft_workspace_grad`), and the glue that answers a round of trial points
+     (`mlxf_toy_polarft_grad_mlx`). The search's batch entries advance every active solve to the point that needs an
+     evaluation, evaluate all of them in one round of tiles of 16 entries (a tile is padded with its last entry, so
+     that no entry's bits depend on its round), and answer every solve; the objective, gradient, matrix, prior and every
+     decision of `lm` stay on the host in double precision. Real columns are transformed as complex, since MLX's real
+     transform on the GPU pairs two columns. The shift evaluation has one fused kernel
+     (`mlxf_toy_polarft_workspace_fused`), asked of a round with `set_eval_form`, run on the GPU only and replaced by
+     the graph form for a tile where the device is not the GPU or MLX refuses the source; the view's cut was built as
+     a kernel and removed, at 1.17 of the 1.30 asked at one process. The joint solve has only the graph form. The
+     device route is held to the same oracle at the device's frozen terms, with the device's terms on seeds 2 and 3
+     judged at four times seed 1's, and to bit repeatability over rounds, tiles, batches and teams.
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
      team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. The batch

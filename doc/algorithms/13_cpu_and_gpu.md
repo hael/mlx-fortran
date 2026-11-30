@@ -3,7 +3,7 @@
 The pages before this one time each GPU kernel against the same computation written as MLX operations. This page
 asks the question a user of SIMPLE asks: a job that runs today with a number of processes and threads on the CPU,
 how much faster does it get when the same processes also have the GPU? It answers it for five of the toys'
-workflows, run as SIMPLE runs them, once on the toy's own CPU route and once with the GPU, in the same setting. The
+workflows (and, at the end, for the three polar solves, where the answer is the other way), run as SIMPLE runs them, once on the toy's own CPU route and once with the GPU, in the same setting. The
 command is [`scripts/run_workflow.sh`](../../scripts/run_workflow.sh); the README says how to run it on your own
 machine.
 
@@ -164,6 +164,26 @@ And cut differently (box 88 and 128, shells to 29 and 43, 200 classes, the dense
 At box 88 with six processes the two runs of each mode differed by a factor of two (1.82 and 0.90 s on the CPU
 route, 0.12 and 0.34 s with the GPU); the medians are shown. One process of ten threads fills the box-128 table 9.2
 times faster than one thread, a sound baseline.
+
+The polar continuous solves ([page 14](14_polar_continuous_solve.md)), the graph form, three processes of ten threads,
+seconds per pass, CPU route / with the GPU / ratio. Here the host route wins: its thirty threads carry the solves
+faster than the one GPU, which the three processes share.
+
+| Solve, size | CPU route | With the GPU | CPU / GPU |
+| --- | --- | --- | --- |
+| `shift`, small (5,000 particles, ten solves each) | 0.188 | 6.74 | 0.03 |
+| `shift`, box 160 (12,000 particles) | 1.44 | 13.5 | 0.11 |
+| `joint`, small (20,000) | 0.250 | 1.56 | 0.16 |
+| `joint`, box 160 (12,000) | 0.921 | 1.54 | 0.60 |
+| `view`, small (1,000, three references each) | 0.940 | 3.91 | 0.24 |
+| `view`, box 160 (800) | 6.98 | 11.7 | 0.59 |
+
+The kept kernel of the shift solve makes its GPU pass 1.69 times faster at three processes and 1.57 times at one
+(13.4 to 7.9 s, 35.4 to 22.6 s at box 160); the view's cut kernel made it 2.14 times faster at three processes and
+only 1.17 at one, short of the 1.30 asked, and was removed. These rows were measured with one tile of 16 entries
+for the three solves, which is the view solve's best; with a tile of 256 the device's shift pass is 2.5 times and
+its joint pass 2.0 times faster ([page 14](14_polar_continuous_solve.md), "The tile, solve by solve"), and the
+table has not been measured again.
 
 ## What it means
 

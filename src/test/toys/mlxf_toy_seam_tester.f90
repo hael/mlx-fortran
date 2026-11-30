@@ -21,7 +21,8 @@ use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, 
                                        OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
                                        cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING, &
-                                       polar_cont_solve_batch
+                                       polar_cont_solve_batch, polar_cont_fixture, polar_cont_round, polar_cont_terms, &
+                                       POLAR_CONT_SOLVES
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -35,6 +36,8 @@ use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
+use mlxf_oracle_polar_cont,      only: oracle_polar_cont
+use mlxf_polar_cont_fixture,     only: polar_cont_small_fixture, polar_cont_device_calcs, polar_cont_round_terms
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 use mlxf_test_fftw,              only: fftw_available
 implicit none
@@ -110,6 +113,7 @@ contains
             call test_cartft(devs(i))
             call test_reconstructor(devs(i))
             call test_polar_cont(devs(i))
+            call test_polar_cont_device(devs(i))
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_seam_tests
@@ -1089,5 +1093,39 @@ contains
         call pftc%kill()
         call cftc%kill()
     end subroutine test_polar_cont
+
+    ! the device rounds of the continuous evaluations: after the resident data is made, 200 rounds of the joint and of
+    ! the view solve leave the live handles as they were, and the teardown of the calculators returns them to what they
+    ! were before; the Cartesian references stay with the Cartesian calculator
+    subroutine test_polar_cont_device( dev )
+        integer, intent(in) :: dev
+        type(oracle_polar_cont)             :: prob
+        type(polar_cont_fixture)            :: fx
+        type(polarft_calc),         target  :: pftc
+        type(cartft_calc),          target  :: cftc
+        type(polarft_cont_calc)             :: cont
+        type(polar_cont_round)              :: rnd
+        type(polar_cont_terms), allocatable :: t(:)
+        integer                             :: live0, live1, i, solve
+        write(*,'(a)') 'test_polar_cont_device'
+        do solve = POLAR_CONT_SOLVES%joint, POLAR_CONT_SOLVES%view
+            live0 = mlx_live_count()
+            fx = polar_cont_small_fixture(prob, solve, 1)
+            call polar_cont_device_calcs(fx, pftc, cftc, cont)
+            call polar_cont_round_terms(fx, pftc, cont, rnd, t)
+            live1 = mlx_live_count()
+            do i = 1, 200
+                call polar_cont_round_terms(fx, pftc, cont, rnd, t)
+            end do
+            call assert_int(live1, mlx_live_count(), device_name(dev)//': 200 device rounds of the '// &
+                &merge('joint', 'view ', solve == POLAR_CONT_SOLVES%joint)//' solve leave the live handles as they were')
+            call cont%kill()
+            call pftc%kill()
+            call cftc%kill()
+            call prob%kill()
+            call assert_int(live0, mlx_live_count(), device_name(dev)//': the calculators of the '// &
+                &merge('joint', 'view ', solve == POLAR_CONT_SOLVES%joint)//' rounds release every handle')
+        end do
+    end subroutine test_polar_cont_device
 
 end module mlxf_toy_seam_tester

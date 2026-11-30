@@ -185,7 +185,7 @@ both devices and the fused form on the GPU; the numbers are frozen on seed 1 (`C
 and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4 set it.
 `unit_kernels suite=cartft_calc_n64` is named-only: the middle fixture (box 64, shells 2 to 25) and the
 accumulation tables of both forms.
-The polar continuous solve has three sub-suites. `oracle_polar_cont` asserts the oracle's 20 self-checks (the
+The polar continuous solve has three sub-suites on the host and four on the device. `oracle_polar_cont` asserts the oracle's 20 self-checks (the
 frame, the sections and their tilt derivatives against differences and Friedel mates, the grid objective by three
 routes, the Fourier interpolation, the gradients against differences, the identities between the three solves,
 SIMPLE's matrices against the Hessian where it is exact, and the oracle's bounded solve). `polarft_cont_calc` holds
@@ -198,6 +198,14 @@ distance from the planted pose printed as the definition's bias), the transactio
 repeatability alone, in a batch of 64 and on teams of one and four. The evaluations' numbers are frozen on seed 1
 (`POLAR_CONT_*`) and judged on seeds 2 and 3 at twice. `unit_kernels suite=pftc_shsrch_grad_n64` is named-only: the
 middle fixture (box 64, 72 samples a half ring, shells 2 to 25).
+The device route has `polarft_cont_device` and `pftc_shsrch_grad_device`, on both devices: the sections and the three
+evaluations' terms of seeds 1 to 3 against the oracle (frozen on seed 1, judged at four times those values on seeds 2
+and 3), recovery of planted poses against the oracle's reference solve within the host's ceilings, and bit
+repeatability of a round (twice, an entry alone in a round, a round in tiles) and of a batch of 64 on teams of one and
+four, against one alone. `polarft_cont_fused` and `pftc_shsrch_grad_fused` hold the shift evaluation's kernel to the
+same checks on the GPU, with the fallback to the graph form when the device is the CPU or the source is refused. The
+continuous sub-suites together take under 3 s of the fast gate in Release. `unit_kernels suite=pftc_shsrch_grad_n64_device`
+is named-only: the middle fixture's solves on the device (232 checks, about 80 s).
 `oracle_gridding` asserts the gridding oracle's 13 self-checks. `reconstructor` checks the toy gridding
 `reconstructor` on the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the correction
 on the oracle's own accumulators and the adjoint identity at n = 8; `reconstructor_n16` on 64 seeded planes at
@@ -282,7 +290,7 @@ the first evaluations of new sizes in a fresh process. A key a suite does not re
 `bench_workflow` runs a toy's workflow in a part's share as SIMPLE runs it, on the toy's CPU route (`mode=cpu`:
 plain Fortran under OpenMP, FFTW in single precision where the route transforms, no MLX array, so its record's MLX
 peak is 0 or the record is refused) or with the GPU (`mode=gpu`, the forms the kernel runs kept, set explicitly):
-`suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`), `size=bench|small` (the sizes are named constants of
+`suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`, `shift`, `joint`, `view`), `size=bench|small` (the sizes are named constants of
 `mlxf_test_defs.f90`; `match` has twelve 2D sizes besides, `88l100` to `128h500`), `nparts=`, `part=`, `nthr=`,
 `go=`, `passes=` (default 9), and for `match` at a 2D size `form=dense|prefix|pairs|greedy|shc` with `keep=`
 (1 to 100, the percent of the bank a particle keeps, required by `prefix` and `pairs` and refused by the others;
@@ -332,7 +340,19 @@ ring, shells 2 to 62, 1,000 references). `suite=time` runs `nsolve=` solves of `
 on a team of `nthr=` and prints the solves a second, the evaluations a solve and the sections a solve;
 `suite=stages` times on one thread (`reps=`) each evaluation with and without its matrix, the cut and the transforms
 of a view evaluation, and prints the break-even ratios and the shares of a view evaluation. A key a suite does not
-read stops it.
+read stops it. The device route is asked with `route=device` and `device=gpu|cpu` for `suite=stages` and `suite=time`;
+`suite=sweep` times rounds of 1 to 2,048 entries (the tile's choice and the cost of an entry), `suite=inframe` compares SIMPLE's
+interpolated objective with the in-frame model's on the oracle (the minimisers and the objectives' differences),
+and `suite=terms` holds the evaluations at the bench fixture to the oracle. `suite=stages route=device` prints a round's
+shares (the transforms, the copy, the cut), the break-even ratios of the device and each stage's ceiling for a fused form.
+
+The three polar solves are also workflows of `bench_workflow`: `suite=shift|joint|view`, with the sizes `small` and
+`bench` (the counts are named constants of `mlxf_test_defs.f90`), one type serving the three. A particle gives ten shift
+solves at the grid rotations about its planted one, its joint solve, or three view solves on three references, each from a start
+0.6 pixel off the planted shift; the CPU route is the host backend with the team, one solve a thread, and the GPU route
+the lockstep rounds. `form=graph|fused` selects the shift solve's form (the others are refused a fused form). `mode=agree`
+judges the solves that have a planted pose (the planted rotation's candidate of the shift, the particle's own reference of the view) within the sum of the
+two routes' recovery bounds, and prints the others.
 
 ## 2. What a test is
 

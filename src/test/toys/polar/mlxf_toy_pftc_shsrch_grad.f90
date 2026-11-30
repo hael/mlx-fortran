@@ -9,7 +9,7 @@ use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
 !$ use omp_lib,                 only: omp_get_thread_num
 use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
-                                      POLAR_CONT_PGTOL, lm_options, polar_cont_solve_batch
+                                      POLAR_CONT_PGTOL, lm_options, polar_cont_solve_batch, polar_cont_round
 use mlxf_toy_lm_solver,         only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
@@ -58,6 +58,13 @@ type :: pftc_shsrch_grad
     real(real64)                      :: x_8(5)                   = 0._real64
     real(real64)                      :: factr                    = POLAR_CONT_FACTR
     real(real32)                      :: dang                     = 0._real32
+    integer                           :: seed_irot                = 0
+    real(real32)                      :: seed_coord               = 0._real32
+    real(real32)                      :: seed_angle               = 0._real32
+    logical                           :: l_seeded                 = .false.
+    logical                           :: l_device                 = .false.
+    logical                           :: l_fused                  = .false.
+    logical                           :: l_refuse                 = .false.
     integer                           :: nevals                   = 0
     integer                           :: niter                    = 0
     integer                           :: naccepted                = 0
@@ -71,6 +78,7 @@ type :: pftc_shsrch_grad
     procedure          :: set_limits
     procedure          :: set_shift_prior
     procedure          :: set_prior_centre
+    procedure          :: set_eval_form
     procedure          :: minimize
     procedure          :: minimize_joint
     procedure          :: minimize_batch
@@ -83,8 +91,24 @@ type :: pftc_shsrch_grad
     procedure, private :: prior_centre_rot
     procedure, private :: prior_centre_angle
     procedure, private :: costs
+    procedure, private :: add_prior
     procedure, private :: solve_lm
+    procedure, private :: solve_finish
 end type pftc_shsrch_grad
+
+! what a finished joint or view solve is asked (whether the shift is rotated to the reference's frame, the disk's radius, none
+! when not positive) and returns: the score and shift, rotation, continuous rotation index, validity,
+! improvement and the seed's cost
+type :: joint_outcome
+    logical      :: sh_rot       = .false.
+    real(real32) :: disk         = 0._real32
+    real(real32) :: cxy(3)       = 0._real32
+    integer      :: irot         = 0
+    real(real64) :: rotind_frac  = 0._real64
+    logical      :: valid        = .false.
+    logical      :: improved     = .false.
+    real(real64) :: initial_cost = 0._real64
+end type joint_outcome
 
 ! the cost's variables within their box: the current point, the trial point, the bounds
 type, extends(lm_problem) :: bounded_problem
@@ -97,6 +121,24 @@ type, extends(lm_problem) :: bounded_problem
     procedure :: propose    => problem_propose
     procedure :: accept     => problem_accept
 end type bounded_problem
+
+! one solve of a lockstep batch: its own copy of the search object (the start, the prior, the stops), the bounded
+! problem and the engine's state, the engine's last request and the point it asks for (its variables), the start's
+! loss of a shift solve, the base terms of the last point evaluated (the loss, its gradient and matrix, before the
+! prior), whether the solve is still running and whether it ended before it began (a refused start)
+type :: lock_entry
+    type(pftc_shsrch_grad) :: obj
+    type(bounded_problem)  :: problem
+    type(lm_state)         :: st
+    integer                :: req    = LM_REQUEST_NONE
+    real(real64)           :: pt(5)  = 0._real64
+    real(real64)           :: f0     = 0._real64
+    real(real64)           :: fr     = 0._real64
+    real(real64)           :: gr(5)  = 0._real64
+    real(real64)           :: cr(5, 5) = 0._real64
+    logical                :: active = .false.
+    logical                :: done   = .false.
+end type lock_entry
 
 contains
 
@@ -294,6 +336,17 @@ contains
         self%prior_u0(2) = s * xy_start(1) + c * xy_start(2)
     end subroutine set_prior_centre
 
+    ! the device's form of the stage of this solve: the shift solve's evaluation fused when asked, with refuse a kernel
+    ! source MLX refuses, to test the fallback to the graph; the other solves have no fused form
+    subroutine set_eval_form( self, fused, refuse )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        logical,                 intent(in)    :: fused
+        logical, optional,       intent(in)    :: refuse
+        self%l_fused  = fused
+        self%l_refuse = .false.
+        if( present(refuse) ) self%l_refuse = refuse
+    end subroutine set_eval_form
+
     ! the shift solve at grid rotation irot from xy_in (zero when absent): the start's score exp(-L) against the
     ! solve's, cxy = (score, shift; rotated to the reference's frame when sh_rot, the default); irot 0 when no better
     ! shift was found. prior_origin centres the prior at the stored shift zero
@@ -303,9 +356,9 @@ contains
         logical, optional,       intent(in)           :: sh_rot
         real(real32), optional,  intent(in)           :: xy_in(2)
         logical, optional,       intent(in)           :: prior_origin
-        real(real32) :: cxy(3), rotmat(2, 2), lowest_shift(2), lowest_cost
+        real(real32) :: cxy(3), lowest_cost
         real(real64) :: lowest_cost_overall, f0, g0(2)
-        logical      :: found_better, l_sh_rot, l_prior_origin
+        logical      :: l_sh_rot, l_prior_origin
         cxy = ieee_value(1._real32, ieee_quiet_nan)
         if( .not. self%exists .or. self%search_mode /= POLAR_CONT_SOLVES%shift .or. irot < 1 .or. irot > self%nrots )then
             irot = 0
@@ -323,7 +376,6 @@ contains
         else
             call self%set_prior_centre(self%x_8(1:2), irot)
         endif
-        found_better = .false.
         call self%pftc%load_ref_aln_8(self%reference, self%particle)
         self%shift_curv_irot = 0
         self%cur_inpl_idx    = irot
@@ -332,24 +384,32 @@ contains
         call self%pftc%gen_shift_curv_for_rot_8_aln(self%reference, self%particle, self%x_8(1:2), irot, f0, g0)
         lowest_cost_overall = -exp(-f0)
         call self%solve_lm(lowest_cost)
+        cxy = shift_end(self, lowest_cost, lowest_cost_overall, irot, l_sh_rot)
+    end function minimize
+
+    ! the result of a finished shift solve (lowest_cost lm's cost, the start's score lowest_cost_overall): the score and
+    ! shift when the solve found a better shift, rotated to the reference's frame when sh_rot; irot 0 otherwise
+    function shift_end( self, lowest_cost, lowest_cost_overall, irot, sh_rot ) result(cxy)
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real32),            intent(in)    :: lowest_cost
+        real(real64),            intent(in)    :: lowest_cost_overall
+        integer,                 intent(inout) :: irot
+        logical,                 intent(in)    :: sh_rot
+        real(real32) :: cxy(3), rotmat(2, 2), cost
+        cxy = ieee_value(1._real32, ieee_quiet_nan)
         ! lm's cost (the loss and its prior) as the score's cost, -exp(-loss)
-        lowest_cost = -real(exp(-real(lowest_cost, real64)), real32)
-        if( lowest_cost < lowest_cost_overall )then
-            found_better        = .true.
-            lowest_cost_overall = lowest_cost
-            lowest_shift        = self%x(1:2)
-        endif
-        if( found_better )then
-            cxy(1)  = -real(lowest_cost_overall, real32)
-            cxy(2:) = lowest_shift
-            if( l_sh_rot )then
+        cost = -real(exp(-real(lowest_cost, real64)), real32)
+        if( cost < lowest_cost_overall )then
+            cxy(1)  = -real(cost, real32)
+            cxy(2:) = self%x(1:2)
+            if( sh_rot )then
                 call rotmat2d(self%get_rot(irot), rotmat)
                 cxy(2:) = matmul(cxy(2:), rotmat)
             endif
         else
             irot = 0
         endif
-    end function minimize
+    end function shift_end
 
     ! the joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the rotation bounded
     ! to two cells either side of the seed, the first evaluation the seed's cost; a solve is valid when its costs are
@@ -368,10 +428,8 @@ contains
         real(real64), optional,  intent(out)           :: xsol(:)
         real(real32), optional,  intent(in)            :: rotind_seed
         real(real32), optional,  intent(in)            :: disk_radius
-        real(real32) :: cxy(3), lowest_cost, seed_corr, joint_lims(5, 2), seed_coord, seed_angle
-        real(real64) :: initial_cost, final_cost, improve_tol, coordinate_tol(5), brange, rel_tol, mag0, mag1
-        integer      :: idim, ndim
-        logical      :: valid_result, improved_result, valid_coordinates
+        real(real32)        :: cxy(3), lowest_cost
+        type(joint_outcome) :: res
         cxy         = ieee_value(1._real32, ieee_quiet_nan)
         irot        = irot_in
         rotind_frac = ieee_value(1._real64, ieee_quiet_nan)
@@ -380,44 +438,87 @@ contains
         if( present(initial_cost_out) ) initial_cost_out = rotind_frac
         if( .not. self%exists .or. self%search_mode == POLAR_CONT_SOLVES%shift .or. irot_in < 1 .or. &
             &irot_in > self%nrots ) return
-        ndim       = self%ndim
-        seed_corr  = 0._real32
-        seed_coord = real(irot, real32)
-        seed_angle = self%get_rot(irot)
+        call joint_begin(self, irot_in, xy_in, rotind_seed)
+        if( present(xsol) ) xsol = self%x_8(1:size(xsol))
+        call self%solve_lm(lowest_cost)
+        res%sh_rot = sh_rot
+        res%disk   = 0._real32
+        if( present(disk_radius) ) res%disk = disk_radius
+        call joint_end(self, lowest_cost, xy_in, res)
+        cxy         = res%cxy
+        irot        = res%irot
+        rotind_frac = res%rotind_frac
+        if( present(evaluation_valid) ) evaluation_valid = res%valid
+        if( present(improved) ) improved = res%improved
+        if( present(initial_cost_out) ) initial_cost_out = res%initial_cost
+        if( present(xsol) .and. res%improved ) xsol = self%x_8(1:size(xsol))
+    end function minimize_joint
+
+    ! the set-up of a joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the start,
+    ! the box (the rotation two cells either side of the seed), the prior's centre, the stops
+    subroutine joint_begin( self, irot_in, xy_in, rotind_seed )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        integer,                 intent(in)    :: irot_in
+        real(real32),            intent(in)    :: xy_in(2)
+        real(real32), optional,  intent(in)    :: rotind_seed
+        real(real32) :: joint_lims(5, 2)
+        real(real64) :: rel_tol
+        integer      :: ndim
+        ndim            = self%ndim
+        self%seed_irot  = irot_in
+        self%seed_coord = real(irot_in, real32)
+        self%seed_angle = self%get_rot(irot_in)
+        self%l_seeded   = present(rotind_seed)
         if( present(rotind_seed) )then
-            seed_coord = rotind_seed
-            seed_angle = (seed_coord - 1._real32) * self%dang
+            self%seed_coord = rotind_seed
+            self%seed_angle = (self%seed_coord - 1._real32) * self%dang
         endif
-        self%cur_inpl_idx    = irot
-        self%cur_inpl_rotind = seed_coord
+        self%cur_inpl_idx    = irot_in
+        self%cur_inpl_rotind = self%seed_coord
         joint_lims(1:ndim, :) = self%limits(1:ndim, :)
-        joint_lims(3, :)      = [seed_coord - 2._real32, seed_coord + 2._real32]
+        joint_lims(3, :)      = [self%seed_coord - 2._real32, self%seed_coord + 2._real32]
         call self%set_limits(joint_lims(1:ndim, :))
         if( self%search_mode == POLAR_CONT_SOLVES%view )then
-            self%x(1:5) = [xy_in, seed_coord, 0._real32, 0._real32]
+            self%x(1:5) = [xy_in, self%seed_coord, 0._real32, 0._real32]
         else
-            self%x(1:3) = [xy_in, seed_coord]
+            self%x(1:3) = [xy_in, self%seed_coord]
         endif
         self%x_8 = real(self%x, real64)
-        if( present(xsol) ) xsol = self%x_8(1:size(xsol))
         ! the prior centred at the start, kept as the stored shift (xy_in is expressed at irot_in)
         call self%set_prior_centre(self%x_8(1:2), irot_in)
-        if( present(rotind_seed) ) self%prior_u0 = real(matmul(xy_in, rot2d(seed_angle)), real64)
+        if( present(rotind_seed) ) self%prior_u0 = real(matmul(xy_in, rot2d(self%seed_angle)), real64)
         self%joint_initial_cost       = 0._real64
         self%joint_initial_cost_valid = .false.
         ! the joint matrix's shift-independent terms of this reference, once per solve
-        if( self%search_mode == POLAR_CONT_SOLVES%joint ) call self%pftc%load_ref_joint_curv_8(self%reference, &
-            &self%particle)
+        if( self%search_mode == POLAR_CONT_SOLVES%joint .and. .not. self%l_device ) call &
+            &self%pftc%load_ref_joint_curv_8(self%reference, self%particle)
         ! the joint mode's relative stops at a tenth of a material gain (the toy has no posterior temperature)
         self%factr = self%factr0
         if( self%search_mode == POLAR_CONT_SOLVES%joint )then
             rel_tol    = 0.1_real64 * JOINT_IMPROVE_REL_TOL
             self%factr = max(self%factr0, rel_tol / epsilon(1._real64))
         endif
-        call self%solve_lm(lowest_cost)
+    end subroutine joint_begin
+
+    ! the transaction of a finished joint or view solve (lowest_cost its cost): validity, improvement, the bound's
+    ! test, and what is returned; the seed when the solve did not improve
+    subroutine joint_end( self, lowest_cost, xy_in, res )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real32),            intent(in)    :: lowest_cost
+        real(real32),            intent(in)    :: xy_in(2)
+        type(joint_outcome),     intent(inout) :: res
+        real(real32) :: seed_corr
+        real(real64) :: initial_cost, final_cost, improve_tol, coordinate_tol(5), brange, mag0, mag1
+        integer      :: idim, ndim
+        logical      :: valid_result, improved_result, valid_coordinates
+        ndim = self%ndim
+        res%cxy         = ieee_value(1._real32, ieee_quiet_nan)
+        res%irot        = self%seed_irot
+        res%rotind_frac = ieee_value(1._real64, ieee_quiet_nan)
+        seed_corr    = 0._real32
         initial_cost = self%joint_initial_cost
         final_cost   = real(lowest_cost, real64)
-        if( present(initial_cost_out) ) initial_cost_out = initial_cost
+        res%initial_cost = initial_cost
         if( self%joint_initial_cost_valid .and. ieee_is_finite(initial_cost) ) seed_corr = cost_to_score(initial_cost)
         ! a material gain: above the rounding of the costs and a share of the start's (non-finite costs are invalid)
         mag0        = abs(initial_cost)
@@ -431,14 +532,14 @@ contains
                 &coordinate_tol(1:ndim)) .and. all(real(self%x(1:ndim), real64) <= &
                 &real(self%limits(1:ndim, 2), real64) + coordinate_tol(1:ndim))
         endif
-        if( valid_coordinates ) valid_coordinates = shift_inside_disk(self%x(1:2), disk_radius)
+        if( valid_coordinates ) valid_coordinates = shift_inside_disk(self%x(1:2), res%disk)
         valid_result = self%joint_initial_cost_valid .and. ieee_is_finite(initial_cost) .and. &
             &ieee_is_finite(final_cost) .and. valid_coordinates
         if( valid_result )then
             if( final_cost < -JOINT_NEG_COST_TOL ) valid_result = .false.
         endif
         improved_result = valid_result .and. final_cost < initial_cost - improve_tol
-        if( present(rotind_seed) )then
+        if( self%l_seeded )then
             ! a failed geometric solve may still contribute its independently evaluated seed
             if( .not. valid_result .and. self%joint_initial_cost_valid .and. ieee_is_finite(initial_cost) )then
                 if( initial_cost >= -JOINT_NEG_COST_TOL ) valid_result = .true.
@@ -456,25 +557,24 @@ contains
                 endif
             end do
         endif
-        if( present(evaluation_valid) ) evaluation_valid = valid_result
-        if( present(improved) ) improved = improved_result
+        res%valid    = valid_result
+        res%improved = improved_result
         if( .not. improved_result )then
-            ! the incoming seed cell (irot = irot_in) and its score
-            rotind_frac = real(seed_coord, real64)
-            cxy(1)      = seed_corr
-            cxy(2:)     = xy_in
-            if( sh_rot ) cxy(2:) = matmul(cxy(2:), rot2d(seed_angle))
+            ! the incoming seed cell and its score
+            res%rotind_frac = real(self%seed_coord, real64)
+            res%cxy(1)      = seed_corr
+            res%cxy(2:)     = xy_in
+            if( res%sh_rot ) res%cxy(2:) = matmul(res%cxy(2:), rot2d(self%seed_angle))
             return
         endif
         self%cur_inpl_rotind = self%x(3)
         self%cur_inpl_idx    = modulo(nint(self%cur_inpl_rotind) - 1, self%nrots) + 1
-        irot                 = self%cur_inpl_idx
-        cxy(1)      = cost_to_score(final_cost)
-        cxy(2:)     = self%x(1:2)
-        rotind_frac = real(self%cur_inpl_rotind, real64)
-        if( present(xsol) ) xsol = self%x_8(1:size(xsol))
-        if( sh_rot ) cxy(2:) = matmul(cxy(2:), rot2d((self%cur_inpl_rotind - 1._real32) * self%dang))
-    end function minimize_joint
+        res%irot             = self%cur_inpl_idx
+        res%cxy(1)           = cost_to_score(final_cost)
+        res%cxy(2:)          = self%x(1:2)
+        res%rotind_frac      = real(self%cur_inpl_rotind, real64)
+        if( res%sh_rot ) res%cxy(2:) = matmul(res%cxy(2:), rot2d((self%cur_inpl_rotind - 1._real32) * self%dang))
+    end subroutine joint_end
 
     ! the shift solves of batch (fixed grid rotations) by a team of nthr: each solve on one thread, from a copy of this
     ! object, to its end; batch%irot_out holds a solve's rotation (0: no better shift), batch%cxy its score and shift
@@ -485,6 +585,10 @@ contains
         type(pftc_shsrch_grad), allocatable :: objs(:)
         integer                             :: e, ithr, irot
         if( .not. batch_ready(self, batch, nthr, POLAR_CONT_SOLVES%shift) ) return
+        if( self%pftc%uses_device() )then
+            call lockstep(self, batch, nthr)
+            return
+        endif
         allocate(objs(nthr))
         do ithr = 1, nthr
             objs(ithr) = self
@@ -513,6 +617,10 @@ contains
         type(pftc_shsrch_grad), allocatable :: objs(:)
         integer                             :: e, ithr, irot, n
         if( .not. batch_ready(self, batch, nthr, self%search_mode) ) return
+        if( self%pftc%uses_device() )then
+            call lockstep(self, batch, nthr)
+            return
+        endif
         n = self%ndim
         allocate(objs(nthr))
         do ithr = 1, nthr
@@ -535,6 +643,236 @@ contains
         end do
         !$omp end parallel do
     end subroutine minimize_joint_batch
+
+    ! the batch's solves in lockstep rounds on the device: every active solve advanced by the host's team of nthr (the
+    ! engine's request, a trial point or the current one), all the requested points evaluated in one round on the
+    ! device, every solve answered with its terms (the prior added on the host) until each has ended; each solve's
+    ! transaction is the host's. A solve's result does not depend on the batch it is in or on the team
+    subroutine lockstep( self, batch, nthr )
+        class(pftc_shsrch_grad),      intent(inout) :: self
+        type(polar_cont_solve_batch), intent(inout) :: batch
+        integer,                      intent(in)    :: nthr
+        type(lock_entry), allocatable :: le(:)
+        integer,          allocatable :: act(:)
+        integer                       :: e, j, n, m
+        n = size(batch%iptcl)
+        allocate(le(n), act(n))
+        do e = 1, n
+            le(e)%obj = self
+            le(e)%obj%l_device = .true.
+            call le(e)%obj%set_indices(batch%iref(e), batch%iptcl(e))
+            call lock_start(le(e), batch, e)
+        end do
+        m = 0
+        do e = 1, n
+            if( le(e)%active )then
+                m = m + 1
+                act(m) = e
+            endif
+        end do
+        if( m > 0 )then
+            call lock_round(self, le, batch, act(1:m), .true.)
+            !$omp parallel do num_threads(nthr) default(shared) private(j, e) schedule(static, 1) proc_bind(close)
+            do j = 1, m
+                e = act(j)
+                call lock_begin(le(e))
+            end do
+            !$omp end parallel do
+        endif
+        do
+            !$omp parallel do num_threads(nthr) default(shared) private(e) schedule(static, 1) proc_bind(close)
+            do e = 1, n
+                if( .not. le(e)%active ) cycle
+                call lock_advance(le(e))
+            end do
+            !$omp end parallel do
+            m = 0
+            do e = 1, n
+                if( le(e)%active )then
+                    m = m + 1
+                    act(m) = e
+                endif
+            end do
+            if( m == 0 ) exit
+            call lock_round(self, le, batch, act(1:m), .false.)
+            !$omp parallel do num_threads(nthr) default(shared) private(j, e) schedule(static, 1) proc_bind(close)
+            do j = 1, m
+                e = act(j)
+                call lock_answer(le(e))
+            end do
+            !$omp end parallel do
+        end do
+        do e = 1, n
+            if( .not. le(e)%done ) call lock_finish(le(e), batch, e)
+        end do
+    end subroutine lockstep
+
+    ! the set-up of solve e of a batch: the shift solve's start, prior and rotation, or the joint or view solve's seed
+    ! (as the host's solves), the bounded problem at the start; a solve whose seed rotation is outside the grid ends
+    ! here with the host's refusal
+    subroutine lock_start( le, batch, e )
+        type(lock_entry),             intent(inout) :: le
+        type(polar_cont_solve_batch), intent(inout) :: batch
+        integer,                      intent(in)    :: e
+        integer :: n, irot
+        n    = le%obj%ndim
+        irot = batch%irot(e)
+        le%done = .true.
+        if( irot < 1 .or. irot > le%obj%nrots )then
+            if( le%obj%search_mode == POLAR_CONT_SOLVES%shift )then
+                batch%irot_out(e) = 0
+                batch%cxy(:, e)   = ieee_value(1._real32, ieee_quiet_nan)
+            else
+                batch%irot_out(e)      = irot
+                batch%cxy(:, e)        = ieee_value(1._real32, ieee_quiet_nan)
+                batch%rotind_frac(e)   = ieee_value(1._real64, ieee_quiet_nan)
+                batch%initial_cost(e)  = batch%rotind_frac(e)
+            endif
+            return
+        endif
+        le%done = .false.
+        if( le%obj%search_mode == POLAR_CONT_SOLVES%shift )then
+            le%obj%x(1:2)   = batch%xy(:, e)
+            le%obj%x_8(1:2) = real(le%obj%x(1:2), real64)
+            call le%obj%set_prior_centre(le%obj%x_8(1:2), irot)
+            le%obj%shift_curv_irot = 0
+            le%obj%cur_inpl_idx    = irot
+            le%obj%cur_inpl_rotind = real(irot, real32)
+        else
+            call joint_begin(le%obj, irot, batch%xy(:, e))
+            batch%xsol(1:n, e) = le%obj%x_8(1:n)
+        endif
+        call le%problem%start(real(le%obj%x(1:n), real64), real(le%obj%limits(1:n, 1), real64), &
+            &real(le%obj%limits(1:n, 2), real64))
+        le%pt     = 0._real64
+        le%pt(1:n) = le%problem%x
+        if( le%obj%search_mode == POLAR_CONT_SOLVES%shift ) le%pt(3) = real(irot, real64)
+        le%active = .true.
+    end subroutine lock_start
+
+    ! one round of the solves in act: the points they ask for evaluated on the device (the first round also, for a
+    ! shift solve, at its unprojected start, whose loss is the start's score; its matrix is asked once, with the first
+    ! evaluation), the base terms kept in each solve's entry
+    subroutine lock_round( self, le, batch, act, first )
+        class(pftc_shsrch_grad),      intent(inout) :: self
+        type(lock_entry),             intent(inout) :: le(:)
+        type(polar_cont_solve_batch), intent(in)    :: batch
+        integer,                      intent(in)    :: act(:)
+        logical,                      intent(in)    :: first
+        type(polar_cont_round) :: rnd
+        integer                :: j, e, na, ne
+        logical                :: l_shift
+        l_shift = self%search_mode == POLAR_CONT_SOLVES%shift
+        na = size(act)
+        ne = na
+        if( l_shift .and. first ) ne = 2 * na
+        rnd%solve     = self%search_mode
+        rnd%want_curv = .not. l_shift .or. first
+        rnd%fused     = self%l_fused
+        rnd%refuse    = self%l_refuse
+        allocate(rnd%iptcl(ne), rnd%iref(ne), rnd%irot(ne), rnd%x(5, ne))
+        if( self%search_mode == POLAR_CONT_SOLVES%view ) allocate(rnd%rref(3, 3, ne))
+        do j = 1, ne
+            e = act(mod(j - 1, na) + 1)
+            rnd%iptcl(j) = le(e)%obj%particle
+            rnd%iref(j)  = le(e)%obj%reference
+            rnd%irot(j)  = le(e)%obj%cur_inpl_idx
+            rnd%x(:, j)  = le(e)%pt
+            if( j > na ) rnd%x(1:2, j) = le(e)%obj%x_8(1:2)
+            if( self%search_mode == POLAR_CONT_SOLVES%view ) rnd%rref(:, :, j) = batch%rref(:, :, e)
+        end do
+        if( self%search_mode == POLAR_CONT_SOLVES%view )then
+            call self%cont%eval_batch(rnd)
+        else
+            call self%pftc%eval_round(rnd)
+        endif
+        do j = 1, na
+            e = act(j)
+            le(e)%fr = rnd%f(j)
+            le(e)%gr = rnd%g(:, j)
+            le(e)%cr = rnd%c(:, :, j)
+            if( l_shift .and. first ) le(e)%f0 = rnd%f(na + j)
+        end do
+    end subroutine lock_round
+
+    ! the engine begun on the first evaluation of a solve (the matrix of a shift solve kept for the rotation)
+    subroutine lock_begin( le )
+        type(lock_entry), intent(inout) :: le
+        real(real64) :: f, g(5), c(5, 5)
+        integer      :: n
+        logical      :: ok
+        n = le%obj%ndim
+        f = le%fr
+        g = le%gr
+        c = le%cr
+        if( le%obj%search_mode == POLAR_CONT_SOLVES%shift )then
+            le%obj%shift_curv      = c(1:2, 1:2)
+            le%obj%shift_curv_irot = le%obj%cur_inpl_idx
+        endif
+        call le%obj%add_prior(le%problem%x, f, g(1:n), c(1:n, 1:n))
+        ok = lm_begin(le%st, bounded_lm_options(n, le%obj%maxits, le%obj%factr, POLAR_CONT_PGTOL), f, g(1:n), c(1:n, 1:n))
+        le%active = ok
+    end subroutine lock_begin
+
+    ! the engine's next request of a running solve and the point it asks for
+    subroutine lock_advance( le )
+        type(lock_entry), intent(inout) :: le
+        integer :: n
+        n = le%obj%ndim
+        call lm_advance(le%st, le%problem, le%req)
+        if( le%req == LM_REQUEST_NONE )then
+            le%active = .false.
+            return
+        endif
+        if( le%req == LM_REQUEST_TRIAL )then
+            le%pt(1:n) = le%problem%trial
+        else
+            le%pt(1:n) = le%problem%x
+        endif
+    end subroutine lock_advance
+
+    ! a solve answered with the terms of the point it asked for
+    subroutine lock_answer( le )
+        type(lock_entry), intent(inout) :: le
+        real(real64) :: f, g(5), c(5, 5)
+        integer      :: n
+        n = le%obj%ndim
+        f = le%fr
+        g = le%gr
+        c = le%cr
+        call le%obj%add_prior(le%pt(1:n), f, g(1:n), c(1:n, 1:n))
+        call lm_answer(le%st, le%problem, f, g(1:n), c(1:n, 1:n))
+    end subroutine lock_answer
+
+    ! a finished solve's transaction into the batch's outputs
+    subroutine lock_finish( le, batch, e )
+        type(lock_entry),             intent(inout) :: le
+        type(polar_cont_solve_batch), intent(inout) :: batch
+        integer,                      intent(in)    :: e
+        type(joint_outcome) :: res
+        real(real32)        :: lowest_cost
+        integer             :: irot, n
+        n = le%obj%ndim
+        call le%obj%solve_finish(le%problem, le%st, lowest_cost)
+        if( le%obj%search_mode == POLAR_CONT_SOLVES%shift )then
+            irot = batch%irot(e)
+            batch%cxy(:, e)   = shift_end(le%obj, lowest_cost, -exp(-le%f0), irot, batch%sh_rot)
+            batch%irot_out(e) = irot
+        else
+            res%sh_rot = batch%sh_rot
+            call joint_end(le%obj, lowest_cost, batch%xy(:, e), res)
+            batch%cxy(:, e)        = res%cxy
+            batch%irot_out(e)      = res%irot
+            batch%rotind_frac(e)   = res%rotind_frac
+            batch%valid(e)         = res%valid
+            batch%improved(e)      = res%improved
+            batch%initial_cost(e)  = res%initial_cost
+            if( res%improved ) batch%xsol(1:n, e) = le%obj%x_8(1:n)
+        endif
+        batch%nevals(e)    = le%obj%nevals
+        batch%niter(e)     = le%obj%niter
+        batch%naccepted(e) = le%obj%naccepted
+    end subroutine lock_finish
 
     ! the last solve's evaluations (the start's included), engine iterations and accepted steps
     subroutine get_solve_counts( self, nevals, niter, naccepted )
@@ -607,9 +945,6 @@ contains
         class(pftc_shsrch_grad), intent(inout) :: self
         real(real64),            intent(in)    :: vec(:)
         real(real64),            intent(out)   :: f, grad(:), curv(:,:)
-        real(real64) :: dprior(2), c0(2), dc0(2), dang, d(2), jprior(2, 5)
-        integer      :: axis, n
-        n = size(vec)
         if( self%search_mode == POLAR_CONT_SOLVES%shift )then
             if( self%shift_curv_irot /= self%cur_inpl_idx )then
                 call self%pftc%gen_shift_curv_for_rot_8_aln(self%reference, self%particle, vec(1:2), &
@@ -619,6 +954,25 @@ contains
                 call self%pftc%gen_shift_curv_for_rot_8_aln(self%reference, self%particle, vec(1:2), &
                     &self%cur_inpl_idx, f, grad)
             endif
+        else if( self%search_mode == POLAR_CONT_SOLVES%view )then
+            call self%cont%eval(self%particle, vec(1:5), f, grad(1:5), curv(1:5, 1:5))
+        else
+            call self%pftc%gen_raw_euclid_grad_at_angle(self%reference, self%particle, vec(1:2), vec(3), f, grad(1:3))
+            call self%pftc%gen_joint_curv_at_angle(self%reference, self%particle, vec(1:2), vec(3), curv(1:3, 1:3))
+        endif
+        call self%add_prior(vec, f, grad, curv)
+    end subroutine costs
+
+    ! the shift prior added to a base evaluation (the loss f, its gradient and matrix at vec): the shift solve's matrix
+    ! is the stored one; the joint and view solves keep the cost of their first evaluation
+    subroutine add_prior( self, vec, f, grad, curv )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real64),            intent(in)    :: vec(:)
+        real(real64),            intent(inout) :: f, grad(:), curv(:,:)
+        real(real64) :: dprior(2), c0(2), dc0(2), dang, d(2), jprior(2, 5)
+        integer      :: axis, n
+        n = size(vec)
+        if( self%search_mode == POLAR_CONT_SOLVES%shift )then
             curv = self%shift_curv
             if( self%prior_w > 0._real64 )then
                 dprior = vec(1:2) - self%prior_centre_rot(self%cur_inpl_idx)
@@ -629,12 +983,6 @@ contains
                 end do
             endif
             return
-        endif
-        if( self%search_mode == POLAR_CONT_SOLVES%view )then
-            call self%cont%eval(self%particle, vec(1:5), f, grad(1:5), curv(1:5, 1:5))
-        else
-            call self%pftc%gen_raw_euclid_grad_at_angle(self%reference, self%particle, vec(1:2), vec(3), f, grad(1:3))
-            call self%pftc%gen_joint_curv_at_angle(self%reference, self%particle, vec(1:2), vec(3), curv(1:3, 1:3))
         endif
         if( self%prior_w > 0._real64 )then
             ! the MAP loss: L + w |xy - c0(ang)|**2 with c0 the stored centre at the continuous angle
@@ -654,7 +1002,7 @@ contains
             self%joint_initial_cost       = f
             self%joint_initial_cost_valid = .true.
         endif
-    end subroutine costs
+    end subroutine add_prior
 
     ! opt_lm's solve from x within the limits: the start projected into the box (single-precision start and limits,
     ! as SIMPLE's opt_spec), the engine on the bounded problem with opt_lm's stops, every requested point's terms from
@@ -683,13 +1031,25 @@ contains
                 call lm_answer(st, problem, f, g, c)
             end do
         endif
+        call self%solve_finish(problem, st, lowest_cost)
+    end subroutine solve_lm
+
+    ! the solution of a finished solve and its counts kept in the object; lowest_cost the objective there in single
+    ! precision
+    subroutine solve_finish( self, problem, st, lowest_cost )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(bounded_problem),   intent(in)    :: problem
+        type(lm_state),          intent(in)    :: st
+        real(real32),            intent(out)   :: lowest_cost
+        integer :: n
+        n = self%ndim
         self%x_8(1:n)  = problem%x
         self%x(1:n)    = real(problem%x, real32)
         lowest_cost    = real(st%outcome%f, real32)
         self%nevals    = st%outcome%nevals + 1
         self%niter     = st%outcome%niter
         self%naccepted = st%outcome%naccepted
-    end subroutine solve_lm
+    end subroutine solve_finish
 
     ! a batch's set-up checked: the object made for the solve, a team, and the record's arrays of one length (the
     ! outputs allocated here); the refusal in msg

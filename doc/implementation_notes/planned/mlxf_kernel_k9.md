@@ -3,7 +3,11 @@
 Status, 2026-11-30: Part A delivered by run `mlxf_kernel_k9a` ([report](../completed/mlxf_kernel_k9a_report.md);
 rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the checkout by the M5 session and
 committed in `e75045a`; the hold was ruled as recommended by Hans the same day (rulings R3 to R7, at the end of
-section 3), and Part B, run `mlxf_kernel_k9b`, was launched on the M5 from that commit. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
+section 3), and Part B, run `mlxf_kernel_k9b`, was launched on the M5 from that commit and **delivered the same day**
+([report](../completed/mlxf_kernel_k9b_report.md); ruling R8 on its one stop, in decision 11), rebuilt and merged into
+the checkout by the M5 session, not committed yet. One measurement is open after the merge: the tile was swept on the
+view solve alone, and the shift and joint solves' device passes are 2.5 and 2.0 times faster with a tile of 256 (the
+last Progress entry), so the plan stays in `planned/` until the maintainer has read that. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
 [the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
 launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
@@ -251,6 +255,11 @@ reads "ruled".
     (*guessed*, K5's); the values measured on seed 1 are frozen in `mlxf_test_defs.f90` and seeds 2 and 3 are
     judged at twice them, a fused form at four times (*measured* origin: K5's ruling R4). The section and its
     derivatives: 1e-5 and 1e-4 the same way. *Recommended.*
+    **Amended by ruling R8** (the controller, 2026-11-30, on Phase 11's stop, under the maintainer's delegation to rule
+    floor cases; open to his review): on the devices, the sections and the three evaluations' terms of seeds 2 and 3
+    are judged at four times seed 1's frozen values (`POLAR_CONT_DEV_FACTOR`, *chosen*; the largest ratio measured is
+    2.24), and against the ceilings above as before; the host route stays at twice; a fused form is judged at the same
+    factor. Seed 1's frozen values, the ceilings, the seeds and the fixtures do not move.
 12. **Recovery and the transaction.** The engine fed the oracle's terms ends within 1e-10 of the oracle's solve
     (*guessed*; K5 measured 6e-16 for the pose problem). Planted poses (shifts up to half the bound, a quarter
     cell of rotation, tilts up to half the tilt bound, noise-free): each route's solution within ceilings frozen
@@ -537,29 +546,31 @@ a commit message without an attribution line that names every new file.
 | `src/test/oracles/oracles.inf` | the folder's description | 1 |
 | `src/test/framework/mlxf_test_defs.f90` | the records of the solves and their batch, the entries, the frozen values, the bench's records, the workflows' rows | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `src/test/toys/cartft/mlxf_toy_lm_solver.f90` | only if the bounded problem needs a default the type lacks; the pose problem's behaviour unchanged | 1 |
-| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90` (new) | host: the bounded problem (Phase 1), type `pftc_shsrch_grad` (Phase 4), its lockstep batch (Phase 11) | 1, 4, 11 |
+| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90` (new) | host: the bounded problem (Phase 1), type `pftc_shsrch_grad` (Phase 4), its lockstep batch (Phase 11), the setter of a solve's fused form (Phase 13) | 1, 4, 11, 13, 14 |
 | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_calc_mlx.f90` | `gather_ref`, `gather_ref_batch` | 2, 11 |
-| `src/test/toys/cartft/mlxf_toy_cartft_workspace.f90`, `mlxf_toy_cartft_workspace_fused.f90` | the batched cut on the bank; F1 | 11, 13 |
+| `src/test/toys/cartft/mlxf_toy_cartft_workspace.f90`, `mlxf_toy_cartft_workspace_fused.f90` | the batched cut on the bank; F1 | 11, 13, 14 |
 | `src/test/toys/polar/mlxf_toy_polarft_cont_calc.f90` (new) | host: type `polarft_cont_calc` (from Phase 3: `eval`, which calls the evaluator) | 2, 3, 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_cont_calc_mlx.f90` (new) | glue | 11 |
 | `src/test/toys/polar/mlxf_toy_polarft_calc.f90` | the interfaces of the six evaluators and of their batched additions | 3, 11 |
-| `src/test/toys/polar/mlxf_toy_polarft_grad.f90` (new) | host submodule: the six evaluators | 3 |
+| `src/test/toys/polar/mlxf_toy_polarft_grad.f90` (new) | host submodule: the six evaluators; the round's inputs and its finishing | 3, 11 |
+| `src/test/toys/polar/mlxf_toy_polarft_grad_mlx.f90` (new, decision 18) | glue submodule: the round's tiles on the device; the fused forms' dispatch and fallback | 11, 13, 14 |
+| `src/test/toys/polar/mlxf_toy_polarft_workspace_fused.f90` (new, decision 18) | device submodule: F2's kernel, its sources and launch | 13, 14 |
 | `src/test/toys/polar/mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_memo.f90`, `mlxf_toy_polarft_memo_mlx.f90`, `mlxf_toy_polarft_core_mlx.f90` | the per-thread buffers of the evaluators; the request that keeps the rings and the particles' terms on the device | 3, 11 |
-| `src/test/toys/polar/mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90` | the resident rings and terms; the interfaces of the batched evaluations | 11, 13 |
-| `src/test/toys/polar/mlxf_toy_polarft_workspace_grad.f90` (new) | device submodule: the batched evaluations; F2 | 11, 13 |
-| `src/test/toys/polar/mlxf_polar_cont_fixture.f90` (new) | test support: the fixtures of decision 10 through the oracle's public interface (from Phase 5: the bench fixture the host's times use) | 1, 2, 3, 4, 5, 11 |
-| `src/test/toys/polar/mlxf_toy_polarft_cont_calc_tester.f90` (new) | sub-suite `polarft_cont_calc` | 2, 3, 11, 13 |
-| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` (from Phase 1: the engine fed the oracle's terms) and `pftc_shsrch_grad_n64` | 1, 4, 11, 13 |
+| `src/test/toys/polar/mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90` | the resident rings and terms; the interfaces of the batched evaluations | 11, 13, 14 |
+| `src/test/toys/polar/mlxf_toy_polarft_workspace_grad.f90` (new) | device submodule: the batched evaluations; F2 | 11, 13, 14 |
+| `src/test/toys/polar/mlxf_polar_cont_fixture.f90` (new) | test support: the fixtures of decision 10 through the oracle's public interface (from Phase 5: the bench fixture the host's times use) | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
+| `src/test/toys/polar/mlxf_toy_polarft_cont_calc_tester.f90` (new) | sub-suite `polarft_cont_calc` | 2, 3, 11, 13, 14 |
+| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90` (new) | sub-suites `pftc_shsrch_grad` (from Phase 1: the engine fed the oracle's terms) and `pftc_shsrch_grad_n64` | 1, 4, 11, 13, 14 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the new cycles and refusals | 4, 11 |
 | `src/test/toys/polar/mlxf_toy_*.f90`, `src/test/toys/cartft/mlxf_toy_*.f90` (new, decision 18) | submodules past the size rule | 2, 3, 4, 11, 13 |
 | `src/test/framework/mlxf_test_registry.f90` | the sub-suites' rows, the named-only name, the bench's name | 1, 2, 4, 5, 11, 12, 13 |
-| `src/test/bench/mlxf_bench_polar_solve.f90` (new) | `bench_polar_solve` | 5, 12, 13 |
+| `src/test/bench/mlxf_bench_polar_solve.f90` (new) | `bench_polar_solve` | 5, 12, 13, 14 |
 | `src/test/bench/mlxf_bench_workflow.f90` | the three workflows' names and types | 14 |
 | `src/test/bench/mlxf_bench_workflow_solve.f90` (new) | the three workflows' drivers | 14 |
 | `src/test/bench/bench.inf`, `src/test/toys/polar/polar.inf`, `src/test/toys/cartft/cartft.inf` | the folders' descriptions | 2, 4, 5, 11, 12, 13, 14 |
 | `doc/code_base_map.md` | regenerated in each phase that adds a Fortran file or edits a folder's description | 1, 2, 3, 4, 5, 11, 12, 13, 14 |
 | `test/offstate/CMakeLists.txt`, `test/offstate/mlxf_offstate_exec.f90`, `test/offstate/offstate.inf` | the new host files and checks | 4, 11 |
-| `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 1, 2, 3, 4, 11, 13 |
+| `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the new lines; the header's second commit | 1, 2, 3, 4, 11, 13, 14 |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | the three workflows' names where the scripts list them | 14 |
 | `doc/algorithms/` (a new page, its index, `13_cpu_and_gpu.md`) | the method and its numbers | 15 |
 | `doc/implementation_notes/completed/mlxf_kernel_families.md` | the family's rows | 5, 15 |
@@ -1420,3 +1431,610 @@ failed)
   - **What it means, in short.** The host route of the polar continuous solve is complete, judged and timed. A view
     solve on one thread takes about 14 ms, half of it in cutting sections, which move at every trial. The matrix
     costs a third more an evaluation, far less than L-BFGS-B's recorded extra evaluations would.
+- **Phase 10, the base of Part B** (run `mlxf_kernel_k9b`, 2026-11-30 09:04 to 09:14, the M5 Ultra: 30 cores,
+  Homebrew GCC 16.2.0, CMake 4.5.1, MLX 0.32.4, `MLX_ENABLE_TF32=0`; GPU devices: 1, `applegpu_g17d`). Base
+  `e75045ab6f8b9e1375a25dd7ec7a73f3508f9fa2`, with the launch's edits of four documents in the working tree, kept.
+  Logs and records are under `~/agent_runs/mlxf_kernel_k9b/scratch/keep/` (below, `keep/`). Files changed: this note
+  only. No ruling is applied for the first time here: R1 and R2 are in decision 12 and acceptance 5, R3 to R7 in
+  section 3.
+  - **The builds** (`keep/build_base.sh`, `keep/logs/p10_build_base.log`). Debug and Release built from scratch in
+    hand-configured trees with warnings as errors: 0 warnings in each (*measured*); the fast gate 13 of 13 in both
+    (49 s Debug, 26 s Release wall, including the build's own load); both installed. `scripts/check_tree.sh` passes
+    (`keep/logs/p10_check_tree.log`).
+  - **The counts** (*measured*; `keep/logs/p10_subsuites_{debug,release}.sorted`, `p10_counts_*.txt`). Against Part A's
+    final lists (`~/agent_runs/mlxf_kernel_k9a/scratch/keep/logs/p5/final_subsuites_*.sorted`), with the times
+    stripped, every sub-suite has Part A's count, with two differences, neither of this run:
+    - `test_random` (10 checks) is a sub-suite that Part A's tree did not have (the commit that moved the test code to
+      the test library's own generator, `0caff38`, added it), so `unit_core` is 232 or 233 against 223;
+    - `registry` reads 36 (Release) and 37 (Debug) against Part A's 36 and 35, the spread of a base property already
+      recorded in Phase 1.
+
+    `unit_kernels` has 6,899 assertions in 26 groups (6,720 after Phase 1; Part A's later phases add the rest);
+    `pftc_shsrch_grad` 148, `polarft_cont_calc` 75, `oracle_polar_cont` 21, `seam` 206, `cartft_calc` 411,
+    `cartft_pose_opt` 606, `oracle_pose` 33.
+  - **The identity set, twice** (`keep/tools/identity.sh`, the copy of Part A's with its two paths changed;
+    `keep/p10_identity.sh`; `keep/records/identity_base_{1,2}/`; `keep/logs/p10_identity.log`). All 16 invocations
+    return 0 and the off-state program passes `--exec`. The two records are equal byte for byte, and equal to Part A's
+    own (`identity_base_1` there): 370 lines, SHA-256 `4b824d7997157208c02ec951a0c555715094e73b6b673b2c20b63d4fe0c441ff`
+    (*measured*). Every later phase's exit compares with it.
+  - **Part A's Release digests, re-read** (`keep/logs/p10_digest_{1,2}.log`, `test=unit_kernels suite=pftc_shsrch_grad`,
+    148 checks, twice): shift `D18C575019EDFCE7`, joint `1D1A9A3B951B491B`, view `F8E36FDCD566046E`, equal to Part A's
+    (`p4/digest_release_1.txt`) and to each other (*measured*). Every phase's exit re-reads them.
+  - **Section 9's premises, taken as found:**
+    - `WORKFLOW_SIZES` still has 24 rows and `run_workflow.sh` still lists `insert match reproject pose pcg`; decision
+      13's rows are added to what is found.
+    - The fast gate has 13 entries and the registry's tables are Part A's.
+    - The Cartesian toy: `set_ref(self, iref, rpad, status)`, `ensure_bank(self, status)` and
+      `gather(self, loc, rbase, v, dv)` of the workspace, `set_ref` and `gather_ref` of the host class: as Part A left
+      them. The workspace's `bank` and `bank_pos` are private components; the host class's `ws` is public and typed
+      `class(device_work)`.
+    - Rules `kcontract`, `xfail` and `scriptargs` are in `scripts/check_rules.py` and `scripts/mlxf_former_settings.sh`
+      exists.
+    - SIMPLE after the pin: HEAD is `36107a9b7`; on the files this plan mirrors, `git log 211c6a24d..HEAD` lists the one
+      commit of Phase 0, `df7810e2f`, which touches none of the six evaluators, `gather_ref`, `polarft_cont_calc`,
+      `pftc_shsrch_grad`, `opt_lm` or `lm_solve`. The pin stays.
+    - The hold's rulings are in section 3 (R3 to R7). No stop of section 7 holds.
+  - **The transforms** (`keep/logs/p10_transforms_{61,24}_64_20.log`; the probe `scratch/probe/transform_probe.f90`
+    is outside the tree: it calls `mlx_fft`, `mlx_rfft` and `mlx_irfft` of the installed Release library and the
+    oracle's `oracle_dft_1d` and `oracle_idft_1d`, with the test library's generator, seed 1). Lengths 144, 256, 364
+    and 384 on `cpu` and `gpu`, with an array of the evaluations' shape (length, columns, 64 entries) transformed
+    along its first dimension: complex with 3 nk and 2 nk columns (the shift and joint series, the tilts), `rfft` with
+    nk and 2 nk columns, and `irfft` back from the library's own half spectrum with nk and 2 nk columns (the row of
+    decision 5), at nk = 61 (the bench fixture's shells) and nk = 24 (the middle's). The error is the largest
+    absolute error of six sampled columns (corners, the middle, two odd ones) over the column's largest magnitude,
+    against the direct double-precision transform of the same float32 input (*measured*).
+    - **Error:** no length is refused, and every transform is within decision 11's 1e-5 and 1e-4. Largest:
+
+      | Device | `fft` | `rfft` | `irfft` | Any |
+      | --- | --- | --- | --- | --- |
+      | CPU | 1.7e-7 (384, 3 nk) | 1.5e-7 | 2.5e-7 (364) | 2.5e-7 |
+      | GPU | 8.1e-7 (384, 3 nk) | 6.2e-7 | 1.4e-6 (364, nk = 24) | 1.4e-6 |
+
+      On the GPU the length 364 (not a product of small powers) is no worse than 384: its `irfft` is the largest
+      error at 1.2e-6 to 1.4e-6, and its `fft` 6.2e-7 to 8.0e-7.
+    - **Rate** (one invocation each; one call evaluated and synchronised, after three untimed calls, 20 repetitions;
+      a 64-entry array, nk = 61): on the CPU 1.0 to 4.7 million length-N transforms a second (the long lengths and the
+      complex form slowest: 3 nk columns at 364 take 11.4 ms, at 144 3.8 ms); on the GPU 13 to 43 million a second
+      (0.2 to 0.6 ms a call; the 3 nk complex form at 364 takes 0.27 ms, at 144 0.59 ms, the first case of a run
+      carrying the library's warm-up). A call of this size is bound by its launch on the GPU (0.18 to 0.3 ms for
+      most shapes at nk = 24 or 61 with 64 entries; a few first calls of a length took 0.4 to 0.6 ms), so the GPU's rate grows with the columns of a round; the CPU's
+      does not. The GPU is 3 to 40 times the CPU on these shapes (*derived* from the two columns).
+    - **The machine:** the one-minute load was 3.3 before and 3.3 after the nk = 61 run, and 3.3 for the nk = 24 run
+      (`uptime` in each log); the processes above 5 % were the window server, a browser and the maintainer's own
+      sessions. Not marked loaded.
+  - **The import question of rule `seam`.** Rule `seam` forbids a device file to import a host or glue module of a
+    toy class and does not forbid one device module importing another; a glue file may import a device module. The
+    bank is a private component of the Cartesian workspace, so the form within the rule is the one the file table
+    already has: the batched cut is a procedure of the Cartesian device workspace itself
+    (`mlxf_toy_cartft_workspace`, Phase 11), called from the polar glue (`mlxf_toy_polarft_cont_calc_mlx`) through the
+    Cartesian calculator's public `ws` (`select type` to `cartft_workspace`, as `mlxf_toy_cartft_calc_mlx` does). The
+    polar device workspace takes the cut sections as arrays and imports no Cartesian module. No import of a host
+    module by a device file and no import of MLX by a host file is needed.
+  - **Decisions taken under delegation:**
+    - The identity tool's two paths were changed to this run's and nothing else.
+    - The transform probe lives in `scratch/probe`, outside the tree, since the phase has no file in the tree; the
+      shapes (64 entries, nk = 61 and 24) are the probe's, and a round's real number of columns is Phase 12's.
+  - **Exit:**
+    - The counts, the identity bytes and Part A's digests are above and equal Part A's.
+    - The transforms' errors and rates at the four lengths on both devices are above; no stop holds.
+    - The import question is settled within rule `seam`.
+    - The tree is unchanged but for this note and the controller's four documents; `git status` shows no other path.
+  - **What it means, in short.** The base is Part A's, bit for bit. The library's transforms are accurate to a few
+    float32 epsilons at every length of the plan on both devices (the GPU's worst 1.4e-6, 70 times inside the loosest
+    ceiling), and a GPU call of the evaluations' shape costs about 0.2 ms whatever its size, so a round pays by its
+    batch. The batched cut goes into the Cartesian workspace and is reached through the glue, which keeps rule
+    `seam`.
+- **Phase 11, the device in graph form and the lockstep batch** (first stopped by one of section 7, then finished under ruling R8, below) (run `mlxf_kernel_k9b`,
+  2026-11-30 09:15 to 09:56, the M5 Ultra, base `e75045a`). Logs and records are under
+  `~/agent_runs/mlxf_kernel_k9b/scratch/keep/` (below, `keep/`; the phase's logs in `keep/logs/p11/`, `p11/`).
+  Everything the phase assigns is built and passes but three assertions of the device terms; the stop is below.
+  - **Files.**
+    - New: `src/test/toys/polar/mlxf_toy_polarft_workspace_grad.f90` (device submodule: the resident rings and terms,
+      the section's positions, the shift, joint and view evaluations of a tile of a round) and
+      `mlxf_toy_polarft_grad_mlx.f90` (glue submodule: the round's tiles). The second is a submodule of decision 18;
+      the file table gained its row, and the row of `mlxf_toy_polarft_grad.f90` gained Phase 11, before their edits.
+    - Edited: `mlxf_toy_polarft_workspace.f90` (the resident record and the six interfaces), `mlxf_toy_polarft_calc.f90`
+      (`uses_device`, `prepare_round`, `finish_round`, `eval_round`, the glue's `eval_round_mlx`),
+      `mlxf_toy_polarft_grad.f90` (their host bodies), `mlxf_toy_polarft_cont_calc.f90` (`eval_batch`),
+      `mlxf_toy_cartft_workspace.f90` (`gather_batch`), `mlxf_toy_pftc_shsrch_grad.f90` (the lockstep batch),
+      `mlxf_polar_cont_fixture.f90`, the two testers (`polarft_cont_calc`, `pftc_shsrch_grad`), the seam tester,
+      `mlxf_test_defs.f90` (the records `polar_cont_resident` and `polar_cont_round`, the tile, the frozen values),
+      `mlxf_test_registry.f90` (three rows), `test/offstate/mlxf_offstate_exec.f90`, `scripts/toy_mirror.txt` and
+      `scripts/toy_seam.txt`, `doc/code_base_map.md` (regenerated) and `doc/collaboration/apple_questions.md` (question 45).
+  - **The design, as built.**
+    - *Where the device reads the Cartesian bank* (Phase 10's form): the bank is a private component of the Cartesian
+      workspace, so the batched gather is its procedure `gather_batch`, called from the polar glue through the
+      Cartesian calculator's public `ws`; the polar device workspace imports no Cartesian module and the host files
+      import no MLX name. The static gate passes.
+    - *The round.* `pftc_shsrch_grad%minimize_batch` and `minimize_joint_batch` run the lockstep rounds when the polar
+      calculator is on the device (the host route is unchanged): every active solve advanced by the team (the engine's
+      request), the trial points of all of them evaluated in one device round, every solve answered. The device
+      returns the series' coefficients (float32, 17 bins on the small fixture) and the matrix's sums (6 or 15); the
+      host finishes the objective, gradient and matrix in double precision, adds the prior and takes every decision.
+      The shift solve asks its matrix once, with its first evaluation.
+    - *A tile has one shape.* A round is evaluated in tiles of `POLAR_CONT_TILE` = 64 entries (the graph form's tile,
+      *guessed*, Phase 12 freezes it), the last entry repeated as padding, so that an entry's bits do not depend on
+      the round it is in.
+    - *The split of the host's solve.* `minimize_joint` is `joint_begin`, the solve and `joint_end`, `minimize` ends in
+      `shift_end`, `costs` is the base evaluation and `add_prior`, and `solve_lm` ends in `solve_finish`: the lockstep
+      batch and the host's solve share every decision. The host route's Release digests are unchanged (below).
+  - **A finding: the GPU's real transform pairs columns** (`keep/probe/bitprobe.f90`, question 45). `mlx_rfft` of a
+    batch (32, 15, 64) on the GPU gives different bits for every column when the batch is reversed, `mlx_fft` of the same
+    shape does not, and the same input twice gives the same bits. The device evaluations therefore transform their real
+    columns (the section's power and its tilt derivatives) as complex ones with a zero imaginary part; with `rfft`
+    the view solve of an entry alone in a round differed from the same solve in the round (13 of 24 entries).
+  - **Acceptance 2 and 3, the measures against the oracle** (sub-suite `polarft_cont_device`, 134 checks on the two
+    devices; Debug and Release agree to the last digits; `dev_{dbg,rel}_final.log`). Seed 1, *measured* (the largest
+    of the CPU device and the GPU, in both builds, rounded up at the third digit), written into `mlxf_test_defs.f90`
+    (`POLAR_CONT_DEV_SECT_ERR`, `POLAR_CONT_DEV_TERM_ERR`) before the frozen judgements ran:
+
+    | Measure | Section | Tilt derivatives | Shift (obj, grad, matrix) | Joint | View |
+    | --- | --- | --- | --- | --- | --- |
+    | Seed 1, frozen | 4.95e-7 | 5.69e-7 | 7.81e-8, 1.65e-7, 1.19e-7 | 1.58e-7, 2.07e-7, 1.77e-7 | 1.96e-7, 3.60e-7, 2.52e-7 |
+
+    The ceilings are decision 11's, 1e-5 on the small fixture: every measure is at most 0.08 of it. The test prints
+    seeds 1, 2 and 3 in one run, as the host's does (the frozen value of seed 1 gates seeds 2 and 3 at twice).
+    The middle fixture (named-only `pftc_shsrch_grad_n64_device`, 232 checks, Release 108 s, Debug 217 s) froze on
+    seed 1 (`POLAR_CONT_DEV_N64_*`; section 2.21e-6, tilts 2.10e-6; shift 2.30e-7, 2.62e-7, 2.34e-7; joint 4.23e-7,
+    2.69e-7, 2.28e-7; view 1.40e-6, 6.39e-7, 3.46e-7, against 1e-4) and its seeds 2 and 3 pass at twice them.
+  - **The stop: three small-fixture assertions on seeds 2 and 3 of the GPU.** Judged at twice the frozen values of seed 1
+    (decision 11), three measures are above (`dev_rel_final.log`; the same in Debug):
+    - the joint objective, seed 2: 3.214e-7 against 2 x 1.58e-7 = 3.16e-7 (1.7 % over);
+    - the view matrix, seed 2: 5.65e-7 against 2 x 2.52e-7 = 5.04e-7 (12 % over), and seed 3: 5.06e-7 (0.4 % over).
+
+    The smallest case is the joint objective of seed 2 on the GPU. All three are 0.03 to 0.06 of decision 11's
+    ceiling (1e-5); on the CPU device seeds 2 and 3 are within the frozen values (largest 2.55e-7 for the view
+    matrix). No value was widened and the fast gate fails by exactly these three assertions in both builds
+    (`unit_kernels` 7,318 of 7,321; the other twelve entries pass). **What the maintainer needs to decide:**
+    - **(a) Recommended.** Judge the device terms as R2 judged recovery: against decision 11's ceilings alone, with
+      seed 1's values kept in `mlxf_test_defs.f90` as reported numbers that gate nothing. The numbers are 3e-7 to 7e-7
+      on two devices against 1e-5.
+    - (b) Judge at three times the frozen values (the largest ratio measured is 2.24), which needs a ruling on the
+      factor.
+    - (c) Freeze on a larger calibration (seeds not judged), which changes the seeds.
+  - **Acceptance 5, recovery on both devices** (sub-suite `pftc_shsrch_grad_device`, 276 checks, Release 1.1 s;
+    `sh_{dbg,rel}_final.log` hold the first run, whose repeatability solved all 64 entries alone), judged as R1 and R2 fix it: against the oracle's reference solve from the
+    planted pose, every seed within 1e-3 px, 1e-3 cells, 1e-4 rad and the oracle's objective within 1e-6 of its
+    minimum. *Measured*, the largest over the fixture's particles, per device:
+    - The closest to a ceiling is the joint solve's rotation on the GPU, seed 2, 6.51e-4 of 1e-3 cells (0.651; the
+      host's closest was 0.50). The view solve's tilts: 5.64e-5 of 1e-4 rad (0.564, GPU, seed 3); the host's closest
+      was 7.27e-5 (0.73).
+    - The largest objective excess is 3.81e-8 (joint, seed 2, GPU; bound 1e-6). The shift solve's is 4.6e-14.
+    - Evaluations a solve: shift 4.0; joint mean 4.0 to 4.75, largest 9; view mean 5.4 to 8.1, largest 21 (the host's:
+      4, 4 to 5.8, 7.6 to 9.6 with a largest of 16 to 35).
+    - The transaction's branches, exact on a batch of one: a seed no solve improves materially, a solution pinned to a
+      shift bound, a minimum beyond the rotation's bound and a non-finite cost each return the seed's cell, shift and
+      score bit for bit on both devices. The disk's case is the host's: the batch entry has no disk.
+  - **Acceptance 6, repeatability and independence on both devices.** Every solve of a batch of 64 (eight particles from
+    eight starts) gives the same bits in the batch on a team of one, and twice on a team of four, and every fourth
+    one the same bits alone (a batch of one; all 64 passed in the first run, and a batch of one costs a tile, which
+    kept the sub-suite within decision 15), for the three solves and both devices. A device round twice and an entry alone in a round give the same bits;
+    a round without the matrix gives the objective and gradient of the round with it. Digests of the 64 solves,
+    *measured* on the CPU device and then the GPU, equal over two invocations of the Release executable: shift
+    `9467E0A63C3241FE`, `34E8DE4CFD658F21`; joint `E05552188B3E90D0`, `82E2186123773DAC`; view `6DB441C340BC744B`,
+    `DF8BA00D51B32BDE` (Debug's differ, as the host's do: joint `70DB0C3DC5AE8E93`, `F441509E43A7BC0D`, view
+    `33E03F4A02DBD9F4`, `94107BF6F0993C2A`, shift as Release's).
+  - **Acceptance 7.** Sub-suite `seam` has 218 checks (206): 200 device rounds of the joint and of the view solve leave
+    the live handles as they were and the teardown returns them. The off-state program asks the new classes for the
+    MLX backend (a round on the host backend is refused with NaN, a view round of a calculator that does not exist is
+    refused), and `scripts/check_toy_offstate.sh --exec` passes (`offstate_final.log`).
+  - **Planted violations** (`keep/plants/p11_plant.py`, scratch copy, Debug; `plant_*.log`), each failing its named gate:
+    - the ring's conjugate half set to zero before the transform: 49 failures of `polarft_cont_device` (the terms);
+    - the reference's index taken within the tile: 53 (the terms, from the shift's);
+    - the series returned for the wrong entry of a round: 23 (the joint terms and the round's checks);
+    - a term that depends on a call counter: 12 ("a device round twice gives the same bits", "an entry alone ...");
+    - a converged solve left in the launch: `pftc_shsrch_grad_device` fails "every device joint solve gives the same bits in a batch
+      of 64 and on teams of one and four, twice, and every fourth one the same alone" (and the view's), 32 and 30
+      entries.
+    The fused forms' plant (the last sample skipped) belongs to Phase 13.
+  - **Builds and gates** (`build_scratch.log`, Debug and Release from scratch with warnings as errors): 0 warnings in
+    each; the fast gate 12 of 13 in both, `unit_kernels` failing by the three assertions above and nothing else
+    (49 s and 30 s); `scripts/check_tree.sh` passes; the formatters were run on every Fortran file touched.
+  - **The counts** (`subsuites_{debug,release}.sorted`): every Part A and Phase 10 count is unchanged but `seam` 218
+    (206) and `registry` 37 (its spread); new: `polarft_cont_device` 134 (0.63 s in Release) and
+    `pftc_shsrch_grad_device` 276 (1.06 s), and the named-only `pftc_shsrch_grad_n64_device` 232. The continuous
+    sub-suites of the fast gate together take 1.95 s in Release (`oracle_polar_cont`, `polarft_cont_calc`,
+    `polarft_cont_device`, `pftc_shsrch_grad`, `pftc_shsrch_grad_device`), within decision 15's 3.0 s (*guessed*).
+    `unit_kernels` has 7,321 assertions in 28 groups.
+  - **Identity and digests** (`identity_final.log`): the identity set equals the base byte for byte (SHA-256
+    `4b824d79...41ff`) and Part A's Release digests of the three solves are unchanged (`D18C575019EDFCE7`,
+    `1D1A9A3B951B491B`, `F8E36FDCD566046E`).
+  - **Decisions taken under delegation:**
+    - The new sub-suites are new rows (`polarft_cont_device`, `pftc_shsrch_grad_device`, the named-only
+      `pftc_shsrch_grad_n64_device`), not additions to the host's sub-suites, which keep their counts; their entries
+      are exported by the testers that hold the shared helpers.
+    - The device evaluates the three solves' series and sums in float32 and the host finishes in double (decision 6);
+      the joint matrix's per-sample terms of the reference are made in every round that asks the matrix (two
+      transforms of nk columns), not once a solve as the host does: a resident cache is Phase 12's measurement.
+    - The rotation index of the CTF's linear interpolation, the shift's phase and the ring derivative are computed on
+      the device in float32 from the round's per-entry inputs (shifts and the rotation index less one).
+    - A solve's batch of the team of nthr advances its engine on an OpenMP team (class dispatch inside the region, as
+      the host's batch has it); the round's evaluation and the finishing are serial.
+    - The frozen values were calibrated on the larger of the two devices and the two builds of seed 1, as the host's.
+  - **What it means, in short.** The device route is complete in graph form and exact in its decisions: it matches the
+    oracle to 1e-7 to 6e-7, recovers the planted poses on both devices within the ceilings (at most 0.65 of one), and
+    gives a solve the same bits alone, in a batch and on a team. The one open item is how the device terms of seeds
+    2 and 3 are judged: three measures on the GPU lie 1.7 to 12 % above twice seed 1's value while 30 times below
+    decision 11's ceiling.
+  - **Ruling R8 applied** (2026-11-30 10:05, after the stop above). R8 is recorded in decision 11. The device's sections and
+    terms of seeds 2 and 3 are judged at `POLAR_CONT_DEV_FACTOR` = 4 times seed 1's frozen values, in `polarft_cont_device`
+    and the middle fixture's `pftc_shsrch_grad_n64_device`; the host's judgement stays at twice. Nothing is frozen again.
+    Result (`keep/logs/p11/build_scratch2.log`, `identity_final2.log`): Debug and Release from scratch with warnings as
+    errors, 0 warnings, **the fast gate 13 of 13 in both** (53 s and 29 s); `polarft_cont_device` 134 checks pass,
+    `pftc_shsrch_grad_n64_device` 232 pass (Release 105 s); `unit_kernels` 7,321 of 7,321; `scripts/check_tree.sh`,
+    `scripts/check_toy_offstate.sh --exec` pass; the identity set equals the base and Part A's Release digests are
+    unchanged. The exit of Phase 11 is met: acceptance 2, 3, 5, 6 on both devices in Debug and Release, every frozen value
+    recorded before the seeds it judges, the fast gate's time within decision 15 (1.95 s).
+- **Phase 12, the bench, the shares and the ceilings** (run `mlxf_kernel_k9b`, 2026-11-30 10:15 to 10:50, the M5 Ultra,
+  base `e75045a` with Phases 10 and 11 in the tree). Logs under `~/agent_runs/mlxf_kernel_k9b/scratch/keep/logs/`
+  (below `p12_*`). Every timed step started at a one-minute load of at most 4 (largest 3.5 at a start, in the logs with
+  `uptime` and the processes above 5 % before and after); none is marked loaded and none was repeated.
+  - **Files.** `src/test/bench/mlxf_bench_polar_solve.f90` (the device route and the suites `sweep` and `inframe`; `stages`
+    and `time` take `route=host|device` and `device=gpu|cpu`), `src/test/framework/mlxf_test_defs.f90` (the frozen tile),
+    `doc/code_base_map.md` (regenerated), this note. No registry row changed: the bench's name was Part A's.
+  - **The tile, frozen** (`p12_tiles.log`, `p12_tiles2.log`; `keep/p12_tiles.sh`). The rule was written before the
+    runs: the tiles 16 to 256 by rebuilding the Release tree of a scratch copy with `POLAR_CONT_TILE` set, the view
+    solve's pass at the bench fixture (1,920 solves, 30 host threads) timed once each and every invocation kept; the
+    fastest tile is frozen, 64 staying only if the fastest is within 3 % of it. The fastest was at the lower edge, so
+    the same rule was run on 1 to 8. *Measured*, seconds of the pass:
+
+    | Tile | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | View pass (s) | 21.42 | 11.47 | 6.88 | 4.40 | **3.64** | 6.28 | 10.21 | 14.28 | 17.82 |
+
+    **The tile is 16** (`POLAR_CONT_TILE`, *measured*; 64 was *guessed* in Phase 11). A tile's time grows faster than
+    its entries above 16 (a 64-entry view tile takes 27 ms against 2.6 ms for 16), so the padding of a round to a tile
+    costs most there. The gates of Phase 11 were run again at tile 16 (`p12_build_tile16.log`): Debug and Release from
+    scratch with warnings as errors, 0 warnings, the fast gate 13 of 13 in both, `polarft_cont_device`,
+    `pftc_shsrch_grad_device` and the named-only `pftc_shsrch_grad_n64_device` (232 checks, 101 s) pass; the frozen
+    values of Phase 11 stand (nothing exceeds four times them).
+  - **A pass at the bench fixture** (`p12_stages_run1.log`, `nthr=30`, 1,920 solves from displaced starts, tile 16,
+    *measured*, one invocation):
+
+    | Solve | Pass (s) | Solves a second | Rounds | Tiles | Host's solves a second at 30 threads (Part A) |
+    | --- | --- | --- | --- | --- | --- |
+    | Shift | 0.265 | 7,250 | 4 | 480 | 192,118 |
+    | Joint | 0.596 | 3,220 | 17 | 745 | 11,046 |
+    | View | 3.486 | 551 | 61 | 1,391 | 1,159 |
+
+    On the whole machine the host's team is faster than one device batch at every solve; the workflows (Phase 14)
+    compare the routes at their own batch and process counts.
+  - **A round's shares, one tile of 16 entries** (*measured* the whole round and the host's part, *derived* the rest: the
+    transforms, the copy and the cut are timed separately on arrays of the round's shapes, since the device module
+    is not this phase's file; "the rest" is the products and sums by subtraction, and the view's is below zero because
+    the separately timed cut is a little dearer than in the round):
+
+    | Solve, matrix | Round (ms) | Host's part (ms) | Copy (ms) | Transforms (ms) | Cut (ms) | Rest (ms) | Transforms' share of the round |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | Shift, without | 0.326 | 0.003 | 0.000 | 0 | 0 | 0.323 | 0 |
+    | Shift, with | 0.356 | 0.003 | 0.000 | 0 | 0 | 0.353 | 0 |
+    | Joint, without | 0.375 | 0.002 | 0.001 | 0.180 | 0 | 0.193 | 0.48 |
+    | Joint, with | 0.734 | 0.002 | 0.001 | 0.497 | 0 | 0.235 | 0.68 |
+    | View, without | 1.988 | 0.002 | 0.001 | 0.368 | 1.714 | -0.097 | 0.19 |
+    | View, with | 2.465 | 0.002 | 0.001 | 0.679 | 1.706 | 0.077 | 0.28 |
+
+    **H3** (the transforms are more than half of a joint or view round): *true for the joint solve's round with its
+    matrix (0.68) and not without it (0.48), false for the view's (0.19 to 0.28)*: the view round is the cut, 86 % of it.
+    The host's share of a round is below 0.2 % at this size; a round is launch- and graph-bound (a tile of 1 entry
+    takes 0.39 ms for the joint, 0.41 ms for the shift, 2.0 ms for the view).
+  - **Decision 19, each evaluation with and without its matrix, the break-even ratios** (the round's time with the matrix
+    over without, a tile of 16; *measured*), beside the host's of Part A:
+
+    | Evaluation | Device, without | Device, with | Device ratio | Host ratio |
+    | --- | --- | --- | --- | --- |
+    | Shift | 0.326 ms | 0.356 ms | 1.09 | 1.38 |
+    | Joint | 0.375 ms | 0.734 ms | 1.96 | 1.13 |
+    | View | 1.988 ms | 2.465 ms | 1.24 | 1.44 |
+
+    The joint matrix costs twice an evaluation on the device (its per-sample terms need two more transforms in every
+    round, where the host forms them once a solve); against SIMPLE's recorded counts (19 evaluations under L-BFGS-B, 4
+    under `lm`) `lm` stays the cheaper joint solver on the device (1.96 x 4 = 7.8 against 19). **H6** (the matrix adds at
+    most 30 % to a view evaluation, under 10 % to a shift one): the view's 24 % holds on the device; the shift's 9 % holds
+    on the device (the host's 44 % and 38 % did not).
+  - **Per-entry costs and the round size** (`p12_sweep_run1.log`, `suite=sweep`, rounds of 1 to 2,048 entries, *measured*):
+    at 16 entries and above the per entry cost is flat (shift 20 to 25 us, joint 24 us and 47 us with the matrix, view
+    124 us and 154 us with it); below one tile it is the tile's time divided by the entries (a single entry costs 0.41,
+    0.39 and 2.04 ms). Host, one thread (Part A): 18 us, 218 us and 454 us (the view's cut, 483 us, besides).
+  - **The ceilings** (the pass over the pass with the stage's output stored: the pass less its tiles' number times the
+    stage's time of a tile; *derived* from the pass and tile measures above). The 30 % rule admits a form at 1.30.
+    - **F1, the cut, built:** the view pass 3.486 s, 1,391 tiles of 1.71 ms: **ceiling 3.13**.
+    - **F2, the shift evaluation, built:** the shift pass 0.265 s, 480 tiles whose device part is 0.32 ms: **ceiling
+      2.78** (the host's part and the engine are the rest of the pass).
+
+    Phase 13 is entered for both. The ceiling is the pass of this bench; a form is kept only at 1.30 times the graph
+    form on its workflow's pass at one and at three processes (Phase 14).
+  - **Decision 5's two numbers** (*measured*, a tile of 16): the shifted row over all 364 rotations as the device makes
+    it (the inverse transform of a tile's first series, copied to the host) takes 0.166 ms, **half (0.51) of a shift
+    evaluation's 0.326 ms** (without the matrix); per entry 10.4 us against 20.4 us.
+  - **Decision 8's report, on the oracle** (`p12_inframe.log`, `suite=inframe`, the view solve's fixtures of seeds 1 to
+    3, from the planted pose with the stops of the reference solve; *measured*, the largest over the particles):
+
+    | Fixture, seed | SIMPLE's minimiser from the planted pose (px, cells, rad) | In-frame minimiser from the planted pose | The two from each other | Objectives' difference at the planted pose / at SIMPLE's minimiser / about the planted pose |
+    | --- | --- | --- | --- | --- |
+    | Small, 1 | 4.06e-3, 5.51e-3, 1.40e-3 | 1.2e-8, 1.2e-8, 3.7e-9 | the first column | 3.2e-4 / 3.1e-4 / 4.7e-4 |
+    | Small, 2 | 9.5e-4, 1.92e-3, 5.2e-4 | 2.4e-8, 3.6e-8, 2.0e-8 | the first column | 2.1e-5 / 2.0e-5 / 1.7e-4 |
+    | Small, 3 | 2.69e-2, 3.09e-2, 3.4e-3 | 8.9e-9, 1.3e-8, 5.1e-9 | the first column | 6.3e-4 / 5.3e-4 / 6.3e-4 |
+    | Middle, 1 | 2.9e-4, 3.5e-4, 2.2e-5 | 3.5e-9, 5.3e-9, 5.3e-10 | the first column | 5.2e-6 / 5.2e-6 / 4.4e-5 |
+    | Middle, 2 | 2.5e-4, 5.2e-4, 3.0e-5 | 5.2e-9, 1.2e-8, 5.5e-10 | the first column | 2.4e-6 / 2.4e-6 / 1.9e-5 |
+    | Middle, 3 | 7.4e-5, 3.1e-4, 1.8e-5 | 3.1e-9, 8.4e-9, 4.0e-10 | the first column | 1.6e-6 / 1.6e-6 / 1.9e-5 |
+
+    The in-frame definition's minimiser is the planted pose to 1e-8 on every fixture and its objective there is 1e-15; the
+    differences of the two objectives are those of SIMPLE's interpolation. **H5** (the definitions differ by less than the
+    float32 error of decision 11 (about 2e-7) at the minimum, and by more away from it): *false at the minimum* (1.6e-6 to
+    5.3e-4, 8 to 2,600 times that error) and true away from it (the largest difference about the planted pose is
+    1.0 to 8.5 times the one at the minimum, equal on small seed 3).
+  - **The transforms' first-call time.** None of the numbers above includes the first round of a run (the kernels'
+    compilation): every timing is after one warm-up round.
+  - **Exit gates.** Debug and Release from scratch with warnings as errors, 0 warnings, the fast gate 13 of 13 in
+    both (`p12_build_tile16.log`); `scripts/check_tree.sh` and `scripts/check_toy_offstate.sh --exec` pass; the identity
+    set equals the base (SHA-256 `4b824d79...41ff`) and Part A's Release digests are unchanged
+    (`p12_identity.log`). The planted violations of Part B belong to Phases 11 and 13.
+  - **Decisions taken under delegation:**
+    - The tile was frozen by rebuilding with each tile (the tile is a compile-time constant of the device module, which is
+      not a file of this phase) and timing the view pass, the heaviest solve, once each under a rule written first.
+    - The shares are derived from separately timed arrays of the round's shapes, and the ceilings from the pass and the
+      tiles it took (the rounds' sizes follow from the solves' evaluation counts); neither needs the device module.
+    - `suite=inframe` is added beside `time`, `sweep` and `stages`; the ceilings are printed by `stages route=device`.
+    - The default route stays `host`, so that Part A's invocations keep their meaning.
+  - **What it means, in short.** The device route is slower than the host's whole team at the bench's batch, and a round
+    is bound by the graph's launches and, for the view solve, by the cut (86 % of its round): the cut and the shift
+    evaluation are where a fused form can gain (ceilings 3.1 and 2.8, both above 1.30), and the transforms are no
+    bottleneck but in the joint solve's matrix. The tile that suits the graph is 16. SIMPLE's interpolated objective
+    differs from the in-frame model by up to 5e-4, far above single precision, and moves the minimiser by up to 3e-2 px.
+- **Phase 13, the fused forms** (run `mlxf_kernel_k9b`, 2026-11-30 10:55 to 11:50, the M5 Ultra, base `e75045a` with Phases
+  10 to 12 in the tree). Phase 12's ceilings admitted both forms (F1, the cut, 3.13; F2, the shift evaluation, 2.78), so
+  both are built. Logs under `~/agent_runs/mlxf_kernel_k9b/scratch/keep/logs/p13/` (below, `p13/`). Whether each is kept
+  is Phase 14's verdict, on its workflow's pass at one and at three processes; nothing here is timed.
+  - **Files.**
+    - New: `src/test/toys/polar/mlxf_toy_polarft_workspace_fused.f90` (F2: the shift evaluation's kernel, its Metal and
+      CUDA sources, its spec and its launch; a submodule of decision 18, a row and a `device` line of the seam ledger).
+    - Edited: `mlxf_toy_cartft_workspace_fused.f90` (F1's sources and `polar_cut_spec`), `mlxf_toy_cartft_workspace.f90`
+      (`cut_fused`, `set_cut_refusal`), `mlxf_toy_polarft_workspace.f90` (the kernel components, `eval_view_sd`,
+      `cont_cut_inputs`, `eval_shift_fused`, `tile_index`), `mlxf_toy_polarft_workspace_grad.f90` (the view solve split at
+      the sections), `mlxf_toy_polarft_grad_mlx.f90` (the dispatch and the fallback), `mlxf_toy_pftc_shsrch_grad.f90`
+      (`set_eval_form`), `mlxf_polar_cont_fixture.f90`, the two testers, `mlxf_test_defs.f90` (the round's `fused`,
+      `refuse` and `used`), `mlxf_test_registry.f90` (two rows), `mlxf_bench_polar_solve.f90` (`suite=terms`),
+      `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` and `doc/code_base_map.md` (regenerated). The file table gained the
+      new submodule's row and Phase 13 on the glue's, the search's and the fixture's rows, before their edits.
+  - **The forms.**
+    - *F1, the cut* (the view solve): one threadgroup an entry, its threads over the 2,160 samples of a section (the bench
+      fixture's 182 by 61 are 11,102), the stencil of the pose kernel on the Cartesian bank with the polar positions, the
+      gradient padded back and turned by the frame, three complex sections written (the section and its two tilt
+      derivatives). Inputs: the bank, the frames' rows, the bank offsets, the two coordinates, the padding factor.
+    - *F2, the shift evaluation* (the shift solve): one threadgroup an entry, its threads over the samples with the graph's
+      per-sample arithmetic, each thread's sums compensated, `simd_sum` and a fixed-order sum of the SIMD groups, the
+      loss, its two derivatives and the matrix's three sums an entry. The joint solve has no fused form.
+    - *Both* have a Metal source (contraction off) and a CUDA source built from named character constants with every
+      multiply that feeds an add or a subtract written `__fmul_rn` (rule `kcontract`, which passes; a plain multiply planted
+      in a constant fails it: `plant_kcontract.log`). No transform is in a kernel, and no line enters `CUDA_EXPECTED`.
+      A form is asked of a round (`pftc_shsrch_grad%set_eval_form`, the round's `fused`), runs on the GPU only, and
+      falls back to the graph form for a tile when the device is not the GPU or MLX refuses its source (`refuse`, the
+      test); the round says whether it ran (`used`). The CUDA sources have not been run: no CUDA machine is in this run.
+  - **Acceptance 3 and 5 and 6 on the GPU for each form** (sub-suites `polarft_cont_fused`, 57 checks, and
+    `pftc_shsrch_grad_fused`, 96 checks; Debug and Release, `p13/fused1.log`, `fusedsh1.log`, the gates below):
+    - The sections and the three evaluations' terms of seeds 1 to 3 are judged at ruling R8's four times seed 1's frozen
+      values of the device (none exceeded; seed 1's measures equal the graph form's to the last digits, as the kernel does
+      the same arithmetic: the sections 4.95e-7 and 5.69e-7, the shift terms 7.8e-8, 1.6e-7, 1.1e-7, the view terms
+      1.9e-7, 3.6e-7, 2.5e-7), and the fused form ran (the round's `used`).
+    - Recovery of the shift and view solves against the oracle's reference solve, every seed within the ceilings and the
+      objective's bound: the numbers equal the graph form's (the largest 0.564 of 1e-4 rad, view tilts, seed 3).
+    - A round twice, an entry alone in a round and a round in tiles give the same bits; every solve of a batch of 64 gives the
+      same bits in the batch, on teams of one and four, twice, and every fourth one alone. The shift solve's digest on the
+      GPU in Debug is `D6DCCC055A77EF6C` (the compensated sums make it other than the graph form's `34E8DE4CFD658F21`); the
+      view solve's, `94107BF6F0993C2A`, is the graph form's.
+    - **Fallback:** a source MLX refuses and the CPU device leave the form unused and give the graph form's bits, for the
+      round's terms and for the search's batch.
+  - **The terms once at the bench fixture** (`p13/terms_run.log`, `suite=terms`, seed 1, the 192 evaluation points of 64
+    particles against the oracle, *measured*; the ceiling of the larger fixtures is 1e-4):
+
+    | Solve | Form | Objective | Gradient | Matrix |
+    | --- | --- | --- | --- | --- |
+    | Shift | graph | 8.1e-8 | 1.5e-7 | 1.4e-7 |
+    | Shift | F2 | 9.6e-8 | 1.6e-7 | 1.1e-7 |
+    | View | graph | 8.2e-7 | 1.8e-6 | 6.9e-7 |
+    | View | F1 | 8.2e-7 | 1.8e-6 | 6.9e-7 |
+
+    Both forms ran. The view's errors at the bench fixture are 5 to 8 times those of the middle fixture's frozen values,
+    far inside 1e-4.
+  - **The graph form's results are unchanged.** The named-only `pftc_shsrch_grad_n64_device` (232 checks, 78 s) prints
+    the same 102 measures, recoveries and digests as in Phase 12 (`diff` of the two logs empty, `n64dev_after.log`); the
+    host's Release digests are unchanged and the identity set equals the base (`identity_final.log`).
+  - **Planted violations** (`keep/plants/p13_plant.py`, scratch copy, Debug; `plant_*.log`): the last sample skipped
+    - in F1's Metal source fails 24 checks of `polarft_cont_fused` (the sections and the view's terms);
+    - in F2's Metal source fails 13 (the shift's terms);
+    - a plain multiply in a CUDA constant fails rule `kcontract`.
+  - **Builds and gates** (`p13/build_final.log`): Debug and Release from scratch with warnings as errors, 0 warnings, the
+    fast gate 13 of 13 in both (55 s and 31 s); `scripts/check_tree.sh` and `scripts/check_toy_offstate.sh --exec` pass;
+    `unit_kernels` 7,474 assertions in 30 groups. **The continuous sub-suites of the fast gate together take 3.7 s in
+    Release** (the two fused ones 0.3 and 1.8 s, which compile their kernels), above decision 15's 3.0 s (*guessed*); no
+    gate holds it, and it is reported.
+  - **A defect of the compiler, found and worked around.** In Release (-O3) a fifth `mlx_custom_kernel` component of the
+    polar workspace (as a scalar, as an array, or inside the nested type) made `polarft_calc%kill` of Part A's
+    `polarft_calc` sub-suite fail with a null access (`test_fallbacks`); an `allocatable` array of kernels does not. The
+    workspace holds `shift_kern(:)`, allocated at its first use. Debug does not show it. Not reduced to a reproducer here.
+  - **A test error found and fixed.** The sections' measure set `want_curv` false in the caller's round, so that the middle
+    fixture's matrix of the next measure read zero (infinity); the measure now works on its own round.
+  - **Decisions taken under delegation:**
+    - The form is asked of a round and not kept in the calculator: the calculators' classes keep their dummy lists, and the
+      search sets it (`set_eval_form`).
+    - F1's kernel takes 64 threads a threadgroup and F2's 128 (not swept: the kernels are not timed here; Phase 14 times the
+      workflow).
+    - A tile that cannot run the fused form (the CPU device, a refused source, a failed launch) runs the graph form, so
+      that a round is always evaluated; `used` is true only when every tile ran it.
+    - The fused sub-suites are in the fast gate (GPU only), beside the graph form's.
+  - **What it means, in short.** Both fused forms are built, judged and bit-repeatable on the GPU, and they reproduce the
+    graph form's accuracy (F1 its bits), with a fallback that gives the graph form's. Their worth is Phase 14's measure
+    against the 30 % rule; the ceilings said 3.1 and 2.8.
+- **Phase 14, the workflows and the verdicts** (run `mlxf_kernel_k9b`, 2026-11-30 11:55 to 14:30, the M5 Ultra, base `e75045a`
+  with Phases 10 to 13 in the tree). Logs and raw records under `~/agent_runs/mlxf_kernel_k9b/scratch/keep/` (below,
+  `keep/`): the run directories of every invocation `p14_out/runs/`, the logs `logs/p14/`, the summaries rebuilt from
+  the run directories (`p14_summaries.py`) `p14_table/BENCH/WORKFLOW_SUMMARY.md` and `p14_forms/...`.
+  - **Files.** New: `src/test/bench/mlxf_bench_workflow_solve.f90` (the three workflows' drivers). Edited:
+    `mlxf_bench_workflow.f90` (the names, the type `wf_solve`, `form=` for the polar solves), `mlxf_test_defs.f90` (the
+    six rows of the size table, the counts), `scripts/run_workflow.sh` (the names, `form=` of shift), and, for the verdict
+    that deleted F1, the files of Phase 13 listed below; `doc/code_base_map.md` (regenerated). `scripts/workflow_summary.py`
+    needed no edit (it groups a record that has a `form` line as match's, which the new records now carry).
+  - **The workflows** (`shift`, `joint`, `view`, one type `wf_solve`). A part makes the polar continuous fixture of its size
+    (the middle fixture's geometry at `size=small`, the bench fixture at `size=bench`), the calculators of its mode
+    (the host backend with the team, or the device) and the search; a pass takes the part's share of the size's particles,
+    recycled from the fixture's pool, in calls of the batch entry. A particle gives ten shift solves at the grid rotations
+    about its planted one (the middle one the planted), its joint solve, or three view solves on three drawn references
+    (the first its own), each from a start 0.6 pixel off the planted shift. The CPU route is the host backend (one solve a
+    thread to its end), the GPU the lockstep rounds. The counts, frozen with the rows (*chosen* from one untimed trial of
+    each; the table's runs did not change them): particles a pass at `small` 5,000 (shift), 20,000 (joint), 1,000 (view); at
+    `bench` 12,000, 12,000 and 800; in calls of 64, 640 and 200 particles (640, 640 and 600 solves). A difference from SIMPLE,
+    declared: no particle is set or memoized in a pass (the pool is memoized once, as the references are).
+  - **`mode=agree`, acceptance 8** (`p14/agree.log`, `size=small`, one part of ten threads): the two routes' solutions of the
+    solves with a planted pose lie within the sum of their recovery bounds (2e-3 px, 2e-3 cells, 2e-4 rad), and no solve is
+    improved by one route only (*measured*):
+
+    | Workflow | Solves | Judged: differ by (px, cells, rad) | Not judged |
+    | --- | --- | --- | --- |
+    | shift | 50,000 | 2.4e-7, 0, 0 (the planted rotation's 5,000) | 1.5e-3 px (the other nine of ten) |
+    | joint | 20,000 | 1.7e-4, 1.3e-4, 0 | none |
+    | view | 3,000 | 5.7e-4, 1.2e-3, 4.0e-5 (the 1,000 on the particle's own reference) | 1.1e-2 px, 7.0e-3 cells, 9.7e-4 rad |
+
+    **A decision, taken on the first runs:** the view's first judgement was of every improved solve, and failed (1.05e-2 px)
+    on the two solves of each particle on references that do not match it, which end in a flat valley where the routes'
+    roundings decide; the recovery bounds are those of a planted pose, so the judgement is of the solves that have one, and
+    the others are printed. The shift's judgement was first of all ten candidates and passed for the graph form (1.5e-3 px)
+    and failed for the fused form (2.55e-3 px beyond 2e-3, in the nine candidates away from the planted rotation), so
+    it was put on the planted rotation's candidate by the same reason, both forms printed (the fused form: 2.4e-7 px at the
+    planted rotation, 2.6e-3 px at the others). `form=fused` of the view and the joint solve is refused.
+  - **The table** (`p14_table/BENCH/WORKFLOW_SUMMARY.md`, `nparts=3 nthr=10`, `passes=9`, two invocations of each mode
+    interleaved CPU, GPU, CPU, GPU, each preceded by an untimed seed; the graph form; *measured*): the headline is the
+    seconds a pass takes (from the first part's go to the last part's end, over the passes) and the ratio CPU over GPU:
+
+    | Workflow, size | CPU (s) | GPU (s) | CPU / GPU | CPU solves a second | GPU solves a second |
+    | --- | --- | --- | --- | --- | --- |
+    | shift, small | 0.1878 | 6.744 | 0.03 | 269,000 to 273,000 | 7,200 to 7,600 |
+    | shift, bench | 1.435 | 13.50 | 0.11 | 83,900 to 84,000 | 8,860 to 8,950 |
+    | joint, small | 0.2499 | 1.563 | 0.16 | 80,500 to 81,200 | 12,850 to 12,870 |
+    | joint, bench | 0.9209 | 1.543 | 0.60 | 13,080 to 13,100 | 7,800 |
+    | view, small | 0.9401 | 3.907 | 0.24 | 3,212 | 772 to 776 |
+    | view, bench | 6.977 | 11.73 | 0.59 | 346 | 205 |
+
+    The spreads of a mode's two invocations are 0.03 to 1.5 %, but the GPU's of shift at `small` (5.9 %, beyond the summary's
+    2.3 %): its pass is 6.6 and 6.9 s. **On the machine's 30 cores the host route is faster than the GPU at every row**,
+    by 1.7 times (joint and view at the bench size) to 33 times (shift at `small`). The one GPU is shared by the three
+    parts; a part's GPU time is its share of the rounds. The host's rates are Part A's (30 threads: 192,000 shift, 11,000
+    joint, 1,160 view solves a second at the bench fixture on one process) within the setting. The rows beside, one part
+    of thirty and six of five, were run for the verdicts' forms only (below); the table's other rows have status "not run
+    in this phase" (the time).
+  - **H4** (the shift workflow gains more on its pass at three parts than the pose workflow's 5.0; the view gains less):
+    *false for both*: the shift's gain is 0.11 (0.03 at `small`) and the view's 0.59, so the view gains more than the shift
+    (5 to 8 times). The pose workflow's gain, 5.0, came from a fused kernel that does the whole evaluation; here the host's
+    30 threads do these solves faster than a GPU shared by three parts.
+  - **The verdicts, decision 7** (`p14_forms/BENCH/WORKFLOW_SUMMARY.md`; the GPU route of the bench size, two invocations of
+    each form interleaved by form (graph twice, then fused twice), the median pass; ratio graph over fused; *measured*, every
+    invocation kept; one-minute load 1.9 to 3.8 at the starts, nothing marked loaded):
+
+    | Form | Processes | Graph (s) | Fused (s) | Ratio | The 30 % rule |
+    | --- | --- | --- | --- | --- | --- |
+    | F2, the shift evaluation (shift) | 3 x 10 | 13.41 | 7.94 | **1.69** | met |
+    | F2 | 1 x 30 | 35.39 | 22.55 | **1.57** | met |
+    | F1, the cut (view) | 3 x 10 | 11.75 | 5.493 | **2.14** | met |
+    | F1 | 1 x 30 | 16.30 | 13.99 | **1.17** | **not met** |
+
+    **F2 is kept** (1.69 and 1.57 against the ceiling of Phase 12, 2.78). **F1 is deleted:** at one process it reaches 1.17 of
+    the 1.30 the rule asks, though at three processes it is 2.14 (the cut shrinks as a share of the pass when the host's
+    thirty threads carry the solves). The rule is one no ruling waives, and it was written first. Deleted with it: F1's
+    kernel, its two sources and its spec (`polar_cut_spec` and the constants of `mlxf_toy_cartft_workspace_fused.f90`),
+    `cut_fused` and `set_cut_refusal` with their components of the Cartesian workspace, `cont_cut_inputs` and the
+    interface of `eval_view_sd` (the view's evaluation stays split at its sections, as a plain procedure), the fused branch
+    of the view's tile in the glue, five ledger lines of `scripts/toy_mirror.txt`, the view's tests of `polarft_cont_fused`
+    and `pftc_shsrch_grad_fused`, the sections' fused test, the keys (`form=fused` of the view workflow, `form=fused` of
+    `run_workflow.sh` for view and joint, the bench's fused terms of the view) and the plant of its last sample. The
+    sub-suites keep their rows for F2 (27 and 45 checks).
+  - **The gates after the deletion** (`p14/build_final.log`, `identity_final.log`; the last bench edit re-run in
+    `build_final2.log`): Debug and Release from scratch with warnings as errors, 0 warnings, the fast gate 13 of 13 in
+    both; the continuous sub-suites of the fast gate together take 2.4 s in Release (`oracle_polar_cont`, `polarft_cont_calc`,
+    `polarft_cont_device`, `polarft_cont_fused`, `pftc_shsrch_grad`, `pftc_shsrch_grad_device`, `pftc_shsrch_grad_fused`),
+    within decision 15's 3.0 s (*guessed*) again; the named-only `pftc_shsrch_grad_n64_device` passes (232 checks, 77 s) with the
+    graph form's numbers of Phase 12; the identity set equals the base (SHA-256 `4b824d79...41ff`), Part A's Release digests
+    are unchanged, the off-state program passes `--exec`, and `scripts/check_tree.sh` passes.
+  - **Decisions taken under delegation:**
+    - One type serves the three workflows, with one stage (`solve`): the pool is memoized once.
+    - The counts of the rows (above), the size of the calls, and the starts (0.6 pixel).
+    - The judgement of `mode=agree` (above), on the planted rotation or reference.
+    - The table was run at `3 x 10` only (both modes, two invocations): `1 x 30` and `6 x 5` for the forms' verdicts alone.
+    - The summary of the form runs is rebuilt from the run directories, since the first runs' records lack the `form` line
+      the benchmark now writes (`p14_summaries.py`).
+  - **What it means, in short.** The three solves can be run as SIMPLE runs them, on either route, and the routes agree.
+    The host's thirty threads beat the one GPU at every size of this table, so the device route of these solves pays only
+    where a CPU is not at hand, and the shift evaluation's fused kernel is worth keeping (1.6 to 1.7 times) while the cut's
+    is not (1.17 at one process).
+- **Phase 15, the record and the last gates** (run `mlxf_kernel_k9b`, 2026-11-30 14:30 to 14:50, the M5 Ultra, base `e75045a`
+  with Phases 10 to 14 in the tree). Logs under `~/agent_runs/mlxf_kernel_k9b/scratch/keep/logs/p15/` (below, `p15/`).
+  - **Files.** New: `doc/algorithms/14_polar_continuous_solve.md` (the method in plain language),
+    `doc/implementation_notes/completed/mlxf_kernel_k9b_report.md`. Edited: `doc/algorithms/13_cpu_and_gpu.md` (the polar
+    solves' table and the kernels' verdicts), `doc/algorithms/README.md` (the index entry),
+    `doc/implementation_notes/completed/mlxf_kernel_families.md` (rows 2a and K9, Progress),
+    `doc/implementation_notes/planned/mlxf_modes_and_integration.md` (decision 7's outcome),
+    `doc/policies/test_environment_policy.md` (the device sub-suites, the bench's suites, the three workflows),
+    `doc/policies/toy_example_policy.md` (the device route), `README.md` (the status). The roadmap, the notes' index and
+    the history were not edited: their text is in the report.
+  - **Gates** (`p15/build_final.log`, `p15/gates.log`): Debug and Release from scratch with warnings as errors, 0
+    warnings, the fast gate 13 of 13 in both (54 s, 30 s); `scripts/check_tree.sh`, `check_embed.sh`,
+    `check_toy_offstate.sh --exec`, `check_install.sh --require-gpu` and `release_gate.sh --allow-dirty` (146 s) pass; the
+    gate's build tree in the checkout was deleted; the formatters change none of the 19 touched Fortran files; the
+    identity set equals the base (SHA-256 `4b824d79...41ff`) and Part A's Release digests are unchanged. `git status`
+    shows file-table paths only.
+  - **Exit.** The report exists; every gate passes; no stop holds.
+  - **Decisions taken under delegation:** the page is numbered 14 and the polar solves are a short section at the end of
+    page 13 (a table and the verdicts) rather than a stage list; the report's proposals for the skills are not applied.
+  - **What it means, in short.** Part B is recorded: the device route is correct and repeatable, the host's cores beat
+    the shared GPU on these three solves at every size, one fused kernel (the shift evaluation's) is kept and one (the
+    cut's) was removed by the 30 % rule.
+- **At the merge of Part B** (the M5 session, 2026-11-30 14:45 to 15:30, the M5 Ultra).
+  - **Rebuilt twice from scratch**, the run's tree and then the merged checkout (scratch copies, Debug and Release
+    with warnings as errors): 0 warnings in each, the fast gate 13 of 13 in each, `scripts/check_tree.sh` passes. The
+    sub-suites' counts are the run's in both builds: `oracle_polar_cont` 21, `polarft_cont_calc` 75,
+    `polarft_cont_device` 134, `polarft_cont_fused` 27, `pftc_shsrch_grad` 148, `pftc_shsrch_grad_device` 276,
+    `pftc_shsrch_grad_fused` 45, `seam` 218. The digests are the run's: the host's Release `D18C575019EDFCE7`,
+    `1D1A9A3B951B491B`, `F8E36FDCD566046E` (Part A's), the device's and the fused form's as in Phases 11 and 13. The
+    workflows' table, the verdicts' runs, the named-only middle fixture and the planted violations were not repeated.
+  - **The merge.** The checkout was at `8ae5872`, whose content is the run's base for every path the run touched, so
+    the run's 29 edited files were copied and its 6 new ones added; the history was left as the checkout had it.
+    The question for the MLX team is numbered 45 (the run kept 43, which a CUDA question holds), here, in Phase 11's entry and in the report; its reproducer's path is `scratch/keep/probe/`.
+  - **A gap in Phase 12, measured here: the tile was swept on the view solve alone.** The rule of the sweep named the
+    view solve's pass, and 16 was frozen for the three solves; the page said a tile's time grows faster than its
+    entries above 16, which is the view's cut and not the others' rounds. The run's tree in a scratch copy, Release,
+    `POLAR_CONT_TILE` set and rebuilt per tile, `bench_polar_solve suite=time route=device nsolve=1920 nthr=30` and
+    `suite=sweep reps=10 seed=1`, each started at a one-minute load of at most 4, one invocation each (*measured*;
+    scratchpad `k9b/tiles.sh`, `k9b/tiles.log`):
+
+    | Tile | 16 | 64 | 256 | 1024 |
+    | --- | --- | --- | --- | --- |
+    | Shift pass (s) | 0.2597 | 0.1286 | 0.1025 | 0.1303 |
+    | Shift solves a second | 7,394 | 14,933 | 18,733 | 14,732 |
+    | Shift, a full tile (ms), without / with the matrix | 0.480 / 0.485 | 0.559 / 0.589 | 1.324 / 1.719 | 5.946 / 7.864 |
+    | Shift, an entry of a full tile (us), without / with | 21.5 / 23.5 | 8.1 / 9.1 | 5.2 / 6.7 | 5.8 / 7.7 |
+    | Joint pass (s) | 0.6458 | 0.3233 | 0.3183 | 0.4922 |
+    | Joint solves a second | 2,973 | 5,938 | 6,032 | 3,901 |
+    | Joint, a full tile (ms), without / with the matrix | 0.394 / 0.791 | 0.822 / 1.401 | 2.754 / 4.330 | 10.75 / 18.22 |
+    | Joint, an entry of a full tile (us), without / with | 24.6 / 48.8 | 12.8 / 21.9 | 10.7 / 17.0 | 10.5 / 17.8 |
+
+    (The entry costs at 16 and 64 are those of rounds of 1,024 and 2,048 entries, where they are flat.) A shift tile
+    has a fixed cost of about 0.4 ms and 5 us an entry, so at 16 four fifths of it is the fixed cost. **With a tile
+    of 256 the device's shift pass is 2.53 times and its joint pass 2.03 times faster than at 16** (64 gives the joint
+    solve the same, within 2 %; the joint pass at 1024 is slower because its later rounds are padded). On one
+    process of thirty threads the host still solves 10.3 times as many shift solves a second (192,118 against
+    18,733) and 1.83 times as many joint solves (11,046 against 6,032).
+  - **What that changes, and what it does not.** *Derived, not measured:* the shift rows of the workflows' table stay
+    the host's by a wide margin; the joint row at box 160 (0.60) would come near parity if the pass scaled as here.
+    Not measured with a tile per solve: the workflows' table, the break-even ratios of the matrix on the device
+    (the shift's 1.09 becomes 1.30 at a tile of 256 by the tiles above, the joint's 1.96 becomes 1.57), and the two
+    verdicts. F2 was kept against a graph form at 16, and a graph form at 256 is four times cheaper an entry; F1
+    was deleted at 1.17 with the graph form's tile, though a kernel's cut grows with its entries and not faster,
+    so its own best tile was never tried. F1's code is in the run's `review/phase_13.diff` (fetched to
+    `~/src/agent_runs/runs/mlxf_kernel_k9b/result/review/`). The tile is one constant for the three solves; a tile
+    per solve and per form is a small change of the device modules that a run would make and measure.
+  - **Documents corrected for it:** page 14 (the tile's paragraph, a section "The tile, solve by solve", the
+    qualification under the table and in "What it does not mean"), page 13 and the algorithms' index (one sentence
+    each), `README.md` (a parenthesis), the modes note (a qualification after decision 7's outcome), the report (a
+    note at its end). The numbers of the run stand as measured.
+  - **Recommended, the maintainer's:** one short run after Part B is committed: a tile per solve and per form
+    (frozen by a sweep of each on its own pass), F1 restored from the phase diff and judged at its own tile, F2
+    judged against the graph form at its tile, the six rows of the table measured again. It would not change what
+    the result says of the shift solve; it may change the joint row and either verdict.

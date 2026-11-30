@@ -63,8 +63,12 @@ use mlxf_toy_polarft_host_tester,       only: run_all_polarft_host_tests
 use mlxf_toy_polarft_objfun_tester,     only: run_all_polarft_objfun_tests
 use mlxf_toy_strategy3D_tester,         only: run_all_strategy3D_tests
 use mlxf_oracle_polar_cont_tester,      only: run_all_oracle_polar_cont_tests
-use mlxf_toy_pftc_shsrch_grad_tester,   only: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests
-use mlxf_toy_polarft_cont_calc_tester,  only: run_all_polarft_cont_calc_tests
+use mlxf_toy_pftc_shsrch_grad_tester,   only: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, &
+                                              run_all_pftc_shsrch_grad_device_tests, &
+                                              run_all_pftc_shsrch_grad_n64_device_tests, &
+                                              run_all_pftc_shsrch_grad_fused_tests
+use mlxf_toy_polarft_cont_calc_tester,  only: run_all_polarft_cont_calc_tests, run_all_polarft_cont_device_tests, &
+                                              run_all_polarft_cont_fused_tests
 use mlxf_abi_tester,                    only: run_all_abi_tests
 use mlxf_bench_polar_table,             only: run_bench_polar_table
 use mlxf_bench_recon_pcg,               only: run_bench_recon_pcg
@@ -102,8 +106,9 @@ character(len=*), parameter :: BENCHES(11) = [character(len=32) :: 'polar_table'
     &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(7) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
-    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64']
+character(len=*), parameter :: NAMED_ONLY(8) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
+    &'pftc_shsrch_grad_n64_device']
 
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips)
@@ -250,8 +255,13 @@ contains
                 call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
                 call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
                 call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
+                call run_suite('polarft_cont_device', run_all_polarft_cont_device_tests, suite, ran)
+                call run_suite('polarft_cont_fused', run_all_polarft_cont_fused_tests, suite, ran)
                 call run_suite('pftc_shsrch_grad', run_all_pftc_shsrch_grad_tests, suite, ran)
+                call run_suite('pftc_shsrch_grad_device', run_all_pftc_shsrch_grad_device_tests, suite, ran)
+                call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
                 call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
+                call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
             case default
                 found = .false.
                 return

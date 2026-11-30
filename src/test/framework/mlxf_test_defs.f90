@@ -3,9 +3,9 @@
 ! takes and returns the records is a class in its own module). The polar constants restate the production
 ! scorer's distance and draw rules (an entry above POLAR_DIST_MAX is invalid; weights below exp(-80) are zero).
 module mlxf_test_defs
-use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 implicit none
-private :: int64, real32, real64
+private :: int32, int64, real32, real64
 
 ! an assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message as the tester writes
 ! it, and the number of the question to the MLX team that owns it (doc/collaboration/apple_questions.md)
@@ -1313,7 +1313,20 @@ real(real32), parameter :: WORKFLOW_PCG_MSKRAD_FRAC = 0.35_real32
 
 ! match's 2D sizes are <box><l|h><classes>: boxes 88 and 128 at 2.67 A a pixel with the default mask (rings of 128
 ! and 192), the band at the first (l) and the last (h) low-pass limit of a 2D run, 100, 200 and 500 classes
-type(workflow_size), parameter :: WORKFLOW_SIZES(24) = [&
+! the polar continuous solves' workflows: per particle ten candidate solves of the shift solve (SIMPLE's npeaks_inpl, at
+! the grid rotations about the planted one), one joint solve (the committed pose) and three view solves (topk, on
+! three drawn references); the seed of the fixtures, the particles a call of the batch entry takes and the particles
+! of a pass (the part's share of the size's nwork, recycled from the fixture's pool)
+integer, parameter :: WORKFLOW_SOLVE_CANDIDATES = 10
+integer, parameter :: WORKFLOW_SOLVE_TOPK       = 3
+integer, parameter :: WORKFLOW_SOLVE_SEED       = 6
+! the particles and the solves a call of the batch entry takes at each size (shift, joint, view), and the particles of
+! a pass
+integer, parameter :: WORKFLOW_SOLVE_BATCH(3)   = [64, 640, 200]
+integer, parameter :: WORKFLOW_SOLVE_NSMALL(3)  = [5000, 20000, 1000]
+integer, parameter :: WORKFLOW_SOLVE_NBENCH(3)  = [12000, 12000, 800]
+
+type(workflow_size), parameter :: WORKFLOW_SIZES(30) = [&
     &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
     &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
     &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
@@ -1329,6 +1342,18 @@ type(workflow_size), parameter :: WORKFLOW_SIZES(24) = [&
     &kfrom=2, kto=62), &
     &workflow_size(workflow='pcg', size='small', box=64, nwork=WORKFLOW_PCG_NHALF_SMALL), &
     &workflow_size(workflow='pcg', size='bench', box=160, nwork=2), &
+    &workflow_size(workflow='shift', size='small', box=64, nwork=WORKFLOW_SOLVE_NSMALL(1), batch=WORKFLOW_SOLVE_BATCH(1), &
+    &nrefs=64, pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='shift', size='bench', box=160, nwork=WORKFLOW_SOLVE_NBENCH(1), batch=WORKFLOW_SOLVE_BATCH(1), &
+    &nrefs=1000, pftsz=182, kfrom=2, kto=62), &
+    &workflow_size(workflow='joint', size='small', box=64, nwork=WORKFLOW_SOLVE_NSMALL(2), batch=WORKFLOW_SOLVE_BATCH(2), &
+    &nrefs=64, pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='joint', size='bench', box=160, nwork=WORKFLOW_SOLVE_NBENCH(2), batch=WORKFLOW_SOLVE_BATCH(2), &
+    &nrefs=1000, pftsz=182, kfrom=2, kto=62), &
+    &workflow_size(workflow='view', size='small', box=64, nwork=WORKFLOW_SOLVE_NSMALL(3), batch=WORKFLOW_SOLVE_BATCH(3), &
+    &nrefs=64, pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='view', size='bench', box=160, nwork=WORKFLOW_SOLVE_NBENCH(3), batch=WORKFLOW_SOLVE_BATCH(3), &
+    &nrefs=1000, pftsz=182, kfrom=2, kto=62), &
     &workflow_size(workflow='match', size='88l100', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
     &batch=WORKFLOW_MATCH2D_OUTER, nrefs=100, pftsz=128, kfrom=2, kto=13, rtile=100), &
     &workflow_size(workflow='match', size='88l200', box=88, nwork=WORKFLOW_MATCH2D_NWORK, &
@@ -1403,6 +1428,9 @@ real(real64), parameter :: POLAR_CONT_SOLVE_TOL   = 1.e-10_real64
 integer,      parameter :: POLAR_CONT_SEED_BASE   = 9101
 ! the evaluation points a particle of a fixture is judged at
 integer,      parameter :: POLAR_CONT_NPOINT      = 3
+! the entries of a round one graph evaluates at a time (the graph form's tile; the view solve's pass at the bench
+! fixture was fastest at 16 of the tiles 1 to 256, *measured*)
+integer,      parameter :: POLAR_CONT_TILE        = 16
 ! the ceilings a frozen measure may not pass (the small fixture, the middle and bench ones), and the measures of the
 ! host's sections against the oracle frozen on seed 1 (the section, its tilt derivatives; the largest absolute error
 ! over the fixture's samples over the largest magnitude), judged on seeds 2 and 3 at POLAR_ROW_FACTOR times them
@@ -1414,6 +1442,23 @@ real(real64), parameter :: POLAR_CONT_SECT_ERR(2) = [4.63e-7_real64, 4.04e-7_rea
 ! joint, view) the objective, the gradient and the matrix
 real(real64), parameter :: POLAR_CONT_TERM_ERR(3, 3) = reshape([5.01e-8_real64, 1.09e-7_real64, 4.07e-8_real64, &
     1.85e-7_real64, 1.52e-7_real64, 5.78e-8_real64, 1.91e-7_real64, 3.13e-7_real64, 2.63e-7_real64], [3, 3])
+
+! the factor the device route's measures of seeds 2 and 3 are judged at, times seed 1's frozen values (chosen: the
+! largest ratio measured is 2.24; a fused form is judged at the same factor)
+real(real64), parameter :: POLAR_CONT_DEV_FACTOR = 4._real64
+
+! the measures of the device route's sections and evaluations against the oracle (the same measures), frozen on
+! seed 1 from the larger of the two devices (zero until frozen)
+real(real64), parameter :: POLAR_CONT_DEV_SECT_ERR(2) = [4.95e-7_real64, 5.69e-7_real64]
+
+real(real64), parameter :: POLAR_CONT_DEV_TERM_ERR(3, 3) = reshape([7.81e-8_real64, 1.65e-7_real64, 1.19e-7_real64, &
+    1.58e-7_real64, 2.07e-7_real64, 1.77e-7_real64, 1.96e-7_real64, 3.60e-7_real64, 2.52e-7_real64], [3, 3])
+
+! the same on the middle fixture (zero until frozen)
+real(real64), parameter :: POLAR_CONT_DEV_N64_SECT_ERR(2) = [2.21e-6_real64, 2.10e-6_real64]
+
+real(real64), parameter :: POLAR_CONT_DEV_N64_TERM_ERR(3, 3) = reshape([2.30e-7_real64, 2.62e-7_real64, 2.34e-7_real64, &
+    4.23e-7_real64, 2.69e-7_real64, 2.28e-7_real64, 1.40e-6_real64, 6.39e-7_real64, 3.46e-7_real64], [3, 3])
 
 ! the recovery of planted poses by the host route's solves, judged against the oracle's reference solve from the
 ! planted pose on every seed: the ceilings (shift in pixels, rotation in cells, tilts in rad; guessed), the bound of
@@ -1518,5 +1563,60 @@ type :: polar_cont_solve_batch
     integer,      allocatable :: niter(:)
     integer,      allocatable :: naccepted(:)
 end type polar_cont_solve_batch
+
+! what the polar continuous evaluators keep resident on the device, as pointers to the host calculator's arrays (which
+! must outlive the call): the references' rings by parity (pftsz, nk, nrefs, 2), per particle the half ring and CTF, the
+! memos of the CTF and its square (pftsz+1, nk, nptcls) and the particles' weighted terms (nk, pftsz+1, nptcls), the
+! references' power memos (2nk, pftsz+1, nrefs, 2), SIMPLE's argument transfer constants (nrots, nk), the shell
+! weights (nk, 2), and the half box of the transform's frequencies (ldim)
+type :: polar_cont_resident
+    integer                              :: pftsz = 0
+    integer                              :: nk    = 0
+    integer                              :: ldim(2) = 0
+    complex(real32), pointer, contiguous :: refs(:,:,:,:)  => null()
+    complex(real32), pointer, contiguous :: ptcl(:,:,:)    => null()
+    real(real32),    pointer, contiguous :: ctf(:,:,:)     => null()
+    complex(real32), pointer, contiguous :: ft_pc(:,:,:)   => null()
+    complex(real32), pointer, contiguous :: ft_c2(:,:,:)   => null()
+    complex(real32), pointer, contiguous :: wterms(:,:,:)  => null()
+    complex(real32), pointer, contiguous :: ref_terms(:,:,:,:) => null()
+    real(real64),    pointer, contiguous :: argtransf(:,:) => null()
+    real(real32),    pointer, contiguous :: wk(:,:)        => null()
+end type polar_cont_resident
+
+! a round of the polar continuous solves' trial points, the batch the device evaluates in one call: per entry the
+! particle, the reference (the shift and joint solves; the view solve's is its drawn reference's rotation), the grid
+! rotation (the shift solve) and the point (shift x, shift y, rotation index, tilt x, tilt y); whether the matrix is
+! asked. The device's inputs the host makes of them (ient: particle, reference slot over both parities, half;
+! rval: shift x, shift y, rotation index less one; rp and sg: the shift solve's ring partner of each sample and its
+! sign; rows: the view's frame and tilt Jacobian), the shift evaluation's fused form asked
+! (refuse: a source MLX refuses, the test of the fallback) and whether it ran (used), whether the view's sections and
+! their tilt derivatives are kept (keep_sect: sect (pftsz, nk, n), dsect (pftsz, nk, n, 2)), the raw results (the series' coefficients, the sums) and the
+! finished ones: the objective, gradient and matrix
+type :: polar_cont_round
+    integer                      :: solve     = 0
+    logical                      :: want_curv = .true.
+    logical                      :: keep_sect = .false.
+    logical                      :: fused     = .false.
+    logical                      :: refuse    = .false.
+    logical                      :: used      = .false.
+    integer,         allocatable :: iptcl(:)
+    integer,         allocatable :: iref(:)
+    integer,         allocatable :: irot(:)
+    real(real64),    allocatable :: x(:,:)
+    real(real64),    allocatable :: rref(:,:,:)
+    integer(int32),  allocatable :: ient(:,:)
+    real(real32),    allocatable :: rval(:,:)
+    integer(int32),  allocatable :: rp(:,:)
+    real(real32),    allocatable :: sg(:,:)
+    real(real32),    allocatable :: rows(:,:)
+    complex(real32), allocatable :: coeffs(:,:,:)
+    real(real32),    allocatable :: sums(:,:)
+    real(real64),    allocatable :: f(:)
+    real(real64),    allocatable :: g(:,:)
+    real(real64),    allocatable :: c(:,:,:)
+    complex(real32), allocatable :: sect(:,:,:)
+    complex(real32), allocatable :: dsect(:,:,:,:)
+end type polar_cont_round
 
 end module mlxf_test_defs

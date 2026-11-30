@@ -9,7 +9,7 @@ module mlxf_polar_cont_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf_test_defs,             only: OBJFUN_EUCLID, POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, &
                                       POLAR_CONT_SEED_BASE, POLAR_CONT_NPOINT, polar_cont_fixture, cartft_fixture, &
-                                      parameters, polar_cont_terms
+                                      parameters, polar_cont_terms, polar_cont_round
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_cartft_calc,       only: cartft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
@@ -22,7 +22,8 @@ use mlxf_test_random,           only: set_fixed_seed, seeded_random
 implicit none
 
 public :: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_bench_fixture, polar_cont_oracle_particle, &
-          polar_cont_host_calcs, polar_cont_point, polar_cont_toy_terms, polar_cont_oracle_terms, &
+          polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_point, polar_cont_toy_terms, &
+          polar_cont_oracle_terms, polar_cont_round_terms, polar_cont_single_entry, polar_cont_compare_terms, &
           polar_cont_measure_sections, polar_cont_measure_terms
 private
 
@@ -107,14 +108,37 @@ contains
         type(polarft_calc),       target, intent(inout) :: pftc
         type(cartft_calc),        target, intent(inout) :: cftc
         type(polarft_cont_calc),  intent(inout)         :: cont
-        type(parameters)              :: params
+        type(parameters) :: params
+        params%nthr  = nthr
+        params%l_mlx = .false.
+        call make_calcs(fx, params, pftc, cftc, cont)
+    end subroutine polar_cont_host_calcs
+
+    ! the same on the default device: polarft_calc and cartft_calc on the MLX backend (their references and the
+    ! evaluations' resident data on the device), polarft_cont_calc on the two
+    subroutine polar_cont_device_calcs( fx, pftc, cftc, cont )
+        type(polar_cont_fixture), intent(in)            :: fx
+        type(polarft_calc),       target, intent(inout) :: pftc
+        type(cartft_calc),        target, intent(inout) :: cftc
+        type(polarft_cont_calc),  intent(inout)         :: cont
+        type(parameters) :: params
+        params%nthr  = 1
+        params%l_mlx = .true.
+        call make_calcs(fx, params, pftc, cftc, cont)
+    end subroutine polar_cont_device_calcs
+
+    ! the calculators of fx on the backend of params
+    subroutine make_calcs( fx, params, pftc, cftc, cont )
+        type(polar_cont_fixture), intent(in)            :: fx
+        type(parameters),         intent(inout)         :: params
+        type(polarft_calc),       target, intent(inout) :: pftc
+        type(cartft_calc),        target, intent(inout) :: cftc
+        type(polarft_cont_calc),  intent(inout)         :: cont
         character(len=:), allocatable :: msg
         real(real64)                  :: wk8(fx%kfromto(2) - fx%kfromto(1) + 1, 2)
         integer                       :: i, r, k, h
         params%pftsz     = fx%pftsz
         params%box       = fx%box
-        params%nthr      = nthr
-        params%l_mlx     = .false.
         params%l_fft     = .true.
         params%cc_objfun = OBJFUN_EUCLID
         call pftc%new(params, fx%nrefs, [1, fx%nptcls], fx%kfromto)
@@ -145,8 +169,8 @@ contains
         call cont%new(pftc, cftc)
         msg = msg//cftc%message()
         msg = msg//cont%message()
-        call assert_true(len(msg) == 0, 'the host calculators of the polar continuous fixture are made: '//msg)
-    end subroutine polar_cont_host_calcs
+        call assert_true(len(msg) == 0, 'the calculators of the polar continuous fixture are made: '//msg)
+    end subroutine make_calcs
 
     ! evaluation entry e of fx (particle (e - 1) / POLAR_CONT_NPOINT + 1, point j): the planted pose displaced; the shift
     ! solve's rotation is the planted grid rotation and the next ones, its tilts zero
@@ -188,6 +212,66 @@ contains
         end select
     end subroutine polar_cont_toy_terms
 
+    ! every evaluation point of fx's solve (entry e as polar_cont_point) as one round on the device: the toy's terms
+    ! per entry, the view's sections kept in rnd when asked (rnd%keep_sect)
+    subroutine polar_cont_round_terms( fx, pftc, cont, rnd, t )
+        type(polar_cont_fixture), intent(in)               :: fx
+        type(polarft_calc),       intent(inout)            :: pftc
+        type(polarft_cont_calc),  intent(inout)            :: cont
+        type(polar_cont_round),   intent(inout)            :: rnd
+        type(polar_cont_terms),   allocatable, intent(out) :: t(:)
+        integer :: e, n, i
+        n = fx%nptcls * POLAR_CONT_NPOINT
+        rnd%solve = fx%solve
+        if( allocated(rnd%iptcl) ) deallocate(rnd%iptcl, rnd%iref, rnd%irot, rnd%x)
+        allocate(rnd%iptcl(n), rnd%iref(n), rnd%irot(n), rnd%x(5, n))
+        if( fx%solve == POLAR_CONT_SOLVES%view )then
+            if( allocated(rnd%rref) ) deallocate(rnd%rref)
+            allocate(rnd%rref(3, 3, n))
+        endif
+        do e = 1, n
+            i = (e - 1) / POLAR_CONT_NPOINT + 1
+            rnd%x(:, e)  = polar_cont_point(fx, e)
+            rnd%iptcl(e) = i
+            rnd%iref(e)  = fx%iref(i)
+            rnd%irot(e)  = nint(rnd%x(3, e))
+            if( fx%solve == POLAR_CONT_SOLVES%view ) rnd%rref(:, :, e) = fx%rref(:, :, fx%iref(i))
+        end do
+        if( fx%solve == POLAR_CONT_SOLVES%view )then
+            call cont%eval_batch(rnd)
+        else
+            call pftc%eval_round(rnd)
+        endif
+        allocate(t(n))
+        do e = 1, n
+            t(e)%f = rnd%f(e)
+            t(e)%g = rnd%g(:, e)
+            t(e)%c = rnd%c(:, :, e)
+        end do
+    end subroutine polar_cont_round_terms
+
+    ! entry e of round rnd as a round of one entry
+    subroutine polar_cont_single_entry( rnd, e, one )
+        type(polar_cont_round), intent(in)    :: rnd
+        integer,                intent(in)    :: e
+        type(polar_cont_round), intent(inout) :: one
+        one%solve     = rnd%solve
+        one%want_curv = rnd%want_curv
+        one%fused     = rnd%fused
+        one%refuse    = rnd%refuse
+        if( allocated(one%iptcl) ) deallocate(one%iptcl, one%iref, one%irot, one%x)
+        if( allocated(one%rref) ) deallocate(one%rref)
+        allocate(one%iptcl(1), one%iref(1), one%irot(1), one%x(5, 1))
+        one%iptcl(1) = rnd%iptcl(e)
+        one%iref(1)  = rnd%iref(e)
+        one%irot(1)  = rnd%irot(e)
+        one%x(:, 1)  = rnd%x(:, e)
+        if( allocated(rnd%rref) )then
+            allocate(one%rref(3, 3, 1))
+            one%rref(:, :, 1) = rnd%rref(:, :, e)
+        endif
+    end subroutine polar_cont_single_entry
+
     ! the oracle's terms of fx's solve at entry e, its particle set
     subroutine polar_cont_oracle_terms( fx, prob, e, o )
         type(polar_cont_fixture), intent(in)  :: fx
@@ -211,11 +295,13 @@ contains
 
     ! every particle's drawn reference at zero tilt, at the particle's planted tilts and at EXTRA_TILT: the section and
     ! its two tilt derivatives against the oracle's, err the largest absolute errors over the largest magnitudes
-    subroutine polar_cont_measure_sections( fx, prob, cont, err )
-        type(polar_cont_fixture), intent(in)    :: fx
-        type(oracle_polar_cont),  intent(inout) :: prob
-        type(polarft_cont_calc),  intent(inout) :: cont
-        real(real64),             intent(out)   :: err(2)
+    subroutine polar_cont_measure_sections( fx, prob, cont, err, rnd )
+        type(polar_cont_fixture), intent(in)              :: fx
+        type(oracle_polar_cont),  intent(inout)           :: prob
+        type(polarft_cont_calc),  intent(inout)           :: cont
+        real(real64),             intent(out)             :: err(2)
+        type(polar_cont_round),   optional, intent(in)    :: rnd
+        type(polar_cont_round)       :: one
         complex(real32), allocatable :: sect(:,:), dsect(:,:,:)
         complex(real64), allocatable :: s(:,:), ds(:,:,:)
         real(real64)                 :: omegas(2, 3), worst(2), scale(2), phi
@@ -232,7 +318,24 @@ contains
             call cont%set_view_ref(1, fx%half(i) == 1, fx%rref(:, :, fx%iref(i)))
             call prob%set_view(fx%rref(:, :, fx%iref(i)))
             do j = 1, size(omegas, 2)
-                call cont%cut_section(i, omegas(:, j), sect, dsect)
+                if( present(rnd) )then
+                    allocate(one%iptcl(1), one%iref(1), one%irot(1), one%x(5, 1), one%rref(3, 3, 1))
+                    one%iptcl(1)      = i
+                    one%iref(1)       = fx%iref(i)
+                    one%irot(1)       = 1
+                    one%x(:, 1)       = [0._real64, 0._real64, 1._real64, omegas(:, j)]
+                    one%rref(:, :, 1) = fx%rref(:, :, fx%iref(i))
+                    one%fused         = rnd%fused
+                    one%refuse        = rnd%refuse
+                    one%keep_sect     = .true.
+                    one%want_curv     = .false.
+                    call cont%eval_batch(one)
+                    sect  = one%sect(:, :, 1)
+                    dsect = one%dsect(:, :, 1, :)
+                    deallocate(one%iptcl, one%iref, one%irot, one%x, one%rref)
+                else
+                    call cont%cut_section(i, omegas(:, j), sect, dsect)
+                endif
                 call prob%section(omegas(:, j), s, ds)
                 worst(1) = nan_max(worst(1), nan_maxval(abs(cmplx(sect, kind=real64) - s)))
                 worst(2) = nan_max(worst(2), nan_maxval(abs(cmplx(dsect, kind=real64) - ds)))
@@ -251,7 +354,23 @@ contains
         type(polarft_calc),       intent(inout) :: pftc
         type(polarft_cont_calc),  intent(inout) :: cont
         real(real64),             intent(out)   :: err(3)
-        type(polar_cont_terms) :: t, o
+        type(polar_cont_terms), allocatable :: td(:)
+        integer                             :: e
+        allocate(td(fx%nptcls * POLAR_CONT_NPOINT))
+        do e = 1, size(td)
+            call polar_cont_toy_terms(fx, e, pftc, cont, td(e))
+        end do
+        call polar_cont_compare_terms(fx, prob, td, err)
+    end subroutine polar_cont_measure_terms
+
+    ! the toy's terms td at every evaluation point of fx's solve against the oracle's: err the largest absolute errors
+    ! over the largest magnitudes
+    subroutine polar_cont_compare_terms( fx, prob, td, err )
+        type(polar_cont_fixture), intent(in)    :: fx
+        type(oracle_polar_cont),  intent(inout) :: prob
+        type(polar_cont_terms),   intent(in)    :: td(:)
+        real(real64),             intent(out)   :: err(3)
+        type(polar_cont_terms) :: o
         real(real64)           :: worst(3), scale(3)
         integer                :: e, n
         n     = NVARS(fx%solve)
@@ -259,17 +378,16 @@ contains
         scale = 0._real64
         do e = 1, fx%nptcls * POLAR_CONT_NPOINT
             if( mod(e - 1, POLAR_CONT_NPOINT) == 0 ) call polar_cont_oracle_particle(fx, prob, (e - 1) / POLAR_CONT_NPOINT + 1)
-            call polar_cont_toy_terms(fx, e, pftc, cont, t)
             call polar_cont_oracle_terms(fx, prob, e, o)
-            worst(1) = nan_max(worst(1), abs(t%f - o%f))
-            worst(2) = nan_max(worst(2), nan_maxval(abs(t%g(1:n) - o%g(1:n))))
-            worst(3) = nan_max(worst(3), nan_maxval(abs(t%c(1:n, 1:n) - o%c(1:n, 1:n))))
+            worst(1) = nan_max(worst(1), abs(td(e)%f - o%f))
+            worst(2) = nan_max(worst(2), nan_maxval(abs(td(e)%g(1:n) - o%g(1:n))))
+            worst(3) = nan_max(worst(3), nan_maxval(abs(td(e)%c(1:n, 1:n) - o%c(1:n, 1:n))))
             scale(1) = nan_max(scale(1), abs(o%f))
             scale(2) = nan_max(scale(2), nan_maxval(abs(o%g(1:n))))
             scale(3) = nan_max(scale(3), nan_maxval(abs(o%c(1:n, 1:n))))
         end do
         err = worst / scale
-    end subroutine polar_cont_measure_terms
+    end subroutine polar_cont_compare_terms
 
     ! the fixture of size sz (box, pftsz, kfrom, kto, nrefs, nptcls) for what = (solve, seed) on the volume vol
     subroutine build( fx, prob, sz, what, vol )

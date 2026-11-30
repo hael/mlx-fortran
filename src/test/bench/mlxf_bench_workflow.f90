@@ -12,7 +12,8 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
 use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, workflow_size, parameters, &
-                                       builder, ori, fplane_type, rec_partial, cartft_pose_batch, oris
+                                       builder, ori, fplane_type, rec_partial, cartft_pose_batch, oris, &
+                                       polar_cont_fixture, polar_cont_solve_batch
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
@@ -20,6 +21,8 @@ use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
 use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
+use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
+use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
 use mlxf_test_fftw,              only: fftw_available, fftw_threads_library, fftw_version_text
 use mlxf_test_bench_io,          only: bench_record
@@ -29,7 +32,7 @@ private
 
 public :: run_bench_workflow
 
-character(len=*), parameter :: SUITES(6) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg']
+character(len=*), parameter :: SUITES(9) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg', 'shift', 'joint', 'view']
 character(len=*), parameter :: MODES(3)  = [character(len=8) :: 'cpu', 'gpu', 'agree']
 ! the passes after the warm one, the slowest dropped before the median, and a pass so long that three are run
 integer,          parameter :: NPASS     = 9
@@ -285,6 +288,40 @@ contains
     procedure :: agree      => pose_agree
     procedure :: kill       => pose_kill
 end type wf_pose
+
+! the polar continuous solves of a part's particles, as SIMPLE's refinements run them: per particle ten candidate
+! shift solves at the grid rotations about the planted one (shift), the committed pose's joint solve (joint) or three
+! view solves on three drawn references (view); the fixture's pool of particles recycled over the part's share, the
+! solves called in batches, on the host route one solve a thread to its end or on the device in lockstep rounds.
+! The calculators and the search are made once; for the agreement of the modes the results of the pass (the solves'
+! scores, shifts, rotations and tilts, and whether each improved) are kept
+type, extends(workflow) :: wf_solve
+    type(polar_cont_fixture)             :: fx
+    type(polarft_calc),     allocatable  :: pftc
+    type(cartft_calc),      allocatable  :: cftc
+    type(polarft_cont_calc), allocatable :: cont
+    type(pftc_shsrch_grad)               :: obj
+    type(polar_cont_solve_batch)         :: keep
+    integer                              :: solve     = 0
+    integer                              :: per       = 1
+    integer                              :: batch     = 0
+    integer                              :: nsolves   = 0
+    integer                              :: nimproved = 0
+    integer                              :: nevals    = 0
+    logical                              :: fused     = .false.
+
+contains
+
+    procedure :: prepare    => solve_prepare
+    procedure :: nstages    => solve_nstages
+    procedure :: stage_name => solve_stage_name
+    procedure :: stage      => solve_stage
+    procedure :: settle     => solve_settle
+    procedure :: units      => solve_units
+    procedure :: context    => solve_context
+    procedure :: agree      => solve_agree
+    procedure :: kill       => solve_kill
+end type wf_solve
 
 ! the PCG reconstruction of one state's half maps from their raw accumulators, as SIMPLE's master assembles and
 ! solves them, in one process with all the threads: per half map set_raw_accum, end_accum, then the solve from
@@ -604,6 +641,56 @@ interface
         class(wf_pose), intent(inout) :: self
     end subroutine pose_kill
 
+    module subroutine solve_prepare( self, cfg, msg )
+        class(wf_solve),               intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        character(len=:), allocatable, intent(out)   :: msg
+    end subroutine solve_prepare
+
+    pure module integer function solve_nstages( self )
+        class(wf_solve), intent(in) :: self
+    end function solve_nstages
+
+    module function solve_stage_name( self, k ) result(s)
+        class(wf_solve), intent(in) :: self
+        integer,         intent(in) :: k
+        character(len=:), allocatable :: s
+    end function solve_stage_name
+
+    module subroutine solve_stage( self, cfg, k )
+        class(wf_solve),    intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        integer,            intent(in)    :: k
+    end subroutine solve_stage
+
+    module subroutine solve_settle( self, cfg )
+        class(wf_solve),    intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+    end subroutine solve_settle
+
+    module subroutine solve_units( self, cfg, n, unit )
+        class(wf_solve),               intent(in)  :: self
+        type(workflow_cfg),            intent(in)  :: cfg
+        real(real64),                  intent(out) :: n
+        character(len=:), allocatable, intent(out) :: unit
+    end subroutine solve_units
+
+    module subroutine solve_context( self, cfg, rec )
+        class(wf_solve),    intent(in)    :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        type(bench_record), intent(inout) :: rec
+    end subroutine solve_context
+
+    module subroutine solve_agree( self, other, msg )
+        class(wf_solve),               intent(in)  :: self
+        class(workflow),               intent(in)  :: other
+        character(len=:), allocatable, intent(out) :: msg
+    end subroutine solve_agree
+
+    module subroutine solve_kill( self )
+        class(wf_solve), intent(inout) :: self
+    end subroutine solve_kill
+
     module subroutine pcg_prepare( self, cfg, msg )
         class(wf_pcg),                 intent(inout) :: self
         type(workflow_cfg),            intent(in)    :: cfg
@@ -700,6 +787,8 @@ contains
                 allocate(wf_pose :: wf)
             case( 'pcg' )
                 allocate(wf_pcg :: wf)
+            case( 'shift', 'joint', 'view' )
+                allocate(wf_solve :: wf)
             case default
                 write(*,'(a)') 'bench_workflow: no workflow '//name
                 error stop 2
@@ -709,7 +798,8 @@ contains
     ! whether the CPU route of the workflow needs the host transform
     pure logical function needs_fftw( name )
         character(len=*), intent(in) :: name
-        needs_fftw = name == 'match' .or. name == 'reproject' .or. name == 'pose' .or. name == 'pcg'
+        needs_fftw = name == 'match' .or. name == 'reproject' .or. name == 'pose' .or. name == 'pcg' .or. name == 'shift' .or. &
+                     &name == 'joint' .or. name == 'view'
     end function needs_fftw
 
     ! whether the parts share the workflow's work out (every part of the others does all of it: the references of
@@ -780,13 +870,23 @@ contains
     subroutine read_form( cfg )
         type(workflow_cfg), intent(inout) :: cfg
         character(len=:), allocatable :: why
-        logical                       :: l_keep
+        logical                       :: l_keep, l_solve
         cfg%l_form = arg_given('form')
         l_keep     = arg_given('keep')
         cfg%form   = arg_str('form', 'dense')
         cfg%keep   = arg_int('keep', 0)
         why        = ''
-        if( (cfg%l_form .or. l_keep) .and. cfg%name /= 'match' )then
+        l_solve    = cfg%name == 'shift' .or. cfg%name == 'joint' .or. cfg%name == 'view'
+        if( l_solve )then
+            if( .not. cfg%l_form ) cfg%form = 'graph'
+            if( l_keep )then
+                why = 'keep= is a key of the workflow match'
+            else if( cfg%form /= 'graph' .and. cfg%form /= 'fused' )then
+                why = 'form= of the polar solves is graph or fused'
+            else if( cfg%form == 'fused' .and. cfg%name /= 'shift' )then
+                why = 'form=fused is the form of the shift solve only'
+            endif
+        else if( (cfg%l_form .or. l_keep) .and. cfg%name /= 'match' )then
             why = 'form= and keep= are keys of the workflow match'
         else if( .not. any(WORKFLOW_MATCH_FORMS == cfg%form) )then
             why = 'form= is dense, prefix, pairs, greedy or shc'

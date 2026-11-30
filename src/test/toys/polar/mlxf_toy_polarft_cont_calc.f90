@@ -8,6 +8,7 @@ module mlxf_toy_polarft_cont_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
 !$ use omp_lib,            only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,        only: POLAR_CONT_SOLVES, polar_cont_round
 use mlxf_toy_polarft_calc, only: polarft_calc
 use mlxf_toy_cartft_calc,  only: cartft_calc
 implicit none
@@ -59,6 +60,7 @@ type :: polarft_cont_calc
     procedure          :: kill
     procedure          :: set_view_ref
     procedure          :: eval
+    procedure          :: eval_batch
     procedure          :: get_counts
     procedure, nopass  :: view_frame
     procedure          :: cut_section
@@ -161,6 +163,44 @@ contains
         call self%pftc%gen_sect_euclid_grad_at_angle(iptcl, self%cache(ithr)%sect, self%cache(ithr)%dsect, x(1:2), &
             &x(3), f, grad, curv)
     end subroutine eval
+
+    ! the view solve's entries of rnd (particle, drawn reference's rotation, point) evaluated in one device round: the
+    ! frame and tilt Jacobian of each entry rounded once to single precision, the sections cut from the Cartesian
+    ! calculator's device state, the terms finished in double; a section is cut for every entry of a round
+    subroutine eval_batch( self, rnd )
+        class(polarft_cont_calc), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        real(real64) :: frame(3, 3), v(3, 2)
+        integer      :: e, a, b, n
+        self%msg = ''
+        if( .not. self%exists .or. .not. allocated(rnd%rref) )then
+            self%msg = 'polarft_cont_calc%eval_batch: refused: no calculator or no drawn references'
+            return
+        endif
+        if( .not. allocated(self%cftc%ws) )then
+            self%msg = 'polarft_cont_calc%eval_batch: refused: the Cartesian references are not on the device'
+            return
+        endif
+        n = size(rnd%iptcl)
+        rnd%solve = POLAR_CONT_SOLVES%view
+        if( allocated(rnd%rows) ) deallocate(rnd%rows)
+        allocate(rnd%rows(15, n))
+        do e = 1, n
+            call view_frame_jacobian(rnd%rref(:, :, e), rnd%x(4:5, e), frame, v)
+            do a = 1, 3
+                do b = 1, 3
+                    rnd%rows(3 * (a - 1) + b, e) = real(frame(a, b), real32)
+                end do
+                do b = 1, 2
+                    rnd%rows(9 + 3 * (b - 1) + a, e) = real(v(a, b), real32)
+                end do
+            end do
+        end do
+        call self%pftc%eval_round(rnd, self%cftc%ws)
+        self%msg = self%pftc%message()
+        self%cache(1)%nsections = self%cache(1)%nsections + int(n, int64)
+        self%cache(1)%nevals    = self%cache(1)%nevals + int(n, int64)
+    end subroutine eval_batch
 
     ! solves (drawn references set), sections cut and cost evaluations since new, over every thread
     subroutine get_counts( self, nsolves, nsections, nevals )
