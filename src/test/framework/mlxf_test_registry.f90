@@ -9,11 +9,11 @@ use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx
                                               mlx_set_default_device, MLX_DEVICES, MLX_DTYPES, exp, mlx_fft, mlx_fft2, &
                                               mlx_astype, mlx_zeros, mlx_arange, mlx_custom_kernel, &
                                               mlx_custom_kernel_spec, mlx_segmented_mm, mlx_qr, mlx_eigvalsh, &
-                                              mlx_conv2d, mlx_conv_spec, mlx_as_strided, matmul, &
-                                              mlx_random_categorical, mlx_random_normal, mlx_function, &
-                                              mlx_grad_function, mlx_value_and_grad, mlx_set_compile_mode, &
-                                              mlx_scaled_dot_product_attention, mlx_attention_spec, mlx_rope, &
-                                              mlx_layer_norm, mlx_send
+                                              mlx_conv1d, mlx_conv2d, mlx_conv_general, mlx_conv_spec, &
+                                              mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
+                                              mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
+                                              mlx_set_compile_mode, mlx_scaled_dot_product_attention, &
+                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send
 use mlxf_array_tester,                  only: run_all_array_tests
 use mlxf_device_tester,                 only: run_all_device_tests
 use mlxf_error_tester,                  only: run_all_error_tests, run_all_recovery_half_tests
@@ -118,7 +118,7 @@ type :: guard_member
     character(len=3)  :: device = 'cpu'
 end type guard_member
 
-type(guard_member), parameter :: GUARDS(34) = [&
+type(guard_member), parameter :: GUARDS(37) = [&
     &guard_member('guard_empty_operation',   'object_contracts', 'cpu'), &
     &guard_member('guard_stale_handle',      'object_contracts', 'cpu'), &
     &guard_member('guard_openmp_region',     'object_contracts', 'cpu'), &
@@ -138,6 +138,9 @@ type(guard_member), parameter :: GUARDS(34) = [&
     &guard_member('guard_matrix_rank',       'object_contracts', 'cpu'), &
     &guard_member('guard_eigh_uplo',         'object_contracts', 'cpu'), &
     &guard_member('guard_conv_spec',         'object_contracts', 'cpu'), &
+    &guard_member('guard_conv_input64',      'object_contracts', 'cpu'), &
+    &guard_member('guard_conv_weight64',     'object_contracts', 'cpu'), &
+    &guard_member('guard_hadamard64',        'object_contracts', 'cpu'), &
     &guard_member('guard_strided_span',      'object_contracts', 'cpu'), &
     &guard_member('guard_matmul_integer',    'object_contracts', 'cpu'), &
     &guard_member('guard_categorical_forms', 'object_contracts', 'cpu'), &
@@ -393,6 +396,12 @@ contains
                 call guard_eigh_uplo
             case('guard_conv_spec')
                 call guard_conv_spec
+            case('guard_conv_input64')
+                call guard_conv_input64
+            case('guard_conv_weight64')
+                call guard_conv_weight64
+            case('guard_hadamard64')
+                call guard_hadamard64
             case('guard_strided_span')
                 call guard_strided_span
             case('guard_matmul_integer')
@@ -555,6 +564,32 @@ contains
         w = mlx_from(k)
         r = mlx_conv2d(a, w, mlx_conv_spec(stride=[1, 1, 1]))
     end subroutine guard_conv_spec
+
+    ! an otherwise valid identity convolution must not silently round a float64 input through float32
+    subroutine guard_conv_input64
+        type(mlx_array) :: a, w, r
+        write(*,'(a)') 'guard_conv_input64: float64 input with float32 kernels'
+        a = mlx_from(reshape([1._real64+2._real64**(-30)], [1, 1, 1]))
+        w = mlx_from(reshape([1._real32], [1, 1, 1]))
+        r = mlx_conv1d(a, w)
+    end subroutine guard_conv_input64
+
+    ! the kernels alone can promote a convolution to float64, so that operand is guarded too
+    subroutine guard_conv_weight64
+        type(mlx_array) :: a, w, r
+        write(*,'(a)') 'guard_conv_weight64: float32 input with float64 kernels'
+        a = mlx_from(reshape([1._real32], [1, 1, 1, 1]))
+        w = mlx_from(reshape([1._real64+2._real64**(-30)], [1, 1, 1, 1]))
+        r = mlx_conv_general(a, w)
+    end subroutine guard_conv_weight64
+
+    ! a float64 Hadamard input is rejected at construction, before MLX's deferred type error
+    subroutine guard_hadamard64
+        type(mlx_array) :: a, r
+        write(*,'(a)') 'guard_hadamard64: float64 Hadamard input'
+        a = mlx_from([1._real64, 2._real64, 3._real64, 4._real64])
+        r = mlx_hadamard_transform(a)
+    end subroutine guard_hadamard64
 
     ! a strided view that reaches one element past the end of its input stops
     subroutine guard_strided_span

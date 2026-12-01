@@ -1205,3 +1205,61 @@ per-device/form logs and exit codes (six passing named-array controls, four fail
 Fortran-only descriptor reproducer/logs. The library was not changed during this closeout. Updated records:
 this plan, its report, the roadmap, implementation-note index, history and compiler issue 6. Static, whitespace
 and local-link checks validate this documentation change; prior benchmark source edits are preserved.
+### 2026-11-30 — Apple review follow-up, before implementation (Codex)
+
+Hans authorized local remedies and asked that `apple_questions.md` contain only material for Apple engineers.
+Base `8ae5872bf5a5771674bdfc4f0739fba0a460801c`; the existing unstaged documentation changes are preserved.
+
+1. Reject either float64 convolution operand in the common `conv_operands` validator and float64 Hadamard
+   input in `mlx_hadamard_transform`, before calling MLX. Require an explicit caller cast to float32;
+   never cast silently. Existing exporter failure-state and RoPE offset checks already cover those reports.
+2. Add contract guards to the existing `object_contracts` group and a positive float32 identity convolution.
+   No CTest process entry or accuracy tolerance changes. Check mixed-amplitude IRFFT remedies separately;
+   a remedy is not a new default without evidence for its numerical and runtime contracts on both backends.
+3. Correct the binding policy's sorting, index, dtype and memory wording. Keep upstream version/source status
+   separate from runtime validation. Move the pinned CUDA exception's ownership into the existing test policy,
+   update rule `xfail` and its guidance, and prove that missing or closed exception records fail the static check.
+4. Keep only the four reproduced reports, outstanding mlx-c questions and IRFFT docstring correction in the
+   Apple document. Local outcomes and unfinished validation belong here and in the history, not correspondence.
+
+| Work | Existing owner/files | Exit |
+| --- | --- | --- |
+| Precision guards | `src/core/linalg/mlxf_conv.f90`, `mlxf_linalg.f90`; convolution tester; test registry | CPU guard deaths, float32 controls on CPU/Metal |
+| Exception record | test environment policy, testing guidance, `scripts/check_rules.py` | real tree passes; missing/closed records fail |
+| Contract/correspondence | binding policy, Apple questions, this note, history | source-backed claims; no development appendix in Apple document |
+
+Validation: static gate, warning-free Debug and Release builds and their fast gates on the M2 Ultra, with
+`MLX_ENABLE_TF32=0`. No CUDA execution is available here; the 0.32.4 negative-template exception remains pending
+validation against 0.32.5 on Blackwell. No dependency upgrade or tolerance change is part of this batch.
+
+### 2026-11-30 — Apple review follow-up delivered (Codex)
+
+The convolution and Hadamard precision guards, three contract guards and exact float32 identity control
+are implemented. Exporter reuse after failure and singleton RoPE offsets already had binding protections.
+The binding policy now distinguishes documented argsort stability from argpartition, undefined indexing
+from observed outcomes, storage dtype from intermediate precision, and memory guidelines from process caps.
+The CUDA exception is versioned in the test policy; the static checker rejects missing, duplicate or closed
+records and missing dependency/fix fields. No expected failure was removed. The Apple document contains only
+four current reports, eight mlx-c questions and the IRFFT docstring correction; its development appendix and
+resolved-item catalogue are gone, and `CLAUDE.md` now maintains that separation.
+
+**Validation.** M2 Ultra (`applegpu_g14d`), GNU Fortran 16.2.0, MLX 0.32.4 / mlx-c 0.8.0, TF32 disabled.
+Separate Debug and Release builds with `MLXF_WERROR=ON` compiled without warnings. Each fast gate passed all
+13 entries and all 37 contract guards, with 13,448 assertions in Debug and 13,449 in Release; the logs
+include CPU and Metal execution of the identity convolution. Debug: 71.41 s, with the non-gating 60 s budget warning; Release: 32.38 s. Static gate
+and the five exception-record negative controls passed. Logs and builds are under
+`/tmp/mlxf_apple_questions_review_20261130/{debug,release}*`; the normal `build/` was preserved.
+
+**FFT evidence and remaining work.** In the isolated Python MLX 0.32.5 probe `fft_remedies.py`, eight complex64
+half-spectra include a row scaled by 1e-3 and a zero row, with fixed NumPy seed 20261130. At lengths 32 and
+364, raw Metal IRFFT's weak-row peak-relative errors were 8.46e-5 and 1.42e-3; zero-row L2 errors were
+6.54e-8 and 8.65e-7. Per-row amplitude normalization improved the weak row but still contaminated the zero
+row. Hermitian expansion plus complex IFFT gave weak-row errors 1.21e-7 and 8.56e-7 and exact zero rows;
+all rows passed the existing `1e-5 log2(n) ||input||2` bound on CPU and Metal. The revised Apple reproducer
+was executed and now shows zero-row contamination as well as weak-row error.
+
+This is probe evidence, not a validated replacement for every FFT wrapper. Before adopting a shared remedy,
+cover the odd/even, normalization, axis, padding/truncation, nonfinite and multi-dimensional contracts,
+mixed-amplitude/zero rows and permutations, and measure the memory/runtime cost on Metal and CUDA. Retain
+the existing accuracy requirements. The MLX 0.32.5 dependency upgrade also needs the binding/workflow gates
+on both backends before changing the pin or retiring CUDA exception 40. No CUDA validation is claimed here.

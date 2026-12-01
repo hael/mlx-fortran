@@ -37,13 +37,18 @@ cache under `TMPDIR`, which a `/tmp` mounted `noexec` refuses, and there the cac
 
 **What a CUDA session expects to fail is listed, and only shrinks.** `CUDA_EXPECTED` of `mlxf_test_defs.f90` has
 one line per assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message and the
-numbered question of `doc/collaboration/apple_questions.md` that owns it. On a CUDA build the test library prints
+stable exception number recorded below. On a CUDA build the test library prints
 such a failure as `EXPECTED ON CUDA: ...`, lists it apart in the summary and does not count it as failed, and the
 gate names it after its run; a listed assertion that passes there fails, with the instruction to delete its line.
-On Metal and on a CPU-only MLX the list changes nothing. Only a defect of MLX with an open question enters, never
+On Metal and on a CPU-only MLX the list changes nothing. Only a documented upstream defect enters, never
 a rounding miss of the library, and a tolerance is never the way out. Rule `xfail` of `scripts/check_rules.py`
-holds every line to its own ledger, to an open question and to a message a tester has. `unit_core
+holds every line to its own ledger, to a versioned exception awaiting local validation and to a message a tester has. `unit_core
 suite=test_utils` tests which assertion a list owns.
+
+An upstream release containing a fix and a successful run against that release are separate evidence.
+Record the affected dependency, the upstream fix (or unresolved status), and local validation separately.
+Source inspection alone does not close a device-specific exception. Correspondence with upstream is not
+the exception ledger: it may omit resolved questions without weakening this gate.
 
 **Random numbers are the test library's own.** A seeded fixture and the tolerances frozen on it are valid only
 where the same numbers are drawn. The intrinsic `random_number` draws from the Fortran runtime library the program
@@ -79,9 +84,10 @@ tables of `src/test/framework/mlxf_abi_probe.c` list it.
 
 The current process budget is **13**, the most the parity plan's decision 21 allows: areas `core`, `array`, `ops`,
 `linalg`, `fft`, `compile`, `transforms`, `fast`, `random`, `io`, `distributed`, `kernels`, plus the `object_contracts`
-guard group (thirty members, including invalid FFT normalizations, dtypes
+guard group (37 members, including invalid FFT normalizations, dtypes
 outside `MLX_DTYPES`, a Metal kernel spec without outputs, an empty kernel applied, segments of the wrong shape, a
-factorisation of a rank-1 array, an unknown triangle, a convolution spec with a list of the wrong length, a strided
+factorisation of a rank-1 array, an unknown triangle, a convolution spec with a list of the wrong length,
+float64 convolution operands or Hadamard input, a strided
 view reaching past its input, `matmul` of two integer arrays, a categorical draw given `num_samples` and `shape`
 together, a normal draw whose array mean does not broadcast to its shape, a gradient with respect to position 0, a
 compile mode outside `MLX_COMPILE_MODES`, a causal attention given a mask, a rotary embedding given one offset for two
@@ -361,6 +367,18 @@ solves at the grid rotations about its planted one, its joint solve, or three vi
 the lockstep rounds. `form=graph|fused` selects the shift solve's form (the others are refused a fused form). `mode=agree`
 judges the solves that have a planted pose (the planted rotation's candidate of the shift, the particle's own reference of the view) within the sum of the
 two routes' recovery bounds, and prints the others.
+
+### CUDA exception 40
+
+Affected MLX: 0.32.4.
+Upstream fix: 0.32.5, [PR 4568](https://github.com/ml-explore/mlx/pull/4568), source-confirmed.
+Local status: pending validation.
+
+The `fast` assertion `a negative integer parameter compiles` fails on the pinned CUDA build because
+negative template arguments enter an invalid kernel name. Retain `CUDA_EXPECTED` until the assertion
+passes on Blackwell against the upgraded dependency; then remove both the expected-failure row and
+`XFAIL_LEDGER` entry together. No CUDA pass against 0.32.5 has been observed. The number is the historical
+upstream question ID; this policy owns its lifecycle, independently of the Apple questions document.
 
 ## 2. What a test is
 

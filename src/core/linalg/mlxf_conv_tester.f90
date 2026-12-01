@@ -1,16 +1,15 @@
 !@descr: the convolutions and transposed convolutions over one to three spatial dimensions against direct real64 sums in Fortran's layout
-! Seeded float32 inputs and kernels on every device (MLX computes a float64 convolution in float32 when its
-! options allow, and refuses it otherwise). The references are written
+! Seeded float32 inputs and kernels on every device; the binding rejects float64 operands. The references are written
 ! over Fortran subscripts (channels, W, H, D, batch): a correlation as a sum over the kernel at each output
 ! position, a transposed convolution as every input element spread over the output, so that neither repeats how
 ! MLX computes them. Stride, padding and dilation differ between the spatial dimensions, so that options given in
 ! another order give another shape or other values. A result is judged by its largest error relative to
 ! max(1, the same sum of magnitudes).
 module mlxf_conv_tester
-use, intrinsic :: iso_fortran_env, only: real64
+use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,            only: mlx_array, mlx_set_default_device, mlx_default_device, reshape, mlx_conv_spec, mlx_conv1d, &
                            mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d, &
-                           mlx_conv_transpose3d
+                           mlx_conv_transpose3d, mlx_from, mlx_to
 use mlxf_test_utils, only: assert_true, test_devices, device_name, judge_error, find_tolerance, family_seeds, &
                            seeded_uniform, seeded_array, shaped_error
 use mlxf_test_defs,  only: ELEM_CEILING, CONV_TOLERANCES, elem_tolerance
@@ -40,6 +39,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_conv_identity
             call test_conv1d
             call test_conv2d
             call test_conv3d
@@ -50,6 +50,20 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_conv_tests
+
+    ! converting the host input explicitly permits a float32 identity convolution on either device
+    subroutine test_conv_identity
+        type(mlx_array) :: a, w, r
+        real(real64)    :: x(1, 4, 1)
+        real(real32)    :: got(1, 4, 1)
+        write(*,'(a)') 'test_conv_identity'
+        x(1, :, 1) = [1._real64+2._real64**(-30), -2._real64, 0._real64, 4._real64]
+        a = mlx_from(real(x, real32))
+        w = mlx_from(reshape([1._real32], [1, 1, 1]))
+        r = mlx_conv1d(a, w)
+        call mlx_to(got, r)
+        call assert_true(all(abs(got-real(x, real32)) <= 0._real32), 'explicit float32 identity convolution preserves its input')
+    end subroutine test_conv_identity
 
     ! the largest error of a function's forms against its frozen float32 tolerance
     subroutine judge( err, tol, seed )

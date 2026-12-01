@@ -12,7 +12,7 @@ use mlxf_c_signatures, only: mlxc_conv1d_op, mlxc_conv2d_op, mlxc_conv3d_op, mlx
                              mlxc_conv_transpose1d_op, mlxc_conv_transpose2d_op, mlxc_conv_transpose3d_op
 use mlxf_c_stream,     only: mlxc_stream_free
 use mlxf_c_types,      only: mlxc_array, mlxc_stream
-use mlxf_defs,         only: mlx_conv_spec
+use mlxf_defs,         only: mlx_conv_spec, MLX_DTYPES
 use mlxf_array,        only: mlx_array, mlxf_handle, mlxf_adopt
 use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
 use mlxf_error,        only: mlxf_check, mlxf_fail
@@ -328,6 +328,10 @@ contains
         character(len=*), intent(in)  :: proc
         h(1) = mlxf_handle(a(1), proc)
         h(2) = mlxf_handle(a(2), proc)
+        if( a(1)%kind() == MLX_DTYPES%float64 ) &
+            &call mlxf_fail(proc, 'float64 input is unsupported; convert explicitly to float32')
+        if( a(2)%kind() == MLX_DTYPES%float64 ) &
+            &call mlxf_fail(proc, 'float64 kernels are unsupported; convert explicitly to float32')
         if( groups < 1 ) call mlxf_fail(proc, 'groups must be at least 1')
         if( n < 1 .or. n > 3 ) call mlxf_fail(proc, 'a convolution has one to three spatial dimensions: an input of rank 3 to 5')
         if( a(1)%ndim() /= n+2 ) call mlxf_fail(proc, 'the input needs the rank (channels, the spatial dimensions, batch)')

@@ -34,7 +34,7 @@ type :: test_suite_result
     real                  :: seconds   = 0.
 end type test_suite_result
 
-! question: above 0 for a failure the CUDA session expects, the question to the MLX team that owns it
+! question: above 0 for a failure the CUDA session expects, the stable upstream exception ID in the test policy
 type :: test_failure
     character(len=MSGLEN) :: suite    = ''
     character(len=MSGLEN) :: message  = ''
@@ -531,7 +531,7 @@ contains
         failure%message = trim(message)
         if( passed )then
             write(failure%message,'(A,I0,A)') trim(message)//': passes on CUDA, delete its line of CUDA_EXPECTED '// &
-                &'(MLX question ', failure%question, ')'
+                &'(MLX exception ', failure%question, ')'
             failure%question = 0
         endif
         if( failure%question == 0 )then
@@ -539,7 +539,7 @@ contains
             if( active_suite > 0 ) suites(active_suite)%failures = suites(active_suite)%failures + 1
             write(output_unit,'(A)') 'FAIL: '//trim(failure%message)
         else
-            write(output_unit,'(A,I0,A)') 'EXPECTED ON CUDA: '//trim(failure%message)//' (MLX question ', &
+            write(output_unit,'(A,I0,A)') 'EXPECTED ON CUDA: '//trim(failure%message)//' (MLX exception ', &
                 &failure%question, ')'
         endif
         if( allocated(failures) )then
@@ -609,7 +609,7 @@ contains
             do i = 1, size(failures)
                 if( failures(i)%question == 0 ) cycle
                 write(output_unit,'(A,I0,A)') '  ['//trim(failures(i)%suite)//'] '//trim(failures(i)%message)// &
-                    &' (MLX question ', failures(i)%question, ')'
+                    &' (MLX exception ', failures(i)%question, ')'
             enddo
         endif
         write(output_unit,'(A)') '======================================='

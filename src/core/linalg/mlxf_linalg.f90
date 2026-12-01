@@ -17,6 +17,7 @@ use mlxf_c_signatures, only: mlxc_addmm_op, mlxc_einsum_op, mlxc_gather_mm_op, m
 use mlxf_c_stream,     only: mlxc_stream_free
 use mlxf_c_types,      only: mlxc_array, mlxc_optional_float, mlxc_stream, mlxc_vector_array
 use mlxf_c_vector,     only: mlxc_vector_array_free
+use mlxf_defs,         only: MLX_DTYPES
 use mlxf_array,        only: mlx_array, mlx_is_live, mlxf_handle, mlxf_is_empty, mlxf_vector_of, mlxf_adopt
 use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
 use mlxf_error,        only: mlxf_fail, mlxf_check
@@ -299,6 +300,9 @@ contains
         type(mlx_array), intent(in)           :: a
         real(real32),    optional, intent(in) :: scale
         type(mlx_array) :: r
+        call mlxf_enter('mlx_hadamard_transform')
+        if( a%kind() == MLX_DTYPES%float64 ) &
+            &call mlxf_fail('mlx_hadamard_transform', 'float64 input is unsupported; convert explicitly to float32')
         call mlxf_optional_float_op(r, mlxc_hadamard_transform, a, 'mlx_hadamard_transform', option=scale)
     end function mlx_hadamard_transform
 

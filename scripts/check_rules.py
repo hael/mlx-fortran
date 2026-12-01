@@ -186,7 +186,7 @@ Rules:
   xfail      the failures a CUDA session expects (CUDA_EXPECTED of mlxf_test_defs, which the test library
              counts apart on a CUDA build) may only shrink: every line is written
              expected_failure('<suite>', '<message>', <question>), is in XFAIL_LEDGER with the same question,
-             names a numbered question of doc/collaboration/apple_questions.md whose status is open, and has
+             names a versioned exception in doc/policies/test_environment_policy.md awaiting local validation, and has
              its message in a tester; an entry of XFAIL_LEDGER no line has is deleted. CUDA_EXPECTED is named
              by mlxf_test_defs and mlxf_test_utils alone
 
@@ -319,15 +319,15 @@ SEAM_LEDGER = 'scripts/toy_seam.txt'
 SEAM_CLASSES = ('host', 'glue', 'device', 'pending')
 # the pending lines of the seam ledger; may only shrink
 SEAM_PENDING = 0
-# the failures a CUDA session expects (rule xfail): suite and message, with the question to the MLX team that
+# the failures a CUDA session expects (rule xfail): suite and message, with the stable upstream exception ID that
 # owns the defect; may only shrink, and only a defect of MLX enters, never a rounding miss of the library
 XFAIL_LEDGER = {('fast', 'a negative integer parameter compiles'): 40}
 XFAIL_USER = 'src/test/framework/mlxf_test_utils.f90'
-XFAIL_QUESTIONS = 'doc/collaboration/apple_questions.md'
+XFAIL_RECORDS = 'doc/policies/test_environment_policy.md'
 XFAIL_ENTRY = re.compile(r"\bexpected_failure\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)\s*\)")
 XFAIL_CONSTRUCTOR = re.compile(r'\bexpected_failure\s*\(')
 XFAIL_NAME = re.compile(r'\bCUDA_EXPECTED\b')
-XFAIL_QUESTION = re.compile(r'(?m)^(\d+)\. \*\*')
+XFAIL_RECORD = re.compile(r'(?m)^### CUDA exception (\d+)\s*$')
 # the module of the opaque type: a host module every class may import, a device module included
 SEAM_OPAQUE = 'mlxf_toy_device_work'
 # the suffix of a glue submodule and of its procedures, and the definition its body stands under
@@ -1993,27 +1993,32 @@ def check_xfail(root, files, out):
     if len(entries) != len(XFAIL_CONSTRUCTOR.findall(code)) or len(set(e[:2] for e in entries)) != len(entries):
         out.append("%s: xfail: every line of CUDA_EXPECTED is written expected_failure('<suite>', '<message>', "
                    "<question>), once" % TEST_DEFS)
-    questions = read(root, XFAIL_QUESTIONS)
-    heads = [(int(m.group(1)), m.start()) for m in XFAIL_QUESTION.finditer(questions)]
+    records = read(root, XFAIL_RECORDS)
+    heads = [(int(m.group(1)), m.start()) for m in XFAIL_RECORD.finditer(records)]
     testers = [read(root, rel) for rel in files if rel.endswith('_tester.f90')]
     for suite, message, q in entries:
-        name = '[%s] %s (question %d)' % (suite, message, q)
+        name = '[%s] %s (exception %d)' % (suite, message, q)
         if XFAIL_LEDGER.get((suite, message)) != q:
             out.append('%s: xfail: %s is not in XFAIL_LEDGER: the expected failures may only shrink, and only a '
-                       'defect of MLX with its question enters' % (TEST_DEFS, name))
+                       'defect of MLX with its versioned record enters' % (TEST_DEFS, name))
         at = [k for k, (n, _) in enumerate(heads) if n == q]
-        if not at:
-            out.append('%s: xfail: %s: no question %d in %s' % (TEST_DEFS, name, q, XFAIL_QUESTIONS))
+        if len(at) != 1:
+            out.append('%s: xfail: %s: expected one exception %d in %s' % (TEST_DEFS, name, q, XFAIL_RECORDS))
         else:
-            ends = [start for _, start in heads if start > heads[at[0]][1]] + [len(questions)]
-            if 'Status: open' not in questions[heads[at[0]][1]:min(ends)]:
-                out.append('%s: xfail: %s: the question is not open - delete the line, or the assertion is ours '
-                           'to change' % (TEST_DEFS, name))
+            start = heads[at[0]][1]
+            ends = [m.start() for m in re.finditer(r'(?m)^#{1,3} ', records) if m.start() > start] + [len(records)]
+            record = records[start:min(ends)]
+            if not re.search(r'(?m)^Local status: pending validation\.$', record):
+                out.append('%s: xfail: %s: the exception is not pending validation - delete the line, or the '
+                           'assertion is ours to change' % (TEST_DEFS, name))
+            for field in ('Affected MLX', 'Upstream fix'):
+                if not re.search(r'(?m)^' + field + r': \S', record):
+                    out.append('%s: xfail: %s: the record needs %s' % (TEST_DEFS, name, field))
         if not any("'%s'" % message in t for t in testers):
             out.append('%s: xfail: %s: no tester has this message' % (TEST_DEFS, name))
     for (suite, message), q in sorted(XFAIL_LEDGER.items()):
         if (suite, message, q) not in entries:
-            out.append('%s: xfail: [%s] %s (question %d) is gone from CUDA_EXPECTED - delete its entry of '
+            out.append('%s: xfail: [%s] %s (exception %d) is gone from CUDA_EXPECTED - delete its entry of '
                        'XFAIL_LEDGER in scripts/check_rules.py' % (TEST_DEFS, suite, message, q))
     for rel in files:
         if rel in (TEST_DEFS, XFAIL_USER):
@@ -2121,7 +2126,7 @@ def main():
             for rel, (n, why) in sorted(ledger.items()):
                 print('ledger %-7s %-50s %3d  %s' % (name, rel, n, why))
         for (suite, message), q in sorted(XFAIL_LEDGER.items()):
-            print('ledger %-7s [%s] %s: question %d' % ('xfail', suite, message, q))
+            print('ledger %-7s [%s] %s: exception %d' % ('xfail', suite, message, q))
     for line in out:
         print('check_rules: ' + line, file=sys.stderr)
     if not out:

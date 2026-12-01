@@ -237,10 +237,14 @@ written, the skill `mlxf-modern-fortran`.
 - On the CPU device MLX computes some float64 operations in float32 (at MLX v0.32.4: `exp`, `sin`, `cos`,
   `erf`, `mlx_erfinv`, `mlx_sigmoid`, `mlx_logaddexp`, `mlx_logsumexp`, `mlx_logcumsumexp`, `mlx_softmax`, every
   FFT, and the fused layers of section 15, whose float64 results have float32 accuracy); tests hold them to
-  float32 tolerances.
+  float32 tolerances. MLX 0.32.5 fixes CPU float64 `exp`, `sin` and `cos`
+  ([PR 4789](https://github.com/ml-explore/mlx/pull/4789)); this does not establish float64 accuracy for the
+  other operations. An output dtype describes storage, not the precision of intermediate computation or
+  accumulation. Check each operation's contract and the tested dependency version.
 - On the GPU, MLX v0.32.4's float32 `expm1` loses accuracy as its argument grows: an error relative to
   `max(1, |expm1(x)|)` of about 20 float32 epsilons at x = 0.5 and 168 at x = 10, against below 1 on the CPU
-  (`doc/collaboration/apple_questions.md`, question 20; `scripts/probes/expm1_gpu_probe.c`). `mlx_expm1` is
+  (`scripts/probes/expm1_gpu_probe.c`). MLX 0.32.5 fixes this in
+  [PR 4780](https://github.com/ml-explore/mlx/pull/4780), verified on the M2 Ultra. On 0.32.4 `mlx_expm1` is
   kept; where a GPU result near 1e-5 relative is not good enough, compute it on the CPU device. CPU float64 `sqrt` meets the float64 bound
   `1e-12 * max(1, abs(sqrt(x)))` against a double-precision reference. A float64 operation built on the
   GPU stops (Metal has no float64): a guard of `object_contracts`.
@@ -332,10 +336,13 @@ written, the skill `mlxf-modern-fortran`.
   a `firstprivate` allocatable array of handles): the copies are dropped without a release and the original
   keeps its count; a compiler that finalizes them stops at the finalizer's guard instead of updating the
   registry from several threads. The caller's OpenMP code may work on data the library copied out.
-- **Precision.** Full precision is `MLX_ENABLE_TF32=0` (CTest sets it); MLX's default lets GPUs with matrix
+- **Precision.** For the pinned MLX 0.32.4, full float32 matrix multiplication is selected by
+  `MLX_ENABLE_TF32=0` (CTest sets it); MLX's default lets GPUs with matrix
   units multiply float32 at reduced precision. The library never changes it (mlx-c has no setter);
   `mlxf_runtime_description()` reports MLX's version, the default device, the GPU architecture and the
-  variable.
+  variable. This is not a guarantee about every primitive's intermediate precision. MLX 0.32.5 adds
+  runtime configuration overrides through C++/Python; the environment string alone cannot report the
+  effective setting if a process uses them. mlx-c 0.8.0 exposes neither an override nor its effective value.
 
 ## 8. Evaluation and memory
 
@@ -356,6 +363,9 @@ written, the skill `mlxf-modern-fortran`.
   `mlx_device_info_string` (`max_buffer_length`, `memory_size`, `architecture`, ...; a CUDA card reports
   `total_memory`, `free_memory`, `architecture` as `sm_XY`, `uuid`, `pci_bus_id` and no `memory_size` or
   `max_buffer_length`). On CUDA `mlx_set_wired_limit` has no effect (MLX 0.32.4 returns 0).
+  The evaluation memory limit is a guideline, not a hard process-memory cap. Cache limits govern reusable
+  buffers and wired limits govern residency; neither budgets all application allocations or other processes.
+  See the [upstream memory contract](https://github.com/ml-explore/mlx/blob/v0.32.5/mlx/memory.h).
 
 ## 9. Coming with later phases (the contract they keep)
 
@@ -387,12 +397,10 @@ written, the skill `mlxf-modern-fortran`.
   no bound outside 1 through extent is admitted to make an empty slice, which the bounds check would lose. `mlx_take_along_dim(a,indices,dim)` takes integer one-based indices of compatible
   rank and shape and shifts them inside the graph. It does not check index values for the Fortran
   range: index 0 becomes MLX index -1 and wraps to the last element of the selected dimension.
-  Callers needing strict bounds must validate indices before constructing the graph. **An index outside
-  the array reads outside its buffer** (MLX 0.32.4, measured with `mlx_take` on five values): on the GPU it
-  returns 0 with status 0 (6 to 100000000, -5); on the CPU 6 to 10000 return 0, while 1000000 returned
-  another value (8.9e11) or ended the process (SIGSEGV), and -5 and 100000000 ended it (SIGBUS, SIGSEGV), from
-  run to run. No status reports it. Indices from outside the program are checked before they reach any
-  index-taking operation (`doc/collaboration/apple_questions.md`, question 35), with the explicit check below.
+  Callers needing strict bounds must validate indices before constructing the graph. MLX explicitly
+  [leaves out-of-bounds indexing undefined](https://ml-explore.github.io/mlx/build/html/usage/indexing.html):
+  neither a returned value nor a status can be relied on. Indices from outside the program are checked
+  before they reach any index-taking operation, with the explicit check below.
 - **`call mlx_check_indices(indices, extent, status)`** and **`call mlx_check_indices(indices, extent, size,
   status)`** check an integer array of one-based values (any integer kind, signed or unsigned, any shape)
   against a caller-supplied extent: every value `1 <= i <= extent` (elements), or every slab start
@@ -511,8 +519,11 @@ written, the skill `mlxf-modern-fortran`.
 - **Sorting**: `mlx_sort(a[,dim])`, `mlx_argsort(a[,dim])`, `mlx_partition(a,kth[,dim])`,
   `mlx_argpartition(a,kth[,dim])`, `mlx_topk(a,k[,dim])`. `kth` is the one-based sorted position put in
   place (below 1 stops, as a cut position of `mlx_split` below 1 does); positions returned are one-based int32. `mlx_topk` returns the k largest values (MLX returns no
-  positions), in no defined order. `mlx_argsort` kept equal elements in their original order in every test
-  on both devices (lines of 3 to 5 elements with ties); MLX documents no stability, so do not rely on it.
+  positions), in no defined order. MLX documents
+  [stable argsort](https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.argsort.html):
+  equal elements retain their original order. This does not extend to
+  [argpartition](https://ml-explore.github.io/mlx/build/html/python/_autosummary/mlx.core.argpartition.html),
+  whose partitions have no defined order or lower-index membership guarantee at a tied boundary.
 - **Shape**: `mlx_squeeze(a[,dim])`/`(a,dims)`, `mlx_expand_dims(a,dim)`/`(a,dims)` (positions in the
   result), `mlx_flatten(a[,start_dim,end_dim])` (merges the dimensions in array element order),
   `mlx_unflatten(a,dim,shape)`, `mlx_broadcast_to(a,shape)`, `mlx_tile(a,reps)` (one repetition count per
@@ -638,8 +649,9 @@ written, the skill `mlxf-modern-fortran`.
     every term for MLX and always names the result (MLX's own default would read in reverse order).
   - `mlx_hadamard_transform(a[,scale])` is the Walsh-Hadamard transform along dimension 1, whose extent n is a
     power of two, times `scale` (real32; `1/sqrt(n)` by default, its own inverse).
-  - MLX v0.32.4 evaluates the Hadamard transform in float32 only: on a float64 array the graph builds and the
-    evaluation fails with a status ("[hadamard] Unsupported type"). The others are float64 on the CPU. The
+  - `mlx_hadamard_transform` rejects float64 input before calling MLX; convert explicitly to float32 if
+    that precision is suitable. MLX 0.32.4 and 0.32.5 otherwise defer the unsupported-type error until
+    evaluation. The other products support float64 on the CPU. The
     tests (`linalg_products`) judge an element by its error relative to `max(1,` the same product of the
     magnitudes`)` against real64 loops, at 4 epsilons of the result kind.
 - **Matrices: factorisations, inverses, determinants, eigenvalues and solvers.** A Fortran matrix is
@@ -714,15 +726,15 @@ written, the skill `mlxf-modern-fortran`.
   - A transposed convolution adds `input(:, w, n) * weight(:, k, o)` to output element
     `(w-1)*stride - padding + (k-1)*dilation + 1`; the output's extent is
     `(W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding`. This holds for a padding up to
-    `dilation*(kW-1)`: beyond it MLX v0.32.4 returns a shorter result (question 23 of
-    `doc/collaboration/apple_questions.md`).
+    `dilation*(kW-1)`: beyond it MLX v0.32.4 returns a shorter result. This upstream defect is fixed in
+    0.32.5 ([PR 4688](https://github.com/ml-explore/mlx/pull/4688)), verified on M2 CPU and Metal.
   - A field a function does not take stops (`padding_hi`, `input_dilation` and `flip` outside
     `mlx_conv_general`, `output_padding` outside the transposed ones), as does a list of another length and
     `groups` below 1. MLX takes groups in one and two spatial dimensions only.
-  - MLX v0.32.4 computes a convolution in float32. A float64 one is computed in float32 on the CPU when
-    neither the kernels nor the input are dilated (and, beyond one dimension, there is one group), and fails
-    the evaluation with a status otherwise ("[Convolution::eval] got unsupported data type"): convert to
-    float32. The tests (`conv`) judge float32 results against direct real64 sums, relative to `max(1,` the sum
+  - Every convolution wrapper rejects a float64 input or kernel operand before calling MLX, including
+    mixed-dtype operands. Convert explicitly to float32 if that precision is suitable. MLX 0.32.4 and 0.32.5
+    otherwise either silently compute in float32 or reject the dtype during evaluation, depending on the
+    options. The tests (`conv`) judge float32 results against direct real64 sums, relative to `max(1,` the sum
     of magnitudes`)`, at 4 float32 epsilons on both devices.
 - `mlx_fft`, `mlx_ifft`, `mlx_rfft`, `mlx_irfft` take `(a,dim[,n,norm])`; `mlx_fft2` and `mlx_ifft2`
   take `(a,dims[,n,norm])` with two dimensions and, when supplied, two lengths paired with those
@@ -734,6 +746,10 @@ written, the skill `mlxf-modern-fortran`.
   Every FFT wrapper rejects a `norm` outside these three `MLX_FFT_NORMS` values before calling mlx-c.
   `rfft` stores `floor(n/2)+1` complex values. MLX transforms use float32/complex64 even for CPU float64
   input, so the FFT tests use the documented float32 norm bound against independent double DFTs.
+  A batch-wide norm bound does not establish accuracy for each signal separately. In Metal MLX 0.32.5,
+  batched IRFFT can contaminate weak or zero signals with rounding from stronger batch members
+  ([reproducer, question 42](../collaboration/apple_questions.md)). This remains an upstream limitation;
+  dtype conversion alone does not remedy it.
 - **Transforms over several dimensions.** `mlx_fftn(a[,dims,n,norm])` and `mlx_ifftn(a[,dims,n,norm])`
   transform the listed dimensions, every dimension when `dims` is absent, and treat the others as batches.
   `n` gives one length per transformed dimension, paired with `dims` in its order (with dimensions 1 to rank

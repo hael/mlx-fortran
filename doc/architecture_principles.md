@@ -17,6 +17,13 @@ project ownership, streaming, consoles and campaigns (SIMPLE's `ui -> exec -> co
 XEMA's `argv -> spec -> commander -> request -> service` flow) have no object here and are not imported. What
 is imported is how Fortran is written, built, tested, checked, documented and handed over.
 
+**Mac and NVIDIA share the implementation strategy** (owner, 2026-11-30, confirming the roadmap's decision
+19). The purpose is one maintainable scientific implementation through MLX, with Metal/CUDA kernel
+implementations and the platform plumbing they require. Improvements outside kernels apply to both backends;
+NVIDIA-specific pipeline optimization is not a separate development track. The living rules, numerical
+contract and validation requirements are in the
+[backend consistency policy](policies/backend_consistency_policy.md).
+
 ## 2. Modules, types and lifecycle
 
 - **Adopt (both): naming and files.** Modules `mlxf_<x>`, file name equals module name, one module or

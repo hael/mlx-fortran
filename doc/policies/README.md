@@ -6,6 +6,7 @@ Where each house rule came from (SIMPLE, XEMA, or new here) is `doc/architecture
 
 | policy | what it rules |
 | --- | --- |
+| [backend_consistency_policy.md](backend_consistency_policy.md) | the shared Mac/NVIDIA implementation strategy, permitted kernel and platform differences, numerical consistency and validation |
 | `compile_time_policy.md` | one target, no per-file flags, lean imports, the one re-export module |
 | `test_environment_policy.md` | what a test is, the fast gate, devices, testers |
 | `toy_example_policy.md` | how test-only code that stands for SIMPLE code mirrors SIMPLE's classes, names, data and layering |

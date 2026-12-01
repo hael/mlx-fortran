@@ -63,11 +63,11 @@ admission rules; `doc/architecture_principles.md`, section 7).
   (scatter-add) sum in an order that changes from run to run. float64 exists on the CPU device only.
 - CTest runs with `MLX_ENABLE_TF32=0`: full float32 matrix products.
 - An assertion that fails on a CUDA build for a defect of MLX is listed, never loosened or skipped: one line of
-  `CUDA_EXPECTED` in `mlxf_test_defs.f90` (suite, message, the numbered question of
-  `doc/collaboration/apple_questions.md` that owns it) and its entry in `XFAIL_LEDGER` of
+  `CUDA_EXPECTED` in `mlxf_test_defs.f90` (suite, message, the stable exception number in
+  `doc/policies/test_environment_policy.md`) and its entry in `XFAIL_LEDGER` of
   `scripts/check_rules.py` (rule `xfail`). On a CUDA build its failure is printed as `EXPECTED ON CUDA` and not
   counted, and its passing fails until the line is deleted; Metal and CPU-only sessions are unchanged. A line
-  enters only with an open question and the maintainer's word; a rounding miss of the library never does. The
+  enters only with a versioned upstream defect record and the maintainer's word; a rounding miss of the library never does. The
   list only shrinks, and a message in it is not reworded without its line.
 
 ## Where it goes

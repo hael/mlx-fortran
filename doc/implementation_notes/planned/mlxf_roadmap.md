@@ -138,9 +138,12 @@ without a dimension, `mlx_gather` and the `mlx_scatter` family.
   delivered. Its Phase 5, the combined validation after parity Phase 3, closes with rank 1a.
 - **The record's wording.** The milestone report and the fusing note judged the maps as GPU against 30
   cores. Decision 3 restates them as capacity. Done with the rulings.
-- **The Apple questions** (`doc/collaboration/apple_questions.md`: 20 entries, all open, none sent). The M5
-  run answers part of questions 9 to 11. The kernel families add at least two: how several processes share
-  one GPU, and how custom kernels handle threadgroup memory and atomics.
+- **The Apple questions** ([document](../../collaboration/apple_questions.md)): the 44 original items were
+  reviewed 2026-11-30 against MLX 0.32.5/current source, with targeted M2 reproductions. The outgoing document
+  now keeps four reproduced reports, the subsequent M5 RFFT question 45, outstanding mlx-c questions and
+  the IRFFT docstring correction.
+  Local remedies and remaining validation are in `mlxf_user_hardening.md`; the pinned CUDA exception is
+  owned by the test policy. Nothing was sent by the review.
 - **`CLAUDE.md`'s "Where the decisions are"** gains a line for this note (done with the rulings).
 
 ## 4. Decisions and rulings
