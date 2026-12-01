@@ -150,10 +150,11 @@ sparse lists ([K3](doc/implementation_notes/completed/mlxf_kernel_k3_report.md))
 strategies (the best pair, the best peaks, the hill climb) under the correlation or the Euclidean objective on the
 host and on the GPU in graph form ([K7](doc/implementation_notes/completed/mlxf_kernel_k7_report.md)). Its continuous refinement, SIMPLE's shift, joint and
 view solves on polar sections cut from the Cartesian references, runs on the host and on the GPU in lockstep rounds;
-at three processes of ten threads the host route is faster than the shared GPU (measured with one tile size for the
-three solves; the shift and joint solves' device passes are 2 to 2.5 times faster with a larger one), and one fused
-kernel, of the shift evaluation, is kept ([K9](doc/implementation_notes/completed/mlxf_kernel_k9a_report.md),
-[Part B](doc/implementation_notes/completed/mlxf_kernel_k9b_report.md)). For NVIDIA's GPUs the build, a
+each solve and form at its own tile; at three processes of ten threads the host route is faster than the shared GPU's
+graph form, and with the two fused kernels, of the shift evaluation and of the cut, kept, the GPU is faster than the host
+only for the view solve at box 160 ([K9](doc/implementation_notes/completed/mlxf_kernel_k9a_report.md),
+[Part B](doc/implementation_notes/completed/mlxf_kernel_k9b_report.md),
+[Part C](doc/implementation_notes/completed/mlxf_kernel_k9c_report.md)). For NVIDIA's GPUs the build, a
 backend query, one kernel type for Metal and CUDA sources and a measurement session were prepared on Linux without a
 GPU ([report](doc/implementation_notes/completed/mlxf_cuda_report.md)), and the library, its suite, the kernels and
 the workflow benchmark have run on one Blackwell card

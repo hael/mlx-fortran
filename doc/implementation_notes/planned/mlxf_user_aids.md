@@ -2,7 +2,7 @@
 
 Status, 2026-11-30: drafted on the maintainer's word ("Happy to plan 1-6 [...] Yes, draft the plan") and **ruled as
 recommended by him the same day ("Rule as recommended"); not launched.** One run, `mlxf_user_aids`, on the M5 Ultra. It is prepared and launched only after K9 Part C
-([`mlxf_kernel_k9c.md`](mlxf_kernel_k9c.md)) is read and committed: one project per machine. Until then this file is
+([`mlxf_kernel_k9c.md`](../completed/mlxf_kernel_k9c.md)) is read and committed: one project per machine. Until then this file is
 the whole of it: no run folder, no row in the roadmap, no entry in the history (section 4).
 
 Base: the commit that holds K9 Part C's result and this plan; Phase 0 records its hash. The premises below were

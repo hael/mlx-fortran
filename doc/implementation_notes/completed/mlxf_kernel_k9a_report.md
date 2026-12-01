@@ -1,6 +1,6 @@
 # K9, Part A: the polar continuous solve's oracle and host route (run `mlxf_kernel_k9a`)
 
-Report of the run that carried out Part A of [the plan](../planned/mlxf_kernel_k9.md), Phases 0 to 5, on the M5
+Report of the run that carried out Part A of [the plan](mlxf_kernel_k9.md), Phases 0 to 5, on the M5
 Ultra, 2026-11-30, from base `332c642`. The plan's Progress section holds the detail of every phase; this report is
 what the hold reads. Nothing is committed: each phase's change is in
 `~/agent_runs/mlxf_kernel_k9a/review/phase_N.diff`, and the logs are under

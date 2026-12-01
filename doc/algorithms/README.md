@@ -266,12 +266,13 @@ In full: [the CPU and the GPU, side by side](13_cpu_and_gpu.md).
 SIMPLE's shift, joint and view solves cut a section from the Cartesian reference, resample it on the particle's polar
 grid and solve for two, three or five unknowns with a damped Gauss-Newton step. The toys run them on the host, one
 solve a thread, and on the GPU in lockstep rounds: the evaluations of every active solve of a batch go to the device
-together, in tiles of 16, and the host finishes each objective, gradient and matrix in double and answers every solve.
-The rounds are bound by launches, and for the view solve by the cut (86 % of a round). At three processes of ten
-threads the host route is faster than the shared GPU at every size measured, by 1.7 to 33 times. One kernel is kept,
-the shift evaluation's (1.6 to 1.7 times the graph form's pass); the cut's missed the 1.30 asked at one process
-(1.17) and was removed. The tile of 16 is the view solve's best; the shift and joint solves' device passes are 2.5 and
-2.0 times faster with a tile of 256, which the table does not yet have.
+together, in tiles, and the host finishes each objective, gradient and matrix in double and answers every solve.
+A tile is one launch, and each solve and form has its own (16 to 256 entries), found by running the workflow at each:
+the bits are the same at every tile, and the time differs by a factor of 2 to 6. The rounds are bound by launches, and
+for the view solve by the cut (86 % of a round of the graph form). At three processes of ten threads the host route is
+faster than the shared GPU's graph form at every size measured, by 1.1 to 14 times. Both hand-written kernels are kept,
+each at its own tile: the shift evaluation makes its pass 4.2 times (3.0 at one process) faster than the graph form's,
+the cut 3.3 times (2.7), and with them the view solve at box 160 runs 2.0 times faster than the host's.
 
 In full: [the polar continuous solve](14_polar_continuous_solve.md).
 

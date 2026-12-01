@@ -7,7 +7,8 @@
 ! the transforms of a view evaluation by FFTW's plans of its shapes; on route=device it runs the pass, then times a tile
 ! of each solve's round in its parts (the host's, the copy, the transforms, the cut, the rest), with and without the
 ! matrix, the row of the alternating shift mode and the ceilings of the two fused forms. suite=sweep times rounds of
-! growing size. suite=inframe reports, on the oracle, the objective's other definition against SIMPLE's. A key the
+! growing size; time, stages and sweep take form=graph|fused, the form of the shift and view solves' device stage (the
+! tile printed is that form's, and time and stages print the padding: entries evaluated over entries asked). suite=inframe reports, on the oracle, the objective's other definition against SIMPLE's. A key the
 ! suite does not read stops the program. Times are printed, never judged.
 module mlxf_bench_polar_solve
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
@@ -15,9 +16,10 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                       only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_irfft, mlx_default_device, &
                                       mlx_set_default_device, MLX_DEVICES
 use mlxf_test_defs,             only: POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, POLAR_CONT_MAXITS, &
-                                      POLAR_CONT_TILE, POLAR_CONT_NPOINT, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, &
-                                      polar_cont_fixture, polar_cont_solve_batch, polar_cont_round, &
-                                      oracle_polar_cont_spec, oracle_polar_cont_outcome, polar_cont_terms
+                                      POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, POLAR_CONT_NPOINT, &
+                                      POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, polar_cont_fixture, &
+                                      polar_cont_solve_batch, polar_cont_round, oracle_polar_cont_spec, &
+                                      oracle_polar_cont_outcome, polar_cont_terms
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 use mlxf_test_fftw,             only: fftw_plan, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 use mlxf_toy_polarft_calc,      only: polarft_calc
@@ -34,8 +36,8 @@ private
 public :: run_bench_polar_solve
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(5) = [character(len=72) :: 'time solve nthr nsolve seed route device', &
-    &'stages reps seed route device nthr nsolve', 'sweep solve reps seed device', 'inframe fixture seed', 'terms solve seed device']
+character(len=*), parameter :: SUITE_KEYS(5) = [character(len=72) :: 'time solve nthr nsolve seed route device form', &
+    &'stages reps seed route device nthr nsolve form', 'sweep solve reps seed device form', 'inframe fixture seed', 'terms solve seed device']
 
 character(len=*), parameter :: SOLVE_NAMES(3) = [character(len=5) :: 'shift', 'joint', 'view']
 ! a start is the planted shift displaced by this length in a direction that turns with the solve, at the planted grid
@@ -82,7 +84,7 @@ contains
         type(polar_cont_solve_batch)         :: batch
         integer(int64)                       :: nsolves, nsections, nevals
         real(real64)                         :: t0, t1
-        integer                              :: solve, nthr, nsolve, seed
+        integer                              :: solve, nthr, nsolve, seed, tile, nt
         logical                              :: l_dev
         solve  = solve_code(arg_str('solve', 'view'))
         nthr   = arg_int('nthr', 1)
@@ -104,6 +106,7 @@ contains
             call polar_cont_host_calcs(fx, nthr, pftc, cftc, cont)
         endif
         call new_search(fx, pftc, cont, obj)
+        if( l_dev .and. solve /= POLAR_CONT_SOLVES%joint ) call obj%set_eval_form(arg_str('form', 'graph') == 'fused')
         call make_batch(fx, nsolve, batch)
         t1 = wall()
         write(*,'(a,f8.2,a)') 'bench_polar_solve: the fixture and the calculators in ', t1 - t0, ' s'
@@ -116,9 +119,13 @@ contains
         t1 = wall()
         call cont%get_counts(nsolves, nsections, nevals)
         if( len(obj%message()) > 0 ) write(*,'(a)') 'bench_polar_solve: '//obj%message()
-        if( l_dev ) write(*,'(a,i0,a,i0,a,i0,a,f8.3)') 'polar_solve time device tile=', POLAR_CONT_TILE, ' rounds=', &
-            &maxval(batch%nevals), ' tiles=', tiles_of(batch%nevals), ' entries_per_tile=', real(sum(batch%nevals), real64) / &
-            &real(max(1, tiles_of(batch%nevals)), real64)
+        if( l_dev )then
+            tile = eval_tile(solve, arg_str('form', 'graph') == 'fused')
+            nt   = tiles_of(batch%nevals, tile)
+            write(*,'(a,i0,a,i0,a,i0,a,f8.3,a,f8.3)') 'polar_solve time device tile=', tile, ' rounds=', maxval(batch%nevals), &
+                &' tiles=', nt, ' entries_per_tile=', real(sum(batch%nevals), real64) / real(max(1, nt), real64), &
+                &' padding=', real(nt, real64) * real(tile, real64) / real(sum(batch%nevals), real64)
+        endif
         write(*,'(a,a,a,i0,a,i0,a,f10.4,a,f12.2,a,f8.3,a,i0,a,f8.3)') 'polar_solve time solve=', &
             &trim(SOLVE_NAMES(solve)), ' nthr=', nthr, ' nsolve=', nsolve, ' seconds=', t1 - t0, ' solves_per_s=', &
             &real(nsolve, real64) / (t1 - t0), ' evals_per_solve=', real(sum(batch%nevals), real64) / real(nsolve, real64), &
@@ -362,14 +369,22 @@ contains
 
     ! the tiles a lockstep batch took: round r holds the solves that made at least r evaluations (the start's is the
     ! first), its tiles are those entries by the tile's size, rounded up
-    integer function tiles_of( nevals ) result(nt)
-        integer, intent(in) :: nevals(:)
+    integer function tiles_of( nevals, tile ) result(nt)
+        integer, intent(in) :: nevals(:), tile
         integer :: r
         nt = 0
         do r = 1, maxval(nevals)
-            nt = nt + (count(nevals >= r) + POLAR_CONT_TILE - 1) / POLAR_CONT_TILE
+            nt = nt + (count(nevals >= r) + tile - 1) / tile
         end do
     end function tiles_of
+
+    ! the tile of a solve's form: the fused form's (the joint solve has none) or the graph's
+    integer function eval_tile( solve, fused ) result(tile)
+        integer, intent(in) :: solve
+        logical, intent(in) :: fused
+        tile = POLAR_CONT_TILE_GRAPH(solve)
+        if( fused .and. solve /= POLAR_CONT_SOLVES%joint ) tile = POLAR_CONT_TILE_FUSED(solve)
+    end function eval_tile
 
     ! a round of n entries of fx's solve at the evaluation points about the planted poses
     subroutine make_round( fx, n, want_curv, rnd )
@@ -562,11 +577,12 @@ contains
         type(polar_cont_round)          :: rnd
         real(real64)                    :: tpass, t0, tt(2), th, tc, tf(2), tcut, tdev, trow, tsh
         integer                         :: reps, seed, nthr, nsolve, solve, tile, nk, np, nt, m, nser, nsum
+        logical                         :: l_fused
         reps   = arg_int('reps', 20)
         seed   = arg_int('seed', 1)
         nthr   = arg_int('nthr', 1)
         nsolve = arg_int('nsolve', 1920)
-        tile   = POLAR_CONT_TILE
+        l_fused = arg_str('form', 'graph') == 'fused'
         call select_device
         !$ call omp_set_num_threads(nthr)
         tsh = 0._real64
@@ -575,9 +591,11 @@ contains
             call prob%kill()
             call polar_cont_device_calcs(fx, pftc, cftc, cont)
             call new_search(fx, pftc, cont, obj)
+            call obj%set_eval_form(l_fused .and. solve /= POLAR_CONT_SOLVES%joint)
             call make_batch(fx, nsolve, batch)
-            nk = fx%kfromto(2) - fx%kfromto(1) + 1
-            np = fx%pftsz
+            nk   = fx%kfromto(2) - fx%kfromto(1) + 1
+            np   = fx%pftsz
+            tile = eval_tile(solve, l_fused)
             ! the pass: one batch of nsolve solves in lockstep (a first pass of the same size warms the kernels)
             t0 = wall()
             if( solve == POLAR_CONT_SOLVES%shift )then
@@ -586,12 +604,14 @@ contains
                 call obj%minimize_joint_batch(batch, nthr)
             endif
             tpass = wall() - t0
-            nt = tiles_of(batch%nevals)
-            write(*,'(a,a,a,i0,a,f10.4,a,i0,a,i0,a,i0)') 'polar_solve device pass solve=', trim(SOLVE_NAMES(solve)), &
-                &' nsolve=', nsolve, ' seconds=', tpass, ' rounds=', maxval(batch%nevals), ' tiles=', nt, ' tile=', tile
+            nt = tiles_of(batch%nevals, tile)
+            write(*,'(a,a,a,i0,a,f10.4,a,i0,a,i0,a,i0,a,f8.3)') 'polar_solve device pass solve=', trim(SOLVE_NAMES(solve)), &
+                &' nsolve=', nsolve, ' seconds=', tpass, ' rounds=', maxval(batch%nevals), ' tiles=', nt, ' tile=', tile, &
+                &' padding=', real(nt, real64) * real(tile, real64) / real(sum(batch%nevals), real64)
             ! one tile of the solve, without and with the matrix
             do m = 1, 2
                 call make_round(fx, tile, m == 2, rnd)
+                rnd%fused = l_fused .and. solve /= POLAR_CONT_SOLVES%joint
                 tt(m) = round_seconds(pftc, cont, rnd, reps)
                 th    = host_seconds(pftc, rnd, reps)
                 nser  = merge(5, merge(3, 0, solve == POLAR_CONT_SOLVES%joint), solve == POLAR_CONT_SOLVES%view)
@@ -632,7 +652,7 @@ contains
             call pftc%kill()
             call cftc%kill()
         end do
-        trow = row_seconds(np, tile, reps)
+        trow = row_seconds(np, eval_tile(POLAR_CONT_SOLVES%shift, l_fused), reps)
         write(*,'(a,es11.4,a,es11.4,a,f8.3)') 'polar_solve device alternating shift row of a tile (s), a shift evaluation of a '// &
             &'tile without the matrix (s): ', trow, ' ', tsh, '  ratio ', trow / max(1.e-12_real64, tsh)
     end subroutine bench_stages_device
@@ -655,7 +675,7 @@ contains
         call select_device
         fx = polar_cont_bench_fixture(prob, solve, seed)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
-        do form = 1, merge(2, 1, solve == POLAR_CONT_SOLVES%shift)
+        do form = 1, 2
             rnd%fused = form == 2
             call polar_cont_round_terms(fx, pftc, cont, rnd, td)
             call polar_cont_compare_terms(fx, prob, td, err)
@@ -669,7 +689,7 @@ contains
     end subroutine bench_terms
 
     ! rounds of growing size of each solve's evaluation without and with the matrix at the bench fixture: the seconds a
-    ! round and an entry take (the round is evaluated in tiles of POLAR_CONT_TILE, the last padded)
+    ! round and an entry take (the round is evaluated in tiles of the solve's graph tile, the last padded)
     subroutine bench_sweep
         type(oracle_polar_cont)            :: prob
         type(polar_cont_fixture)           :: fx
@@ -691,9 +711,10 @@ contains
             n = SIZES(k)
             do m = 1, 2
                 call make_round(fx, n, m == 2, rnd)
+                rnd%fused = arg_str('form', 'graph') == 'fused' .and. solve /= POLAR_CONT_SOLVES%joint
                 t = round_seconds(pftc, cont, rnd, reps)
                 write(*,'(a,a,a,i0,a,i0,a,l1,a,es11.4,a,es11.4)') 'polar_solve sweep solve=', trim(SOLVE_NAMES(solve)), &
-                    &' tile=', POLAR_CONT_TILE, ' entries=', n, ' matrix=', m == 2, ' round_s=', t, ' per_entry_s=', &
+                    &' tile=', eval_tile(solve, rnd%fused), ' entries=', n, ' matrix=', m == 2, ' round_s=', t, ' per_entry_s=', &
                     &t / real(n, real64)
             end do
         end do

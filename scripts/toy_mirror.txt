@@ -185,6 +185,8 @@ mlxf_toy_polarft_workspace polarft_workspace%cont_locations addition the Cartesi
 mlxf_toy_polarft_workspace polarft_workspace%eval_shift addition the shift solve's loss, gradient and matrix sums of a tile of entries (gen_shift_curv_for_rot_8_aln's device form)
 mlxf_toy_polarft_workspace polarft_workspace%eval_joint addition the joint solve's series coefficients and matrix sums of a tile of entries (gen_raw_euclid_grad_at_angle and gen_joint_curv_at_angle's device form)
 mlxf_toy_polarft_workspace polarft_workspace%eval_view addition the view solve's series coefficients and matrix sums of a tile of entries from their gathered sections (gen_sect_euclid_grad_at_angle's device form)
+mlxf_toy_polarft_workspace polarft_workspace%eval_view_sd addition the view solve's series and sums from sections however cut (the graph's gather or the fused cut)
+mlxf_toy_polarft_workspace polarft_workspace%cont_cut_inputs addition the frames and sample coordinates the fused cut reads
 mlxf_toy_polarft_workspace polarft_workspace%eval_shift_fused addition the shift solve's tile by one kernel (gen_shift_curv_for_rot_8_aln's device form, fused)
 mlxf_toy_polarft_workspace polarft_workspace%message addition inquiry: the reason of the last refusal or failure
 mlxf_toy_polarft_workspace polarft_workspace%stage_seconds addition inquiry: the profiled stages' accumulated seconds
@@ -367,6 +369,8 @@ mlxf_toy_cartft_workspace cartft_workspace%set_ref addition the padded weighted 
 mlxf_toy_cartft_workspace cartft_workspace%upload addition the batch's packed slots and pixel table uploaded at the first evaluation after a set_ptcl
 mlxf_toy_cartft_workspace cartft_workspace%evaluate addition the partials of a batch's sums, tile by tile of entries, in the graph form
 mlxf_toy_cartft_workspace cartft_workspace%gather_batch addition the references of a batch's entries gathered at many positions in one graph, with the three derivatives, at the padded coordinates (gather_ref's device half, batched)
+mlxf_toy_cartft_workspace cartft_workspace%cut_fused addition the polar sections of a tile's entries cut by one kernel on the Cartesian references (gather_ref's device half, fused)
+mlxf_toy_cartft_workspace cartft_workspace%set_cut_refusal addition the polar cut's kernel built from a source MLX refuses, the fallback's test
 mlxf_toy_cartft_workspace cartft_workspace%predict addition the unweighted prediction of one pose on the given pixels (predict's device half)
 mlxf_toy_cartft_workspace cartft_workspace%set_form addition the evaluation's form, the fused one refused off the GPU
 mlxf_toy_cartft_workspace cartft_workspace%set_kernel addition the fused launch's settings; releases the kernel objects held
@@ -457,6 +461,7 @@ mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%propose addition the trial poin
 mlxf_toy_cartft_lm_quadratic cartft_lm_quadratic%accept addition the trial made current
 
 # ---- the Cartesian calculator's fused pose evaluation: the toy's own (the seam; kept or deleted by the verdict) ----
+mlxf_toy_cartft_workspace_fused polar_cut_spec addition the kernel of the polar sections' cut (spec, Metal and CUDA sources), beside the pose kernel's
 mlxf_toy_cartft_workspace_fused cartft_fused_spec addition the fused kernel of one launch: its Metal source, inputs, outputs, grid and threadgroup
 mlxf_toy_cartft_workspace_fused cartft_fused_evaluate addition one launch of the fused kernel and the copy of its partials
 

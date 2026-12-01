@@ -7,7 +7,7 @@
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_fused
 use, intrinsic :: iso_fortran_env, only: int32
 use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_default_device, MLX_DTYPES, MLX_DEVICES
-use mlxf_test_defs, only: POLAR_CONT_TILE
+use mlxf_test_defs, only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_FUSED
 implicit none
 
 character(len=1), parameter :: NL       = achar(10)
@@ -198,7 +198,7 @@ contains
         endif
         np = self%cont%np
         nk = self%cont%nk
-        tn = POLAR_CONT_TILE
+        tn = POLAR_CONT_TILE_FUSED(POLAR_CONT_SOLVES%shift)
         nn = min(tn, size(rnd%iptcl) - t0 + 1)
         ns = merge(6, 3, rnd%want_curv)
         ik = merge(2, 1, rnd%want_curv)
@@ -235,7 +235,7 @@ contains
             endif
             self%shift_conf(:, ik) = conf
         endif
-        idx = tile_index(rnd, t0)
+        idx = tile_index(rnd, t0, tn)
         ins(1)  = self%cont%refs
         ins(2)  = self%cont%ptcl
         ins(3)  = self%cont%ctf

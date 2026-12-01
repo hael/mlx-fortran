@@ -165,25 +165,26 @@ At box 88 with six processes the two runs of each mode differed by a factor of t
 route, 0.12 and 0.34 s with the GPU); the medians are shown. One process of ten threads fills the box-128 table 9.2
 times faster than one thread, a sound baseline.
 
-The polar continuous solves ([page 14](14_polar_continuous_solve.md)), the graph form, three processes of ten threads,
-seconds per pass, CPU route / with the GPU / ratio. Here the host route wins: its thirty threads carry the solves
-faster than the one GPU, which the three processes share.
+The polar continuous solves ([page 14](14_polar_continuous_solve.md)), three processes of ten threads, seconds per pass,
+CPU route / with the GPU (the graph form at its tile) / ratio, and with the GPU's fused form where there is one. Here
+the host route wins in every row but the view's at box 160: its thirty threads carry the solves faster than the one
+GPU, which the three processes share.
 
-| Solve, size | CPU route | With the GPU | CPU / GPU |
-| --- | --- | --- | --- |
-| `shift`, small (5,000 particles, ten solves each) | 0.188 | 6.74 | 0.03 |
-| `shift`, box 160 (12,000 particles) | 1.44 | 13.5 | 0.11 |
-| `joint`, small (20,000) | 0.250 | 1.56 | 0.16 |
-| `joint`, box 160 (12,000) | 0.921 | 1.54 | 0.60 |
-| `view`, small (1,000, three references each) | 0.940 | 3.91 | 0.24 |
-| `view`, box 160 (800) | 6.98 | 11.7 | 0.59 |
+| Solve, size | CPU route | With the GPU, graph | CPU / GPU | With the GPU, fused | CPU / GPU |
+| --- | --- | --- | --- | --- | --- |
+| `shift`, small (5,000 particles, ten solves each) | 0.199 | 2.71 | 0.07 | 1.02 | 0.19 |
+| `shift`, box 160 (12,000 particles) | 1.43 | 7.56 | 0.19 | 1.69 | 0.85 |
+| `joint`, small (20,000) | 0.250 | 0.916 | 0.27 | - | - |
+| `joint`, box 160 (12,000) | 0.924 | 1.01 | 0.91 | - | - |
+| `view`, small (1,000, three references each) | 0.971 | 4.27 | 0.23 | 1.13 | 0.86 |
+| `view`, box 160 (800) | 6.97 | 11.7 | 0.59 | 3.56 | 1.96 |
 
-The kept kernel of the shift solve makes its GPU pass 1.69 times faster at three processes and 1.57 times at one
-(13.4 to 7.9 s, 35.4 to 22.6 s at box 160); the view's cut kernel made it 2.14 times faster at three processes and
-only 1.17 at one, short of the 1.30 asked, and was removed. These rows were measured with one tile of 16 entries
-for the three solves, which is the view solve's best; with a tile of 256 the device's shift pass is 2.5 times and
-its joint pass 2.0 times faster ([page 14](14_polar_continuous_solve.md), "The tile, solve by solve"), and the
-table has not been measured again.
+The shift evaluation's kernel makes its GPU pass 4.2 times faster than the graph form's at three processes and 3.0
+times at one (7.56 to 1.80 s, 17.1 to 5.73 s at box 160); the view's cut kernel makes its pass 3.3 times faster at
+three processes and 2.7 at one (11.7 to 3.57 s, 16.4 to 5.99 s). Each form runs at its own tile: 64 and 256 entries for
+the shift solve's graph and fused forms, 32 for the joint solve, 16 and 64 for the view's ([page 14](14_polar_continuous_solve.md),
+"The tile, solve by solve"). With one tile of 16 for all three, an earlier measurement had the shift and joint rows at
+13.5 and 1.54 s, and the cut kernel at 1.17 times at one process, below the 1.30 asked.
 
 ## What it means
 

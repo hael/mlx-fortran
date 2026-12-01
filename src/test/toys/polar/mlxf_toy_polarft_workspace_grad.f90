@@ -10,7 +10,7 @@ use, intrinsic :: iso_fortran_env, only: int32
 use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_take, mlx_take_along_dim, mlx_slice, &
                           mlx_concatenate, mlx_stack, mlx_permute, mlx_broadcast_to, mlx_astype, reshape, conjg, real, &
                           aimag, cmplx, sum, cos, sin, floor, min, MLX_DTYPES
-use mlxf_test_defs, only: POLAR_CONT_TILE
+use mlxf_test_defs, only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED
 implicit none
 
 ! the per-entry arrays of a tile: the particles, reference slots and halves (int32, tile), the shifts and the rotation
@@ -111,15 +111,25 @@ contains
         type(mlx_array),          intent(out) :: loc
         type(mlx_array) :: rows, f1, f2, qx, qy
         integer         :: ns, tn
-        tn   = POLAR_CONT_TILE
+        tn   = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%view)
         ns   = self%cont%np * self%cont%nk
-        rows = mlx_from(rnd%rows(:, tile_index(rnd, t0)))
+        rows = mlx_from(rnd%rows(:, tile_index(rnd, t0, tn)))
         f1   = reshape(mlx_slice(rows, [1, 1], [3, tn]), [3, 1, tn])
         f2   = reshape(mlx_slice(rows, [4, 1], [6, tn]), [3, 1, tn])
         qx   = reshape(self%cont%qx, [1, ns, 1])
         qy   = reshape(self%cont%qy, [1, ns, 1])
         loc  = qx * f1 + qy * f2
     end subroutine cont_locations
+
+    module subroutine cont_cut_inputs( self, rnd, t0, inp )
+        class(polarft_workspace), intent(in)  :: self
+        type(polar_cont_round),   intent(in)  :: rnd
+        integer,                  intent(in)  :: t0
+        type(mlx_array),          intent(out) :: inp(3)
+        inp(1) = mlx_from(rnd%rows(:, tile_index(rnd, t0, POLAR_CONT_TILE_FUSED(POLAR_CONT_SOLVES%view))))
+        inp(2) = self%cont%qx
+        inp(3) = self%cont%qy
+    end subroutine cont_cut_inputs
 
     module subroutine eval_shift( self, rnd, t0, status )
         class(polarft_workspace), intent(inout) :: self
@@ -133,17 +143,17 @@ contains
         integer                   :: np, nk, ns, tn, nn
         np = self%cont%np
         nk = self%cont%nk
-        tn = POLAR_CONT_TILE
+        tn = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%shift)
         nn = min(tn, size(rnd%iptcl) - t0 + 1)
-        call round_inputs(rnd, tile_index(rnd, t0), ra)
+        call round_inputs(rnd, tile_index(rnd, t0, tn), ra)
         ip  = ra%ip
         irs = ra%irs
         ih  = ra%ih
         sx  = ra%sx
         sy  = ra%sy
-        rp  = reshape(mlx_from(rnd%rp(:, tile_index(rnd, t0))), [np, 1, tn])
+        rp  = reshape(mlx_from(rnd%rp(:, tile_index(rnd, t0, tn))), [np, 1, tn])
         rp  = mlx_broadcast_to(rp, [np, nk, tn])
-        sg  = reshape(mlx_from(rnd%sg(:, tile_index(rnd, t0))), [np, 1, tn])
+        sg  = reshape(mlx_from(rnd%sg(:, tile_index(rnd, t0, tn))), [np, 1, tn])
         rr  = mlx_take(self%cont%refs, irs, dim=3)
         axr = mlx_broadcast_to(reshape(self%cont%ax, [np, nk, 1]), [np, nk, tn])
         ayr = mlx_broadcast_to(reshape(self%cont%ay, [np, nk, 1]), [np, nk, tn])
@@ -202,9 +212,9 @@ contains
         np = self%cont%np
         nk = self%cont%nk
         nr = self%cont%nr
-        tn = POLAR_CONT_TILE
+        tn = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%joint)
         nn = min(tn, size(rnd%iptcl) - t0 + 1)
-        call round_inputs(rnd, tile_index(rnd, t0), ra)
+        call round_inputs(rnd, tile_index(rnd, t0, tn), ra)
         ip  = ra%ip
         irs = ra%irs
         ih  = ra%ih
@@ -282,8 +292,8 @@ contains
         np = self%cont%np
         nk = self%cont%nk
         ns = np * nk
-        tn = POLAR_CONT_TILE
-        rows = mlx_from(rnd%rows(:, tile_index(rnd, t0)))
+        tn = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%view)
+        rows = mlx_from(rnd%rows(:, tile_index(rnd, t0, tn)))
         do a = 1, 3
             do b = 1, 3
                 k = 3 * (a - 1) + b
@@ -310,7 +320,7 @@ contains
         call eval_view_sd(self, rnd, t0, sd, status)
     end subroutine eval_view
 
-    subroutine eval_view_sd( self, rnd, t0, sd, status )
+    module subroutine eval_view_sd( self, rnd, t0, sd, status )
         class(polarft_workspace), intent(inout) :: self
         type(polar_cont_round),   intent(inout) :: rnd
         integer,                  intent(in)    :: t0
@@ -323,12 +333,14 @@ contains
         real(real32),    allocatable :: htmp(:,:)
         type(round_arrays)           :: ra
         integer                      :: np, nk, nr, tn, a, b, i, nn
+        integer,         allocatable :: shp(:)
         np = self%cont%np
         nk = self%cont%nk
         nr = self%cont%nr
-        tn = POLAR_CONT_TILE
+        shp = sd(1)%shape()
+        tn  = shp(2)
         nn = min(tn, size(rnd%iptcl) - t0 + 1)
-        call round_inputs(rnd, tile_index(rnd, t0), ra)
+        call round_inputs(rnd, tile_index(rnd, t0, tn), ra)
         ip  = ra%ip
         irs = ra%irs
         ih  = ra%ih
@@ -439,12 +451,12 @@ contains
 
     ! the entries of the tile that starts at t0, padded to the tile's size with the last entry: a tile has one shape
     ! whatever the round, so an entry's bits do not depend on the round it is in
-    module function tile_index( rnd, t0 ) result(idx)
+    module function tile_index( rnd, t0, tn ) result(idx)
         type(polar_cont_round), intent(in) :: rnd
-        integer,                intent(in) :: t0
-        integer :: idx(POLAR_CONT_TILE), j, n
+        integer,                intent(in) :: t0, tn
+        integer :: idx(tn), j, n
         n = size(rnd%iptcl)
-        do j = 1, POLAR_CONT_TILE
+        do j = 1, tn
             idx(j) = min(t0 + j - 1, n)
         end do
     end function tile_index
@@ -456,7 +468,9 @@ contains
         type(mlx_array),        intent(in)    :: sd(3)
         integer,                intent(out)   :: status
         complex(real32), allocatable :: tmp(:,:,:)
-        allocate(tmp(size(rnd%sect, 1), size(rnd%sect, 2), POLAR_CONT_TILE))
+        integer,         allocatable :: shp(:)
+        shp = sd(1)%shape()
+        allocate(tmp(size(rnd%sect, 1), size(rnd%sect, 2), shp(3)))
         call mlx_to(tmp, sd(1), status=status)
         if( status /= 0 ) return
         rnd%sect(:, :, t0:t0+tn-1) = tmp(:, :, 1:tn)

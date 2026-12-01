@@ -336,10 +336,16 @@ All ruled as recommended by Hans on 2026-11-29 ("Rule as recommended"). Never re
    verdict on decision 7's reach is that the GPU does not pay where the CPU cores are at hand; the in-frame
    objective's minimiser, the shifted row's cost (half a shift evaluation on the device) and the matrix's costs
    (1.09, 1.96 and 1.24 times an evaluation; the host's 1.38, 1.13 and 1.44) are what carries to the choice of solver.
-   **A qualification from the merge** (the M5 session, 2026-11-30): the tile of 16 was swept on the view solve alone;
-   with a tile of 256 the device's shift pass is 2.5 times and its joint pass 2.0 times faster (one invocation each),
-   so the shift rows stay the host's by a wide margin, the joint row at box 160 comes near parity, and the two kernels'
-   verdicts were taken at a tile that is not the shift's or the fused cut's best. Not measured again as workflows.
+   **Outcome of the rerun with a tile for each solve and form** (run `mlxf_kernel_k9c`,
+   [report](../completed/mlxf_kernel_k9c_report.md)): the tiles are 64 and 256 (the shift's graph and fused forms), 32
+   (joint) and 16 and 64 (the view's), and a tile changes no bit. Both kernels were judged again at their own tile and
+   both are kept: the shift evaluation 4.2 and 3.0 times the graph form's pass (three processes, one), the cut 3.3 and 2.7
+   (it had been deleted at 1.17). At three processes the host's route is still faster than the GPU's graph form in every
+   row (by 1.1 to 14 times), faster than the fused shift evaluation at the bench size (1.2 times), and slower than
+   the GPU with the cut's kernel for the view solve at box 160 (2.0 times). So decision 7's verdict becomes: the GPU pays
+   for the view solve with the cut's kernel at the bench size, and not for the shift and joint solves where the CPU cores
+   are at hand. The matrix's costs on the device are 1.12, 1.85 and 1.24 times an evaluation (graph form) and the shifted
+   row is 0.31 of a graph shift evaluation.
 8. **No FLEX toy until a run's logged stage seconds exist.** If the coupled solve leads, it is taken first, as
    MLX operations with a component axis on the PCG toy, no custom kernel. If the scatters lead, the family's
    verdict on a shared GPU is measured again at 65 channels a tap before anything is built.
@@ -382,7 +388,7 @@ This change, in mlx-fortran:
 | `doc/history/2026-11.md` | the entry |
 
 On the ruling (2026-11-29): the plans of ranks 2l and 2m by `doc/how2s/how2write_agent_plans.md`,
-[`mlxf_match2d_preset.md`](../completed/mlxf_match2d_preset.md) and [`mlxf_kernel_k9.md`](mlxf_kernel_k9.md), with their rows in
+[`mlxf_match2d_preset.md`](../completed/mlxf_match2d_preset.md) and [`mlxf_kernel_k9.md`](../completed/mlxf_kernel_k9.md), with their rows in
 the roadmap. Decision 10's section of the user hardening plan is written when Hans lifts the hold on rank 4 or
 earlier at his word, as the decision says.
 
@@ -397,7 +403,7 @@ earlier at his word, as the decision says.
 - 2026-11-29, M5 session, later the same day: Hans ruled decisions 1 to 11 as recommended. The plans of ranks 2l
   and 2m are drafted in the same session (section 11); decision 10's plan waits as it says.
 - 2026-11-29, M5 session, the same evening: the two plans written
-  ([rank 2l](../completed/mlxf_match2d_preset.md), [rank 2m](mlxf_kernel_k9.md)), their decisions ruled as recommended by Hans
+  ([rank 2l](../completed/mlxf_match2d_preset.md), [rank 2m](../completed/mlxf_kernel_k9.md)), their decisions ruled as recommended by Hans
   later the same evening. Checking their
   premises corrected two things here after the ruling, each marked where it stands: section 5's sentence on the
   joint solve's solver (SIMPLE's shift and joint solves run L-BFGS-B at `211c6a24d`; only `cont_view=lm` runs

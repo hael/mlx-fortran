@@ -1,4 +1,4 @@
-!@descr: the Cartesian calculator's fused pose evaluation (test only): one custom kernel per launch, its source, spec and launch
+!@descr: the Cartesian calculator's fused kernels (test only): the pose evaluation and the polar sections' cut, each one custom kernel per launch, its source, spec and launch
 ! The kernel is the graph form's tile (mlxf_toy_cartft_workspace) in one launch: one threadgroup per entry, each thread
 ! over the pixels t, t + TG, ... with the graph's per-pixel arithmetic (MLX's precise cosine and sine) and its sums in
 ! the graph's order, each thread's partial compensated (or plain), simd_sum within each SIMD group, the SIMD groups'
@@ -11,7 +11,7 @@ use mlxf,           only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, 
 use mlxf_test_defs, only: cartft_fused_launch
 implicit none
 
-public :: cartft_fused_spec, cartft_fused_evaluate
+public :: cartft_fused_spec, cartft_fused_evaluate, polar_cut_spec
 private
 
 character(len=1), parameter :: NL = achar(10)
@@ -301,6 +301,145 @@ character(len=*), parameter :: CUDA_TREE = &
     &'  }'//NL// &
     &'}'
 
+! the polar cut (one threadgroup per entry, its threads over the section's samples, no reduction): inputs bank (complex64,
+! flat), rows (float, 15 x n: the frame by rows, then the two tilt directions), rb (int32 bank offsets), qx and qy
+! (float, the samples' positions), pf (float, the padding factor), cnt (int32, the entries); outputs the section and
+! its two tilt derivatives (complex64, NS x n). The positions are the frame's two rows combined with the sample's
+! coordinates and padded; the stencil is the pose kernel's; the gradient is padded back and turned by the frame
+character(len=*), parameter :: CUT_HEAD = &
+    &'#pragma clang fp contract(off)'//NL// &
+    &'const uint e = threadgroup_position_in_grid.x;'//NL// &
+    &'const uint t = thread_position_in_threadgroup.x;'//NL// &
+    &'if (e >= uint(cnt[0])) return;'//NL// &
+    &'const uint rbase = uint(rb[e]);'//NL// &
+    &'float f[3][3];'//NL// &
+    &'float vs[3][2];'//NL// &
+    &'for (int a = 0; a < 3; ++a) {'//NL// &
+    &'  for (int c = 0; c < 3; ++c) f[a][c] = rows[15 * e + 3 * a + c];'//NL// &
+    &'  for (int b = 0; b < 2; ++b) vs[a][b] = rows[15 * e + 9 + 3 * b + a];'//NL// &
+    &'}'//NL// &
+    &'const float pf = padf[0];'//NL
+
+character(len=*), parameter :: CUT_SAMPLE = &
+    &'for (uint s = t; s < uint(NS); s += uint(TG)) {'//NL// &
+    &'  const float q1 = qx[s];'//NL// &
+    &'  const float q2 = qy[s];'//NL// &
+    &'  float l[3]; float wt[3][3]; float dt[3][3]; int nb[3];'//NL// &
+    &'  for (int a = 0; a < 3; ++a) {'//NL// &
+    &'    const float lo = q1 * f[0][a] + q2 * f[1][a];'//NL// &
+    &'    l[a] = lo * pf;'//NL// &
+    &'    const float mr = metal::rint(l[a]);'//NL// &
+    &'    const float o = l[a] - mr;'//NL// &
+    &'    const float om = o - 0.5f;'//NL// &
+    &'    const float op = o + 0.5f;'//NL// &
+    &'    wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - o * o; wt[2][a] = op * op * 0.5f;'//NL// &
+    &'    dt[0][a] = om; dt[1][a] = o * (-2.0f); dt[2][a] = op;'//NL// &
+    &'    nb[a] = int(mr) + OFF;'//NL// &
+    &'  }'//NL// &
+    &'  float vr = 0.0f, vi = 0.0f, dr[3] = {0.0f, 0.0f, 0.0f}, di[3] = {0.0f, 0.0f, 0.0f};'//NL// &
+    &'  for (int c = 0; c < 3; ++c) {'//NL// &
+    &'    for (int b = 0; b < 3; ++b) {'//NL// &
+    &'      for (int a = 0; a < 3; ++a) {'//NL// &
+    &'        const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
+    &NL// &
+    &'        const complex64_t g = bank[pos];'//NL// &
+    &'        const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'        const float w1 = dt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'        const float w2 = wt[a][0] * dt[b][1] * wt[c][2];'//NL// &
+    &'        const float w3 = wt[a][0] * wt[b][1] * dt[c][2];'//NL// &
+    &'        vr += w * g.real; vi += w * g.imag;'//NL// &
+    &'        dr[0] += w1 * g.real; di[0] += w1 * g.imag;'//NL// &
+    &'        dr[1] += w2 * g.real; di[1] += w2 * g.imag;'//NL// &
+    &'        dr[2] += w3 * g.real; di[2] += w3 * g.imag;'//NL// &
+    &'      }'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'  float gr[3], gi[3], gsr[3], gsi[3];'//NL// &
+    &'  for (int c = 0; c < 3; ++c) { gr[c] = dr[c] * pf; gi[c] = di[c] * pf; }'//NL// &
+    &'  for (int a = 0; a < 3; ++a) {'//NL// &
+    &'    gsr[a] = f[a][0] * gr[0] + f[a][1] * gr[1] + f[a][2] * gr[2];'//NL// &
+    &'    gsi[a] = f[a][0] * gi[0] + f[a][1] * gi[1] + f[a][2] * gi[2];'//NL// &
+    &'  }'//NL// &
+    &'  const uint o0 = e * uint(NS) + s;'//NL// &
+    &'  sect[o0] = complex64_t(vr, vi);'//NL// &
+    &'  for (int b = 0; b < 2; ++b) {'//NL// &
+    &'    const float u1 = q1 * gsr[1] - q2 * gsr[0];'//NL// &
+    &'    const float u2 = q1 * gsi[1] - q2 * gsi[0];'//NL// &
+    &'    const float u3 = vs[0][b] * q2 - vs[1][b] * q1;'//NL// &
+    &'    const float dre = -(vs[2][b] * u1 + u3 * gsr[2]);'//NL// &
+    &'    const float dim = -(vs[2][b] * u2 + u3 * gsi[2]);'//NL// &
+    &'    if (b == 0) d1[o0] = complex64_t(dre, dim); else d2[o0] = complex64_t(dre, dim);'//NL// &
+    &'  }'//NL// &
+    &'}'
+
+! the same for MLX's CUDA backend (see the pose kernel's note): every multiply that feeds an add or a subtract is
+! __fmul_rn, which NVRTC never merges
+character(len=*), parameter :: CUT_CUDA_HEAD = &
+    &'typedef unsigned int uint;'//NL// &
+    &'const uint e = blockIdx.x;'//NL// &
+    &'const uint t = threadIdx.x;'//NL// &
+    &'if (e >= uint(cnt[0])) return;'//NL// &
+    &'const uint rbase = uint(rb[e]);'//NL// &
+    &'float f[3][3];'//NL// &
+    &'float vs[3][2];'//NL// &
+    &'for (int a = 0; a < 3; ++a) {'//NL// &
+    &'  for (int c = 0; c < 3; ++c) f[a][c] = rows[15 * e + 3 * a + c];'//NL// &
+    &'  for (int b = 0; b < 2; ++b) vs[a][b] = rows[15 * e + 9 + 3 * b + a];'//NL// &
+    &'}'//NL// &
+    &'const float pf = padf[0];'//NL
+
+character(len=*), parameter :: CUT_CUDA_SAMPLE = &
+    &'for (uint s = t; s < uint(NS); s += uint(TG)) {'//NL// &
+    &'  const float q1 = qx[s];'//NL// &
+    &'  const float q2 = qy[s];'//NL// &
+    &'  float l[3]; float wt[3][3]; float dt[3][3]; int nb[3];'//NL// &
+    &'  for (int a = 0; a < 3; ++a) {'//NL// &
+    &'    const float lo = __fmul_rn(q1, f[0][a]) + __fmul_rn(q2, f[1][a]);'//NL// &
+    &'    l[a] = lo * pf;'//NL// &
+    &'    const float mr = rintf(l[a]);'//NL// &
+    &'    const float o = l[a] - mr;'//NL// &
+    &'    const float om = o - 0.5f;'//NL// &
+    &'    const float op = o + 0.5f;'//NL// &
+    &'    wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - __fmul_rn(o, o); wt[2][a] = op * op * 0.5f;'//NL// &
+    &'    dt[0][a] = om; dt[1][a] = o * (-2.0f); dt[2][a] = op;'//NL// &
+    &'    nb[a] = int(mr) + OFF;'//NL// &
+    &'  }'//NL// &
+    &'  float vr = 0.0f, vi = 0.0f, dr[3] = {0.0f, 0.0f, 0.0f}, di[3] = {0.0f, 0.0f, 0.0f};'//NL// &
+    &'  for (int c = 0; c < 3; ++c) {'//NL// &
+    &'    for (int b = 0; b < 3; ++b) {'//NL// &
+    &'      for (int a = 0; a < 3; ++a) {'//NL// &
+    &'        const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
+    &NL// &
+    &'        const complex64_t g = bank[pos];'//NL// &
+    &'        const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'        const float w1 = dt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'        const float w2 = wt[a][0] * dt[b][1] * wt[c][2];'//NL// &
+    &'        const float w3 = wt[a][0] * wt[b][1] * dt[c][2];'//NL// &
+    &'        vr += __fmul_rn(w, g.real()); vi += __fmul_rn(w, g.imag());'//NL// &
+    &'        dr[0] += __fmul_rn(w1, g.real()); di[0] += __fmul_rn(w1, g.imag());'//NL// &
+    &'        dr[1] += __fmul_rn(w2, g.real()); di[1] += __fmul_rn(w2, g.imag());'//NL// &
+    &'        dr[2] += __fmul_rn(w3, g.real()); di[2] += __fmul_rn(w3, g.imag());'//NL// &
+    &'      }'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'  float gr[3], gi[3], gsr[3], gsi[3];'//NL// &
+    &'  for (int c = 0; c < 3; ++c) { gr[c] = dr[c] * pf; gi[c] = di[c] * pf; }'//NL// &
+    &'  for (int a = 0; a < 3; ++a) {'//NL// &
+    &'    gsr[a] = __fmul_rn(f[a][0], gr[0]) + __fmul_rn(f[a][1], gr[1]) + __fmul_rn(f[a][2], gr[2]);'//NL// &
+    &'    gsi[a] = __fmul_rn(f[a][0], gi[0]) + __fmul_rn(f[a][1], gi[1]) + __fmul_rn(f[a][2], gi[2]);'//NL// &
+    &'  }'//NL// &
+    &'  const uint o0 = e * uint(NS) + s;'//NL// &
+    &'  sect[o0] = complex64_t(vr, vi);'//NL// &
+    &'  for (int b = 0; b < 2; ++b) {'//NL// &
+    &'    const float u1 = __fmul_rn(q1, gsr[1]) - __fmul_rn(q2, gsr[0]);'//NL// &
+    &'    const float u2 = __fmul_rn(q1, gsi[1]) - __fmul_rn(q2, gsi[0]);'//NL// &
+    &'    const float u3 = __fmul_rn(vs[0][b], q2) - __fmul_rn(vs[1][b], q1);'//NL// &
+    &'    const float dre = -(__fmul_rn(vs[2][b], u1) + __fmul_rn(u3, gsr[2]));'//NL// &
+    &'    const float dim = -(__fmul_rn(vs[2][b], u2) + __fmul_rn(u3, gsi[2]));'//NL// &
+    &'    if (b == 0) d1[o0] = complex64_t(dre, dim); else d2[o0] = complex64_t(dre, dim);'//NL// &
+    &'  }'//NL// &
+    &'}'
+
 contains
 
     ! the kernel of one launch: grid of tg threads per entry of the rounded count, threadgroups of tg; the output the
@@ -347,5 +486,24 @@ contains
         if( status /= 0 ) return
         partials = buf(:, :, 1:launch%n)
     end subroutine cartft_fused_evaluate
+
+    ! the polar cut's kernel for ns samples a section, entries tile, tg threads a threadgroup, a bank of side ee with the
+    ! origin offset off; outputs the three sections (ns, tile)
+    function polar_cut_spec( ns, ee, off, tg, tile ) result(spec)
+        integer, intent(in) :: ns, ee, off, tg, tile
+        type(mlx_custom_kernel_spec) :: spec
+        spec%name               = 'polar_cut_kernel'
+        spec%source             = CUT_HEAD//CUT_SAMPLE
+        spec%cuda_source        = CUT_CUDA_HEAD//CUT_CUDA_SAMPLE
+        spec%input_names        = [character(len=4) :: 'bank', 'rows', 'rb', 'qx', 'qy', 'padf', 'cnt']
+        spec%output_names       = [character(len=4) :: 'sect', 'd1', 'd2']
+        spec%output_shapes      = [ns, tile, ns, tile, ns, tile]
+        spec%output_ranks       = [2, 2, 2]
+        spec%output_dtypes      = [MLX_DTYPES%complex64, MLX_DTYPES%complex64, MLX_DTYPES%complex64]
+        spec%template_int_names = [character(len=3) :: 'NS', 'EE', 'OFF', 'TG']
+        spec%template_ints      = [ns, ee, off, tg]
+        spec%grid               = [tg * tile, 1, 1]
+        spec%threadgroup        = [tg, 1, 1]
+    end function polar_cut_spec
 
 end module mlxf_toy_cartft_workspace_fused

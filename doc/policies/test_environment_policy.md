@@ -207,9 +207,10 @@ The device route has `polarft_cont_device` and `pftc_shsrch_grad_device`, on bot
 evaluations' terms of seeds 1 to 3 against the oracle (frozen on seed 1, judged at four times those values on seeds 2
 and 3), recovery of planted poses against the oracle's reference solve within the host's ceilings, and bit
 repeatability of a round (twice, an entry alone in a round, a round in tiles) and of a batch of 64 on teams of one and
-four, against one alone. `polarft_cont_fused` and `pftc_shsrch_grad_fused` hold the shift evaluation's kernel to the
-same checks on the GPU, with the fallback to the graph form when the device is the CPU or the source is refused. The
-continuous sub-suites together take under 3 s of the fast gate in Release. `unit_kernels suite=pftc_shsrch_grad_n64_device`
+four, against one alone; for each solve and form one round of twice its tile and three entries has each entry the bits it
+has alone, whatever the tile. `polarft_cont_fused` and `pftc_shsrch_grad_fused` hold the shift evaluation's kernel and
+the view's cut kernel to the same checks on the GPU, with the fallback to the graph form when the device is the CPU or the source is refused. The
+continuous sub-suites together take about 4 s of the fast gate in Release. `unit_kernels suite=pftc_shsrch_grad_n64_device`
 is named-only: the middle fixture's solves on the device (232 checks, about 80 s).
 `oracle_gridding` asserts the gridding oracle's 13 self-checks. `reconstructor` checks the toy gridding
 `reconstructor` on the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the correction
@@ -345,7 +346,9 @@ ring, shells 2 to 62, 1,000 references). `suite=time` runs `nsolve=` solves of `
 on a team of `nthr=` and prints the solves a second, the evaluations a solve and the sections a solve;
 `suite=stages` times on one thread (`reps=`) each evaluation with and without its matrix, the cut and the transforms
 of a view evaluation, and prints the break-even ratios and the shares of a view evaluation. A key a suite does not
-read stops it. The device route is asked with `route=device` and `device=gpu|cpu` for `suite=stages` and `suite=time`;
+read stops it. The device route is asked with `route=device` and `device=gpu|cpu` for `suite=stages` and `suite=time`, and the form of
+the shift and view solves' device stage with `form=graph|fused` (`suite=time`, `stages` and `sweep`; the tile printed
+is the form's, and `time` and `stages` print the padding, the entries evaluated over the entries asked);
 `suite=sweep` times rounds of 1 to 2,048 entries (the tile's choice and the cost of an entry), `suite=inframe` compares SIMPLE's
 interpolated objective with the in-frame model's on the oracle (the minimisers and the objectives' differences),
 and `suite=terms` holds the evaluations at the bench fixture to the oracle. `suite=stages route=device` prints a round's

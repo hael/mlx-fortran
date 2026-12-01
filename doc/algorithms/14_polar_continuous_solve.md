@@ -36,70 +36,93 @@ At box 160 on 30 threads the host solves about 190,000 shift, 11,000 joint and 1
 The GPU cannot be given one solve at a time: a round is bound by launching a graph, not by the arithmetic. So the
 route inverts the loop as the pose refinement does ([page 8](08_pose_refinement.md)). The host advances every active
 solve of a batch to the point where it needs an evaluation; all those trial points go to the device in one round, in
-tiles of 16 entries (a round is padded with its last entry, so that an entry's bits never depend on the round it
-rode in); the device returns, for each entry, the series coefficients of the objective in float32; and the host
-finishes the objective, the gradient, the matrix and the prior in double and answers every solve. A solve that has
-converged leaves the batch and takes no further part.
+tiles (a round is padded with its last entry, so that an entry's bits never depend on the round it rode in); the
+device returns, for each entry, the series coefficients of the objective in float32; and the host finishes the
+objective, the gradient, the matrix and the prior in double and answers every solve. A solve that has converged leaves
+the batch and takes no further part.
 
 On the device the rings of the references and the particles' own terms stay resident. A round does the cut on the
 Cartesian bank, forms the products, makes the transforms in a batch and sums over the samples. The transforms are
 complex even for real data: MLX's real transform on the GPU pairs two columns, which makes a column's bits depend on
-its neighbour, and that breaks the repeatability the batch relies on. The tile of 16 entries was chosen by sweeping
-1 to 256 on the view solve, whose tile's time grows faster than its entries above 16 (the cut's gathers), and the
-three solves share it. It is not the best tile of the other two: see "The tile, solve by solve" below.
+its neighbour, and that breaks the repeatability the batch relies on.
 
-## Two kernels, one kept
+A tile is one launch, and its size is a matter of time only: a solve's bits are the same at every tile (checked from
+4 to 1,024 entries). Each solve and each form has its own, because a round has two costs that pull the other way. A
+launch costs about the same however few entries ride in it, so a small tile wastes it; the arithmetic of a tile grows
+with its entries, and past some size a tile costs more an entry than a smaller one (the view solve's cut gathers 27
+voxels for every sample, three times, and its tile is the smallest of the three). The tiles are 64 for the shift
+solve's graph form, 256 for its fused form, 32 for the joint solve, 16 for the view solve's graph form and 64 for its
+fused form ("The tile, solve by solve").
+
+## Two kernels, both kept
 
 Two hand-written kernels were built, each only because the graph's pass left room for 1.30 times, and each kept
-only if it made its workflow's pass 1.30 times faster at one process of thirty threads and at three processes of ten:
+only if it made its workflow's pass 1.30 times faster at one process of thirty threads and at three processes of ten,
+each form at its own tile:
 
 - **The cut** (view solve): one threadgroup an entry, its threads over the samples of a section, the stencil of the
-  pose kernel, and the three sections written. At three processes it makes the view workflow 2.14 times faster; at
-  one process 1.17 times. It missed the rule and was deleted: with thirty host threads carrying the solves, the cut is
-  a smaller share of the pass.
+  pose kernel, and the three sections written. It makes the view workflow 3.3 times faster at three processes (11.74
+  to 3.57 seconds a pass at box 160) and 2.7 times at one (16.4 to 5.99 s). An earlier measurement, with the graph
+  form and the kernel both at a tile of 16, found 2.1 and 1.17 and removed the kernel; at its own tile of 64 the kernel
+  is the faster by far, because a tile of 16 left it launch-bound and the graph form's gathers cost more an entry as the
+  tile grows.
 - **The shift evaluation** (shift solve): one threadgroup an entry, the graph's per-sample arithmetic with
-  compensated sums per thread and a fixed order of summation. It makes the shift workflow 1.69 times faster at three
-  processes and 1.57 times at one, and it is kept. The joint solve has no fused form.
+  compensated sums per thread and a fixed order of summation. It makes the shift workflow 4.2 times faster at three
+  processes (7.56 to 1.80 s) and 3.0 times at one (17.1 to 5.73 s). The joint solve has no fused form.
 
-Both reproduced the graph form's accuracy. The kept kernel is bit-repeatable over rounds, tiles, batches and teams;
-its bits are not the graph form's, because its sums are compensated. Off the GPU, or when MLX refuses the source, the
-tile runs the graph form.
+Both reproduced the graph form's accuracy. Both are bit-repeatable over rounds, tiles, batches and teams. The cut gives
+the graph form's bits exactly; the shift evaluation's are not the graph form's, because its sums are compensated. Off
+the GPU, or when MLX refuses the source, the tile runs the graph form.
 
 ## Where the time goes
 
-A round of one tile of 16 is bound by launches: the host's own part is under 0.2 % of it. The shift round takes 0.33
-ms with nothing in it but products and sums. The joint round takes 0.38 ms, and a half of it is the transforms (0.68
-when its matrix is on). The view round takes 2.0 ms, and 86 % of that is the cut; the transforms are 19 % of it. The
-matrix costs the device 1.09 times the evaluation in the shift solve, 1.96 times in the joint and 1.24 times in the
-view solve; the host's are 1.38, 1.13 and 1.44. That the joint matrix is dearer on the device follows from its
-per-sample terms, which need two more transforms in every round where the host forms them once a solve.
+A round of one tile is bound by launches for the shift solve and by the cut for the view solve; the host's own part is
+under 0.2 % of the round at the graph tiles. At the graph tiles, one process, box 160: the shift round (64 entries)
+takes 0.50 ms with nothing in it but products and sums, and 0.56 ms with its matrix. The joint round (32 entries)
+takes 0.51 ms, and 37 % of it is the transforms; with the matrix 0.94 ms and 55 %. The view round (16 entries) takes
+1.97 ms, and 86 % of that is the cut; the transforms are 18 % of it. The matrix costs the device 1.12 times the
+evaluation in the shift solve, 1.85 times in the joint and 1.24 times in the view solve; the host's are 1.38, 1.13 and
+1.44. That the joint matrix is dearer on the device follows from its per-sample terms, which need two more transforms in
+every round where the host forms them once a solve. The fused forms: the shift's round (256 entries) takes 0.26 ms and
+the matrix costs nothing measurable (0.97 times), and the view's (64 entries) 2.55 ms and 3.39 with the matrix (1.33).
+
+An entry of a full tile costs 7.8 microseconds in the shift solve's graph form and 0.96 in its fused form, 16 in the
+joint solve, 124 in the view solve's graph form and 39 in its fused form. One pass of 1,920 solves of the bench
+fixture on 30 threads takes 0.14 s (graph) or 0.055 s (fused) for the shift solves, 0.42 s for the joint and 3.5 s
+(graph) or 1.3 s (fused) for the view. A pass pads its last tile and every round to the tile: the entries evaluated over
+the entries asked are 1.00 for the shift (graph), 1.07 (fused), 1.02 for the joint, 1.02 for the view's graph form and
+1.09 for its fused form.
 
 ## The tile, solve by solve
 
-The tile was swept again when the result was checked, for the shift and the joint solve, whose rounds have no cut.
-One pass of 1,920 solves at box 160 on the GPU, one invocation each:
+Each pair was run at the tiles 4 to 512 on the workflow of its solve: box 160, three processes of ten threads, the GPU
+route, two invocations, seconds a pass (the median; the tiles above the view's graph form's 64 were not run, its time
+having doubled twice):
 
-| Tile | 16 | 64 | 256 | 1024 |
-| --- | --- | --- | --- | --- |
-| Shift pass (s) | 0.260 | 0.129 | 0.103 | 0.130 |
-| Joint pass (s) | 0.646 | 0.323 | 0.318 | 0.492 |
-| Shift, one entry of a full tile (us) | 21 | 8.1 | 5.2 | 5.8 |
-| Joint, one entry of a full tile (us) | 25 | 13 | 11 | 10 |
+| Tile | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Shift, graph | 70.6 | 37.7 | 21.4 | 10.5 | 7.90 | 8.03 | 14.1 | 24.3 |
+| Shift, fused | 42.5 | 21.3 | 11.1 | 4.51 | 3.09 | 2.00 | 1.80 | 1.84 |
+| Joint, graph | 6.49 | 4.26 | 1.94 | 0.973 | 0.960 | 1.22 | 1.95 | 3.34 |
+| View, graph | 18.0 | 13.4 | 12.6 | 42.1 | 52.1 | - | - | - |
+| View, fused | 18.9 | 9.85 | 6.09 | 3.83 | 3.56 | 4.00 | 4.65 | 6.70 |
 
-A shift tile of 64 costs little more than one of 16 (0.56 against 0.48 ms), so at 16 the shift round is mostly
-launches; at 256 it is arithmetic, 5 microseconds an entry. With a tile of 256 the device's shift pass is 2.5 times faster and its
-joint pass 2.0 times faster than in the table below, which was measured with 16 for all three. On one process of
-thirty threads the host then still solves ten times as many shift solves a second as the device (192,000 against
-18,700) and 1.8 times as many joint solves (11,000 against 6,000). The workflows' table and the two kernels' verdicts
-have not been measured again with a tile per solve.
+(The cells from 4 to 16 and two at 64 were measured while another job of the machine's owner was running and are
+slower than a quiet machine gives: a second run of the view's graph form at 16 and 8 took 11.8 and 11.9 s, and of the
+shift's at 64 7.54 s.) The tile chosen is the smallest within 3 % of the fastest. The sweep was run at the size and
+setting the workflows' table uses; at the small size, or on one process, a larger tile is faster for several pairs (the
+joint solve at the small size takes 0.36 s at 256 and 0.88 s at its 32), so one constant does not serve every setting.
+The graph forms of the shift and joint solves are 2.7 and 2.0 times faster at their tile than at 16, and the fused shift
+evaluation 6 times.
 
 ## How it is judged
 
 Each evaluation's terms are held to a double-precision oracle (the sections within 6e-7, the shift and view terms
 within a few 1e-7 on the middle fixture), the solves to the oracle's own solve from the planted pose (1e-3 px,
 1e-3 cells, 1e-4 rad, the objective within 1e-6 of its minimum), and the batch for its bits: a solve gives the same
-bits in a round of 64, alone, on a team of one or four, and in any invocation. The device's terms on three seeds are
-held at four times the first seed's frozen values.
+bits in a round of 64, alone, on a team of one or four, in any invocation and at any tile; a round that crosses the
+edge of a tile twice gives each entry the bits it has alone. The device's terms on three seeds are held at four times
+the first seed's frozen values.
 
 SIMPLE's interpolated objective is not the in-frame model: at its own minimum the two differ by 1.6e-6 to 5.3e-4 in
 the objective, 8 to 2,600 times the float32 error, and the minimisers by up to 3e-2 px. The oracle's solves are
@@ -107,44 +130,46 @@ therefore taken from SIMPLE's own definition, and the in-frame minimiser is repo
 
 ## What was measured
 
-Three processes of ten threads, the graph form, seconds a pass, CPU route and GPU route (box 160 for the bench size):
+Three processes of ten threads, seconds a pass, CPU route and GPU route (box 160 for the bench size). The GPU route is
+the graph form at its tile and, where a kernel exists, the fused form; the rows loaded by another job of the machine's
+owner were run again, and the quiet run is shown:
 
-| Workflow, size | CPU route | GPU route | CPU / GPU |
-| --- | --- | --- | --- |
-| shift, small | 0.188 | 6.74 | 0.03 |
-| shift, bench | 1.44 | 13.5 | 0.11 |
-| joint, small | 0.250 | 1.56 | 0.16 |
-| joint, bench | 0.921 | 1.54 | 0.60 |
-| view, small | 0.940 | 3.91 | 0.24 |
-| view, bench | 6.98 | 11.7 | 0.59 |
+| Workflow, size | CPU route | GPU, graph | CPU / graph | GPU, fused | CPU / fused |
+| --- | --- | --- | --- | --- | --- |
+| shift, small | 0.199 | 2.71 | 0.07 | 1.02 | 0.19 |
+| shift, bench | 1.43 | 7.56 | 0.19 | 1.69 | 0.85 |
+| joint, small | 0.250 | 0.916 | 0.27 | - | - |
+| joint, bench | 0.924 | 1.01 | 0.91 | - | - |
+| view, small | 0.971 | 4.27 | 0.23 | 1.13 | 0.86 |
+| view, bench | 6.97 | 11.7 | 0.59 | 3.56 | 1.96 |
 
-On a 30-core machine the host's threads are faster than the one GPU, which three processes share, at every row,
-by 1.7 times (joint and view at the bench size) to 33 times (shift at the small size). A shift solve is a few
-thousand samples of arithmetic: the host does it in microseconds, and a tile of the device costs a third of a
-millisecond however few entries ride in it. Of the three, the solve that gains most from the device is the one
-with the heaviest evaluation, the view's, and the one whose evaluation is lightest, the shift's, gains least.
-The shift and joint rows are those of a tile of 16; a tile of 256 would take a factor of about 2.5 and 2.0 off their
-GPU column (the section above), which leaves the host faster for the shift solve and brings the joint solve at
-box 160 near parity.
+On a 30-core machine the host's threads are faster than the one GPU, which three processes share, in every row but
+one. The graph form is slower than the host by 1.1 times (the joint solve at the bench size) to 14 times (the shift at
+the small size). The fused forms narrow it: the shift evaluation to 1.2 times at the bench size, and the view's cut
+puts the GPU 2.0 times ahead of the host at the bench size, the one row where it is. A shift solve is a few thousand
+samples of arithmetic: the host does it in microseconds, and a tile of the device costs a quarter of a millisecond
+however few entries ride in it. Of the three, the solve that gains most from the device is the one with the heaviest
+evaluation, the view's, and the one whose evaluation is lightest, the shift's, gains least. On one process of thirty
+threads the host's lead is larger (the graph rows are 2.3 to 30 times slower; the view's fused row at the bench size is
+1.5 times faster than the host's second run, 1.1 times its first).
 
 ## What it means
 
-The device route is correct, repeatable and bit-stable over batches, and a hand-written kernel is worth its
-place only for the shift evaluation. The GPU does not pay for these three solves where a multicore CPU is at hand;
-it pays where the CPU is not, and for the view solve it is the cut and the launches, not the transforms, that
-decide. What carries to SIMPLE's CPU route, whatever the device does: the batch of solves in step with one
-evaluation round is a structure the host can use too (one thread a solve is already that); the shifted row over all 364
-rotations, which the alternating mode asks for, is half (0.51) of a shift evaluation's time on the device, and a view
-solve spends its evaluation on the cut.
+The device route is correct, repeatable and bit-stable over batches and tiles, and both hand-written kernels are worth
+their place once each is given its own tile. The tile is the largest single lever of the device route: it is a factor of
+2 to 6 in a pass. The GPU does not pay for the shift and joint solves where a multicore CPU is at hand; it pays for the
+view solve at the bench size, with the cut's kernel. What carries to SIMPLE's CPU route, whatever
+the device does: the batch of solves in step with one evaluation round is a structure the host can use too (one thread a
+solve is already that); the shifted row over all 364 rotations, which the alternating mode asks for, is 0.31 of a graph
+shift evaluation's time on the device and 0.91 of a fused one's; and a view solve spends its evaluation on the cut.
 The measured costs and the solver's counts are the numbers to choose a solver for each polar mode with.
 
 ## What it does not mean
 
-The toys' CPU route is not SIMPLE's, and no time here is SIMPLE's. The table was measured with one tile size, the
-view solve's, for the three solves; the shift and joint rows and the kernels' verdicts are not the device's best.
-The cut's kernel in particular was judged with the graph form's tile, though its cost grows with the entries and
-not faster. The table runs three processes of ten threads
-on one machine; the GPU's share is the capacity left to three processes sharing it, and the rows of one process of
-thirty and six of five were run for the kernels' verdicts only. The workflows are the solves, not a refinement
-iteration: no particle is set or memoized in a pass. The CUDA source of the kept kernel was written and checked by
-the rule on contraction but has not been run.
+The toys' CPU route is not SIMPLE's, and no time here is SIMPLE's. The tiles were chosen for the bench size with three
+processes sharing the GPU; the small size and one process prefer a larger tile for several solves, and the table does not
+claim the device's best in those settings. The table runs three processes of ten threads on one machine; the GPU's share
+is the capacity left to three processes sharing it, and the rows of one process of thirty were run for the kernels'
+verdicts and a check of the tile. The workflows are the solves, not a refinement iteration: no particle is set or
+memoized in a pass. The CUDA sources of the two kernels were written and checked by the rule on contraction but have
+not been run.

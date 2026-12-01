@@ -134,8 +134,9 @@ contains
         call mlx_set_default_device(original)
     end subroutine run_all_pftc_shsrch_grad_device_tests
 
-    ! the fused shift evaluation on the GPU: the recovery of planted poses by the shift solve, every solve's bits
-    ! alone, in a batch and on teams, and the fallback of a refused source to the graph form's bits
+    ! the fused forms on the GPU: the recovery of planted poses by the shift and view solves (the cut and the shift
+    ! evaluation fused), every solve's bits alone, in a batch and on teams, and the fallback of a refused source to the
+    ! graph form's bits
     subroutine run_all_pftc_shsrch_grad_fused_tests
         integer, allocatable :: devs(:), seeds(:)
         integer              :: is, original
@@ -152,9 +153,12 @@ contains
         write(*,'(a)') '  on the GPU'
         do is = 1, size(seeds)
             call test_recovery(POLAR_CONT_SOLVES%shift, seeds(is), .false., .true., .true.)
+            call test_recovery(POLAR_CONT_SOLVES%view, seeds(is), .false., .true., .true.)
         end do
         call test_device_repeatability(POLAR_CONT_SOLVES%shift, .true.)
+        call test_device_repeatability(POLAR_CONT_SOLVES%view, .true.)
         call test_fused_search_fallback(POLAR_CONT_SOLVES%shift)
+        call test_fused_search_fallback(POLAR_CONT_SOLVES%view)
         call mlx_set_default_device(original)
     end subroutine run_all_pftc_shsrch_grad_fused_tests
 

@@ -1423,20 +1423,23 @@ integer,      parameter :: POLAR_CONT_NSPACE = 1000
 real(real64), parameter :: POLAR_CONT_TILT_BOUND = 2._real64 * sqrt(4._real64 * acos(-1._real64) / &
                                                    real(POLAR_CONT_NSPACE, real64))
 
-real(real64), parameter :: POLAR_CONT_TRS         = real(CARTFT_TRS, real64)
-real(real64), parameter :: POLAR_CONT_SOLVE_TOL   = 1.e-10_real64
-integer,      parameter :: POLAR_CONT_SEED_BASE   = 9101
+real(real64), parameter :: POLAR_CONT_TRS           = real(CARTFT_TRS, real64)
+real(real64), parameter :: POLAR_CONT_SOLVE_TOL     = 1.e-10_real64
+integer,      parameter :: POLAR_CONT_SEED_BASE     = 9101
 ! the evaluation points a particle of a fixture is judged at
-integer,      parameter :: POLAR_CONT_NPOINT      = 3
-! the entries of a round one graph evaluates at a time (the graph form's tile; the view solve's pass at the bench
-! fixture was fastest at 16 of the tiles 1 to 256, *measured*)
-integer,      parameter :: POLAR_CONT_TILE        = 16
+integer,      parameter :: POLAR_CONT_NPOINT        = 3
+! the entries of a round one launch evaluates at a time, for each solve (POLAR_CONT_SOLVES: shift, joint, view): the
+! graph form's tile and the fused form's (the fused entry of the joint solve, which has no fused form, is the graph's
+! and is read by nothing). A solve's bits do not depend on its tile; each is the smallest tile within 3 % of the fastest
+! of 4 to 512 on the workflow's pass at the bench size, three processes sharing the GPU (*measured*)
+integer,      parameter :: POLAR_CONT_TILE_GRAPH(3) = [64, 32, 16]
+integer,      parameter :: POLAR_CONT_TILE_FUSED(3) = [256, 32, 64]
 ! the ceilings a frozen measure may not pass (the small fixture, the middle and bench ones), and the measures of the
 ! host's sections against the oracle frozen on seed 1 (the section, its tilt derivatives; the largest absolute error
 ! over the fixture's samples over the largest magnitude), judged on seeds 2 and 3 at POLAR_ROW_FACTOR times them
-real(real64), parameter :: POLAR_CONT_CEIL_SMALL  = 1.e-5_real64
-real(real64), parameter :: POLAR_CONT_CEIL_SIZES  = 1.e-4_real64
-real(real64), parameter :: POLAR_CONT_SECT_ERR(2) = [4.63e-7_real64, 4.04e-7_real64]
+real(real64), parameter :: POLAR_CONT_CEIL_SMALL    = 1.e-5_real64
+real(real64), parameter :: POLAR_CONT_CEIL_SIZES    = 1.e-4_real64
+real(real64), parameter :: POLAR_CONT_SECT_ERR(2)   = [4.63e-7_real64, 4.04e-7_real64]
 
 ! the measures of the host's evaluations against the oracle frozen on seed 1: per solve (POLAR_CONT_SOLVES: shift,
 ! joint, view) the objective, the gradient and the matrix
@@ -1589,10 +1592,10 @@ end type polar_cont_resident
 ! rotation (the shift solve) and the point (shift x, shift y, rotation index, tilt x, tilt y); whether the matrix is
 ! asked. The device's inputs the host makes of them (ient: particle, reference slot over both parities, half;
 ! rval: shift x, shift y, rotation index less one; rp and sg: the shift solve's ring partner of each sample and its
-! sign; rows: the view's frame and tilt Jacobian), the shift evaluation's fused form asked
-! (refuse: a source MLX refuses, the test of the fallback) and whether it ran (used), whether the view's sections and
-! their tilt derivatives are kept (keep_sect: sect (pftsz, nk, n), dsect (pftsz, nk, n, 2)), the raw results (the series' coefficients, the sums) and the
-! finished ones: the objective, gradient and matrix
+! sign; rows: the view's frame and tilt Jacobian), the fused form asked of the solve's stage (the view's cut, the
+! shift's evaluation; refuse: a source MLX refuses, the test of the fallback) and whether it ran (used), whether the
+! view's sections and their tilt derivatives are kept (keep_sect: sect (pftsz, nk, n), dsect (pftsz, nk, n, 2)), the
+! raw results (the series' coefficients, the sums) and the finished ones: the objective, gradient and matrix
 type :: polar_cont_round
     integer                      :: solve     = 0
     logical                      :: want_curv = .true.

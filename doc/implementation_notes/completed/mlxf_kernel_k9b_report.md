@@ -1,6 +1,6 @@
 # K9, Part B: the polar continuous solve on the device, and the workflows (run `mlxf_kernel_k9b`)
 
-Report of the run that carried out Part B of [the plan](../planned/mlxf_kernel_k9.md), Phases 10 to 15, on the M5
+Report of the run that carried out Part B of [the plan](mlxf_kernel_k9.md), Phases 10 to 15, on the M5
 Ultra, 2026-11-30, from base `e75045a` (Part A). The plan's Progress section holds the detail of every phase; this
 report is what the maintainer reads. Nothing is committed: each phase's change is in
 `~/agent_runs/mlxf_kernel_k9b/review/phase_N.diff` (`full_after_N.diff` has the whole tree), and the logs are under

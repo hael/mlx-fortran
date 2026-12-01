@@ -336,8 +336,8 @@ contains
         self%prior_u0(2) = s * xy_start(1) + c * xy_start(2)
     end subroutine set_prior_centre
 
-    ! the device's form of the stage of this solve: the shift solve's evaluation fused when asked, with refuse a kernel
-    ! source MLX refuses, to test the fallback to the graph; the other solves have no fused form
+    ! the device's form of the stage of this solve (the view's cut, the shift's evaluation): fused when asked, with
+    ! refuse a kernel source MLX refuses, to test the fallback to the graph; the joint solve has no fused form
     subroutine set_eval_form( self, fused, refuse )
         class(pftc_shsrch_grad), intent(inout) :: self
         logical,                 intent(in)    :: fused

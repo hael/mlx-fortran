@@ -7,7 +7,7 @@
 # match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
 # or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
 # shift, joint and view (the polar continuous solves of a part's particles) take form=graph|fused: the form of the
-# solve's stage on the GPU (the graph by default; the CPU route ignores it; only shift has a fused form).
+# solve's stage on the GPU (the graph by default; the CPU route ignores it; the joint solve has no fused form).
 #
 # Runs `mlxf_test_exec test=bench_workflow suite=<workflow>` through scripts/run_parts.sh: nparts processes of nthr
 # threads, gated on one go file, each with its share of the work. mode=both runs four invocations interleaved, CPU,
@@ -80,7 +80,7 @@ if [ -n "$FORM$KEEP" ]; then
         shift|joint|view)
             # the polar solves' form: the graph or the fused form of the solve's stage on the GPU
             case "$FORM" in graph|fused) ;; *) refuse "form= of $WHAT is graph or fused" ;; esac
-            [ "$FORM" = graph ] || [ "$WHAT" = shift ] || refuse "form=fused is the form of the shift solve only"
+            [ "$FORM" = graph ] || [ "$WHAT" != joint ] || refuse "form=fused is a form of the shift and view solves"
             [ -z "$KEEP" ] || refuse "keep= is a key of the workflow match" ;;
         *) refuse "form= and keep= are keys of the workflows match, shift, joint and view" ;;
     esac

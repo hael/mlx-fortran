@@ -14,7 +14,7 @@ use mlxf_test_defs,                  only: CARTFT_TILE_DEFAULT, CARTFT_PARTIALS,
                                            CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
                                            CARTFT_FUSED_COMPENSATED, cartft_eval_entries, cartft_fused_launch
 use mlxf_toy_device_work,            only: device_work
-use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec, cartft_fused_evaluate
+use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec, cartft_fused_evaluate, polar_cut_spec
 implicit none
 
 public :: cartft_workspace, cartft_kernel_source_available
@@ -27,6 +27,8 @@ integer,      parameter :: NSUM_CC     = 27
 ! the fused form's kernel objects held at once (one per launch shape), and a Metal threadgroup's largest size
 integer,      parameter :: KMAX        = 64
 integer,      parameter :: TG_MAX      = 1024
+! the polar cut's threads a threadgroup
+integer,      parameter :: CUT_TG      = 64
 
 ! one calculator's device state: the box, the padded box m and the expanded side e; per reference its cube and
 ! whether it is set, the bank of the set cubes (flat) with each reference's offset in it; the batch: its pixels,
@@ -70,6 +72,9 @@ type, extends(device_work) :: cartft_workspace
     type(mlx_array)               :: table
     type(mlx_array)               :: member
     type(mlx_custom_kernel)       :: kern(KMAX)
+    type(mlx_custom_kernel)       :: cut_kern
+    integer                       :: cut_conf(4) = 0
+    logical                       :: cut_refuse  = .false.
     character(len=:), allocatable :: msg
   contains
     procedure :: new_refs
@@ -77,6 +82,8 @@ type, extends(device_work) :: cartft_workspace
     procedure :: upload
     procedure :: evaluate
     procedure :: gather_batch
+    procedure :: cut_fused
+    procedure :: set_cut_refusal
     procedure :: predict
     procedure :: set_tile
     procedure :: set_form
@@ -345,6 +352,85 @@ contains
             gv(a + 1) = dv(a) * padf
         end do
     end subroutine gather_batch
+
+    ! whether the polar cut's kernel is built from a source MLX refuses (the fallback's test); the kernel held is dropped
+    subroutine set_cut_refusal( self, refuse )
+        class(cartft_workspace), intent(inout) :: self
+        logical,                 intent(in)    :: refuse
+        if( refuse .neqv. self%cut_refuse )then
+            call self%cut_kern%kill()
+            self%cut_conf = 0
+        endif
+        self%cut_refuse = refuse
+    end subroutine set_cut_refusal
+
+    ! the polar sections of the entries by the cut kernel in one launch: inp the frames' rows (15, tile), the samples'
+    ! two coordinates (ns each), refs the entries' reference slots; sd the section and its two tilt derivatives (ns, tile)
+    ! on the device; a refusal (off the GPU, a source MLX refuses) leaves status nonzero with the reason in message
+    subroutine cut_fused( self, inp, refs, sd, status )
+        class(cartft_workspace), intent(inout) :: self
+        type(mlx_array),         intent(in)    :: inp(3)
+        integer,                 intent(in)    :: refs(:)
+        type(mlx_array),         intent(out)   :: sd(3)
+        integer,                 intent(out)   :: status
+        type(mlx_custom_kernel_spec) :: kspec
+        type(mlx_array)              :: ins(7)
+        type(mlx_array), allocatable :: outs(:)
+        integer(int32)               :: b(size(refs))
+        integer                      :: i, ns, tile, conf(4)
+        integer, allocatable         :: sh(:)
+        status   = 1
+        self%msg = ''
+        if( mlx_default_device() /= MLX_DEVICES%gpu )then
+            self%msg = 'cartft_calc: refused: the fused cut runs on the GPU only'
+            return
+        endif
+        if( any(refs < 1) .or. any(refs > size(self%cubes)) )then
+            self%msg = 'cartft_calc: refused: a reference slot of the batch is outside the calculator'
+            return
+        endif
+        call ensure_bank(self, status)
+        if( status /= 0 ) return
+        status = 1
+        sh   = inp(2)%shape()
+        ns   = sh(1)
+        tile = size(refs)
+        conf = [ns, self%e, self%m / 2, tile]
+        if( any(conf /= self%cut_conf) )then
+            call self%cut_kern%kill()
+            kspec = polar_cut_spec(ns, self%e, self%m / 2, CUT_TG, tile)
+            if( self%cut_refuse )then
+                kspec%source      = 'mlxf_forced_kernel_refusal;'
+                kspec%cuda_source = kspec%source
+            endif
+            call self%cut_kern%new(kspec, status=i)
+            if( i /= 0 )then
+                self%msg = 'cartft_calc: the fused cut could not be built'
+                return
+            endif
+            self%cut_conf = conf
+        endif
+        do i = 1, tile
+            b(i) = int(self%bank_pos(refs(i)), int32)
+        end do
+        ins(1) = self%bank
+        ins(2) = inp(1)
+        ins(3) = mlx_from(b)
+        ins(4) = inp(2)
+        ins(5) = inp(3)
+        ins(6) = mlx_from([real(self%m, real32) / real(self%box, real32)])
+        ins(7) = mlx_from([int(tile, int32)])
+        call self%cut_kern%apply(ins, outs, status)
+        if( status == 0 ) call mlx_eval(outs, status=status)
+        if( status /= 0 )then
+            self%msg = 'cartft_calc: the fused cut failed to run'
+            self%cut_conf = 0
+            return
+        endif
+        sd(1) = outs(1)
+        sd(2) = outs(2)
+        sd(3) = outs(3)
+    end subroutine cut_fused
 
     ! the entries' partials by the fused kernel of their launch, built on the first launch of its shape (the count
     ! rounded up to the entry quantum): the inputs are the resident arrays and the entries' rows, slots and offsets

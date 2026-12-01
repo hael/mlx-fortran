@@ -9,8 +9,8 @@ submodule (mlxf_bench_workflow) mlxf_bench_workflow_solve
 !$ use omp_lib,              only: omp_set_num_threads
 use mlxf,                    only: mlx_synchronize
 use mlxf_test_defs,          only: POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, POLAR_CONT_MAXITS, &
-                                   POLAR_CONT_TILE, POLAR_CONT_REC_CEIL, WORKFLOW_SOLVE_CANDIDATES, &
-                                   WORKFLOW_SOLVE_TOPK, WORKFLOW_SOLVE_SEED
+                                   POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, POLAR_CONT_REC_CEIL, &
+                                   WORKFLOW_SOLVE_CANDIDATES, WORKFLOW_SOLVE_TOPK, WORKFLOW_SOLVE_SEED
 use mlxf_oracle_polar_cont,  only: oracle_polar_cont
 use mlxf_polar_cont_fixture, only: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_bench_fixture, &
                                    polar_cont_host_calcs, polar_cont_device_calcs
@@ -215,10 +215,13 @@ contains
         type(workflow_cfg), intent(in)    :: cfg
         type(bench_record), intent(inout) :: rec
         character(len=32) :: b
+        integer           :: tile
+        tile = POLAR_CONT_TILE_GRAPH(self%solve)
+        if( self%fused ) tile = POLAR_CONT_TILE_FUSED(self%solve)
         if( cfg%l_form ) call rec%add('form', cfg%form)
         if( cfg%l_gpu )then
             call rec%add('forms', 'MLX backend: the '//trim(merge('fused', 'graph', self%fused))//' form of the '// &
-                &'solve''s stage, rounds in tiles of '//itoa_s(POLAR_CONT_TILE)//' entries, the solves of a call in lockstep')
+                &'solve''s stage, rounds in tiles of '//itoa_s(tile)//' entries, the solves of a call in lockstep')
         else
             call rec%add('forms', 'host route: FFTW''s transforms in single precision, one solve a thread of the '// &
                 &'team carried to its end')

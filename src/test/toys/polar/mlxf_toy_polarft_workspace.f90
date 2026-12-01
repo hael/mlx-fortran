@@ -10,7 +10,7 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                 only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
 use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, polarft_block_spec, &
                                 polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks, &
-                                polar_cont_resident, polar_cont_round, POLAR_CONT_TILE
+                                polar_cont_resident, polar_cont_round
 use mlxf_toy_device_work, only: device_work
 implicit none
 
@@ -266,6 +266,8 @@ type, extends(device_work) :: polarft_workspace
     procedure :: eval_shift
     procedure :: eval_joint
     procedure :: eval_view
+    procedure :: eval_view_sd
+    procedure :: cont_cut_inputs
     procedure :: eval_shift_fused
     final     :: polarft_workspace_final
 end type polarft_workspace
@@ -650,11 +652,28 @@ interface
     end subroutine eval_view
 
     ! the entries of the tile that starts at t0, padded to the tile's size with the last entry
-    module function tile_index( rnd, t0 ) result(idx)
+    module function tile_index( rnd, t0, tn ) result(idx)
         type(polar_cont_round), intent(in) :: rnd
-        integer,                intent(in) :: t0
-        integer :: idx(POLAR_CONT_TILE)
+        integer,                intent(in) :: t0, tn
+        integer :: idx(tn)
     end function tile_index
+
+    ! the view solve's entries from their sections and tilt derivatives sd (pftsz nk, tile), however they were cut
+    module subroutine eval_view_sd( self, rnd, t0, sd, status )
+        class(polarft_workspace), intent(inout) :: self
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer,                  intent(in)    :: t0
+        type(mlx_array),          intent(in)    :: sd(3)
+        integer,                  intent(out)   :: status
+    end subroutine eval_view_sd
+
+    ! the inputs of the fused cut for a tile: the frames' rows (15, tile) and the samples' two coordinates
+    module subroutine cont_cut_inputs( self, rnd, t0, inp )
+        class(polarft_workspace), intent(in)  :: self
+        type(polar_cont_round),   intent(in)  :: rnd
+        integer,                  intent(in)  :: t0
+        type(mlx_array),          intent(out) :: inp(3)
+    end subroutine cont_cut_inputs
 
     ! the shift solve's tile by the fused kernel (one launch, one threadgroup an entry); a refusal leaves status
     ! nonzero and the tile to the graph form

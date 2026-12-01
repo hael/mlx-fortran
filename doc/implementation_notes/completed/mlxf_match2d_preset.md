@@ -357,7 +357,7 @@ Not in the table and not to be touched: everything under `src/core/`, `src/defs/
 
 One run holds the M5 at a time, and this run's tables need it quiet. It competes with Part B of the
 [hybrid batch](../planned/mlxf_hybrid_workflow_batch.md) (rank 2k, at its hold) and with rank 2m
-([the polar continuous solve](../planned/mlxf_kernel_k9.md)). It shares no file with rank 2m but `mlxf_test_defs.f90`, the
+([the polar continuous solve](mlxf_kernel_k9.md)). It shares no file with rank 2m but `mlxf_test_defs.f90`, the
 index, the roadmap and the history; whichever runs second starts from the commit that holds the first's result.
 The order among the three is the maintainer's; recommended: this run first (the shortest, about a day), since its
 crossover is a number the modes note's decision 1 waits for.

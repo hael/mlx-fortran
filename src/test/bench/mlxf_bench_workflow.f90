@@ -883,8 +883,8 @@ contains
                 why = 'keep= is a key of the workflow match'
             else if( cfg%form /= 'graph' .and. cfg%form /= 'fused' )then
                 why = 'form= of the polar solves is graph or fused'
-            else if( cfg%form == 'fused' .and. cfg%name /= 'shift' )then
-                why = 'form=fused is the form of the shift solve only'
+            else if( cfg%form == 'fused' .and. cfg%name == 'joint' )then
+                why = 'form=fused is a form of the shift and view solves'
             endif
         else if( (cfg%l_form .or. l_keep) .and. cfg%name /= 'match' )then
             why = 'form= and keep= are keys of the workflow match'

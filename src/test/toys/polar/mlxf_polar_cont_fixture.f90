@@ -23,7 +23,7 @@ implicit none
 
 public :: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_bench_fixture, polar_cont_oracle_particle, &
           polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_point, polar_cont_toy_terms, &
-          polar_cont_oracle_terms, polar_cont_round_terms, polar_cont_single_entry, polar_cont_compare_terms, &
+          polar_cont_oracle_terms, polar_cont_round_terms, polar_cont_single_entry, polar_cont_recycled_round, polar_cont_compare_terms, &
           polar_cont_measure_sections, polar_cont_measure_terms
 private
 
@@ -249,6 +249,29 @@ contains
             t(e)%c = rnd%c(:, :, e)
         end do
     end subroutine polar_cont_round_terms
+
+    ! a round of n entries of fx's solve (not evaluated): the evaluation points of fx in order, taken again from the
+    ! first when n is more than they are, so a round can be longer than the fixture's particles
+    subroutine polar_cont_recycled_round( fx, n, rnd )
+        type(polar_cont_fixture), intent(in)    :: fx
+        integer,                  intent(in)    :: n
+        type(polar_cont_round),   intent(inout) :: rnd
+        integer :: e, f, i
+        rnd%solve = fx%solve
+        if( allocated(rnd%iptcl) ) deallocate(rnd%iptcl, rnd%iref, rnd%irot, rnd%x)
+        allocate(rnd%iptcl(n), rnd%iref(n), rnd%irot(n), rnd%x(5, n))
+        if( allocated(rnd%rref) ) deallocate(rnd%rref)
+        if( fx%solve == POLAR_CONT_SOLVES%view ) allocate(rnd%rref(3, 3, n))
+        do e = 1, n
+            f = mod(e - 1, fx%nptcls * POLAR_CONT_NPOINT) + 1
+            i = (f - 1) / POLAR_CONT_NPOINT + 1
+            rnd%x(:, e)  = polar_cont_point(fx, f)
+            rnd%iptcl(e) = i
+            rnd%iref(e)  = fx%iref(i)
+            rnd%irot(e)  = nint(rnd%x(3, e))
+            if( fx%solve == POLAR_CONT_SOLVES%view ) rnd%rref(:, :, e) = fx%rref(:, :, fx%iref(i))
+        end do
+    end subroutine polar_cont_recycled_round
 
     ! entry e of round rnd as a round of one entry
     subroutine polar_cont_single_entry( rnd, e, one )

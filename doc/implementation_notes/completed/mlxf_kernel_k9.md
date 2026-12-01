@@ -1,18 +1,19 @@
 # K9: the polar continuous solve: sections cut on polar samples, and the shift, joint and view solves in lockstep (runs `mlxf_kernel_k9a` and `mlxf_kernel_k9b`, on the M5 Ultra)
 
-Status, 2026-11-30: Part A delivered by run `mlxf_kernel_k9a` ([report](../completed/mlxf_kernel_k9a_report.md);
+Status, 2026-12-01: delivered in three parts. Part A delivered 2026-11-30 by run `mlxf_kernel_k9a` ([report](mlxf_kernel_k9a_report.md);
 rulings R1 and R2 on its two stops, in decision 12), rebuilt and merged into the checkout by the M5 session and
 committed in `e75045a`; the hold was ruled as recommended by Hans the same day (rulings R3 to R7, at the end of
 section 3), and Part B, run `mlxf_kernel_k9b`, was launched on the M5 from that commit and **delivered the same day**
-([report](../completed/mlxf_kernel_k9b_report.md); ruling R8 on its one stop, in decision 11), rebuilt and merged into
+([report](mlxf_kernel_k9b_report.md); ruling R8 on its one stop, in decision 11), rebuilt and merged into
 the checkout by the M5 session and committed in `33b0b37`. One measurement is open after the merge: the tile was swept
 on the view solve alone, and the shift and joint solves' device passes are 2.5 and 2.0 times faster with a tile of 256
 (the last Progress entry). [Part C](mlxf_kernel_k9c.md), run `mlxf_kernel_k9c` (Hans, 2026-11-30: "commit and do the
 short run you suggested"), gives every solve and form its tile and takes the table and decision 7's verdicts again;
-it amends Phase 12's one tile and the tile of decision 7's verdict, and this plan stays in `planned/` until it is
-delivered. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
+it amends Phase 12's one tile and the tile of decision 7's verdict. Part C was **delivered 2026-12-01**
+([report](mlxf_kernel_k9c_report.md)): five tiles, the cut's kernel restored, both kernels kept; with it this plan is
+delivered and moved to `completed/`. Before that, 2026-11-29: planned; ruled as recommended by Hans, 2026-11-29 ("Rule as recommended"), every decision of section 3, after his word
 on the solvers that decision 19 answers. Drafted the same day on the ruling of decision 7 of
-[the modes note](mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
+[the modes note](../planned/mlxf_modes_and_integration.md); committed in `afae8d1`; Hans's go of the same evening
 launched rank 2l first, and Part A follows it on the M5. Two runs on the M5 Ultra (30 cores, 103.1 GB, the only
 GPU and the only machine that builds the library), one at a time: Part A, the oracle and the host route, then a
 hold for the maintainer's read; Part B, the device and the workflows. Base: the commit that holds this plan (each
@@ -319,7 +320,7 @@ reads "ruled".
     counts on synthetic fixtures that would not settle the choice.
 
 **The hold after Part A** (Hans, 2026-11-30: "Rule the hold as recommended and launch Part B"; the recommendations
-are the controller's, written here on [Part A's report](../completed/mlxf_kernel_k9a_report.md), and open to his
+are the controller's, written here on [Part A's report](mlxf_kernel_k9a_report.md), and open to his
 review):
 
 - **R3, the miniatures.** They stand as delivered, with the differences from SIMPLE that the report and the mirror
@@ -593,8 +594,8 @@ Not in the table and not to be touched: everything under `src/core/` and `src/de
 
 One run holds the M5 at a time. Part A needs the machine quiet only in Phase 5; Part B's Phases 12 and 14 need it
 quiet throughout. The plan shares `mlxf_test_defs.f90`, the registry, the launcher scripts, the index, the
-roadmap and the history with rank 2l ([the 2D sizes of `match`](../completed/mlxf_match2d_preset.md)) and with Part B of the
-[hybrid batch](mlxf_hybrid_workflow_batch.md); whichever runs later starts from the commit that holds the
+roadmap and the history with rank 2l ([the 2D sizes of `match`](mlxf_match2d_preset.md)) and with Part B of the
+[hybrid batch](../planned/mlxf_hybrid_workflow_batch.md); whichever runs later starts from the commit that holds the
 earlier result. Recommended order: rank 2l, then Part A, the hold, Part B; the hybrid batch's Part B where the
 maintainer places it.
 

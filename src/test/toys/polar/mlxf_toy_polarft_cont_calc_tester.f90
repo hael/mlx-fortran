@@ -12,14 +12,15 @@ use mlxf_test_defs,             only: POLAR_CONT_DEV_SECT_ERR, POLAR_CONT_DEV_FA
                                       polar_cont_round, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, POLAR_ROW_FACTOR, &
                                       POLAR_CONT_SOLVES, POLAR_CONT_CEIL_SMALL, POLAR_CONT_SECT_ERR, &
                                       POLAR_CONT_TERM_ERR, POLAR_CONT_NPOINT, parameters, polar_cont_fixture, &
-                                      polar_cont_terms
+                                      polar_cont_terms, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_cartft_calc,       only: cartft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
 use mlxf_oracle_polar_cont,     only: oracle_polar_cont, oracle_polar_cont_frame
 use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_host_calcs, polar_cont_toy_terms, &
                                       polar_cont_measure_sections, polar_cont_measure_terms, polar_cont_device_calcs, &
-                                      polar_cont_round_terms, polar_cont_single_entry, polar_cont_compare_terms
+                                      polar_cont_round_terms, polar_cont_single_entry, polar_cont_compare_terms, &
+                                      polar_cont_recycled_round
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 use mlxf_test_utils,            only: assert_true, assert_int, family_seeds, bits_equal, test_devices, device_name
 use mlxf_test_fftw,             only: fftw_available
@@ -295,7 +296,7 @@ contains
     ! and 3 at twice them), a round's entries alone against the same entries in the round and twice, and the refusals
     subroutine run_all_polarft_cont_device_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: id, is, original
+        integer              :: id, is, original, solve
         write(*,'(a)') '**** running all polarft_cont_device tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous device fixtures need FFTW'
@@ -317,14 +318,18 @@ contains
                 call test_device_terms(POLAR_CONT_SOLVES%view, seeds(is))
             end do
             call test_device_batches
+            do solve = POLAR_CONT_SOLVES%shift, POLAR_CONT_SOLVES%view
+                call test_device_edge(solve, .false.)
+            end do
             call test_device_refusals
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_polarft_cont_device_tests
 
     ! the section and its tilt derivatives cut on the device for the small fixture's references at its tilts
-    subroutine test_device_sections( seed )
-        integer, intent(in) :: seed
+    subroutine test_device_sections( seed, fused )
+        integer, intent(in)           :: seed
+        logical, optional, intent(in) :: fused
         type(oracle_polar_cont)           :: prob
         type(polar_cont_fixture)          :: fx
         type(polarft_calc),       target  :: pftc
@@ -332,12 +337,18 @@ contains
         type(polarft_cont_calc)           :: cont
         type(polar_cont_round)            :: rnd
         real(real64)                      :: err(2)
+        character(len=:), allocatable     :: tag
+        tag = 'device '
+        if( present(fused) )then
+            rnd%fused = fused
+            if( fused ) tag = 'fused '
+        endif
         write(*,'(a,i0)') 'test_device_sections seed ', seed
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%view, seed)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
         call polar_cont_measure_sections(fx, prob, cont, err, rnd)
-        call judge('device section', err(1), POLAR_CONT_DEV_SECT_ERR(1), seed, POLAR_CONT_DEV_FACTOR)
-        call judge('device tilt derivatives', err(2), POLAR_CONT_DEV_SECT_ERR(2), seed, POLAR_CONT_DEV_FACTOR)
+        call judge(tag//'section', err(1), POLAR_CONT_DEV_SECT_ERR(1), seed, POLAR_CONT_DEV_FACTOR)
+        call judge(tag//'tilt derivatives', err(2), POLAR_CONT_DEV_SECT_ERR(2), seed, POLAR_CONT_DEV_FACTOR)
         call cont%kill()
         call pftc%kill()
         call cftc%kill()
@@ -368,7 +379,7 @@ contains
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
         call polar_cont_round_terms(fx, pftc, cont, rnd, td)
         call polar_cont_compare_terms(fx, prob, td, err)
-        if( rnd%fused .and. solve == POLAR_CONT_SOLVES%shift ) call assert_true(rnd%used, 'the fused form ran')
+        if( rnd%fused .and. solve /= POLAR_CONT_SOLVES%joint ) call assert_true(rnd%used, 'the fused form ran')
         do q = 1, 3
             call judge(tag//trim(SOLVE_NAMES(solve))//' '//trim(TERM_NAMES(q)), err(q), &
                 &POLAR_CONT_DEV_TERM_ERR(q, solve), seed, POLAR_CONT_DEV_FACTOR)
@@ -435,8 +446,60 @@ contains
         call assert_int(0, nbad(3), 'a round without the matrix gives the objective and gradient of the round with it')
     end subroutine test_device_batches
 
-    ! the fused form of the shift evaluation on the GPU: the terms of the small fixtures against the oracle at the
-    ! device's frozen values, a round twice, alone and in the round bit for bit, and the
+    ! a round of twice the form's tile and three entries (the fixture's particles taken again) crosses the edge of a
+    ! tile twice and ends in a padded one: each entry gives the bits it has alone in a round
+    subroutine test_device_edge( solve, fused )
+        integer, intent(in) :: solve
+        logical, intent(in) :: fused
+        type(oracle_polar_cont)             :: prob
+        type(polar_cont_fixture)            :: fx
+        type(polarft_calc),         target  :: pftc
+        type(cartft_calc),          target  :: cftc
+        type(polarft_cont_calc)             :: cont
+        type(polar_cont_round)              :: rnd, one
+        type(polar_cont_terms)              :: alone, inround
+        integer                             :: e, n, nbad
+        n = 3 + 2 * merge(POLAR_CONT_TILE_FUSED(solve), POLAR_CONT_TILE_GRAPH(solve), fused)
+        write(*,'(a,i0)') 'test_device_edge solve=', solve
+        fx = polar_cont_small_fixture(prob, solve, ELEM_SEED_CALIBRATION)
+        call polar_cont_device_calcs(fx, pftc, cftc, cont)
+        rnd%fused = fused
+        call polar_cont_recycled_round(fx, n, rnd)
+        call eval_any(pftc, cont, rnd)
+        nbad = 0
+        do e = 1, n
+            call polar_cont_single_entry(rnd, e, one)
+            call eval_any(pftc, cont, one)
+            alone%f = one%f(1)
+            alone%g = one%g(:, 1)
+            alone%c = one%c(:, :, 1)
+            inround%f = rnd%f(e)
+            inround%g = rnd%g(:, e)
+            inround%c = rnd%c(:, :, e)
+            if( .not. same_terms(inround, alone) ) nbad = nbad + 1
+        end do
+        call assert_int(0, nbad, 'a round of twice a tile and three entries gives each entry the bits it has alone')
+        if( fused ) call assert_true(rnd%used, 'the round of the edge check ran the fused form')
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_device_edge
+
+    ! one round on the device by the evaluation its solve has
+    subroutine eval_any( pftc, cont, rnd )
+        type(polarft_calc),      intent(inout) :: pftc
+        type(polarft_cont_calc), intent(inout) :: cont
+        type(polar_cont_round),  intent(inout) :: rnd
+        if( rnd%solve == POLAR_CONT_SOLVES%view )then
+            call cont%eval_batch(rnd)
+        else
+            call pftc%eval_round(rnd)
+        endif
+    end subroutine eval_any
+
+    ! the fused forms (the view's cut, the shift's evaluation) on the GPU: the sections and the terms of the small
+    ! fixtures against the oracle at the device's frozen values, a round twice, alone and in the round bit for bit, and the
     ! fallback to the graph (a kernel source MLX refuses, and the CPU device) with the graph's bits
     subroutine run_all_polarft_cont_fused_tests
         integer, allocatable :: devs(:), seeds(:)
@@ -453,9 +516,13 @@ contains
         call mlx_set_default_device(MLX_DEVICES%gpu)
         write(*,'(a)') '  on the GPU'
         do is = 1, size(seeds)
+            call test_device_sections(seeds(is), .true.)
             call test_device_terms(POLAR_CONT_SOLVES%shift, seeds(is), .true.)
+            call test_device_terms(POLAR_CONT_SOLVES%view, seeds(is), .true.)
         end do
         call test_device_batches(.true.)
+        call test_device_edge(POLAR_CONT_SOLVES%shift, .true.)
+        call test_device_edge(POLAR_CONT_SOLVES%view, .true.)
         call test_fused_fallback
         call mlx_set_default_device(original)
     end subroutine run_all_polarft_cont_fused_tests
@@ -474,7 +541,7 @@ contains
         nbad     = 0
         nused    = 0
         original = mlx_default_device()
-        do solve = POLAR_CONT_SOLVES%shift, POLAR_CONT_SOLVES%shift
+        do solve = POLAR_CONT_SOLVES%shift, POLAR_CONT_SOLVES%view, POLAR_CONT_SOLVES%view - POLAR_CONT_SOLVES%shift
             fx = polar_cont_small_fixture(prob, solve, ELEM_SEED_CALIBRATION)
             call polar_cont_device_calcs(fx, pftc, cftc, cont)
             call polar_cont_round_terms(fx, pftc, cont, graph, tg)
