@@ -194,7 +194,7 @@ contains
         integer,                  intent(in)    :: t0
         integer,                  intent(out)   :: status
         type(mlx_array)              :: ip, irs, ih, sx, sy, tau, s, sh, c0, cx, cy, wk, f, c(3), pc, rsum, ser(3), r, i2
-        type(mlx_array)              :: du, ctf2, phi, sm(6), ur, ui, dr, di, t0a, t1a, t2a, ph, e0, ex, ey, all3, mx, my
+        type(mlx_array)              :: du, ctf2, phi, sm(6), ur, ui, dr, di, t0a, t1a, t2a, ph, e0, all3, mx, my
         complex(real32), allocatable :: ctmp(:,:,:)
         real(real32),    allocatable :: tmp(:,:)
         type(round_arrays)           :: ra

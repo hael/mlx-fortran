@@ -34,8 +34,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install ${{ matrix.formula }} cmake pkgconf
-          brew list --versions ${{ matrix.formula }} cmake pkgconf
+          brew install ${{ matrix.formula }} cmake pkgconf fftw
+          brew list --versions ${{ matrix.formula }} cmake pkgconf fftw
           ${{ matrix.compiler }} --version | head -n 1
 
       - name: Cache the CPU-only MLX
@@ -75,7 +75,7 @@ jobs:
         run: |
           if [ "${{ matrix.compiler }}" = gfortran-15 ]; then sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test; fi
           sudo apt-get update
-          sudo apt-get install -y ${{ matrix.compiler }} pkg-config libopenblas-openmp-dev liblapacke-dev
+          sudo apt-get install -y ${{ matrix.compiler }} pkg-config libopenblas-openmp-dev liblapacke-dev libfftw3-dev
           ${{ matrix.compiler }} --version | head -n 1
           cmake --version | head -n 1
           g++ --version | head -n 1
@@ -111,8 +111,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          brew install gcc cmake mlx-c
-          brew list --versions gcc cmake mlx mlx-c
+          brew install gcc cmake mlx-c fftw
+          brew list --versions gcc cmake mlx mlx-c fftw
 
       - name: Build, fast gate, install
         run: |

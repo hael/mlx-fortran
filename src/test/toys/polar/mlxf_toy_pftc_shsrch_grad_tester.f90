@@ -31,6 +31,7 @@ use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_middl
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 use mlxf_test_utils,            only: assert_true, assert_int, bits_equal, family_seeds, digest_bits, test_devices, &
                                       device_name
+use mlxf_test_fftw,             only: fftw_available
 implicit none
 private
 public :: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, run_all_pftc_shsrch_grad_device_tests, &
@@ -68,6 +69,10 @@ contains
         call test_engine_fed_oracle(POLAR_CONT_SOLVES%shift)
         call test_engine_fed_oracle(POLAR_CONT_SOLVES%joint)
         call test_engine_fed_oracle(POLAR_CONT_SOLVES%view)
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous recovery fixtures need FFTW'
+            return
+        endif
         seeds = family_seeds()
         do is = 1, size(seeds)
             call test_recovery(POLAR_CONT_SOLVES%shift, seeds(is), .false.)
@@ -86,6 +91,10 @@ contains
         integer, allocatable :: seeds(:)
         integer              :: is
         write(*,'(a)') '**** running all pftc_shsrch_grad_n64 tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous n64 fixtures need FFTW'
+            return
+        endif
         seeds = family_seeds()
         do is = 1, size(seeds)
             call test_middle(POLAR_CONT_SOLVES%shift, seeds(is))
@@ -101,6 +110,10 @@ contains
         integer, allocatable :: devs(:), seeds(:)
         integer              :: id, is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_device tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous device recovery fixtures need FFTW'
+            return
+        endif
         call test_devices(devs)
         if( size(devs) == 0 ) return
         seeds    = family_seeds()
@@ -127,6 +140,10 @@ contains
         integer, allocatable :: devs(:), seeds(:)
         integer              :: is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_fused tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous fused recovery fixtures need FFTW'
+            return
+        endif
         call test_devices(devs)
         if( .not. any(devs == MLX_DEVICES%gpu) ) return
         seeds    = family_seeds()
@@ -180,6 +197,10 @@ contains
         integer, allocatable :: devs(:), seeds(:)
         integer              :: id, is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_n64_device tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous device n64 fixtures need FFTW'
+            return
+        endif
         call test_devices(devs)
         if( size(devs) == 0 ) return
         seeds    = family_seeds()

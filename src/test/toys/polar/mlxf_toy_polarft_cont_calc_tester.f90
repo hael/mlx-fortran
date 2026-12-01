@@ -22,6 +22,7 @@ use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_host_
                                       polar_cont_round_terms, polar_cont_single_entry, polar_cont_compare_terms
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 use mlxf_test_utils,            only: assert_true, assert_int, family_seeds, bits_equal, test_devices, device_name
+use mlxf_test_fftw,             only: fftw_available
 implicit none
 private
 public :: run_all_polarft_cont_calc_tests, run_all_polarft_cont_device_tests, run_all_polarft_cont_fused_tests
@@ -38,6 +39,12 @@ contains
         integer, allocatable :: seeds(:)
         integer              :: is
         write(*,'(a)') '**** running all polarft_cont_calc tests ****'
+        call test_view_frame
+        if( .not. fftw_available() )then
+            call test_without_fftw
+            write(*,'(a)') 'SKIP: the polar continuous fixtures need FFTW'
+            return
+        endif
         seeds = family_seeds()
         do is = 1, size(seeds)
             call test_sections(seeds(is))
@@ -49,9 +56,22 @@ contains
         end do
         call test_team
         call test_cache_rule
-        call test_view_frame
         call test_refusals
     end subroutine run_all_polarft_cont_calc_tests
+
+    ! without FFTW the calculator still exists, but its continuous evaluators refuse their work buffers
+    subroutine test_without_fftw
+        type(polarft_calc)            :: pftc
+        character(len=:), allocatable :: msg
+        write(*,'(a)') 'test_without_fftw'
+        call pftc%new(parameters(pftsz=4, box=8, l_mlx=.false.), 1, [1, 1], [1, 2])
+        msg = pftc%message()
+        call assert_true(len(msg) == 0, 'the host calculator is made without FFTW: '//msg)
+        call pftc%new_grad_work()
+        msg = pftc%message()
+        call assert_true(index(msg, 'need FFTW') > 0, 'continuous evaluators without FFTW are refused: '//msg)
+        call pftc%kill()
+    end subroutine test_without_fftw
 
     ! every reference of the small fixture at zero tilt, at the tilts its particles were planted with and at an extra
     ! tilt of 0.1 rad: the section and its two tilt derivatives against the oracle's
@@ -277,6 +297,10 @@ contains
         integer, allocatable :: devs(:), seeds(:)
         integer              :: id, is, original
         write(*,'(a)') '**** running all polarft_cont_device tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous device fixtures need FFTW'
+            return
+        endif
         call test_devices(devs)
         if( size(devs) == 0 ) return
         seeds    = family_seeds()
@@ -418,6 +442,10 @@ contains
         integer, allocatable :: devs(:), seeds(:)
         integer              :: is, original
         write(*,'(a)') '**** running all polarft_cont_fused tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous fused fixtures need FFTW'
+            return
+        endif
         call test_devices(devs)
         if( .not. any(devs == MLX_DEVICES%gpu) ) return
         seeds    = family_seeds()

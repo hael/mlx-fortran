@@ -1050,6 +1050,13 @@ contains
         call pftc%new(parameters(pftsz=C_PFTSZ, box=CF_N, l_mlx=.true.), 1, [1, 1], [1, C_NK])
         call pftc%new_grad_work()
         msg = pftc%message()
+        if( .not. fftw_available() )then
+            call assert_true(index(msg, 'need FFTW') > 0, device_name(dev)//': the continuous evaluators without '// &
+                &'FFTW are refused: '//msg)
+            call pftc%kill()
+            call cftc%kill()
+            return
+        endif
         call assert_true(nbad == 0 .and. len(msg) == 0, device_name(dev)//': the continuous evaluators are set up on '// &
             &'the MLX backend''s calculator: '//msg)
         live0 = mlx_live_count()
@@ -1108,6 +1115,10 @@ contains
         type(polar_cont_terms), allocatable :: t(:)
         integer                             :: live0, live1, i, solve
         write(*,'(a)') 'test_polar_cont_device'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the polar continuous device lifecycle fixtures need FFTW'
+            return
+        endif
         do solve = POLAR_CONT_SOLVES%joint, POLAR_CONT_SOLVES%view
             live0 = mlx_live_count()
             fx = polar_cont_small_fixture(prob, solve, 1)

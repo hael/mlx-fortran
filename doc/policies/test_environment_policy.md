@@ -57,6 +57,11 @@ the sequence to known numbers bit for bit, and rule `ownrandom` of `scripts/chec
 names (`random_number`, `random_seed`, `random_init`) under `src/` and `test/`. MLX's own draws
 (`mlx_random_*`) take MLX's key and are not concerned.
 
+**FFTW stays optional.** Hosted CI installs single-precision FFTW so the continuous-polar fixtures run.
+Without FFTW, those fixtures report a skip before setup; the frame checks, oracle-fed solver checks and
+assertions of the continuous evaluators' refusal still run. FFTW is linked only to the test executable,
+never to the installed library. A missing optional dependency must not leave a test using a refused fixture.
+
 **Checks are free, processes are budgeted.** A CTest entry is an isolation unit, not an assertion.
 `MLXF_CTEST_BUDGET` in `test/CMakeLists.txt` must equal the registered count or configuration fails; it
 changes only with an owner decision or a plan that names the new entry, recorded in `doc/history/`.

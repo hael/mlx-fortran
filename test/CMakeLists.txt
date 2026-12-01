@@ -136,7 +136,8 @@ if(MLXF_FFTW3F_LIBRARY)
         "threads ${_fftw_threads}")
 else()
     message(STATUS "FFTW (single precision) not found: mlxf_test_exec is built without it (the CPU passes of the "
-        "workflows that transform are refused; brew install fftw, or set FFTW_ROOT)")
+        "workflows that transform are refused; continuous-polar fixtures are skipped; brew install fftw, "
+        "apt install libfftw3-dev, or set FFTW_ROOT)")
 endif()
 install(TARGETS mlxf_test_exec RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
