@@ -291,7 +291,7 @@ Exit: every gate of section 5; the report.
 | `doc/collaboration/apple_questions.md` | three questions | 2 |
 | `.github/workflows/upstream.yml` | the scheduled workflow (new) | 3 |
 | `scripts/ci_cpu_job.sh`, `scripts/ci_linux_job.sh` | `mlx_ref=`, `mlxc_ref=` passed on | 3 |
-| `doc/code_base_map.md` | regenerated | 4 |
+| `doc/code_base_map.md` | regenerated (the static gate holds it current) | 1, 4 |
 | `doc/implementation_notes/completed/mlxf_safeguards_cpu_report.md` | the report (new) | 4 |
 
 ## Progress
