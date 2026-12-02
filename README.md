@@ -21,10 +21,12 @@ differentiation, FFTs, linear algebra and hand-written GPU kernels. It binds MLX
 [mlx-c](https://github.com/ml-explore/mlx-c), and speaks Fortran, not C: arrays stay column-major, dimensions and
 indices stay 1-based, and `matmul`, `sum` and `exp` keep their names and work on arrays that live on the GPU.
 
+## Development and support
+
 Development of mlx-fortran is a collaboration between the Elmlund lab at the National Institutes of Health (NIH)
 and Samy Bengio and co-workers at Apple. It is supported by the Anthropic AI for Science program.
 
-A few things set it apart.
+## What sets it apart
 
 - **Fortran's view, at no cost.** Column-major order of a shape is row-major order of the reversed shape, so the
   library hands MLX the Fortran buffer as it is: no copy, no transpose, no 0-based index in user code.
