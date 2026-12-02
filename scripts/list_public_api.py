@@ -5,12 +5,18 @@ The names are read from the `public ::` statements of src/core/mlxf.f90 (continu
 dropped), in the order the module declares them. test/consumer/mlxf_api_names.f90 is a program that imports
 each of them with `use mlxf, only:`; scripts/check_install.sh compiles it against the installed module, so a
 name removed from mlxf fails the check, and runs --check, so a name added to mlxf fails until the program is
-regenerated in the same change.
+regenerated in the same change. When a release is tagged, --freeze records its names in
+scripts/public_api_released.txt; rule apicompat of scripts/check_rules.py then requires every one of them that
+mlxf no longer has to be listed under "Removed or changed" in the release notes of the version being prepared
+(doc/policies/api_compatibility_policy.md). The file does not exist before the first release.
 
 usage: scripts/list_public_api.py [ROOT]            prints the names, one per line
        scripts/list_public_api.py [ROOT] --write    (re)writes test/consumer/mlxf_api_names.f90
        scripts/list_public_api.py [ROOT] --check    exit 1 when the program differs from what --write writes
-exit status: 0, 1 (--check found a difference), 2 (no public name found). Python 3.7, standard library only.
+       scripts/list_public_api.py [ROOT] --freeze   (re)writes scripts/public_api_released.txt, the names of the
+                                                    release of CMakeLists.txt's project version (run at a tag)
+exit status: 0, 1 (--check found a difference), 2 (no public name found, or no project version for --freeze).
+Python 3.7, standard library only.
 """
 import os
 import re
@@ -18,8 +24,10 @@ import sys
 
 MODULE = os.path.join('src', 'core', 'mlxf.f90')
 PROGRAM = os.path.join('test', 'consumer', 'mlxf_api_names.f90')
+RELEASED = os.path.join('scripts', 'public_api_released.txt')
 WIDTH = 120
 PUBLIC = re.compile(r'^\s*public\s*::(.*)$', re.I)
+VERSION = re.compile(r'^project\(\s*\w+\s+VERSION\s+(\d+\.\d+\.\d+)', re.M)
 
 
 def statements(text):
@@ -78,6 +86,25 @@ def program(names):
     ])
 
 
+def project_version(root):
+    """the version of CMakeLists.txt's project(), or None"""
+    try:
+        with open(os.path.join(root, 'CMakeLists.txt')) as f:
+            m = VERSION.search(f.read())
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def released(names, version):
+    """the text of scripts/public_api_released.txt: a header of comments, then the names, one a line"""
+    return '\n'.join([
+        '# The public names of mlxf released as %s, written by scripts/list_public_api.py --freeze when the' % version,
+        '# release was tagged; never edited by hand. Rule apicompat of scripts/check_rules.py: a name below that',
+        '# mlxf no longer has is listed under "Removed or changed" in the notes of the version being prepared.',
+    ] + names + [''])
+
+
 def main(argv):
     args = [a for a in argv[1:] if not a.startswith('--')]
     flags = [a for a in argv[1:] if a.startswith('--')]
@@ -87,7 +114,15 @@ def main(argv):
         print('list_public_api: no public name in %s' % MODULE, file=sys.stderr)
         return 2
     target = os.path.join(root, PROGRAM)
-    if '--write' in flags:
+    if '--freeze' in flags:
+        version = project_version(root)
+        if not version:
+            print('list_public_api: no project(... VERSION x.y.z) in CMakeLists.txt', file=sys.stderr)
+            return 2
+        with open(os.path.join(root, RELEASED), 'w') as f:
+            f.write(released(names, version))
+        print('list_public_api: wrote %s (%d names of %s)' % (RELEASED, len(names), version))
+    elif '--write' in flags:
         with open(target, 'w') as f:
             f.write(program(names))
         print('list_public_api: wrote %s (%d names)' % (PROGRAM, len(names)))

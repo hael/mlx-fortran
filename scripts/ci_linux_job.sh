@@ -3,12 +3,13 @@
 # the library inside a parent project and the toys without MLX.
 #
 #   scripts/ci_linux_job.sh BUILD_TYPE FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]
-#                                                                       (BUILD_TYPE Debug or Release)
+#                           [mlx_ref=<ref>] [mlxc_ref=<ref>]          (BUILD_TYPE Debug or Release)
 #
 # The Linux job of .github/workflows/ci.yml runs this script and nothing else. Its first part is
 # scripts/ci_cpu_job.sh, as the macOS CPU-only jobs run it: the prefix is MLXC_ROOT, or .deps/install-cpu, built by
 # scripts/build_mlx_deps.sh when it holds no mlx-c (on Linux MLX is built CPU-only; mlx= and mlxc= name the
-# clones or the tags' archives for it, and are passed on as they are); the tree configured in build_ci_<type>/ and
+# clones or the tags' archives for it, mlx_ref= and mlxc_ref= their tags or branches, the pinned pair by default,
+# and all four are passed on as they are); the tree configured in build_ci_<type>/ and
 # built; the fast gate with no no-device skip and the GPU-only skips counted; the install and
 # scripts/check_install.sh. Then what scripts/release_gate.sh adds on a Mac and no other Linux job runs:
 # scripts/check_embed.sh (the library inside a parent project, built with add_subdirectory) and
@@ -25,14 +26,14 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS_ARGS=(--jobs "${1:-}") ;;
         --jobs=*) JOBS_ARGS=(--jobs "${1#*=}") ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
-        mlx=?*|mlxc=?*) DEPS_ARGS+=("$1") ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        mlx=?*|mlxc=?*|mlx_ref=?*|mlxc_ref=?*) DEPS_ARGS+=("$1") ;;
         -*|*=*) echo "ci_linux_job: unknown argument: $1 (see --help)" >&2; exit 2 ;;
         *) positional+=("$1") ;;
     esac
     shift
 done
-[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_linux_job.sh Debug|Release FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]" >&2
+[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_linux_job.sh Debug|Release FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>] [mlx_ref=<ref>] [mlxc_ref=<ref>]" >&2
     exit 2; }
 TYPE="${positional[0]}"
 FC_NAME="${positional[1]}"

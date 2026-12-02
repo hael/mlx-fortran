@@ -2,15 +2,16 @@
 # scripts/ci_cpu_job.sh -- one CPU-only CI job: the tree against a CPU-only MLX, its fast gate and the consumer check.
 #
 #   scripts/ci_cpu_job.sh BUILD_TYPE FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]
-#                                                                     (BUILD_TYPE Debug or Release)
+#                         [mlx_ref=<ref>] [mlxc_ref=<ref>]            (BUILD_TYPE Debug or Release)
 #
 # Every CPU-only job of .github/workflows/ci.yml runs this script and nothing else, so that the M5 runs what a
 # runner runs. MLX built without Metal (scripts/build_mlx_deps.sh --cpu-only) allocates on the CPU device where no
 # GPU opens, as on a hosted macOS runner, so the device tests run there on the CPU instead of skipping. The prefix
 # is MLXC_ROOT, or .deps/install-cpu, built when it holds no mlx-c (mlx= and mlxc= name the clones or the tags'
-# archives for that build and are passed to the script as they are, a relative path taken from the checkout; the
-# workflow caches the prefix). The tree is configured in build_ci_<type>/ with MLXF_REQUIRE_GPU=OFF,
-# MLXF_WERROR=ON and FORTLS=OFF, built, gated and installed, then scripts/check_install.sh runs the consumer. The
+# archives for that build, mlx_ref= and mlxc_ref= their tags or branches, the pinned pair by default, all passed to
+# the script as they are, a relative path taken from the checkout; ci.yml caches the prefix, and upstream.yml
+# names the next pair). The tree is configured in build_ci_<type>/ with MLXF_REQUIRE_GPU=OFF, MLXF_WERROR=ON and
+# FORTLS=OFF, built, gated and installed, then scripts/check_install.sh runs the consumer. The
 # job fails when any of them fails, when the build did not link the CPU-only MLX, or when a test reports the
 # no-device skip (a session that cannot allocate: the CPU-only MLX would not be in use). GPU-only checks skip
 # with their own line, which is counted and reported. On a hosted runner (GITHUB_ACTIONS) a failure is also
@@ -27,14 +28,14 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS="${1:-}" ;;
         --jobs=*) JOBS="${1#*=}" ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
-        mlx=?*|mlxc=?*) DEPS_ARGS+=("$1") ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        mlx=?*|mlxc=?*|mlx_ref=?*|mlxc_ref=?*) DEPS_ARGS+=("$1") ;;
         -*|*=*) echo "ci_cpu_job: unknown argument: $1 (see --help)" >&2; exit 2 ;;
         *) positional+=("$1") ;;
     esac
     shift
 done
-[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_cpu_job.sh Debug|Release FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]" >&2
+[[ ${#positional[@]} -eq 2 ]] || { echo "usage: scripts/ci_cpu_job.sh Debug|Release FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>] [mlx_ref=<ref>] [mlxc_ref=<ref>]" >&2
     exit 2; }
 TYPE="${positional[0]}"
 FC_NAME="${positional[1]}"

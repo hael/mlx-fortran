@@ -88,6 +88,17 @@ Rules:
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
              hand, the CI's and the configure's are one pair; and the script names its recipe in one line
              RECIPE=<number>, which the configure compares with the record of a checkout's own prefix
+  apicompat  a public name of the last release stays public or is announced: scripts/public_api_released.txt,
+             written by scripts/list_public_api.py --freeze when a release is tagged (absent before the first),
+             lists the released names, and each one the public block of src/core/mlxf.f90 no longer has stands
+             under the heading "Removed or changed" of doc/release_notes/<version>.md, the version of
+             CMakeLists.txt's project() (doc/policies/api_compatibility_policy.md). A self-test plants a
+             released name the block lacks on every run, and fails the rule when it is not found
+  upstream   .github/workflows/upstream.yml, the job against the next pair of MLX and mlx-c, keeps its shape: it
+             runs on a schedule and on workflow_dispatch and never on push, pull_request or pull_request_target
+             (ci.yml's), it runs scripts/ci_cpu_job.sh and scripts/ci_linux_job.sh, ci.yml's job scripts, and it
+             writes no version (x.y.z): the pair is upstream's of the day and the pin is CMakeLists.txt's. A
+             self-test plants a push: trigger in the file on every run, and fails the rule when it is not found
   scriptargs a script's settings are its arguments: no shell script of the checkout's root or under scripts/
              reads an environment variable of its own. The first use of every capital name in it is a plain
              assignment (a name set by for, local or read, or by a script of the tree it sources, is its own;
@@ -1299,6 +1310,141 @@ def check_mlxpin(root, out):
     return out
 
 
+# rule apicompat: the public names of the last release and the heading that announces a removal
+RELEASED_API = 'scripts/public_api_released.txt'
+REMOVED_HEADING = 'Removed or changed'
+PROJECT_VERSION = re.compile(r'^project\(\s*\w+\s+VERSION\s+(\d+\.\d+\.\d+)', re.M)
+
+
+def released_names(text):
+    """the names of a frozen list: one a line, blank lines and # comments aside"""
+    return [l.strip() for l in text.split('\n') if l.strip() and not l.strip().startswith('#')]
+
+
+def removed_section(notes):
+    """the text under the heading "Removed or changed" of release notes, up to the next heading of its level or
+    above; empty when the notes have no such heading"""
+    lines = notes.split('\n')
+    for i, line in enumerate(lines):
+        m = re.match(r'^(#+)\s*(.*?)[\s#:]*$', line)
+        if m and m.group(2).lower() == REMOVED_HEADING.lower():
+            body = []
+            for later in lines[i + 1:]:
+                h = re.match(r'^(#+)\s', later)
+                if h and len(h.group(1)) <= len(m.group(1)):
+                    break
+                body.append(later)
+            return '\n'.join(body)
+    return ''
+
+
+def apicompat_findings(frozen, api, notes, notes_rel):
+    """the released names the public block (api, lower case) lacks that notes do not name under the heading"""
+    section = removed_section(notes)
+    out = []
+    for name in frozen:
+        if name.lower() in api or re.search(r'(?<![\w%%])%s(?!\w)' % re.escape(name), section, re.I):
+            continue
+        out.append('%s: apicompat: %s was released and the public block of %s no longer has it: list it under '
+                   '"%s" in %s, with what to write instead' % (RELEASED_API, name, USER_MODULE, REMOVED_HEADING,
+                                                               notes_rel))
+    return out
+
+
+def check_apicompat(root, api, out):
+    # the self-test, on every run: a planted released name the block lacks is found beside public ones, and is
+    # accepted once the notes list it under the heading
+    planted = 'mlx_released_then_removed'
+    frozen = [planted] + sorted(api)[:3]
+    notes = '# 9.9.9\n\n## %s\n\n- `%s`: write `mlx_its_successor` instead.\n\n## Added\n' % (REMOVED_HEADING, planted)
+    found = apicompat_findings(frozen, api, notes.replace(planted, 'mlx_another_name'), 'notes.md')
+    if len(found) != 1 or planted not in found[0]:
+        out.append('%s: apicompat: self-test: a planted released name the public block lacks gave %d finding(s), '
+                   'not one' % (RELEASED_API, len(found)))
+    if apicompat_findings(frozen, api, notes, 'notes.md'):
+        out.append('%s: apicompat: self-test: a removed name listed under "%s" was refused' % (RELEASED_API,
+                                                                                           REMOVED_HEADING))
+    if not os.path.isfile(os.path.join(root, RELEASED_API)):
+        return out
+    m = PROJECT_VERSION.search(read(root, 'CMakeLists.txt'))
+    if not m:
+        out.append('CMakeLists.txt: apicompat: no project(... VERSION x.y.z), whose release notes announce removals')
+        return out
+    notes_rel = 'doc/release_notes/%s.md' % m.group(1)
+    notes = read(root, notes_rel) if os.path.isfile(os.path.join(root, notes_rel)) else ''
+    out.extend(apicompat_findings(released_names(read(root, RELEASED_API)), api, notes, notes_rel))
+    return out
+
+
+# rule upstream: the scheduled job against the next pair, and what its shape holds
+UPSTREAM_WORKFLOW = '.github/workflows/upstream.yml'
+UPSTREAM_SCRIPTS = ('scripts/ci_cpu_job.sh', 'scripts/ci_linux_job.sh')
+UPSTREAM_TRIGGERS = ('schedule', 'workflow_dispatch')
+CI_TRIGGERS = ('push', 'pull_request', 'pull_request_target')
+VERSION_NUMBER = re.compile(r'(?<![\w.])v?\d+\.\d+\.\d+(?![\w.])')
+
+
+def workflow_events(text):
+    """the events of a workflow's top-level on: (a block of keys, a list or one word); None when it has none"""
+    lines = text.split('\n')
+    for i, line in enumerate(lines):
+        m = re.match(r'^[\'"]?on[\'"]?\s*:\s*(.*?)\s*(#.*)?$', line)
+        if not m:
+            continue
+        if m.group(1):
+            return [w.strip(' \'"') for w in m.group(1).strip('[]').split(',') if w.strip()]
+        events, indent = [], None
+        for later in lines[i + 1:]:
+            if not later.strip() or later.lstrip().startswith('#'):
+                continue
+            if not later[0].isspace():
+                break
+            k = re.match(r'^(\s+)([\w-]+)\s*:', later)
+            if k and (indent is None or len(k.group(1)) == indent):
+                indent = len(k.group(1))
+                events.append(k.group(2))
+        return events
+    return None
+
+
+def upstream_findings(text):
+    """what the workflow's text breaks of its shape"""
+    out = []
+    events = workflow_events(text)
+    if events is None:
+        out.append('no top-level on:')
+        events = []
+    for e in UPSTREAM_TRIGGERS:
+        if e not in events:
+            out.append('it does not run on %s' % e)
+    for e in CI_TRIGGERS:
+        if e in events:
+            out.append('it runs on %s, which is ci.yml\'s: the job against the next pair runs on a schedule and by '
+                       'dispatch only' % e)
+    code = '\n'.join(l for l in text.split('\n') if not l.lstrip().startswith('#'))
+    for script in UPSTREAM_SCRIPTS:
+        if script not in code:
+            out.append('it does not run %s, the job script ci.yml runs' % script)
+    for m in VERSION_NUMBER.finditer(code):
+        out.append('it writes the version %s: the pair is upstream\'s of the day, the pin is CMakeLists.txt\'s'
+                   % m.group(0))
+    return out
+
+
+def check_upstream(root, out):
+    if not os.path.isfile(os.path.join(root, UPSTREAM_WORKFLOW)):
+        out.append('%s: upstream: missing (the scheduled job against the next pair of MLX and mlx-c)' % UPSTREAM_WORKFLOW)
+        return out
+    text = read(root, UPSTREAM_WORKFLOW)
+    # the self-test, on every run: the file with a push: trigger planted in its on: block must fail
+    planted = re.sub(r'^(on:[ \t]*)$', r'\1\n  push:', text, count=1, flags=re.M)
+    if planted == text or not any(' push,' in f for f in upstream_findings(planted)):
+        out.append('%s: upstream: self-test: a push: trigger planted in the on: block was not found' % UPSTREAM_WORKFLOW)
+    for f in upstream_findings(text):
+        out.append('%s: upstream: %s' % (UPSTREAM_WORKFLOW, f))
+    return out
+
+
 def shell_code_lines(text):
     """the lines of a shell script that the shell reads as its own, as (number, code): comments are cut and the
     body of a here-document with a quoted delimiter (another language's text, never expanded) is left out"""
@@ -2100,6 +2246,8 @@ def main():
     check_entry(root, files, api, out)
     check_findpkg(root, out)
     check_mlxpin(root, out)
+    check_apicompat(root, api, out)
+    check_upstream(root, out)
     check_scriptargs(root, out)
     check_cmakeroot(root, out)
     check_fortlsoff(root, out)

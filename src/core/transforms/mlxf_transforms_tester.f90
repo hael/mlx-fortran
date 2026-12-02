@@ -1,20 +1,25 @@
-!@descr: the function transforms against closed-form derivatives: gradients, vector-Jacobian and Jacobian-vector products, custom rules
+!@descr: the function transforms against closed-form derivatives: gradients, vector-Jacobian and Jacobian-vector products, custom rules; the derivatives through the wrappers against central differences
 ! Three fixed functions on seeded operands: a polynomial, exp(a x) and a chain of two matrix products. Each
-! derivative is written out in real64 from its closed form, never by differences, and a result is judged by its
-! largest error relative to max(1, a sum of magnitudes that bounds it, or its own magnitude). Custom rules,
-! positions among the inputs, the results' shapes and the refusals are exact.
+! derivative is written out in real64 from its closed form, and a result is judged by its largest error relative to
+! max(1, a sum of magnitudes that bounds it, or its own magnitude). Custom rules, positions among the inputs, the
+! results' shapes and the refusals are exact. The derivatives through the wrappers that translate the Fortran view,
+! and those of the three functions again, are held to central differences by the comparison of mlxf_test_grad.
 module mlxf_transforms_tester
-use, intrinsic :: iso_fortran_env, only: real32, real64, int64
+use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use mlxf,             only: mlx_array, mlx_function, mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, &
                             mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, mlx_stop_gradient, &
                             mlx_compile, mlx_from, mlx_to, mlx_live_count, mlx_last_error, mlx_set_default_device, &
                             mlx_default_device, MLX_DEVICES, sum, exp, matmul, mlx_eval, mlx_synchronize, &
                             mlx_active_memory, mlx_function_exporter, mlx_imported_function, norm2, mlx_mean, reshape, &
-                            mlx_astype, MLX_DTYPES
+                            mlx_astype, MLX_DTYPES, mlx_slice, mlx_slice_update, mlx_take, mlx_take_along_dim, &
+                            mlx_gather, mlx_scatter_add, transpose, mlx_permute, mlx_einsum, mlx_tensordot, &
+                            mlx_concatenate, mlx_stack, mlx_split, mlx_tril, mlx_diag, mlx_rfftn, mlx_fftshift, &
+                            mlx_conv1d, mlx_conv_spec, tanh, real, aimag, MLX_FFT_NORMS
 use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
                             find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
-use mlxf_test_defs,   only: ELEM_CEILING, GRAD_TOLERANCES, elem_tolerance
+use mlxf_test_defs,   only: ELEM_CEILING, GRAD_TOLERANCES, elem_tolerance, GRAD_MODES, GRAD_WEIGHT_SEED
+use mlxf_test_grad,   only: check_grad
 use mlxf_test_reduce, only: nan_max
 implicit none
 private
@@ -22,6 +27,24 @@ public :: run_all_transforms_tests
 
 ! the extents of the fixtures: the vectors, and the chain a(M, K) b(K, N) v(N)
 integer, parameter :: NV = 48, M = 4, K = 3, N = 5
+
+! the wrappers whose derivatives are checked through tanh of their result, and the modes MLX has for each: no
+! Jacobian-vector product for a scatter, which mlx_diag of a vector is built on, nor for a convolution
+character(len=20), parameter :: VIEW_WRAPPERS(21) = [character(len=20) :: 'mlx_slice', 'mlx_slice_update', &
+    &'mlx_take', 'mlx_take_along_dim', 'mlx_gather', 'mlx_scatter_add', 'reshape', 'transpose', 'mlx_permute', 'matmul', &
+    &'mlx_einsum', 'mlx_tensordot', 'mlx_concatenate', 'mlx_stack', 'mlx_split', 'mlx_tril', 'mlx_diag of a matrix', &
+    &'mlx_diag of a vector', 'mlx_rfftn', 'mlx_fftshift', 'mlx_conv1d']
+
+integer, parameter :: VIEW_MODES(21) = [GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, &
+    &GRAD_MODES%both, GRAD_MODES%reverse, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, &
+    &GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%both, &
+    &GRAD_MODES%both, GRAD_MODES%reverse, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%reverse]
+
+! the seed base of their inputs, and the one-based positions their index operations take
+integer,           parameter :: VIEW_SEED = 7600
+integer(int32),    parameter :: TAKE_COLUMNS(6) = [4, 2, 4, 1, 3, 2]
+integer(int32),    parameter :: GATHER_ROWS(3) = [1, 4, 2], GATHER_COLS(3) = [3, 1, 4]
+integer(int32),    parameter :: SCATTER_COLUMNS(2) = [3, 3]
 
 contains
 
@@ -58,6 +81,10 @@ contains
             call test_lifecycle_and_failures
             call test_higher_order
             call test_no_leak
+            if( devs(i) == MLX_DEVICES%cpu )then
+                call test_wrapper_derivatives
+                call test_closed_form_derivatives
+            endif
             call assert_int(live0, mlx_live_count(), 'functions, their transforms and their arrays leave no live handles')
         end do
         call mlx_set_default_device(original)
@@ -652,6 +679,168 @@ contains
         call assert_int(live0, mlx_live_count(), 'and so is the number of live handles')
     end subroutine test_no_leak
 
+    ! the derivative through each wrapper that translates the Fortran view, as sum(w * tanh(op(x))) with weights that
+    ! differ in every element, by the comparison of mlxf_test_grad on the CPU device, in each mode MLX has
+    subroutine test_wrapper_derivatives
+        type(mlx_function)           :: f
+        type(mlx_array), allocatable :: primals(:)
+        integer                      :: i
+        write(*,'(a)') 'test_wrapper_derivatives'
+        do i = 1, size(VIEW_WRAPPERS)
+            call view_case(i, f, primals)
+            call check_grad(f, primals, VIEW_MODES(i), trim(VIEW_WRAPPERS(i)))
+        end do
+    end subroutine test_wrapper_derivatives
+
+    ! the three functions held to closed forms above, through the same comparison: the polynomial and the chain in
+    ! float64, exp(a x) in float32 (MLX computes exp in float32 on the CPU)
+    subroutine test_closed_form_derivatives
+        type(mlx_function) :: f
+        type(mlx_array)    :: x, a, b, v
+        write(*,'(a)') 'test_closed_form_derivatives'
+        x = seeded_array(seeded_uniform(NV, VIEW_SEED+1), .true.)
+        f = mlx_function(poly_each)
+        call check_grad(f, [x], GRAD_MODES%both, 'the polynomial')
+        a = seeded_array(seeded_uniform(NV, VIEW_SEED+2), .false.)
+        x = seeded_array(seeded_uniform(NV, VIEW_SEED+3), .false.)
+        f = mlx_function(exp_each)
+        call check_grad(f, [a, x], GRAD_MODES%both, 'exp(a x)')
+        a = view_fixture([M, K], VIEW_SEED+4, .true.)
+        b = view_fixture([K, N], VIEW_SEED+5, .true.)
+        v = view_fixture([N], VIEW_SEED+6, .true.)
+        f = mlx_function(chain_each)
+        call check_grad(f, [a, b, v], GRAD_MODES%both, 'the chain of two matmul')
+    end subroutine test_closed_form_derivatives
+
+    ! the scalar function and the inputs of entry which of VIEW_WRAPPERS: float64, but float32 for mlx_rfftn and
+    ! mlx_conv1d, which MLX computes in float32 on the CPU; every input has a different extent in every dimension
+    subroutine view_case( which, f, primals )
+        integer,                      intent(in)  :: which
+        type(mlx_function),           intent(out) :: f
+        type(mlx_array), allocatable, intent(out) :: primals(:)
+        integer :: s
+        s = VIEW_SEED+10*which
+        select case(which)
+            case(1)
+                f = mlx_function(slice_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+            case(2)
+                f = mlx_function(slice_update_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+                primals(2) = view_fixture([2, 2, 2], s+2, .true.)
+            case(3)
+                f = mlx_function(take_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+            case(4)
+                f = mlx_function(take_along_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+            case(5)
+                f = mlx_function(gather_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+            case(6)
+                f = mlx_function(scatter_add_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+                primals(2) = view_fixture([5, 1, 3, 2], s+2, .true.)
+            case(7)
+                f = mlx_function(reshape_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([3, 4, 5], s+1, .true.)
+            case(8)
+                f = mlx_function(transpose_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([3, 5, 2], s+1, .true.)
+            case(9)
+                f = mlx_function(permute_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([3, 4, 5], s+1, .true.)
+            case(10)
+                f = mlx_function(matmul_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([4, 3], s+1, .true.)
+                primals(2) = view_fixture([3, 5], s+2, .true.)
+            case(11)
+                f = mlx_function(einsum_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([2, 3, 4], s+1, .true.)
+                primals(2) = view_fixture([3, 5], s+2, .true.)
+            case(12)
+                f = mlx_function(tensordot_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([2, 3, 4], s+1, .true.)
+                primals(2) = view_fixture([4, 5, 3], s+2, .true.)
+            case(13)
+                f = mlx_function(concatenate_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([3, 2, 4], s+1, .true.)
+                primals(2) = view_fixture([3, 5, 4], s+2, .true.)
+            case(14)
+                f = mlx_function(stack_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([3, 4], s+1, .true.)
+                primals(2) = view_fixture([3, 4], s+2, .true.)
+            case(15)
+                f = mlx_function(split_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([3, 7, 2], s+1, .true.)
+            case(16)
+                f = mlx_function(tril_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 2], s+1, .true.)
+            case(17)
+                f = mlx_function(diag_matrix_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4], s+1, .true.)
+            case(18)
+                f = mlx_function(diag_vector_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([4], s+1, .true.)
+            case(19)
+                f = mlx_function(rfftn_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([6, 5, 4], s+1, .false.)
+            case(20)
+                f = mlx_function(fftshift_sum)
+                allocate(primals(1))
+                primals(1) = view_fixture([5, 4, 3], s+1, .true.)
+            case default
+                f = mlx_function(conv1d_sum)
+                allocate(primals(2))
+                primals(1) = view_fixture([2, 9, 3], s+1, .false.)
+                primals(2) = view_fixture([2, 3, 4], s+2, .false.)
+        end select
+    end subroutine view_case
+
+    ! an array of Fortran shape shp in [-1, 1] from the seed, float64 when wide, else float32
+    function view_fixture( shp, seed, wide ) result(a)
+        integer, intent(in) :: shp(:), seed
+        logical, intent(in) :: wide
+        type(mlx_array) :: a, flat
+        flat = seeded_array(seeded_uniform(product(shp), seed), wide)
+        a = reshape(flat, shp)
+    end function view_fixture
+
+    ! sum(w * tanh(y)) with weights from the seed after part, of y's shape and kind; a complex y enters as its squared
+    ! modulus
+    function weighted_tanh( y, part ) result(s)
+        type(mlx_array), intent(in) :: y
+        integer,         intent(in) :: part
+        type(mlx_array) :: s, w, flat, m
+        if( y%kind() == MLX_DTYPES%complex64 )then
+            m = real(y)*real(y)+aimag(y)*aimag(y)
+        else
+            m = y
+        endif
+        flat = seeded_array(seeded_uniform(int(m%size()), GRAD_WEIGHT_SEED+part), m%kind() == MLX_DTYPES%float64)
+        w = reshape(flat, m%shape())
+        s = sum(w*tanh(m))
+    end function weighted_tanh
+
     ! the polynomial 3 x**3 - 2 x**2 + x - 5 elementwise, its slope, and the sums of the magnitudes of their terms
     elemental function poly( x ) result(y)
         real(real64), intent(in) :: x
@@ -1014,5 +1203,281 @@ contains
         jvps(1) = tangents(1)*real(argnums(1), real32)+tangents(2)*real(10*argnums(2), real32)
         status = 0
     end subroutine marked_tangents
+
+    ! the scalar functions of the wrappers' derivatives: sum(w * tanh(op(x))) of a section with strides of both signs
+    subroutine slice_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_slice(inputs(1), [5, 4, 2], [1, 1, 3], stride=[-2, -3, 1]), 1)
+        status = 0
+    end subroutine slice_sum
+
+    ! a strided section of the first input replaced by the second
+    subroutine slice_update_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_slice_update(inputs(1), inputs(2), [2, 1, 2], [4, 3, 3], stride=[2, 2, 1]), 1)
+        status = 0
+    end subroutine slice_update_sum
+
+    ! columns taken along dimension 2, some twice
+    subroutine take_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: idx
+        status = 1
+        if( size(inputs) /= 1 ) return
+        idx = mlx_from(TAKE_COLUMNS)
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_take(inputs(1), idx, dim=2), 1)
+        status = 0
+    end subroutine take_sum
+
+    ! one row along dimension 1 for each element of a (2, 4, 3) index array
+    subroutine take_along_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: idx
+        integer(int32)  :: rows(2, 4, 3)
+        integer         :: i, j, l
+        status = 1
+        if( size(inputs) /= 1 ) return
+        do l = 1, 3
+            do j = 1, 4
+                do i = 1, 2
+                    rows(i, j, l) = int(mod(7*i+3*j+5*l, 5)+1, int32)
+                end do
+            end do
+        end do
+        idx = mlx_from(rows)
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_take_along_dim(inputs(1), idx, 1), 1)
+        status = 0
+    end subroutine take_along_sum
+
+    ! (2, 1, 2) slabs gathered at three starts in dimensions 1 and 2
+    subroutine gather_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: rows, cols
+        status = 1
+        if( size(inputs) /= 1 ) return
+        rows = mlx_from(GATHER_ROWS)
+        cols = mlx_from(GATHER_COLS)
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_gather(inputs(1), [rows, cols], [1, 2], [2, 1, 2]), 1)
+        status = 0
+    end subroutine gather_sum
+
+    ! two slabs of the second input added at the same column of the first
+    subroutine scatter_add_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: idx
+        status = 1
+        if( size(inputs) /= 2 ) return
+        idx = mlx_from(SCATTER_COLUMNS)
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_scatter_add(inputs(1), idx, inputs(2), 2), 1)
+        status = 0
+    end subroutine scatter_add_sum
+
+    ! a (3, 4, 5) array read as (6, 10)
+    subroutine reshape_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(reshape(inputs(1), [6, 10]), 1)
+        status = 0
+    end subroutine reshape_sum
+
+    ! dimensions 1 and 2 exchanged, dimension 3 a batch
+    subroutine transpose_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(transpose(inputs(1)), 1)
+        status = 0
+    end subroutine transpose_sum
+
+    ! dimensions in the order 3, 1, 2
+    subroutine permute_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_permute(inputs(1), [3, 1, 2]), 1)
+        status = 0
+    end subroutine permute_sum
+
+    ! the product of a (4, 3) and a (3, 5) matrix
+    subroutine matmul_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(matmul(inputs(1), inputs(2)), 1)
+        status = 0
+    end subroutine matmul_sum
+
+    ! a contraction whose result reorders the dimensions of its operands
+    subroutine einsum_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_einsum('ijk,jl->kil', inputs), 1)
+        status = 0
+    end subroutine einsum_sum
+
+    ! dimensions 2 and 3 of the first input contracted with dimensions 3 and 1 of the second
+    subroutine tensordot_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_tensordot(inputs(1), inputs(2), [2, 3], [3, 1]), 1)
+        status = 0
+    end subroutine tensordot_sum
+
+    ! the two inputs joined along dimension 2
+    subroutine concatenate_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_concatenate(inputs, 2), 1)
+        status = 0
+    end subroutine concatenate_sum
+
+    ! the two inputs stacked in a new dimension 2
+    subroutine stack_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 2 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_stack(inputs, 2), 1)
+        status = 0
+    end subroutine stack_sum
+
+    ! three parts cut before columns 3 and 6, each with weights of its own
+    subroutine split_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array), allocatable :: parts(:)
+        status = 1
+        if( size(inputs) /= 1 ) return
+        call mlx_split(inputs(1), [3, 6], parts, dim=2)
+        if( size(parts) /= 3 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(parts(1), 1)+weighted_tanh(parts(2), 2)+weighted_tanh(parts(3), 3)
+        status = 0
+    end subroutine split_sum
+
+    ! the lower triangle below the first subdiagonal of each (5, 4) matrix of a batch
+    subroutine tril_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_tril(inputs(1), k=-1), 1)
+        status = 0
+    end subroutine tril_sum
+
+    ! the first superdiagonal of a (5, 4) matrix
+    subroutine diag_matrix_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_diag(inputs(1), k=1), 1)
+        status = 0
+    end subroutine diag_matrix_sum
+
+    ! the (5, 5) matrix holding a vector of four on its first subdiagonal
+    subroutine diag_vector_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_diag(inputs(1), k=-1), 1)
+        status = 0
+    end subroutine diag_vector_sum
+
+    ! the real transform over dimensions 3 and 1, halved along dimension 3, scaled by the square root of its size so
+    ! that the squared moduli are of order one
+    subroutine rfftn_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_rfftn(inputs(1), dims=[3, 1], norm=MLX_FFT_NORMS%ortho), 1)
+        status = 0
+    end subroutine rfftn_sum
+
+    ! the zero frequency moved to the centre of dimensions 1 and 3
+    subroutine fftshift_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_fftshift(inputs(1), dims=[1, 3]), 1)
+        status = 0
+    end subroutine fftshift_sum
+
+    ! a (2, 9, 3) input correlated with (2, 3, 4) kernels at stride 2 and padding 1
+    subroutine conv1d_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_conv_spec) :: spec
+        status = 1
+        if( size(inputs) /= 2 ) return
+        spec = mlx_conv_spec(stride=[2], padding=[1])
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_conv1d(inputs(1), inputs(2), spec), 1)
+        status = 0
+    end subroutine conv1d_sum
 
 end module mlxf_transforms_tester

@@ -786,6 +786,33 @@ type(elem_tolerance), parameter :: GRAD_TOLERANCES(3) = [&
     &elem_tolerance('mlx_vjp', ELEM_FLOOR32, ELEM_FLOOR64), &
     &elem_tolerance('mlx_jvp', ELEM_FLOOR32, ELEM_FLOOR64)]
 
+! the comparison of a derivative in one random direction (mlxf_test_grad): the step h of the central difference
+! (f(x+ht)-f(x-ht))/(2h), the floor of mlx_jvp against it (forward) and the floor of <c, J t> from mlx_jvp against
+! <J^T c, t> from mlx_vjp (reverse), each error relative to max(1, the magnitudes). float64 takes the step and the
+! forward floor of the polar oracles' checks of their derivatives; its reverse floor is chosen, as no difference
+! enters it. float32, for what MLX computes in float32 on the CPU: at h = 1e-2 the truncation of values of order
+! one is near 2e-5 and the rounding near 6e-6
+real(real64), parameter :: GRAD_STEP64         = 1.e-5_real64
+real(real64), parameter :: GRAD_FORWARD64      = 1.e-7_real64
+real(real64), parameter :: GRAD_REVERSE64      = 1.e-12_real64
+real(real64), parameter :: GRAD_STEP32         = 1.e-2_real64
+real(real64), parameter :: GRAD_FORWARD32      = 1.e-3_real64
+real(real64), parameter :: GRAD_REVERSE32      = 1.e-4_real64
+! the seeds of the comparison's tangents and cotangents (one more for each input or output) and of the weights
+! of the tests' scalar functions
+integer,      parameter :: GRAD_TANGENT_SEED   = 7100
+integer,      parameter :: GRAD_COTANGENT_SEED = 7200
+integer,      parameter :: GRAD_WEIGHT_SEED    = 7300
+
+! the modes of a derivative a comparison checks: both, or the only one MLX has for an operation (forward:
+! mlx_jvp; reverse: mlx_vjp, then held against the central difference at the forward floor)
+type :: grad_mode_kinds
+    integer :: both    = 1
+    integer :: forward = 2
+    integer :: reverse = 3
+end type grad_mode_kinds
+type(grad_mode_kinds), parameter :: GRAD_MODES = grad_mode_kinds()
+
 ! the reconstruction's PCG benchmark: its native boxes n, each solved on the padded lattice of m = 2 n
 integer,              parameter :: RECON_PCG_BENCH_N(2)      = [160, 256]
 ! the reconstruction's PCG fixtures: the boxes of the fast suite and of the named-only one, the mask radius

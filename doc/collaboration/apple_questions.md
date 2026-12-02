@@ -131,6 +131,27 @@ Original Fortran reproducer: `scratch/keep/probe/bitprobe.f90` from the recorded
 [measurement report](../implementation_notes/completed/mlxf_kernel_k9b_report.md) records the finding;
 its polar evaluations already use complex FFT for real columns to avoid this dependence.
 
+## Two MLX questions on versions and keys
+
+### Question 46 Is a `.mlxfn` file written by one version of MLX read by the later ones?
+
+Status: open, not sent; read 2026-12-01 in MLX 0.32.4.
+`export_function` writes MLX's version string as the first field of a `.mlxfn` file's header, and
+`import_function` reads it without using it, so a file written by another version is parsed as if it were
+this one's. Is reading a file of an earlier version a promise? If not, could the import compare the
+recorded version with its own and refuse a file it cannot read, naming both versions?
+[Source: `write_header` and `ImportedFunction`][export-header]. Meanwhile our compatibility policy promises
+nothing for a `.mlxfn` file read by another MLX than the one that wrote it.
+
+### Question 47 Can a key be derived from a key and an integer, as JAX's `fold_in` does?
+
+Status: open, not sent; read 2026-12-01 in MLX 0.32.4 and mlx-c 0.8.0.
+MLX's generator offers `key(seed)`, `split(key)` and `split(key, num)`. JAX's `fold_in(key, data)` also
+derives a key from a key and an integer, so that an index (a particle's number, an iteration) names its
+own stream without knowing in advance how many there will be. Is there a supported way to do this with
+MLX's Threefry generator, and would MLX consider a `fold_in`? [`mlx/random.h`][random-header]. Meanwhile
+a program that needs one stream per index splits a key into as many keys as it needs and takes key i.
+
 ## Questions for mlx-c
 
 ### Question 1 CMake package name.
@@ -157,6 +178,8 @@ versions selected? We currently pin the pair and regenerate against the installe
 Status: API request.
 Could mlx-c expose its own build/runtime version? [`mlx_version`][c-version] reports MLX's version.
 This would help diagnose mismatched generated bindings; exact version pinning is our conservative policy.
+Our compatibility policy covers only the pair of MLX and mlx-c a release was tested against, which a
+program cannot confirm at run time for mlx-c.
 
 ### Question 9 Runtime precision configuration through C.
 
@@ -194,6 +217,8 @@ Status: docstring defect confirmed.
 [The Python docstring][fft-doc] still says `a.shape[axis] // 2 + 1`; the inferred real output length is
 `2 * (a.shape[axis] - 1)`. Odd output lengths need explicit `n`.
 
+[export-header]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/export.cpp
+[random-header]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/random.h
 [export-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/export.cpp#L793
 [rope-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/backend/metal/rope.cpp#L147
 [fft-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/backend/metal/kernels/fft/readwrite.h#L475

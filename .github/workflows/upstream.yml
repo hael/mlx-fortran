@@ -1,0 +1,250 @@
+name: Upstream (the next MLX and mlx-c, tested before they are the pin)
+
+# Weekly and on a manual dispatch, never on a push or a pull request: the tree against the pair upstream has that day,
+# mlx-c's default branch and the MLX tag its CMakeLists.txt names. Each job runs the job script of its system, as
+# ci.yml's jobs do, with mlx_ref= and mlxc_ref= naming that pair; where it is the pinned one (CMakeLists.txt's
+# MLXF_MLX_PINNED_VERSION and MLXF_MLXC_PINNED_VERSION) the job says so in its summary and ends. A failed job writes
+# its part of the report (the two commits, the stage, the failed entries and assertions as scripts/ci_annotate.sh
+# words them); the job report then opens the issue "Upstream MLX: the fast gate fails", or comments on it when it is
+# open, once a run. Debug, the newer compiler of ci.yml's matrix, CPU-only, no cache: every run builds the pair afresh.
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  ISSUE_TITLE: 'Upstream MLX: the fast gate fails'
+
+jobs:
+  macos:
+    name: Upstream MLX, macOS arm64, Debug, gfortran-16
+    runs-on: macos-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: |
+          brew install gcc cmake pkgconf
+          brew list --versions gcc cmake pkgconf
+          gfortran-16 --version | head -n 1
+
+      - name: Clone mlx-c's default branch and the MLX tag it names
+        id: pair
+        run: |
+          git clone --quiet https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          mlxc_ref=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --abbrev-ref HEAD)
+          mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse HEAD)
+          mlx_ref=$(sed -n 's/^[[:space:]]*GIT_TAG[[:space:]]*\([^[:space:])]*\).*$/\1/p' "$RUNNER_TEMP/mlx-c/CMakeLists.txt" | head -n 1)
+          [[ "$mlx_ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "no MLX tag in mlx-c's CMakeLists.txt (GIT_TAG)" >&2; exit 1; }
+          git clone --quiet --depth 1 --branch "$mlx_ref" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
+          mlx_commit=$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)
+          pinned_mlx=v$(sed -n 's/^set(MLXF_MLX_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc=v$(sed -n 's/^set(MLXF_MLXC_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --verify --quiet "$pinned_mlxc^{commit}" || true)
+          pinned=false
+          if [ "$mlx_ref" = "$pinned_mlx" ] && [ "$mlxc_commit" = "$pinned_mlxc_commit" ]; then pinned=true; fi
+          {
+            echo "mlx_ref=$mlx_ref"
+            echo "mlx_commit=$mlx_commit"
+            echo "mlxc_ref=$mlxc_ref"
+            echo "mlxc_commit=$mlxc_commit"
+            echo "pinned=$pinned"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream pair, macOS arm64"
+            echo ""
+            echo "mlx-c $mlxc_ref at \`$mlxc_commit\` names MLX $mlx_ref (\`$mlx_commit\`)."
+            if [ "$pinned" = true ]; then
+              echo ""
+              echo "That is the pinned pair (MLX $pinned_mlx, mlx-c $pinned_mlxc): nothing new to test."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: CPU-only job against the upstream pair (scripts/ci_cpu_job.sh)
+        if: steps.pair.outputs.pinned == 'false'
+        env:
+          MLXC_ROOT: ${{ runner.temp }}/mlx-upstream
+          MLX_REF: ${{ steps.pair.outputs.mlx_ref }}
+          MLXC_REF: ${{ steps.pair.outputs.mlxc_ref }}
+        timeout-minutes: 180
+        run: |
+          set -o pipefail
+          scripts/ci_cpu_job.sh Debug gfortran-16 mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c" \
+            mlx_ref="$MLX_REF" mlxc_ref="$MLXC_REF" 2>&1 | tee "$RUNNER_TEMP/job.log"
+
+      - name: Write this job's part of the report
+        if: failure()
+        env:
+          SYSTEM: macOS arm64, Debug, gfortran-16
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MLX_REF: ${{ steps.pair.outputs.mlx_ref }}
+          MLX_COMMIT: ${{ steps.pair.outputs.mlx_commit }}
+          MLXC_REF: ${{ steps.pair.outputs.mlxc_ref }}
+          MLXC_COMMIT: ${{ steps.pair.outputs.mlxc_commit }}
+        run: |
+          {
+            echo "### $SYSTEM"
+            echo ""
+            echo "The job against upstream failed ($RUN_URL)."
+            echo ""
+            echo "- mlx-c ${MLXC_REF:-?}: \`${MLXC_COMMIT:-not found}\`"
+            echo "- MLX ${MLX_REF:-?}: \`${MLX_COMMIT:-not found}\`"
+            echo ""
+            if grep -q '^::error title=' "$RUNNER_TEMP/job.log" 2>/dev/null; then
+              awk 'index($0, "::error title=") == 1 {
+                     s = substr($0, 15); i = index(s, "::"); t = substr(s, 1, i - 1); b = substr(s, i + 2)
+                     gsub(/%0A/, "\n", b); gsub(/%0D/, "", b); gsub(/%25/, "%", b)
+                     printf "### %s\n\n```\n%s\n```\n\n", t, b }' "$RUNNER_TEMP/job.log"
+            elif [ -s "$RUNNER_TEMP/job.log" ]; then
+              echo '```'
+              tail -n 40 "$RUNNER_TEMP/job.log"
+              echo '```'
+            else
+              echo "It stopped before the job script ran: the dependencies, or the clones of the pair."
+            fi
+          } > "$RUNNER_TEMP/report-macos.md"
+
+      - name: Keep the part for the job report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-macos
+          path: ${{ runner.temp }}/report-macos.md
+
+  linux:
+    name: Upstream MLX, Linux x86-64, Debug, gfortran-15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y gfortran-15 pkg-config libopenblas-openmp-dev liblapacke-dev
+          gfortran-15 --version | head -n 1
+          cmake --version | head -n 1
+          g++ --version | head -n 1
+
+      - name: Clone mlx-c's default branch and the MLX tag it names
+        id: pair
+        run: |
+          git clone --quiet https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          mlxc_ref=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --abbrev-ref HEAD)
+          mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse HEAD)
+          mlx_ref=$(sed -n 's/^[[:space:]]*GIT_TAG[[:space:]]*\([^[:space:])]*\).*$/\1/p' "$RUNNER_TEMP/mlx-c/CMakeLists.txt" | head -n 1)
+          [[ "$mlx_ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "no MLX tag in mlx-c's CMakeLists.txt (GIT_TAG)" >&2; exit 1; }
+          git clone --quiet --depth 1 --branch "$mlx_ref" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
+          mlx_commit=$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)
+          pinned_mlx=v$(sed -n 's/^set(MLXF_MLX_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc=v$(sed -n 's/^set(MLXF_MLXC_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --verify --quiet "$pinned_mlxc^{commit}" || true)
+          pinned=false
+          if [ "$mlx_ref" = "$pinned_mlx" ] && [ "$mlxc_commit" = "$pinned_mlxc_commit" ]; then pinned=true; fi
+          {
+            echo "mlx_ref=$mlx_ref"
+            echo "mlx_commit=$mlx_commit"
+            echo "mlxc_ref=$mlxc_ref"
+            echo "mlxc_commit=$mlxc_commit"
+            echo "pinned=$pinned"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream pair, Linux x86-64"
+            echo ""
+            echo "mlx-c $mlxc_ref at \`$mlxc_commit\` names MLX $mlx_ref (\`$mlx_commit\`)."
+            if [ "$pinned" = true ]; then
+              echo ""
+              echo "That is the pinned pair (MLX $pinned_mlx, mlx-c $pinned_mlxc): nothing new to test."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Linux job against the upstream pair (scripts/ci_linux_job.sh)
+        if: steps.pair.outputs.pinned == 'false'
+        env:
+          MLXC_ROOT: ${{ runner.temp }}/mlx-upstream
+          MLX_REF: ${{ steps.pair.outputs.mlx_ref }}
+          MLXC_REF: ${{ steps.pair.outputs.mlxc_ref }}
+        timeout-minutes: 180
+        run: |
+          set -o pipefail
+          scripts/ci_linux_job.sh Debug gfortran-15 mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c" \
+            mlx_ref="$MLX_REF" mlxc_ref="$MLXC_REF" 2>&1 | tee "$RUNNER_TEMP/job.log"
+
+      - name: Write this job's part of the report
+        if: failure()
+        env:
+          SYSTEM: Linux x86-64, Debug, gfortran-15
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MLX_REF: ${{ steps.pair.outputs.mlx_ref }}
+          MLX_COMMIT: ${{ steps.pair.outputs.mlx_commit }}
+          MLXC_REF: ${{ steps.pair.outputs.mlxc_ref }}
+          MLXC_COMMIT: ${{ steps.pair.outputs.mlxc_commit }}
+        run: |
+          {
+            echo "### $SYSTEM"
+            echo ""
+            echo "The job against upstream failed ($RUN_URL)."
+            echo ""
+            echo "- mlx-c ${MLXC_REF:-?}: \`${MLXC_COMMIT:-not found}\`"
+            echo "- MLX ${MLX_REF:-?}: \`${MLX_COMMIT:-not found}\`"
+            echo ""
+            if grep -q '^::error title=' "$RUNNER_TEMP/job.log" 2>/dev/null; then
+              awk 'index($0, "::error title=") == 1 {
+                     s = substr($0, 15); i = index(s, "::"); t = substr(s, 1, i - 1); b = substr(s, i + 2)
+                     gsub(/%0A/, "\n", b); gsub(/%0D/, "", b); gsub(/%25/, "%", b)
+                     printf "### %s\n\n```\n%s\n```\n\n", t, b }' "$RUNNER_TEMP/job.log"
+            elif [ -s "$RUNNER_TEMP/job.log" ]; then
+              echo '```'
+              tail -n 40 "$RUNNER_TEMP/job.log"
+              echo '```'
+            else
+              echo "It stopped before the job script ran: the dependencies, or the clones of the pair."
+            fi
+          } > "$RUNNER_TEMP/report-linux.md"
+
+      - name: Keep the part for the job report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-linux
+          path: ${{ runner.temp }}/report-linux.md
+
+  # One issue a run: the failed jobs' parts joined, then a comment on the open issue of the fixed title, or a new one.
+  # The open issues are listed, not searched, so that one opened minutes ago is found.
+  report:
+    name: Open or update the issue
+    needs: [macos, linux]
+    if: failure()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Collect the failed jobs' parts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/report
+
+      - name: Open the issue or comment on it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACOS_RESULT: ${{ needs.macos.result }}
+          LINUX_RESULT: ${{ needs.linux.result }}
+        run: |
+          {
+            echo "macOS arm64: $MACOS_RESULT; Linux x86-64: $LINUX_RESULT."
+            echo ""
+            cat "$RUNNER_TEMP"/report/report-*.md 2>/dev/null || echo "No job wrote its part (cancelled, or stopped early)."
+          } > "$RUNNER_TEMP/issue.md"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json number,title \
+            --jq '.[] | select(.title == env.ISSUE_TITLE) | .number' | head -n 1)
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          fi

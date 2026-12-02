@@ -87,6 +87,7 @@ use mlxf_test_fftw_tester,              only: run_all_test_fftw_tests
 use mlxf_test_bench_io_tester,          only: run_all_test_bench_io_tests
 use mlxf_test_utils_tester,             only: run_all_test_utils_tests
 use mlxf_test_random_tester,            only: run_all_test_random_tests
+use mlxf_test_grad_tester,              only: run_all_test_grad_tests
 use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
 implicit none
 private
@@ -204,6 +205,7 @@ contains
             case('transforms')
                 call run_suite('transforms', run_all_transforms_tests, suite, ran)
                 call run_suite('export', run_all_export_tests, suite, ran)
+                call run_suite('test_grad', run_all_test_grad_tests, suite, ran)
             case('fast')
                 call run_suite('fast', run_all_fast_tests, suite, ran)
                 call run_suite('fast_layers', run_all_fast_layers_tests, suite, ran)
