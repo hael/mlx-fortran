@@ -421,7 +421,7 @@ contains
 
     ! the unnormalised real inverse transform of a stored half about the centre voxel: h < 0 from the conjugate
     ! mates, the planes h = 0 and n/2 as stored, the real part kept; voxel i holds the centred x = i - 1 - n/2
-    pure function oracle_grid_half_inverse( p ) result(x)
+    function oracle_grid_half_inverse( p ) result(x)
         complex(real64), intent(in) :: p(:,:,:)
         real(real64)    :: x(size(p, 2), size(p, 2), size(p, 2))
         complex(real64) :: g(size(p, 2), size(p, 2), size(p, 2))
@@ -460,7 +460,7 @@ contains
 
     ! the map of a stored half: its real inverse transform about the centre voxel, then each axis multiplied by
     ! the reciprocal of the window's transform at the offset from that voxel
-    pure function oracle_grid_map( v ) result(x)
+    function oracle_grid_map( v ) result(x)
         complex(real64), intent(in) :: v(:,:,:)
         real(real64) :: x(size(v, 2), size(v, 2), size(v, 2))
         real(real64) :: re(size(v, 2))

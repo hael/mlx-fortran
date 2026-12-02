@@ -2,11 +2,12 @@
 ! Forward, unnormalised, negative exponent: X(k) = sum over m of x(m) exp(-2 pi i k m / n). Inverse, positive
 ! exponent, normalised by n: x(m) = (1/n) sum over k of X(k) exp(+2 pi i k m / n). In 3D the product over the
 ! three dimensions, the inverse normalised by n1 n2 n3. A 0-based index k or m is stored at k + 1, dimension 1
-! fastest. Direct sums for small sizes; plain Fortran on intrinsic modules only, so it builds without the library.
+! fastest. Direct sums, a 3D transform's lines shared by the OpenMP team; plain Fortran on intrinsic modules only.
 ! It also holds the error measures the oracle modules share, non-finite values reported as +Inf.
 module mlxf_oracle_dft
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_positive_inf
+!$ use omp_lib,       only: omp_get_thread_num, omp_get_max_threads
 use mlxf_test_reduce, only: nan_maxval, nan_max
 implicit none
 
@@ -49,14 +50,14 @@ contains
     end function oracle_idft_1d
 
     ! the forward transform of a volume
-    pure function oracle_dft_3d( x ) result(y)
+    function oracle_dft_3d( x ) result(y)
         complex(real64), intent(in) :: x(:,:,:)
         complex(real64) :: y(size(x, 1), size(x, 2), size(x, 3))
         y = separable(x, -1)
     end function oracle_dft_3d
 
     ! the inverse transform of a volume, normalised by its number of voxels
-    pure function oracle_idft_3d( x ) result(y)
+    function oracle_idft_3d( x ) result(y)
         complex(real64), intent(in) :: x(:,:,:)
         complex(real64) :: y(size(x, 1), size(x, 2), size(x, 3))
         y = separable(x, 1) / real(size(x), real64)
@@ -80,40 +81,72 @@ contains
     pure function matvec( w, v ) result(u)
         complex(real64), intent(in) :: w(:,:), v(:)
         complex(real64) :: u(size(w, 1))
-        integer         :: k, m
+        call matvec_into(w, v, u)
+    end function matvec
+
+    ! the same sums into u, which allocates nothing (a line of a 3D transform inside the team); each u(k) adds its
+    ! terms in the order of m, the loop over k inner so that a column of w is read in storage order
+    pure subroutine matvec_into( w, v, u )
+        complex(real64), intent(in)  :: w(:,:), v(:)
+        complex(real64), intent(out) :: u(:)
+        integer :: k, m
         do k = 1, size(w, 1)
             u(k) = CZERO
-            do m = 1, size(v)
+        end do
+        do m = 1, size(v)
+            do k = 1, size(w, 1)
                 u(k) = u(k) + w(k, m) * v(m)
             end do
         end do
-    end function matvec
+    end subroutine matvec_into
 
-    ! the unnormalised 3D transform of sign sgn, one dimension after the other
-    pure function separable( x, sgn ) result(y)
+    ! the unnormalised 3D transform of sign sgn, one dimension after the other; the lines of a dimension are
+    ! independent, so the team shares them and every value is the same sum whatever the team
+    function separable( x, sgn ) result(y)
         complex(real64), intent(in) :: x(:,:,:)
         integer,         intent(in) :: sgn
-        complex(real64) :: y(size(x, 1), size(x, 2), size(x, 3))
-        complex(real64) :: w1(size(x, 1), size(x, 1)), w2(size(x, 2), size(x, 2)), w3(size(x, 3), size(x, 3))
-        integer         :: i1, i2, i3
-        w1 = twiddles(size(x, 1), sgn)
-        w2 = twiddles(size(x, 2), sgn)
-        w3 = twiddles(size(x, 3), sgn)
-        do i3 = 1, size(x, 3)
-            do i2 = 1, size(x, 2)
-                y(:, i2, i3) = matvec(w1, x(:, i2, i3))
+        complex(real64)              :: y(size(x, 1), size(x, 2), size(x, 3))
+        complex(real64)              :: w1(size(x, 1), size(x, 1)), w2(size(x, 2), size(x, 2)), w3(size(x, 3), size(x, 3))
+        complex(real64), allocatable :: vin(:,:), vout(:,:)
+        integer                      :: n1, n2, n3, i1, i2, i3, nthr, ithr
+        n1 = size(x, 1)
+        n2 = size(x, 2)
+        n3 = size(x, 3)
+        w1 = twiddles(n1, sgn)
+        w2 = twiddles(n2, sgn)
+        w3 = twiddles(n3, sgn)
+        nthr = 1
+        !$ nthr = omp_get_max_threads()
+        allocate(vin(max(n2, n3), nthr), vout(max(n2, n3), nthr))
+        !$omp parallel default(shared) private(i1, i2, i3, ithr) proc_bind(close)
+        ithr = 1
+        !$ ithr = omp_get_thread_num() + 1
+        !$omp do collapse(2) schedule(static)
+        do i3 = 1, n3
+            do i2 = 1, n2
+                call matvec_into(w1, x(:, i2, i3), y(:, i2, i3))
             end do
         end do
-        do i3 = 1, size(x, 3)
-            do i1 = 1, size(x, 1)
-                y(i1, :, i3) = matvec(w2, y(i1, :, i3))
+        !$omp end do
+        !$omp do collapse(2) schedule(static)
+        do i3 = 1, n3
+            do i1 = 1, n1
+                vin(1:n2, ithr) = y(i1, :, i3)
+                call matvec_into(w2, vin(1:n2, ithr), vout(1:n2, ithr))
+                y(i1, :, i3) = vout(1:n2, ithr)
             end do
         end do
-        do i2 = 1, size(x, 2)
-            do i1 = 1, size(x, 1)
-                y(i1, i2, :) = matvec(w3, y(i1, i2, :))
+        !$omp end do
+        !$omp do collapse(2) schedule(static)
+        do i2 = 1, n2
+            do i1 = 1, n1
+                vin(1:n3, ithr) = y(i1, i2, :)
+                call matvec_into(w3, vin(1:n3, ithr), vout(1:n3, ithr))
+                y(i1, i2, :) = vout(1:n3, ithr)
             end do
         end do
+        !$omp end do
+        !$omp end parallel
     end function separable
 
     ! the checks against closed forms; each error is the largest over the sizes and shapes, a limit is not

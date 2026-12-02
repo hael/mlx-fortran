@@ -191,7 +191,7 @@ contains
 
     ! the DFT of a real cube of even side n centre-padded to m = PADFAC n, divided by m**3: the voxel at centred
     ! x = i - 1 - n/2 is placed at 1 + modulo(x, m), so the centre sits at the DFT origin
-    pure function oracle_proj_padded_field( v ) result(f)
+    function oracle_proj_padded_field( v ) result(f)
         real(real64), intent(in) :: v(:,:,:)
         complex(real64) :: f(PADFAC*size(v, 1), PADFAC*size(v, 1), PADFAC*size(v, 1))
         integer         :: n, m, i1, i2, i3, j(3)
@@ -289,7 +289,7 @@ contains
     end function oracle_proj_density
 
     ! the projection of a real cube at padded coordinates t: PADFAC**3 G DFT(vpad) / m**3, by the explicit matrix
-    pure function oracle_proj_route( v, t ) result(y)
+    function oracle_proj_route( v, t ) result(y)
         real(real64), intent(in) :: v(:,:,:), t(:,:)
         complex(real64) :: y(size(t, 2))
         complex(real64) :: f(PADFAC*size(v, 1), PADFAC*size(v, 1), PADFAC*size(v, 1))

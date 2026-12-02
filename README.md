@@ -293,6 +293,18 @@ static gate before a build starts. The working record, every plan, decision, del
 is kept in [`doc/implementation_notes/`](doc/implementation_notes/README.md) and [`doc/history/`](doc/history/);
 questions and defect reports for the MLX team are in [`doc/collaboration/`](doc/collaboration/apple_questions.md).
 
+`scripts/polar_kernel_session.sh` gathers, from one command after `./compile_clean.sh`, what decides and tunes the
+two GPU kernels of the polar continuous solve on another machine: the gate's transcript, the solve's bench on one
+process, the two kernels' verdict (graph form over fused form at both settings), the shift, joint and view workflows'
+table at `nparts x nthr` (`table_one=yes` adds one process), and a sweep of their tiles (one scratch build, the test
+executable rebuilt a tile). It waits for a quiet machine before each timed step, marks loaded ones, resumes when given
+the same `out=`, and writes `REPORT.md` and a `.tar.gz` to carry home. It takes hours (an estimated three and a
+half on the M5 Ultra):
+
+```bash
+nohup scripts/polar_kernel_session.sh nparts=3 nthr=8 out=$HOME/mlxf_evidence/polar_kernels_m2 > /dev/null 2>&1 &
+```
+
 ## Layout
 
 | path | what |
