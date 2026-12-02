@@ -1,7 +1,7 @@
 # K9 Part C: a tile for each solve and form of the polar continuous solve
 
 Status, 2026-12-01: delivered by run `mlxf_kernel_k9c` on the M5 ([report](mlxf_kernel_k9c_report.md); ruling R1, after
-Phase 3 in Progress), rebuilt from scratch and merged into the checkout by the M5 session; committed in `624ac90`. Planned
+Phase 3 in Progress), rebuilt from scratch and merged into the checkout by the M5 session; committed in `f9843fb`. Planned
 2026-11-30. Base: `33b0b37` (K9 Part B as merged). Supersedes: nothing;
 it amends [K9](mlxf_kernel_k9.md) in two places: Phase 12's one tile for the three solves, and decision 7's verdict,
 which is taken again with every form at its own tile. Depends on: the device route of K9 Part B (validated: yes,

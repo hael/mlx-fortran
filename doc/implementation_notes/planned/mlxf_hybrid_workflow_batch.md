@@ -3,8 +3,8 @@
 Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part A, run `mlxf_hybrid_a`:
 [its report](../completed/mlxf_hybrid_workflow_batch_a_report.md), whose section "For the hold" lists what Hans
 rules); the M2's half of Phase 0 ran the same evening, and Hans ruled the hold that night ("As recommended": decisions 21 to 23 of section 3).
-**Part B (Phase 3) is prepared and not launched:** decisions 24 to 28 are the M5 session's, open to the review;
-it launches on Hans's go from the commit that holds this plan. Phases 1, 2 and 4 have not started. Hans requested this next-batch
+**Part B (Phase 3) is prepared and not launched:** decisions 24 to 28 are the M5 session's (ruled on
+2026-12-01, below); it launches on Hans's go from the base decision 29 names. Phases 1, 2 and 4 have not started. Hans requested this next-batch
 plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
 progress record.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
@@ -15,6 +15,10 @@ batch's results cross to SIMPLE, and what SIMPLE's runs in flight change here, i
 [the two repositories' note](mlxf_simple_crossings.md). From here on this plan is written in the M5 session
 (Hans, 2026-11-29: "We are writing the hybrid plan from here on the M5"); the M2 does its half of the phases
 and its points come back through Hans.
+Amended on 2026-12-01 for Part B's launch (decisions 29 to 37 of section 3, **ruled by Hans that day together
+with decisions 24 to 28: "Rule as recommended"**): Part B launches after [the toys' catch-up](mlxf_toy_catchup.md), from the
+commit that holds that plan's verified result; the padded-lattice entry of decision 21 is the catch-up's, on the
+PCG toy; the file table and Phase 3's opening are corrected to the tree as it is.
 
 Base: `872cbb4494d0f468c04025c3c928a95113784f46` for the sources; the commits after it up to Part A's launch
 change documents and the benchmark records only, so Part A (run `mlxf_hybrid_a`, Phase 0, on the M5) launches
@@ -337,6 +341,56 @@ else blocks P3", gives the smallest case of each):
     the pull differ from the host route's (`mlxf_toy_reconstructor_tester`); a planted one-word difference is
     shown to fail it.
 
+Set on 2026-12-01 for Part B's launch after [the toys' catch-up](mlxf_toy_catchup.md), and **ruled by Hans
+that day together with decisions 24 to 28 ("Rule as recommended")**, all fourteen as written. Where one of
+them differs from an earlier decision or from a phase's text, it stands.
+
+29. **Part B launches from the caught-up toys.** Its base is the commit that holds the verified result of the
+    catch-up's Part B (and with it K9's three parts and the two M5 runs before it); the run records the base it
+    got. The frozen correctness ledger of section 2 is captured again at that base, in Phase 3's first step,
+    and is the ledger Part B and Part C are judged by: the catch-up changes host sums, and a calibration it
+    moved by its decision 9 is in that capture. The chain's stages are decision 5's; the continuous polar
+    solves (`shift`, `joint`, `view`) are not in it.
+30. **Decision 21's entry is the PCG toy's `accumulate_batch`** (amends 21). The padded-lattice entry is not a
+    second entry of the insertion toy: it is the mirror of SIMPLE's `reconstructor_pcg%accumulate_batch`, which
+    the catch-up builds and checks against `oracle_recon_lattice` at N = 8, 16 and 32 (its decisions 6, 20 and
+    21). Part B calls it and adds no entry. The chain's insertion stage is therefore the PCG object's
+    accumulation of the posed planes, on the host route; the gridding toy's insertion, its pull and
+    `suite=insert` are untouched and are not a stage of the chain. `insert=gpu` stays refused in `suite=hybrid`
+    with decision 21's reason. What Part B checks itself: the pixels taken from Part A's fixture planes through
+    the entry (49 and 197 at N = 8 and 16, *exact*), and that the entry's two forms (the particle by particle
+    loop and the batch walk) hand the chain the same bytes at the chain's team.
+31. **Decision 22's key, narrowed** (amends 22 and Phase 3's opening). `plan=` is accepted by the suites that
+    own a cube plan (`pcg`, `reproject`, `pose`, `hybrid`) and refused with its reason by the others. "Bit for
+    bit under `plan=estimate`" means: the identity set, the outputs of `mode=agree` and the deterministic lines
+    of a record (counts, digests, outcomes) are the base's; a record's seconds are not compared. The summary
+    keeps records of different `plan=` and of different `pcg_iters=` apart, as it keeps `form=` apart today.
+32. **Decision 12's third invocation is void.** No invocation is repeated because of its spread; every one is
+    kept, and a comparison is a bracket of decision 23 (the test environment policy and the launcher run no
+    third invocation since the Blackwell followers).
+33. **Decision 24's fixture stands on the fixtures that exist** (amends 24). The polar continuous solve's
+    fixture (`mlxf_polar_cont_fixture`) already makes a particle once on the pose fixture's volume and gives the
+    polar and the Cartesian calculator each its form of it. The common fixture is built the same way, through
+    the oracles' public interfaces, and adds what the chain needs beyond it (seeded noise, the two halves, the
+    particles' IDs); a second generator of the same particle is not written. Decision 24's check and its freeze
+    are unchanged.
+34. **Decision 27 names its entry.** The polar toy's one entry that shifts a particle is
+    `polarft_calc%shifted_ptcl_terms`, which returns shifted terms and stores no shifted section. If the
+    matching's dense scores cannot take their particle through it without a new numerical routine, decision
+    27's last sentence applies: matching runs unshifted in both iterations, and the report says so.
+35. **Decision 28 is carried out by the catch-up** (its decision 28, on the M5): the catch-up changes where the
+    host route runs slabs, so the gate belongs with that change. Part B confirms that the assertion is in the
+    insertion tester at its base and passes; it edits nothing for it.
+36. **The tree at Part B's base, where this plan's text is older.** FFTW is optional since `d8f270a`:
+    `suite=hybrid` joins the workflows that need it (`needs_fftw`) and skips with the diagnosis where it is
+    absent, as they do. `projector_chain` runs in its unit area and is not named-only. The launcher has eight
+    workflows and one that runs as one process (`pcg`): the hybrid mode joins both lists (decisions 7 and 17).
+    The M2's half is `scripts/hybrid_phase3/`, in the form of `scripts/hybrid_phase0/`.
+37. **Decision 2 stands, with SIMPLE's form known.** SIMPLE sums the density statistics in per-thread partial
+    sums reduced in thread order, so its bytes depend on the team; the toy keeps its serial order as a declared
+    difference (the catch-up's decision 5). P1 remains an order-preserving assembly whose bytes do not depend
+    on the team, and Part C's report says what of it SIMPLE could take.
+
 ## 4. Implementation phases and exits
 
 Run order (decision 15): Phase 0 and the hold; Phase 3; Phases 1 and 2 as the connected profile ranks them,
@@ -394,10 +448,11 @@ the primary timing. Retain a justified improvement or document the failed hypoth
 ### Phase 3 — Connected benchmark and handoff checks, P3
 
 Part B runs this phase on the M5. Before step 1, in this order, each with its check passing before the next:
-the pull's unit gate (decision 28); the planner's key (decision 22), shown to leave every record bit for bit
-under `plan=estimate` and to pass the agreement modes under `plan=measure`; the padded-lattice entry (decision
-21); the common fixture with both forms of a particle (decision 24); the planes from posed particles (decision
-25); the map's scale (decision 26). A check that cannot pass is a stop of section 7, written up with its
+the ledger captured at the base (decision 29) and the pull's gate confirmed there (decisions 28 and 35); the
+planner's key (decisions 22 and 31), shown to leave the identity set, the agreement outputs and every record's
+deterministic lines as they are under `plan=estimate` and to pass the agreement modes under `plan=measure`; the
+padded-lattice entry at the chain's planes (decisions 21 and 30); the common fixture with both forms of a
+particle (decisions 24 and 33); the planes from posed particles (decision 25); the map's scale (decision 26). A check that cannot pass is a stop of section 7, written up with its
 smallest case. Time boxes (decision 18): sixteen hours for the phase, three more for its timing matrix.
 
 1. After the P0 handoff contract passes, implement the host driver and its workflow adapter using existing
@@ -419,8 +474,9 @@ smallest case. Time boxes (decision 18): sixteen hours for the phase, three more
    decision 17 at three of ten; and the standalone `pcg`, `reproject` and `pose` rows of page 13 again under
    `plan=measure`, each beside its `plan=estimate` row in one window (decision 22). Page 13 takes the new
    standalone rows, and nothing else of it changes in this phase.
-6. The M2's half as one command with arguments, as `scripts/hybrid_phase0/run_half.sh` is: the report gives
-   the command lines for three of eight and one of 24, and Hans runs them at work.
+6. The M2's half as one command with arguments, as `scripts/hybrid_phase0/run_half.sh` is, under
+   `scripts/hybrid_phase3/`: the report gives the command lines for three of eight and one of 24, and Hans runs
+   them at work.
 
 **Exit:** a single command executes an actual CPU/hybrid data chain, whose two iterations and every handoff are
 checked; all negative controls fail as intended; the two modes run equal work; GPU results observed on M2 and
@@ -453,8 +509,8 @@ results. Implementation delivery is not production-SIMPLE validation.
 
 Common gate after implementation changes: format touched Fortran with both repository formatters;
 `scripts/check_tree.sh`; Debug/Release builds with `MLXF_WERROR=ON`, zero warnings and the fast gate;
-`unit_kernels`, relevant named-only `projector_chain`, `reconstructor_pcg_n32`, `cartft_calc_n64` and new
-connection/thread checks; `scripts/check_toy_offstate.sh --exec`; affected `bench_workflow mode=agree` cases.
+`unit_kernels` (with `projector_chain`), the relevant named-only `reconstructor_pcg_n32` and `cartft_calc_n64`,
+and the new connection/thread checks; `scripts/check_toy_offstate.sh --exec`; affected `bench_workflow mode=agree` cases.
 Use the actual built executable path, not an older installed binary. Run relevant CPU-only MLX and no-FFTW
 refusal cases, retaining the missing-FFTW diagnosis. Test timings are not acceptance assertions.
 
@@ -483,11 +539,15 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `src/test/toys/projector/mlxf_toy_projector.f90` and its existing host/glue implementations, if needed | Padded-transform plan/buffer lifetime only; enumerate exact files before editing. | 2 |
 | `src/test/toys/projector/mlxf_toy_projector_tester.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc_tester.f90` | Changed-reference, parity, lifecycle and downstream-score checks. | 2 |
 | `src/test/toys/mlxf_toy_hybrid_cycle.f90` (new), `mlxf_toy_hybrid_cycle_tester.f90` (new) in the same folder | Host orchestration with explicit owned state; connection checks. | 3 |
-| `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_matcher_3drec.f90`, `mlxf_toy_reconstructor_tester.f90` in the same folder | The padded-lattice entry of decision 21 and its checks against the lattice oracle, the old entry unchanged; the pull's unit gate (decision 28). | 3 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_pcg_tester.f90` | Decision 30's two checks of the padded-lattice entry at the chain's planes. The entry itself and the pull's gate are the catch-up's: Phase 3 edits neither the gridding reconstructor nor its tester. | 3 |
+| `src/test/toys/mlxf_toy_seam_tester.f90` | The driver's line where the seam's tester lists the toys' modules. | 3 |
+| `test/offstate/mlxf_offstate_exec.f90`, `test/offstate/CMakeLists.txt` | The driver's host half in the project without MLX (the CPU-only chain allocates nothing of MLX): its sources and its line of the table; nothing else. | 3 |
+| `doc/policies/toy_example_policy.md` | The driver as a toy: what it mirrors, what is its own. | 3 |
+| `scripts/hybrid_phase3/` (new: `run_half.sh`, `README.md`, `hybrid_phase3.inf`, and the helpers it needs in the form of `scripts/hybrid_phase0/`) | The M2's half as one command with arguments. | 3 |
 | `src/test/framework/mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90` in the same folder | The planner's choice for the cube plans (decision 22; `new_cube` already has five dummies, so it does not travel as a sixth) and its test; nothing else of the module. | 3 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90`, `src/test/toys/projector/mlxf_toy_projector.f90`, `src/test/toys/cartft/mlxf_toy_cartft_calc.f90` | The three owners of a cube plan: only to pass decision 22's planner choice to the plans they make. | 3 |
 | `scripts/run_parts.sh` | Only if the parts' phase of decision 17 needs a key passed through to the executable. | 3 |
-| `src/test/oracles/mlxf_oracle_hybrid_fixture.f90` (new, if existing fixture interfaces cannot supply it) | Common seeded physical inputs and independent representation checks; no copying implementation output into expected data. | 0, 3 |
+| `src/test/oracles/mlxf_oracle_hybrid_fixture.f90` (new) | Common seeded physical inputs and independent representation checks, built as `mlxf_polar_cont_fixture` is (decision 33); no copying implementation output into expected data. | 0, 3 |
 | `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_pcg.f90`, `mlxf_bench_workflow_reproject.f90` in the same folder | Comparable profile groups, context and connection dispatch. | 0, 1, 2, 3 |
 | `src/test/bench/mlxf_bench_workflow_pose.f90` | Only to pass decision 22's planner choice from the benchmark's configuration to the pose toy. | 3 |
 | `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new) | Thin workflow adapter, fixed work, full timing boundary and actual route record. | 3 |
@@ -498,8 +558,8 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `doc/algorithms/09_pcg_reconstruction.md`, `doc/algorithms/07_projection_and_insertion.md`, `doc/algorithms/README.md`, `README.md` | Measured methods, connection boundaries and runnable command. | 4 |
 | `doc/algorithms/13_cpu_and_gpu.md` | Phase 3: the standalone `pcg`, `reproject` and `pose` rows measured again under `plan=measure` (decision 22), and how the CPU routes plan; Phase 4: the connected results. | 3, 4 |
 | `doc/policies/test_environment_policy.md` | Describe the added named benchmark and its failure/timing semantics. | 3, 4 |
-| `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | This plan: Progress, and a row of this table added before a necessary adjacent edit. | each |
-| `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-11.md` | Priority, index and history: written in the M5 session, never by a run. | controller |
+| `doc/implementation_notes/planned/mlxf_hybrid_workflow_batch.md` | This plan: Progress, and a row of this table added before a necessary adjacent edit. | 0, 1, 2, 3, 4 |
+| `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/` | Priority, index and history: written in the M5 session, never by a run. | controller |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_a_report.md` (new) | Part A's report: the base, the profiles, the A/A spreads, the handoff table, the transforms' planning, the questions for the hold. | 0 |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_b_report.md` (new) | Part B's report: the checks before the chain, the chain and its controls, the timing matrix on the M5, the ranking of the stages with P1's and P2's ceilings, the M2's command lines. | 3 |
 | `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_report.md` (new at delivery) | One final report, with measurements, deviations and remaining work. | 4 |

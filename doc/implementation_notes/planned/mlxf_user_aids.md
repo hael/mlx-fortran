@@ -4,6 +4,10 @@ Status, 2026-11-30: drafted on the maintainer's word ("Happy to plan 1-6 [...] Y
 recommended by him the same day ("Rule as recommended"); not launched.** One run, `mlxf_user_aids`, on the M5 Ultra. It is prepared and launched only after K9 Part C
 ([`mlxf_kernel_k9c.md`](../completed/mlxf_kernel_k9c.md)) is read and committed: one project per machine. Until then this file is
 the whole of it: no run folder, no row in the roadmap, no entry in the history (section 4).
+Prepared on 2026-12-01: K9 Part C is committed (`f9843fb`), the run folder is written and the roadmap has its row
+(rank 2p). The base also holds the result of `mlxf_safeguards_cpu`, which changed `scripts/check_rules.py`,
+`scripts/list_public_api.py` (rule `apicompat`: a new public name needs nothing, a removed one is listed) and the
+test registry after this plan's premises were checked: Phase 0 reads them again.
 
 Base: the commit that holds K9 Part C's result and this plan; Phase 0 records its hash. The premises below were
 checked at `523d43b`. ArrayFire was read at `b11d70079` (v3.10.1, `~/src/arrayfire`) for ideas only: no line of it
@@ -360,7 +364,7 @@ Exit: acceptance 7; every gate of section 5; the report.
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_user_aids.md` | Progress | each |
+| `doc/implementation_notes/planned/mlxf_user_aids.md` | Progress | 0, 1, 2, 3, 4, 5, 6, 7 |
 | `src/test/framework/mlxf_test_utils.f90`, `mlxf_test_utils_tester.f90` | the cause and the worst element | 1 |
 | `src/core/ops/mlxf_ops_reduce_tester.f90`, `mlxf_ops_math_tester.f90`, `src/core/fft/mlxf_fft_nd_tester.f90`, `src/core/linalg/mlxf_linalg_mm_tester.f90` | the local comparisons, if needed | 1 |
 | `doc/architecture_principles.md` | the list of allowed state | 1 |
@@ -379,7 +383,7 @@ Exit: acceptance 7; every gate of section 5; the report.
 | `src/test/` (the files that call `mlx_slice` or `mlx_slice_update`) | the rewritten calls | 5 |
 | `scripts/generate_api_reference.py` | the examples | 6 |
 | `src/core/` (testers, `*_tester.f90`) | the marked regions | 6 |
-| `doc/api_reference.md`, `doc/code_base_map.md` | regenerated | 2 to 7 |
+| `doc/api_reference.md`, `doc/code_base_map.md` | regenerated | 2, 3, 4, 5, 6, 7 |
 | `doc/policies/binding_contract_policy.md` | sections 6, 8, 10 and 17 | 2, 3, 4, 5 |
 | `doc/algorithms/01_lifetime_and_errors.md`, `02_evaluation_and_memory.md` | the classes; the counter | 2, 3 |
 | `doc/how2s/how2time.md`, `test/consumer/mlxf_example_timing.f90` | the timing page and its program (new) | 7 |
