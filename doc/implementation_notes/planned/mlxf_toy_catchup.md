@@ -1,10 +1,11 @@
-# The toys catch up with SIMPLE (runs `mlxf_catchup_a` on dell2 and `mlxf_catchup_b` on the M5 Ultra)
+# The toys catch up with SIMPLE (run `mlxf_catchup` on the M5 Ultra)
 
 Status, 2026-12-01: drafted on the maintainer's word ("Yes, draft both", on the recommendations put to him that
 day) and **ruled by him the same day ("Rule as recommended"): every decision of section 3 stands as written.**
-Not launched. Two runs: Part A (Phases 0 to 5, the host routes, on dell2,
-no GPU) and Part B (Phases 10 to 17, the device forms, the M5's check of Part A, the timings and the pin, on the
-M5 Ultra). Part B starts from the commit that holds Part A's verified result.
+Not launched. **Amended the same day on his word ("M5, first"; decision 31):** dell2 goes to another plan of
+his, so the catch-up is one run on the M5 Ultra, ahead of the user aids. Part A (Phases 0 to 5, the host routes)
+and Part B (Phases 10 to 17, the device forms, the timings and the pin) keep their names and their phase numbers,
+and Part B's phases start from the tree Phase 5 leaves.
 
 Base: the commit that holds this plan, a descendant of `36e828d`; every premise below was read at `36e828d`.
 SIMPLE was read at `5cab4f524` (its master on 2026-12-01) and at the mirror's pins `28c753993` and `211c6a24d`,
@@ -48,7 +49,7 @@ benchmark would otherwise be built on four stale forms and measured twice.
 ### What the check found (2026-12-01, at `36e828d` and SIMPLE `5cab4f524`)
 
 Read by this session and four read-only readers; a line marked *verified* was read twice. Phase 0 and Phase 10
-repeat the check for every routine their run edits, and a premise the code contradicts is a stop.
+repeat the check for every routine their part edits, and a premise the code contradicts is a stop.
 
 | SIMPLE file | Commits | What changed in code a toy carries | Toy | Kind |
 | --- | --- | --- | --- | --- |
@@ -89,27 +90,28 @@ Other facts the plan rests on:
   `_GRAD_ERR`, `_MAT_ERR`, `_PRED_ERR`, `CARTFT_CEIL_REC_CC`, `CARTFT_REC_ROT`, `_SHIFT`, the `CARTFT_NOISY_`
   pair, `POLAR_CONT_SECT_ERR` and `_TERM_ERR` with their device forms. No digest is frozen: digests are printed
   and compared between invocations.
-- **dell2** builds the library against a CPU-only MLX and passes every unit area there (run `mlxf_linux`); it has
-  FFTW 3.3.10 and a kept prefix. Its copy of SIMPLE is at `b00997c0b` and lacks `d1354c82f` and the pin
-  `211c6a24d`, so the controller makes a bare copy of SIMPLE's history up to `5cab4f524` on dell2 before launch
-  (`~/agent_runs/inputs/SIMPLE.git`; dell2's own checkout of SIMPLE is not touched), and the run reads it with
-  `git show`, `git log` and `git diff` as the M5's session did.
+- **The M5** holds SIMPLE at `5cab4f524` with both pins in its history (`~/src/SIMPLE`, the maintainer's
+  checkout, whose working files may differ from any commit): the run reads it by commit with `git show`,
+  `git log` and `git diff`, as this session did, and never from its working files. dell2 has a CUDA compiler
+  and the M5 has none (decision 24).
 
 ### The queue
 
-- The M5 runs `mlxf_user_aids` and then `mlxf_safeguards` while Part A runs on dell2. The user aids' Phase 5
-  rewrites calls of `mlx_slice` under `src/test`; of Part A's files none calls it (*read*: the calls of
-  `src/test/toys/recon` are in `mlxf_toy_reconstructor_pcg_workspace.f90` and `mlxf_toy_pcg_solver_tester.f90`,
-  which Part A does not edit). Both runs regenerate `doc/code_base_map.md`: the controller regenerates it after the
-  second result is applied. `scripts/check_rules.py` and `src/test/framework/mlxf_test_registry.f90` are the user
-  aids', so Part A adds no rule, no tester file and no sub-suite (decision 12).
-- Part B edits device files the user aids' Phase 5 rewrites, so it launches only after both M5 runs are committed.
-- The hybrid batch's Part B edits the reconstruction toys and the workflow bench after this plan.
+- The M5 runs this plan first (decision 31), and nothing else of this repository runs on a machine beside it.
+- `mlxf_user_aids` and then `mlxf_safeguards` follow on the M5, each from the commit that holds the result
+  before it. The user aids' Phase 5 rewrites calls of `mlx_slice` under `src/test`, in files this plan edits
+  too: its Phase 0 reads the calls again at its base. `scripts/check_rules.py` and
+  `src/test/framework/mlxf_test_registry.f90` are the user aids' to change, and decision 12 keeps Part A out of
+  them, so that plan's premises hold at its new base.
+- The hybrid batch's Part B edits the reconstruction toys and the workflow bench after this plan, in the place
+  its decision 29 gives it unless the maintainer moves it up.
 
 ## 3. Decisions and rulings
 
-Numbered, never renumbered. All thirty were ruled by Hans on 2026-12-01 ("Rule as recommended"), as written
-here; "as recommended" on a decision marks one that had an alternative put beside it.
+Numbered, never renumbered. Decisions 1 to 30 were ruled by Hans on 2026-12-01 ("Rule as recommended"), as
+written here; "as recommended" on a decision marks one that had an alternative put beside it. Decision 31, of
+the same day, moves the work to one machine and says what it changes in decisions 2, 7, 10, 11 and 24, whose
+text is kept as it was ruled.
 
 **Scope and order**
 
@@ -229,7 +231,29 @@ here; "as recommended" on a decision marks one that had an alternative put besid
     threads and at one process, as the page's rows were made. `reproject` and the three polar solves are not
     timed again unless Phase 16 ran. The dated records under `benchmarks/` are history and are not edited.
 
-**Defaults taken without a question:** the names of the two runs, of the new submodule
+**The machine (amendment of 2026-12-01)**
+
+31. (Hans, 2026-12-01, on the recommendation: "M5, first") **Both parts run on the M5 Ultra, as one run
+    (`mlxf_catchup`), before `mlxf_user_aids` and `mlxf_safeguards`.** dell2 goes to another plan of his, and the
+    dell fails float-sensitive assertions the other machines pass. What this changes in the decisions above, and
+    nothing else of them:
+    - *Decision 2:* one run on the M5 instead of two runs on two machines; the scope is as written.
+    - *Decision 7:* the phase numbers stand (0 to 5, then 10 to 17, with 16 by decision 3). Phase 10 starts from
+      the tree Phase 5 leaves, and the commit between the parts falls away: the controller reads the whole
+      result once, at the run's end.
+    - *Decision 10:* Phase 0 records its table on the host route, the CPU device and the GPU where a constant
+      is judged there, and Phase 10 for every constant of section 2, as written.
+    - *Decision 11:* Phase 0 keeps the base's Release executable, Phase 10 builds one from the tree Phase 5
+      leaves and runs the first bracket with the two, and Phase 17 builds the third. No time of another machine
+      is recorded.
+    - *Decision 12* stands as written, for the reason the queue now gives.
+    - *Decision 24:* the CUDA source is still written here and compiled at the read, on dell2 once its project
+      is read or on another machine with a CUDA compiler that the maintainer names; until then the report says
+      that it has not been compiled.
+    - *The common gate* is the M5's from Phase 0 on: 13 of 13 with the GPU, on both devices.
+    - *One report,* at Phase 17; Phase 5 writes Part A's record into Progress.
+
+**Defaults taken without a question:** the name of the run, of the new submodule
 (`mlxf_toy_reconstructor_pcg_accum`) and of the layout record; the teams of decisions 17 and 21; the time boxes.
 
 ## 4. Not in this plan
@@ -248,13 +272,13 @@ here; "as recommended" on a decision marks one that had an alternative put besid
 
 | Phase | Kind | Gate |
 | --- | --- | --- |
-| 0 | measurement on dell2; no tree change but Progress | the base's list of failures and counts; decision 10's table; the identity cases twice |
+| 0 | measurement; no tree change but Progress | the base's counts on both devices; decision 10's table; the identity cases twice |
 | 1 | identical (bytes of the plane by plane loop) | decision 17's cases; the reconstructor's host table byte for byte the base's |
 | 2 | result-changing within frozen numbers; ledger | the four PCG host errors inside `RECON_PCG_TOLERANCES`; team identity; decision 9 |
 | 3 | new mirrored members, host only | decision 21's three judgments; every count of the PCG suites not lower |
 | 4 | result-changing within frozen numbers | the host rows inside `POLAR_ROW_FACTOR` times the calibrations; decision 9 |
-| 5 | documents; the last gates of Part A | the common gate; the off-state project; the report |
-| 10 | measurement on the M5; no tree change but Progress | Part A rebuilt: the common gate on both devices; decision 10's table; decision 11's first bracket |
+| 5 | documents; the last gates of Part A | the common gate; the off-state project; Part A's record in Progress |
+| 10 | measurement; no tree change but Progress | decision 10's table for every constant; decision 11's first bracket |
 | 11 | tests-only | decision 28 with its plant; the PCG's and the insertion's `mode=agree` |
 | 12 | result-changing, host and device | the Cartesian calculator's suites on both devices and the fused form; decision 9 |
 | 13 | result-changing, the stops | the recovery suites; decision 9 |
@@ -264,11 +288,10 @@ here; "as recommended" on a decision marks one that had an alternative put besid
 | 17 | documents, timings, the pin | the release gates; decision 25; the report |
 
 **The common gate,** at every phase's end that changed code: Debug and Release from scratch with warnings as errors
-and no warning; the fast gate 13 of 13 in both (on dell2 with `MLXF_REQUIRE_GPU=OFF`: the base's own list, which
-Phase 0 records); `scripts/check_tree.sh`; `scripts/restyle_fortran.py` and `scripts/format_use_blocks.py` on every
-Fortran file touched; `scripts/check_toy_offstate.sh --exec`. On the M5 a test run outside CTest has
-`MLX_ENABLE_TF32=0`. Phase 17 adds `scripts/check_embed.sh`, `scripts/check_install.sh --require-gpu` and
-`scripts/release_gate.sh --allow-dirty`.
+and no warning; the fast gate 13 of 13 in both, with the GPU; `scripts/check_tree.sh`;
+`scripts/restyle_fortran.py` and `scripts/format_use_blocks.py` on every Fortran file touched;
+`scripts/check_toy_offstate.sh --exec`. A test run outside CTest has `MLX_ENABLE_TF32=0`. Phase 17 adds
+`scripts/check_embed.sh`, `scripts/check_install.sh --require-gpu` and `scripts/release_gate.sh --allow-dirty`.
 
 ## 6. Acceptance
 
@@ -282,8 +305,9 @@ Fortran file touched; `scripts/check_toy_offstate.sh --exec`. On the M5 a test r
 4. **The polar rows (Phase 4).** The host rows and the host draw are inside their gates on seeds 1 to 3, and the
    dense route's bit identities between the host and the CPU device hold where they hold on the base (Phase 0
    lists which do; one that the new arithmetic cannot keep is a stop).
-5. **On the M5 (Phases 10 and 11).** Part A's result passes the common gate on both devices; the pull's bytes are
-   the host route's through slabs; `mode=agree` passes for `insert` and `pcg` at `nthr=10`.
+5. **The pull and the agreement modes (Phases 10 and 11).** Decision 10's table holds every constant on both
+   devices and the fused forms; the pull's bytes are the host route's through slabs; `mode=agree` passes for
+   `insert` and `pcg` at `nthr=10`.
 6. **The device forms (Phases 12 to 16).** Each item's suites pass on the CPU device and the GPU, the fused forms
    on the GPU; every calibration is met or moved by decision 9; the solves' repeatability gates are unchanged.
 7. **The pin (Phase 17).** The ledger names `5cab4f524` once; `rg` finds neither `28c753993` nor `211c6a24d` in
@@ -306,7 +330,7 @@ order-preserving assembly to SIMPLE.
 - No seed, fixture or count changed to pass. Git is read-only: nothing is committed or pushed.
 - A decision with a recommendation is taken and recorded in Progress, never asked, unless it is a stop.
 - Every number carries its origin (*measured*, *derived*, *exact*, *read*, *chosen*).
-- One heavy job at a time on dell2 (16 jobs); on the M5 nothing else runs while a bracket is timed.
+- One heavy job of the run at a time; nothing else of the run's runs while a bracket is timed.
 
 **Stops** (what was found, its smallest case, the options and a recommendation):
 
@@ -317,7 +341,7 @@ order-preserving assembly to SIMPLE.
 - SIMPLE's form of a member that the toy cannot take without a member this plan trims (decision 15 and 20 list
   the trims; a further one is a stop, not a default);
 - a file under `src/core` or a rule that would have to change;
-- for Part B: a base that does not hold Part A's verified result, or another open run on the M5.
+- for Part B: a phase of Part A whose exit is not in Progress, or another open run on the M5.
 
 No ruling may waive: zero warnings in both builds, the off-state check, the pull's identity, the plane by plane
 loop's bytes, and the measurement of decision 10 before a calibration moves.
@@ -327,14 +351,15 @@ loop's bytes, and the measurement of decision 10 before a calibration moves.
 Time boxes are *guessed*; a box that is reached is written into Progress with what is left, and the run stops for
 a ruling if what is left needs more than half the box again.
 
-### Phase 0: the base on dell2 (box: 2 h)
+### Phase 0: the base (box: 2 h)
 
-Build Debug and Release against the kept CPU-only prefix (or build it), run the common gate, and record the base's
-counts and failures. Re-read section 2's table against SIMPLE's history (the bare copy) for the rows Part A
-edits. Record decision 10's table for the PCG's and the polar rows' constants, and which bit identities between
-the host route and the CPU device hold today. Run the identity cases twice.
+Build Debug and Release, run the common gate, and record the base's counts on both devices. Keep the Release
+executable for decision 11's brackets. Re-read section 2's table against SIMPLE at `5cab4f524` for the rows
+Part A edits. Record decision 10's table for the PCG's and the polar rows' constants, and which bit identities
+between the host route and the CPU device hold today. Run the identity cases twice.
 
-Exit: the gate's result on the base, the table and the list of identities are in Progress; no premise failed.
+Exit: the gate's result on the base, the table and the list of identities are in Progress; the base's
+executable is kept; no premise failed.
 
 ### Phase 1: the gridding reconstructor's batch entry (box: 4 h)
 
@@ -364,19 +389,20 @@ Exit: acceptance 4.
 ### Phase 5: Part A's record (box: 2 h)
 
 The toy policy and `doc/policies/test_environment_policy.md` describe the new host forms (the descriptions only:
-the pages of `doc/algorithms/` and their numbers are Phase 17's). The code map is regenerated. Write
-`doc/implementation_notes/completed/mlxf_toy_catchup_a_report.md` in the how-to's order, with what the M5 must
-check, the sentences of the pages that Part B must change, and a commit message.
+the pages of `doc/algorithms/` and their numbers are Phase 17's). The code map is regenerated. Progress takes
+Part A's record: what changed, every number moved by decision 9, and the sentences of the pages that Phase 17
+must change, by page and line.
 
-Exit: the common gate; the report.
+Exit: the common gate; the record.
 
-### Phase 10: the base on the M5 (box: 3 h)
+### Phase 10: the base of the device forms (box: 2 h)
 
-Rebuild Part A's result, run the common gate on both devices, record decision 10's table for every constant of
-section 2 on both devices and the fused forms, and run decision 11's first bracket for `insert`, `pcg`, `match`
-and `pose` (the executable before Part A, the base, the first again).
+On the tree Phase 5 leaves: keep its Release executable, record decision 10's table for every constant of
+section 2 on both devices and the fused forms, re-read section 2's table against SIMPLE for the rows Part B
+edits, and run decision 11's first bracket for `insert`, `pcg`, `match` and `pose` (Phase 0's executable, this
+one, Phase 0's again).
 
-Exit: the gate, the table and the bracket are in Progress.
+Exit: the table and the bracket are in Progress; no premise failed.
 
 ### Phase 11: the pull against the slabs (box: 1 h)
 
@@ -441,7 +467,6 @@ Exit: acceptance 7; every gate of section 5; the report.
 | `scripts/toy_mirror.txt`, `scripts/toy_seam.txt` | the lines and comments of each item; the pin in Phase 17 | 1, 2, 3, 4, 12, 13, 14, 15, 16, 17 |
 | `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md` | the forms as they are | 1, 3, 5, 17 |
 | `doc/code_base_map.md` | regenerated | 3, 5, 17 |
-| `doc/implementation_notes/completed/mlxf_toy_catchup_a_report.md` (new) | Part A's report | 5 |
 | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_workspace.f90`, `mlxf_toy_cartft_workspace_fused.f90`, `mlxf_toy_cartft_calc_tester.f90`, `mlxf_toy_cartft_pose_opt_tester.f90` | the residual form, the partial sums, the gather | 12, 16 |
 | `src/test/toys/cartft/mlxf_toy_cartft_pose_opt.f90`, `mlxf_cartft_fixture.f90` | the stops, in the toy and in the oracle's solve | 13 |
 | `src/test/bench/mlxf_bench_workflow_pose.f90` | the stops' constant where the bench names the recovery numbers, if needed | 13 |

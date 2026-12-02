@@ -8,6 +8,9 @@ Prepared on 2026-12-01: K9 Part C is committed (`f9843fb`), the run folder is wr
 (rank 2p). The base also holds the result of `mlxf_safeguards_cpu`, which changed `scripts/check_rules.py`,
 `scripts/list_public_api.py` (rule `apicompat`: a new public name needs nothing, a removed one is listed) and the
 test registry after this plan's premises were checked: Phase 0 reads them again.
+Moved the same day (Hans: "M5, first", for the toys' catch-up): this run launches after
+[the catch-up](mlxf_toy_catchup.md) is read and committed, so its base also holds that run's changes under
+`src/test/toys`, and Phase 0's inventory of the calls of `mlx_slice` is made on that base.
 
 Base: the commit that holds K9 Part C's result and this plan; Phase 0 records its hash. The premises below were
 checked at `523d43b`. ArrayFire was read at `b11d70079` (v3.10.1, `~/src/arrayfire`) for ideas only: no line of it
