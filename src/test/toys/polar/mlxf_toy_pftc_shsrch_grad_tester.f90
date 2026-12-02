@@ -674,7 +674,7 @@ contains
     ! the transaction's branches on handmade cases of seed 1's joint fixture, each returning the seed's cell, shift and
     ! score bit for bit: a seed no solve improves materially (a prior so heavy that any gain is below the material
     ! one), a solution pinned to a shift bound, a minimum beyond the rotation's bound two cells from the seed, a
-    ! non-finite cost (a particle with a NaN sample), a solution outside the disk
+    ! non-finite cost (a particle with a NaN sample), a solution at or beyond the disk's rim (valid, not improved)
     subroutine test_transaction
         type(oracle_polar_cont)             :: prob
         type(polar_cont_fixture)            :: fx
@@ -723,15 +723,19 @@ contains
             &initial_cost_out=cost0, irot_in=irot_in)
         call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], rotind_frac, cost0), &
             &'a minimum beyond the rotation''s bound two cells from the seed is out of reach: the seed returns')
-        ! a solution outside the disk is invalid
+        ! a solution at or beyond the disk's rim is valid and not an improvement: the seed returns. Without the disk
+        ! the same solve improves, so that the rim is what returns the seed
         irot_in = nint(fx%planted(3, i))
         xy      = [0._real32, 0._real32]
-        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
-            &initial_cost_out=cost0, irot_in=irot_in, disk_radius=SMALL_DISK)
         call assert_true(norm2(fx%planted(1:2, i)) > 2._real64 * real(SMALL_DISK, real64), &
             &'the disk''s case plants a shift outside the disk')
-        call assert_true(.not. valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], &
-            &rotind_frac, cost0), 'a solution outside the disk is invalid: the seed returns')
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in)
+        call assert_true(valid .and. improved, 'the disk''s case improves without the disk')
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &initial_cost_out=cost0, irot_in=irot_in, disk_radius=SMALL_DISK)
+        call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], &
+            &rotind_frac, cost0), 'a solution at or beyond the disk''s rim is valid and not improved: the seed returns')
         ! a particle with a NaN sample: the costs are not finite, the solve is invalid, the seed's score is zero
         ring = fx%ptcls(:, :, i)
         ring(1, fx%kfromto(1)) = cmplx(ieee_value(1._real32, ieee_quiet_nan), 0._real32, real32)

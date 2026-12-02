@@ -8,7 +8,7 @@
 ! entries come back at collection.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
 !$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
-use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
 use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID, &
                           FFTW_MISSING, fftw_rows_spec
 use mlxf_test_fftw, only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
@@ -143,7 +143,7 @@ contains
                             call ring_inverse(self%idft_e, bw%ct, bw%out)
                         endif
                         u = keyed_variate(self%rnd_seed, iptcls(b), self%ref_full(iref))
-                        call euclid_dists_from_crvec(bw%out, bw%norms(b), bw%rot_dists)
+                        call euclid_dists_from_crvec(self%nrots, bw%out, bw%norms(b), bw%rot_dists)
                         ! a row without a valid rotation keeps rotation 1 at the invalid marker
                         call draw_posterior_row(bw%rot_dists, temps(b), bw%rot_cdf, u, irot)
                         if( irot > 0 )then
@@ -267,64 +267,146 @@ contains
         end do
     end subroutine ring_inverse
 
-    pure module subroutine euclid_dists_from_crvec( r, norm, dists )
-        real(real32), intent(in)  :: r(:)
+    pure module subroutine euclid_dists_from_crvec( n, r, norm, dists )
+        integer,      intent(in)  :: n
+        real(real32), intent(in)  :: r(n)
         real(real64), intent(in)  :: norm
-        real(real32), intent(out) :: dists(:)
-        real(real64) :: v
+        real(real32), intent(out) :: dists(n)
+        real(real32) :: rnorm, vmax, v
         integer      :: p
-        do p = 1, size(r)
-            v        = 1._real64 + real(r(p), real64) / norm
-            dists(p) = real(min(v, POLAR_DIST_MAX), real32)
-            if( v > POLAR_DIST_MAX ) dists(p) = POLAR_DIST_INVALID
+        rnorm = real(1._real64 / norm, real32)
+        vmax  = real(POLAR_DIST_MAX, real32)
+        do p = 1, n
+            v        = 1._real32 + r(p) * rnorm
+            dists(p) = merge(POLAR_DIST_INVALID, v, v > vmax)
         end do
     end subroutine euclid_dists_from_crvec
 
     ! SIMPLE's draw_posterior_row: one rotation from the posterior over a row at the inverse temperature temp, p_r
-    ! proportional to exp(-temp (dist_r - dist_min)) over the valid distances (weights below
-    ! exp(-POLAR_ARG_CUTOFF) are zero): the first rotation whose cumulative weight reaches u times the sum, else the
-    ! minimising one; 0 when no distance is valid. w is the work array
+    ! proportional to exp(-temp (dist_r - dist_min)) over the valid distances: float32 weights (posterior_weights),
+    ! their compensated total and prefixes, a float32 variate; the first rotation with a weight whose prefix reaches
+    ! u times the total, else the minimising one; 0 when no distance is valid. w is the work array
     pure subroutine draw_posterior_row( dists, temp, w, u, which )
         real(real32), intent(in)    :: dists(:), temp
         real(real32), intent(inout) :: w(:)
         real(real64), intent(in)    :: u
         integer,      intent(out)   :: which
-        real(real64) :: wsum, csum, tgt, arg
-        real(real32) :: dmin
-        integer      :: r, imin
+        real(real32) :: wsum, tgt, prefix(size(dists)), dmin
+        integer      :: r, imin, n
+        n     = size(dists)
         which = 0
         imin  = 0
         dmin  = huge(dmin)
-        do r = 1, size(dists)
-            if( dists(r) < POLAR_DIST_VALID .and. dists(r) < dmin )then
-                dmin = dists(r)
-                imin = r
-            endif
-        end do
-        if( imin == 0 ) return
-        wsum = 0._real64
-        do r = 1, size(dists)
-            w(r) = 0._real32
-            if( dists(r) < POLAR_DIST_VALID )then
-                arg = real(max(0._real32, temp), real64) * real(dists(r) - dmin, real64)
-                if( arg < real(POLAR_ARG_CUTOFF, real64) )then
-                    w(r) = real(exp(-arg), real32)
-                    wsum = wsum + real(w(r), real64)
+        do r = 1, n
+            if( ieee_is_finite(dists(r)) .and. dists(r) < POLAR_DIST_VALID )then
+                if( dists(r) < dmin )then
+                    dmin = dists(r)
+                    imin = r
                 endif
             endif
         end do
-        tgt  = u * wsum
-        csum = 0._real64
-        do r = 1, size(dists)
+        if( imin == 0 ) return
+        ! the mode's weight is exp(0) = 1 whatever temp, so the total is at least 1
+        call posterior_weights(dists, temp, dmin, w(1:n))
+        wsum = sum_compensated(w(1:n))
+        tgt  = real(u, real32) * wsum
+        call cumsum_compensated(w(1:n), prefix)
+        do r = 1, n
             if( w(r) <= 0._real32 ) cycle
-            csum = csum + real(w(r), real64)
-            if( csum >= tgt )then
+            if( prefix(r) >= tgt )then
                 which = r
                 exit
             endif
         end do
+        ! rounding at the top of the cumulative sum
         if( which == 0 ) which = imin
     end subroutine draw_posterior_row
+
+    ! SIMPLE's posterior_weights: exp(-temp (dist_r - dmin)) in float32 by exp_neg_array, the argument capped at
+    ! POLAR_ARG_CUTOFF (exactly zero there) for an invalid distance and beyond the cap
+    pure subroutine posterior_weights( dists, temp, dmin, w )
+        real(real32), intent(in)  :: dists(:), temp, dmin
+        real(real32), intent(out) :: w(:)
+        real(real32) :: arg(size(dists)), tpos, lim, dd
+        logical      :: lvalid, lcut
+        integer      :: r
+        tpos = max(0._real32, temp)
+        lim  = huge(lim)
+        if( tpos > 0._real32 ) lim = real(min(real(POLAR_ARG_CUTOFF, real64) / real(tpos, real64), &
+            &real(huge(lim), real64)), real32)
+        do r = 1, size(dists)
+            lvalid = ieee_is_finite(dists(r)) .and. dists(r) < POLAR_DIST_VALID
+            dd     = merge(dists(r) - dmin, 0._real32, lvalid)
+            lcut   = dd > lim .or. .not. lvalid
+            dd     = merge(lim, dd, dd > lim)
+            arg(r) = merge(POLAR_ARG_CUTOFF, tpos * dd, lcut)
+        end do
+        call exp_neg_array(size(dists), arg, w)
+    end subroutine posterior_weights
+
+    ! SIMPLE's float32 compensated total: the correction is lost under reassociation, so the arithmetic is kept as
+    ! written
+    pure real(real32) function sum_compensated( x ) result(total)
+        real(real32), intent(in) :: x(:)
+        real(real32) :: correction, y, next
+        integer      :: i
+        total      = 0._real32
+        correction = 0._real32
+        do i = 1, size(x)
+            y          = x(i) - correction
+            next       = total + y
+            correction = (next - total) - y
+            total      = next
+        end do
+    end function sum_compensated
+
+    ! SIMPLE's prefixes in sum_compensated's float32 order; the last prefix is exactly its total
+    pure subroutine cumsum_compensated( x, prefix )
+        real(real32), intent(in)  :: x(:)
+        real(real32), intent(out) :: prefix(size(x))
+        real(real32) :: total, correction, y, next
+        integer      :: i
+        total      = 0._real32
+        correction = 0._real32
+        do i = 1, size(x)
+            y          = x(i) - correction
+            next       = total + y
+            correction = (next - total) - y
+            total      = next
+            prefix(i)  = total
+        end do
+    end subroutine cumsum_compensated
+
+    ! SIMPLE's y = exp(-x) element by element for x >= 0 in single precision, exactly 0 from x = 80 on: exp(-x) =
+    ! 2^-k exp(t) with t = k ln2 - x in [-ln2/2, ln2/2] exact (ln2 in two parts) and a polynomial in t; selects, no
+    ! branches
+    pure subroutine exp_neg_array( n, x, y )
+        integer,      intent(in)  :: n
+        real(real32), intent(in)  :: x(n)
+        real(real32), intent(out) :: y(n)
+        real(real32), parameter :: XCUT = 80._real32
+        real(real32), parameter :: INVLN2 = 1.44269504088896341_real32, LN2HI = 0.693359375_real32
+        real(real32), parameter :: LN2LO = -2.12194440e-4_real32
+        real(real32), parameter :: C2 = 4.999999404e-1_real32, C3 = 1.666652113e-1_real32, C4 = 4.166838527e-2_real32
+        real(real32), parameter :: C5 = 8.368721232e-3_real32, C6 = 1.381466398e-3_real32
+        ! 1.5 2^23: adding and subtracting it rounds to the nearest integer
+        real(real32), parameter :: RND = 12582912._real32
+        real(real32)            :: xc, kf, t, p, s
+        integer                 :: i, k
+        do i = 1, n
+            xc   = merge(XCUT, x(i), x(i) > XCUT)
+            kf   = xc * INVLN2 + RND
+            kf   = kf - RND
+            k    = int(kf)
+            t    = (kf * LN2HI - xc) + kf * LN2LO
+            p    = C2 + t * (C3 + t * (C4 + t * (C5 + t * C6)))
+            p    = 1._real32 + (t + t * t * p)
+            ! from XCUT on the scale's exponent field is 0: the scale, and y, are exactly 0
+            k    = merge(127, k, x(i) >= XCUT)
+            s    = transfer(ishft(127 - k, 23), s)
+            y(i) = p * s
+        end do
+    end subroutine exp_neg_array
 
     module subroutine new_block_work( self, nthr_team )
         class(polarft_calc), intent(inout) :: self

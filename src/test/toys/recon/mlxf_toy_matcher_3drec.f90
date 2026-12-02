@@ -61,8 +61,8 @@ contains
         call recvol%new_accumulator(params, expand=.true.)
     end subroutine init_state_half_rec
 
-    ! the batch's particles pinds(1:nptcls) of the state and half inserted with their weights, under the point
-    ! group: one batch entry of the class (on the device one submission)
+    ! the batch's particles pinds(1:nptcls) of the state and half inserted with their orientations' weights, under
+    ! the point group: one batch entry of the class (on the device one submission)
     subroutine update_state_half_rec( state, eo, build, nptcls, pinds, recvol )
         integer,             intent(in)    :: state, eo
         type(builder),       intent(in)    :: build
@@ -78,7 +78,7 @@ contains
         end do
         os = pack(build%spproj_field(pinds), keep)
         if( size(os) == 0 ) return
-        call recvol%insert_planes_batch(build%pgrpsyms, os, pack(build%fpls(pinds), keep))
+        call recvol%insert_planes_batch(build%pgrpsyms, os, pack(build%fpls(pinds), keep), os(:)%w)
     end subroutine update_state_half_rec
 
     ! the half's stored numerator and density compressed and copied into parts (half eo + 1); a refusal's message

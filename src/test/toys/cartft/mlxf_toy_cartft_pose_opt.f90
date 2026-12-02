@@ -11,7 +11,7 @@ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use mlxf_test_defs,       only: CARTFT_DEFAULT_MAXITS, CARTFT_DEFAULT_ROTATION_SCALE, CARTFT_DEFAULT_SHIFT_STEP_NATIVE, &
                                 CARTFT_NOT_ATTEMPTED, CARTFT_INVALID_PREPARATION, CARTFT_ACCEPTED, &
                                 CARTFT_NO_IMPROVEMENT, CARTFT_INVALID_NUMERICS, LM_REQUEST_NONE, LM_REQUEST_CURRENT, &
-                                lm_options, cartft_pose_batch, cartft_pose_terms
+                                CARTFT_LM_RELATIVE_TOL, lm_options, cartft_pose_batch, cartft_pose_terms
 use mlxf_toy_lm_solver,   only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
 use mlxf_toy_cartft_calc, only: cartft_calc
 implicit none
@@ -203,6 +203,8 @@ contains
         options%maxits = self%maxits
         options%scale  = [self%rotation_scale, self%rotation_scale, self%rotation_scale, 1._real64, 1._real64]
         options%active = [.true., .true., .true., self%refine_shifts, self%refine_shifts]
+        options%predicted_tol = CARTFT_LM_RELATIVE_TOL
+        options%accepted_tol  = CARTFT_LM_RELATIVE_TOL
         do k = 1, size(act)
             i = act(k)
             batch%passes(i)     = 1

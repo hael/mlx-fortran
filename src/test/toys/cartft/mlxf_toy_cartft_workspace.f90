@@ -8,8 +8,9 @@ module mlxf_toy_cartft_workspace
 use, intrinsic :: iso_fortran_env,   only: int32, int64, real32, real64
 use mlxf,                            only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_rfftn, mlx_take, mlx_slice, &
                                            mlx_concatenate, mlx_stack, mlx_astype, mlx_round, reshape, conjg, cos, sin, &
-                                           cmplx, real, aimag, sum, matmul, mlx_custom_kernel, mlx_custom_kernel_spec, &
-                                           mlx_default_device, mlx_last_error, MLX_DTYPES, MLX_DEVICES
+                                           cmplx, real, aimag, sum, sqrt, matmul, mlx_reciprocal, mlx_custom_kernel, &
+                                           mlx_custom_kernel_spec, mlx_default_device, mlx_last_error, MLX_DTYPES, &
+                                           MLX_DEVICES
 use mlxf_test_defs,                  only: CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, CARTFT_PIX_QUANTUM, CARTFT_FORMS, &
                                            CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
                                            CARTFT_FUSED_COMPENSATED, cartft_eval_entries, cartft_fused_launch
@@ -21,9 +22,10 @@ public :: cartft_workspace, cartft_kernel_source_available
 private
 
 real(real64), parameter :: TWOPI       = 2._real64 * acos(-1._real64)
-! the sums of one entry: the Euclidean objective's and the correlation's
+! the sums of one entry: the Euclidean objective's; the correlation's (27 residual sums, the model's power and its
+! scale)
 integer,      parameter :: NSUM_EUCLID = 23
-integer,      parameter :: NSUM_CC     = 27
+integer,      parameter :: NSUM_CC     = 29
 ! the fused form's kernel objects held at once (one per launch shape), and a Metal threadgroup's largest size
 integer,      parameter :: KMAX        = 64
 integer,      parameter :: TG_MAX      = 1024
@@ -687,7 +689,10 @@ contains
 
     ! one tile's sums as partials (nsum, P, tn), or the residual's power by shell (nshell, 1, tn): the model
     ! M = phase transfer V, the rotation Jacobians phase transfer (dV x loc), the shift's frequencies, and per
-    ! pixel the products whose sums SIMPLE's finalisers read, times the pixel's multiplicity
+    ! pixel the products whose sums SIMPLE's finalisers read, times the pixel's multiplicity. The correlation is
+    ! SIMPLE's residual form: the model's power over the pixels first, the unit-norm model n = M / |M| (its scale
+    ! in float32) and the residual r = n - X os with the entry's observation scale os; its sums, the model's power
+    ! and the model's scale (as the first pixel's alone, unweighted)
     function tile_graph( self, ent, t0, tn ) result(r)
         class(cartft_workspace),   intent(in) :: self
         type(cartft_eval_entries), intent(in) :: ent
@@ -695,11 +700,11 @@ contains
         type(mlx_array)              :: r
         type(mlx_array)              :: rows, slots, hh, kk, r1, r2, loc, v, dv(3), arg, pc, ps, xo, tr, xr, xi, vr, vi
         type(mlx_array)              :: mr, mi, l(3), dr(3), di(3), cr, ci, jr(3), ji(3), fh, fk, fw, mult, m2, xmr, q
-        type(mlx_array)              :: u(3), resr, resi, hes(15), s1, s2
+        type(mlx_array)              :: u(3), resr, resi, hes(15), s1, s2, pm, msc, osc, nr, ni, qr, first
         type(mlx_array), allocatable :: qs(:)
         integer(int32)               :: sl(tn)
         integer                      :: np, a, b, i, nq
-        real(real32)                 :: fs
+        real(real32)                 :: fs, onehot(self%npix, 1)
         np   = self%npix
         fs   = real(TWOPI / real(self%box, real64), real32)
         rows = mlx_from(ent%rows(:, t0:t0+tn-1))
@@ -791,23 +796,37 @@ contains
             qs(22) = fw * m2
             qs(23) = fw * xmr
         else
-            nq = NSUM_CC
+            nq     = NSUM_CC
             allocate(qs(nq))
-            qs(1) = xmr
-            qs(2) = m2
+            pm     = reshape(sum(m2 * mult, dim=1), [1, tn])
+            msc    = mlx_reciprocal(sqrt(pm))
+            osc    = mlx_slice(rows, [9, 1], [9, tn])
+            nr     = msc * mr
+            ni     = msc * mi
+            resr   = nr - osc * xr
+            resi   = ni - osc * xi
+            qr     = resr * mi - resi * mr
+            qs(1)  = resr * resr + resi * resi
             do a = 1, 3
-                qs(2 + a) = xr * jr(a) + xi * ji(a)
-                qs(7 + a) = mr * jr(a) + mi * ji(a)
+                qs(1 + a) = jr(a) * resr + ji(a) * resi
+                qs(6 + a) = jr(a) * nr + ji(a) * ni
             end do
-            qs(6) = (fh * q) * (-1._real32)
-            qs(7) = (fk * q) * (-1._real32)
+            qs(5)  = (fh * qr) * (-1._real32)
+            qs(6)  = (fk * qr) * (-1._real32)
             do i = 1, 15
-                qs(10 + i) = hes(i)
+                qs(9 + i) = hes(i)
             end do
-            qs(26) = fw * m2
-            qs(27) = fw * xmr
+            qs(25) = fw * m2
+            qs(26) = fw * xmr
+            qs(27) = resr * nr + resi * ni
+            qs(28) = m2
+            onehot = 0._real32
+            onehot(1, 1) = 1._real32
+            first  = mlx_from(onehot)
+            qs(29) = msc * first
         endif
-        do i = 1, nq
+        ! every sum carries the pixel's multiplicity but the model's scale
+        do i = 1, merge(nq, NSUM_CC - 1, ent%euclid)
             qs(i) = qs(i) * mult
         end do
         r = mlx_stack(qs, dim=1)

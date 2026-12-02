@@ -163,6 +163,9 @@ u  = 1._real32
 hu = rec%apply_normal_kernel(u(1:0, 1:0, 1:0))
 call check(size(hu) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused') > 0, &
     &'reconstructor_pcg applies no operator without a reconstructor: '//rec%message())
+call rec%begin_accum()
+call check(index(rec%message(), 'begin_accum: refused: no reconstructor') > 0, &
+    &'reconstructor_pcg opens no accumulators without a reconstructor: '//rec%message())
 call rec%kill()
 ! the Cartesian calculator refuses the MLX backend, and the host backend only for want of FFTW; its optimizer
 ! evaluates nothing on a refused calculator

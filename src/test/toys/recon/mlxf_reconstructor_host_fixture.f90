@@ -6,15 +6,18 @@
 ! element of each half's stored numerator and density, as the bit patterns in hexadecimal.
 module mlxf_reconstructor_host_fixture
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf_test_defs, only: RH_BOX, RH_NPTCLS, builder, rec_partial
+use mlxf_test_defs, only: RH_BOX, RH_NPTCLS, builder, rec_partial, fplane_type
 implicit none
 
-public :: make_reconstructor_host_builder, write_reconstructor_host_table
+public :: make_reconstructor_host_builder, make_slab_batch, write_reconstructor_host_table
 private
 
-real(real64), parameter :: PI      = acos(-1._real64)
-! the fixture's seed
-integer,      parameter :: RH_SEED = 11
+real(real64), parameter :: PI        = acos(-1._real64)
+! the fixture's seed, and the seed of the slab rule's batches
+integer,      parameter :: RH_SEED   = 11
+integer,      parameter :: SLAB_SEED = 23
+! the near-top views' largest tilt of the normal from the third index, in radians (10 degrees)
+real(real64), parameter :: TOP_TILT  = PI / 18._real64
 
 contains
 
@@ -37,8 +40,8 @@ contains
     ! prepared planes (data on the half k <= 0 inside the Nyquist disc, decaying with the radius)
     function make_reconstructor_host_builder() result(build)
         type(builder) :: build
-        real(real64)  :: e(3), r(3, 3), amp
-        integer       :: i, h, k, nyq
+        real(real64)  :: e(3), r(3, 3)
+        integer       :: i, nyq
         nyq = RH_BOX / 2
         build%pgrpsyms%nsym = 2
         allocate(build%pgrpsyms%rmats(3, 3, 2), source=0._real32)
@@ -57,24 +60,71 @@ contains
             build%spproj_field(i)%state = 1
             build%spproj_field(i)%eo    = mod(i, 2)
             build%spproj_field(i)%w     = real(0.5_real64 + unit_of(RH_SEED, i, 4, 0), real32)
-            allocate(build%fpls(i)%cmplx_plane(-nyq:nyq, -nyq:0), build%fpls(i)%ctfsq_plane(-nyq:nyq, -nyq:0))
-            build%fpls(i)%cmplx_plane = (0._real32, 0._real32)
-            build%fpls(i)%ctfsq_plane = 0._real32
-            do k = -nyq, 0
-                do h = -nyq, nyq
-                    if( h * h + k * k > nyq * (nyq + 1) ) cycle
-                    amp = 1._real64 / (1._real64 + real(h * h + k * k, real64) / real(nyq * nyq, real64))
-                    build%fpls(i)%cmplx_plane(h, k) = cmplx(amp * (2._real64 * unit_of(RH_SEED, i, h + 50, 10 + k) - &
-                        &1._real64), amp * (2._real64 * unit_of(RH_SEED, i, h + 50, 100 + k) - 1._real64), real32)
-                    build%fpls(i)%ctfsq_plane(h, k) = real(amp * (0.1_real64 + unit_of(RH_SEED, i, h + 50, 1000 + k)), real32)
-                end do
-            end do
-            build%fpls(i)%nyq          = nyq
-            build%fpls(i)%frlims       = 0
-            build%fpls(i)%frlims(1, :) = [-2 * nyq, 2 * nyq]
-            build%fpls(i)%frlims(2, :) = [-2 * nyq, 2 * (nyq - 1)]
+            build%fpls(i) = seeded_plane(RH_SEED, i, nyq)
         end do
     end function make_reconstructor_host_builder
+
+    ! a batch of np planes of the box for the slab rule's cases, identity point group, half 0, weights in [0.5, 1.5),
+    ! normals (the third row of a rotation, (sin e2 cos e1, sin e2 sin e1, cos e2)) by kind: 'top', within TOP_TILT
+    ! of the third index; 'side', across it; 'cross' and 'cross30', alternately along the second and the third index,
+    ! or 30 degrees from them in their plane
+    function make_slab_batch( box, kind, np ) result(build)
+        integer,          intent(in) :: box, np
+        character(len=*), intent(in) :: kind
+        type(builder) :: build
+        real(real64)  :: e(3)
+        integer       :: i
+        build%pgrpsyms%nsym = 1
+        allocate(build%pgrpsyms%rmats(3, 3, 1), source=0._real32)
+        build%pgrpsyms%rmats(1, 1, 1) = 1._real32
+        build%pgrpsyms%rmats(2, 2, 1) = 1._real32
+        build%pgrpsyms%rmats(3, 3, 1) = 1._real32
+        allocate(build%spproj_field(np), build%fpls(np))
+        do i = 1, np
+            e = [2._real64 * PI * unit_of(SLAB_SEED, i, 1, box), 0._real64, 2._real64 * PI * unit_of(SLAB_SEED, i, 3, box)]
+            select case( kind )
+                case( 'top' )
+                    e(2) = TOP_TILT * unit_of(SLAB_SEED, i, 2, box)
+                case( 'side' )
+                    e(2) = PI / 2._real64
+                case( 'cross' )
+                    e(1) = PI / 2._real64
+                    e(2) = merge(PI / 2._real64, 0._real64, mod(i, 2) == 1)
+                case default
+                    e(1) = PI / 2._real64
+                    e(2) = merge(PI / 3._real64, PI / 6._real64, mod(i, 2) == 1)
+            end select
+            build%spproj_field(i)%rmat  = real(euler_rotation(e), real32)
+            build%spproj_field(i)%state = 1
+            build%spproj_field(i)%eo    = 0
+            build%spproj_field(i)%w     = real(0.5_real64 + unit_of(SLAB_SEED, i, 4, box), real32)
+            build%fpls(i)               = seeded_plane(SLAB_SEED + box, i, box / 2)
+        end do
+    end function make_slab_batch
+
+    ! plane i of a seed (data on the half k <= 0 inside the Nyquist disc, decaying with the radius)
+    function seeded_plane( seed, i, nyq ) result(fpl)
+        integer, intent(in) :: seed, i, nyq
+        type(fplane_type) :: fpl
+        real(real64)      :: amp
+        integer           :: h, k
+        allocate(fpl%cmplx_plane(-nyq:nyq, -nyq:0), fpl%ctfsq_plane(-nyq:nyq, -nyq:0))
+        fpl%cmplx_plane = (0._real32, 0._real32)
+        fpl%ctfsq_plane = 0._real32
+        do k = -nyq, 0
+            do h = -nyq, nyq
+                if( h * h + k * k > nyq * (nyq + 1) ) cycle
+                amp = 1._real64 / (1._real64 + real(h * h + k * k, real64) / real(nyq * nyq, real64))
+                fpl%cmplx_plane(h, k) = cmplx(amp * (2._real64 * unit_of(seed, i, h + 50, 10 + k) - 1._real64), &
+                    &amp * (2._real64 * unit_of(seed, i, h + 50, 100 + k) - 1._real64), real32)
+                fpl%ctfsq_plane(h, k) = real(amp * (0.1_real64 + unit_of(seed, i, h + 50, 1000 + k)), real32)
+            end do
+        end do
+        fpl%nyq          = nyq
+        fpl%frlims       = 0
+        fpl%frlims(1, :) = [-2 * nyq, 2 * nyq]
+        fpl%frlims(2, :) = [-2 * nyq, 2 * (nyq - 1)]
+    end function seeded_plane
 
     ! R = Rz(e3) Ry(e2) Rz(e1), angles in radians, in double precision
     pure function euler_rotation( e ) result(r)

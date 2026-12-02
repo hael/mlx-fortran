@@ -9,8 +9,9 @@ use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf_test_defs,           only: OBJFUN_CC, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, LM_ACCEPTED, LM_NO_IMPROVEMENT, &
                                     LM_REQUEST_NONE, CARTFT_DEFAULT_MAXITS, CARTFT_DEFAULT_ROTATION_SCALE, &
                                     CARTFT_DEFAULT_SHIFT_STEP_NATIVE, CARTFT_TRS, CARTFT_ROTATION_BOUND, &
-                                    CARTFT_START_TOL, CARTFT_START_MAX_DRAWS, CARTFT_PRED_CUT, cartft_fixture, &
-                                    lm_options, cartft_pose_batch, cartft_pose_terms, cartft_term_errors
+                                    CARTFT_START_TOL, CARTFT_START_MAX_DRAWS, CARTFT_PRED_CUT, CARTFT_LM_RELATIVE_TOL, &
+                                    cartft_fixture, lm_options, cartft_pose_batch, cartft_pose_terms, &
+                                    cartft_term_errors
 use mlxf_toy_cartft_calc,     only: cartft_calc
 use mlxf_toy_lm_solver,       only: lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_cartft_pose_opt, only: cartft_pose_problem
@@ -337,6 +338,8 @@ contains
         options%scale  = [CARTFT_DEFAULT_ROTATION_SCALE, CARTFT_DEFAULT_ROTATION_SCALE, CARTFT_DEFAULT_ROTATION_SCALE, &
                          &1._real64, 1._real64]
         options%active = [.true., .true., .true., .true., .true.]
+        options%predicted_tol = CARTFT_LM_RELATIVE_TOL
+        options%accepted_tol  = CARTFT_LM_RELATIVE_TOL
         f0 = prob%objective(r0, s0)
         call prob%derivatives(r0, s0, g, h)
         r = r0

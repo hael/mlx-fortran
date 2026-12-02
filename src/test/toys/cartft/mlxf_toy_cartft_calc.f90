@@ -9,7 +9,7 @@ module mlxf_toy_cartft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, OBJFUN_CC, OBJFUN_EUCLID, CARTFT_PIX_QUANTUM, &
-                                parameters, cartft_pose_batch, cartft_pose_terms, cartft_eval_entries
+                                CART_POSE_BLOCK, parameters, cartft_pose_batch, cartft_pose_terms, cartft_eval_entries
 use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
 use mlxf_toy_device_work, only: device_work
 implicit none
@@ -24,10 +24,11 @@ real(real64), parameter :: CURVATURE_SCALE_MIN = 0.05_real64
 real(real64), parameter :: CURVATURE_SCALE_MAX = 20._real64
 ! I0's power series stops when a term no longer changes the sum, at most after this many terms
 integer,      parameter :: MAXTERM             = 500
-! the sums of one entry (the Euclidean objective's and the correlation's), the most of them
+! the sums of one entry (the Euclidean objective's; the correlation's terms as its finaliser reads them), the most
+! of them
 integer,      parameter :: NSUM_EUCLID         = 23
-integer,      parameter :: NSUM_CC             = 27
-integer,      parameter :: NSUM_MAX            = 27
+integer,      parameter :: NSUM_CC             = 29
+integer,      parameter :: NSUM_MAX            = 29
 
 ! why the host refuses an entry, by its code
 character(len=*), parameter :: HOST_REFUSALS(4) = [character(len=72) :: &
@@ -113,6 +114,25 @@ type :: normal_terms
     real(real64) :: hessian(5, 5) = 0._real64
     real(real64) :: scale      = 1._real64
 end type normal_terms
+
+! one pixel of the host's loop in single precision: the model, the observation and their difference, the rotation
+! Jacobians' real and imaginary parts, the shift's frequencies and |f|**2, |M|**2, Re(conj(X) M), Im(conj(X) M),
+! |M - X|**2 and the matrix's 15 distinct products
+type :: pixel_terms
+    complex(real32) :: model = (0._real32, 0._real32)
+    complex(real32) :: x     = (0._real32, 0._real32)
+    complex(real32) :: res   = (0._real32, 0._real32)
+    real(real32)    :: jr(3) = 0._real32
+    real(real32)    :: ji(3) = 0._real32
+    real(real32)    :: fh    = 0._real32
+    real(real32)    :: fk    = 0._real32
+    real(real32)    :: fw    = 0._real32
+    real(real32)    :: m2    = 0._real32
+    real(real32)    :: xmr   = 0._real32
+    real(real32)    :: q     = 0._real32
+    real(real32)    :: r2    = 0._real32
+    real(real32)    :: hes(15) = 0._real32
+end type pixel_terms
 
 ! MLX: the glue procedures, private to the class; their bodies are in the glue submodule mlxf_toy_cartft_calc_mlx,
 ! which alone imports the workspace, and which a build without MLX compiles as stubs that refuse
@@ -888,7 +908,8 @@ contains
             if( ent%euclid )then
                 call finalize_euclid_normal_terms(self%power(batch%iptcl(i)), s, nt)
             else
-                call finalize_cc_normal_terms(self%power(batch%iptcl(i)), s, nt)
+                call finalize_cc_residual_terms(self%power(batch%iptcl(i)), cc_device_layout(self%power(batch%iptcl(i)), &
+                    &s), nt)
             endif
             terms%objective(i)     = nt%objective
             terms%gradient(:, i)   = nt%gradient
@@ -977,7 +998,7 @@ contains
         if( self%objfun(iptcl) == OBJFUN_EUCLID )then
             call finalize_euclid_normal_terms(self%power(iptcl), s(1:NSUM_EUCLID), nt)
         else
-            call finalize_cc_normal_terms(self%power(iptcl), s(1:NSUM_CC), nt)
+            call finalize_cc_residual_terms(self%power(iptcl), s(1:NSUM_CC), nt)
         endif
     end subroutine finalize_host_terms
 
@@ -1043,117 +1064,276 @@ contains
         end do
     end subroutine gather
 
-    ! the sums of one entry (ids: the reference and the slot) at one pose, in SIMPLE's loop: the half plane of the
-    ! slot's band, k outer, each pixel twice for its Friedel mate, then the centre once when the band starts at
-    ! shell 0. Per pixel the model M = phase transfer V, the rotation Jacobians phase transfer (dV x loc) and the
-    ! shift's frequencies in single precision; the products SIMPLE's finalisers read are added in double precision
-    ! into s (23 for the Euclidean objective, 27 for the correlation), and from s(NSUM_MAX + 1) the residual's
-    ! power by shell of the band
+    ! the sums of one entry (ids: the reference and the slot) at one pose, in SIMPLE's loop over the half plane of the
+    ! slot's band (k outer), each pixel standing for its Friedel mate as well, the centre pixel apart when the band
+    ! starts at shell 0. The Euclidean objective: the 23 products of every pixel added in float32 per block of
+    ! CART_POSE_BLOCK pixels, each block added in double, the centre's residual in double; and from s(NSUM_MAX + 1)
+    ! the residual's power by shell. The correlation: SIMPLE's residual form (cc_sums)
     subroutine host_sums( self, ids, rotmat, shift, s )
         class(cartft_calc), intent(in)  :: self
         integer,            intent(in)  :: ids(2)
         real(real64),       intent(in)  :: rotmat(3, 3), shift(2)
         real(real64),       intent(out) :: s(:)
-        complex(real32) :: eh(-self%box/2:self%box/2), ek(-self%box/2:self%box/2), val, dval(3), wp, model, x, jac(3), res
-        real(real64)    :: row1(3), row2(3), mult
-        real(real32)    :: loc(3), fs, fh, fk, fw, m2, xmr, q, u(3), qs(NSUM_MAX), hes(15)
-        integer         :: iref, ip, h, k, kfrom, kto, ipass, klo, khi, hhi, shell, a, b, i, nq
-        logical         :: l_euclid
-        iref     = ids(1)
-        ip       = ids(2)
-        kfrom    = self%kfromto(1, ip)
-        kto      = self%kfromto(2, ip)
-        l_euclid = self%objfun(ip) == OBJFUN_EUCLID
-        nq       = merge(NSUM_EUCLID, NSUM_CC, l_euclid)
-        fs       = real(2._real64 * PI / real(self%box, real64), real32)
-        s        = 0._real64
-        call shift_phase_tables(self, shift, eh, ek)
-        ! the padded rotation rows: pixel (h, k) samples h row1 + k row2
-        row1 = real(self%padf, real64) * rotmat(1, :)
-        row2 = real(self%padf, real64) * rotmat(2, :)
-        do ipass = 1, 2
-            ! the half plane, then the centre pixel once
-            if( ipass == 1 )then
-                klo  = -kto
-                khi  = kto
-                hhi  = kto
-                mult = 2._real64
-            else
-                if( kfrom /= 0 ) exit
-                klo  = 0
-                khi  = 0
-                hhi  = 0
-                mult = 1._real64
-            endif
-            do k = klo, khi
-                fk = real(k, real32) * fs
-                do h = merge(0, 1, k > 0 .or. ipass == 2), hhi
-                    shell = self%shells(h, k)
-                    if( shell < kfrom .or. shell > kto ) cycle
-                    loc = real(real(h, real64) * row1 + real(k, real64) * row2, real32)
-                    call gather(self, iref, loc, val, dval)
-                    wp    = eh(h) * ek(k) * self%transfer(h, k, ip)
-                    model = wp * val
-                    x     = self%observed(h, k, ip)
-                    ! the Jacobian of rotation component a: phase transfer (dV x loc)_a
-                    jac(1) = wp * (dval(2) * loc(3) - dval(3) * loc(2))
-                    jac(2) = wp * (dval(3) * loc(1) - dval(1) * loc(3))
-                    jac(3) = wp * (dval(1) * loc(2) - dval(2) * loc(1))
-                    fh  = real(h, real32) * fs
-                    fw  = fh * fh + fk * fk
-                    m2  = real(model)**2 + aimag(model)**2
-                    xmr = real(x) * real(model) + aimag(x) * aimag(model)
-                    q   = real(x) * aimag(model) - aimag(x) * real(model)
-                    do a = 1, 3
-                        u(a) = real(jac(a)) * aimag(model) - aimag(jac(a)) * real(model)
-                    end do
-                    ! the 15 distinct entries of the matrix: its upper triangle row by row
-                    i = 0
-                    do a = 1, 3
-                        do b = a, 3
-                            i = i + 1
-                            hes(i) = real(jac(a)) * real(jac(b)) + aimag(jac(a)) * aimag(jac(b))
-                        end do
-                        hes(i + 1) = -fh * u(a)
-                        hes(i + 2) = -fk * u(a)
-                        i = i + 2
-                    end do
-                    hes(13) = fh * fh * m2
-                    hes(14) = fh * fk * m2
-                    hes(15) = fk * fk * m2
-                    res = model - x
-                    if( l_euclid )then
-                        qs(1) = real(res)**2 + aimag(res)**2
-                        do a = 1, 3
-                            qs(1 + a) = real(jac(a)) * real(res) + aimag(jac(a)) * aimag(res)
-                        end do
-                        qs(5)     = fh * q
-                        qs(6)     = fk * q
-                        qs(7:21)  = hes
-                        qs(22)    = fw * m2
-                        qs(23)    = fw * xmr
-                        s(NSUM_MAX + shell - kfrom + 1) = s(NSUM_MAX + shell - kfrom + 1) + mult * real(qs(1), real64)
-                    else
-                        qs(1) = xmr
-                        qs(2) = m2
-                        do a = 1, 3
-                            qs(2 + a) = real(x) * real(jac(a)) + aimag(x) * aimag(jac(a))
-                            qs(7 + a) = real(model) * real(jac(a)) + aimag(model) * aimag(jac(a))
-                        end do
-                        qs(6)     = -fh * q
-                        qs(7)     = -fk * q
-                        qs(11:25) = hes
-                        qs(26)    = fw * m2
-                        qs(27)    = fw * xmr
-                    endif
-                    s(1:nq) = s(1:nq) + mult * real(qs(1:nq), real64)
-                end do
+        complex(real32)   :: ph(2 * self%box + 2)
+        real(real64)      :: rows(3, 2), dc
+        real(real32)      :: qs(NSUM_EUCLID), s32(NSUM_EUCLID)
+        type(pixel_terms) :: px
+        integer           :: ip, h, k, kfrom, kto, shell, nblk, nh
+        nh    = self%box / 2 + 1
+        ip    = ids(2)
+        kfrom = self%kfromto(1, ip)
+        kto   = self%kfromto(2, ip)
+        s     = 0._real64
+        ! the shift's phases of h, then of k, each over -box/2 .. box/2
+        call shift_phase_tables(self, shift, ph(1:self%box + 1), ph(self%box + 2:))
+        ! the padded rotation rows: pixel (h, k) samples h rows(:, 1) + k rows(:, 2)
+        rows(:, 1) = real(self%padf, real64) * rotmat(1, :)
+        rows(:, 2) = real(self%padf, real64) * rotmat(2, :)
+        if( self%objfun(ip) /= OBJFUN_EUCLID )then
+            call cc_sums(self, ids, rows, ph, s)
+            return
+        endif
+        s32  = 0._real32
+        nblk = 0
+        do k = -kto, kto
+            do h = merge(0, 1, k > 0), kto
+                shell = self%shells(h, k)
+                if( shell < kfrom .or. shell > kto ) cycle
+                px = pixel_of(self, ids, [h, k], rows, ph(nh + h) * ph(3 * nh - 1 + k))
+                qs(1) = px%r2
+                qs(2:4) = px%jr * real(px%res) + px%ji * aimag(px%res)
+                qs(5) = px%fh * px%q
+                qs(6) = px%fk * px%q
+                qs(7:21) = px%hes
+                qs(22) = px%fw * px%m2
+                qs(23) = px%fw * px%xmr
+                s32  = s32 + qs
+                nblk = nblk + 1
+                s(NSUM_MAX + shell - kfrom + 1) = s(NSUM_MAX + shell - kfrom + 1) + 2._real64 * real(px%r2, real64)
+                if( nblk == CART_POSE_BLOCK )then
+                    s(1:NSUM_EUCLID) = s(1:NSUM_EUCLID) + 2._real64 * real(s32, real64)
+                    s32  = 0._real32
+                    nblk = 0
+                endif
             end do
         end do
+        s(1:NSUM_EUCLID) = s(1:NSUM_EUCLID) + 2._real64 * real(s32, real64)
+        if( kfrom == 0 )then
+            ! the centre pixel in double precision: its residual only (no Jacobian, no frequency)
+            dc              = dc_residual_power(self, ids)
+            s(1)            = s(1) + dc
+            s(NSUM_MAX + 1) = s(NSUM_MAX + 1) + dc
+        endif
     end subroutine host_sums
 
+    ! one pixel (h, k) = hk of an entry at the padded rotation rows and the pixel's shift phase ph: the model M = ph
+    ! transfer V, the rotation Jacobians ph transfer (dV x loc), the observation, the shift's frequencies and the
+    ! products the sums read, all in single precision
+    function pixel_of( self, ids, hk, rows, ph ) result(px)
+        class(cartft_calc), intent(in) :: self
+        integer,            intent(in) :: ids(2), hk(2)
+        real(real64),       intent(in) :: rows(3, 2)
+        complex(real32),    intent(in) :: ph
+        type(pixel_terms) :: px
+        complex(real32)   :: val, dval(3), wp, jac(3)
+        real(real32)      :: loc(3), fs, u(3)
+        integer           :: a, b, i
+        fs  = real(2._real64 * PI / real(self%box, real64), real32)
+        loc = real(real(hk(1), real64) * rows(:, 1) + real(hk(2), real64) * rows(:, 2), real32)
+        call gather(self, ids(1), loc, val, dval)
+        wp       = ph * self%transfer(hk(1), hk(2), ids(2))
+        px%model = wp * val
+        px%x     = self%observed(hk(1), hk(2), ids(2))
+        ! the Jacobian of rotation component a: phase transfer (dV x loc)_a
+        jac(1) = wp * (dval(2) * loc(3) - dval(3) * loc(2))
+        jac(2) = wp * (dval(3) * loc(1) - dval(1) * loc(3))
+        jac(3) = wp * (dval(1) * loc(2) - dval(2) * loc(1))
+        px%jr  = real(jac)
+        px%ji  = aimag(jac)
+        px%fh  = real(hk(1), real32) * fs
+        px%fk  = real(hk(2), real32) * fs
+        px%fw  = px%fh * px%fh + px%fk * px%fk
+        px%m2  = real(px%model)**2 + aimag(px%model)**2
+        px%xmr = real(px%x) * real(px%model) + aimag(px%x) * aimag(px%model)
+        px%q   = real(px%x) * aimag(px%model) - aimag(px%x) * real(px%model)
+        px%res = px%model - px%x
+        px%r2  = real(px%res)**2 + aimag(px%res)**2
+        do a = 1, 3
+            u(a) = px%jr(a) * aimag(px%model) - px%ji(a) * real(px%model)
+        end do
+        ! the 15 distinct entries of the matrix: its upper triangle row by row
+        i = 0
+        do a = 1, 3
+            do b = a, 3
+                i = i + 1
+                px%hes(i) = px%jr(a) * px%jr(b) + px%ji(a) * px%ji(b)
+            end do
+            px%hes(i + 1) = -px%fh * u(a)
+            px%hes(i + 2) = -px%fk * u(a)
+            i = i + 2
+        end do
+        px%hes(13) = px%fh * px%fh * px%m2
+        px%hes(14) = px%fh * px%fk * px%m2
+        px%hes(15) = px%fk * px%fk * px%m2
+    end function pixel_of
+
+    ! the centre pixel's model in double precision from its single-precision value: transfer(0, 0) V(0)
+    complex(real64) function dc_model( self, ids ) result(m)
+        class(cartft_calc), intent(in) :: self
+        integer,            intent(in) :: ids(2)
+        complex(real32) :: val, dval(3)
+        call gather(self, ids(1), [0._real32, 0._real32, 0._real32], val, dval)
+        m = real(self%transfer(0, 0, ids(2)), real64) * cmplx(val, kind=real64)
+    end function dc_model
+
+    ! the centre pixel's |M - X|**2 in double precision
+    real(real64) function dc_residual_power( self, ids ) result(r2)
+        class(cartft_calc), intent(in) :: self
+        integer,            intent(in) :: ids(2)
+        complex(real64) :: r
+        r  = dc_model(self, ids) - cmplx(self%observed(0, 0, ids(2)), kind=real64)
+        r2 = real(conjg(r) * r, real64)
+    end function dc_residual_power
+
+    ! SIMPLE's correlation in residual form, 1 - cc = |m - x|**2 / 2 for the unit-norm model m = M / |M| and
+    ! observation x = X / |X|: the model's power first (float32 per block of CART_POSE_BLOCK pixels, added in double,
+    ! the centre's in double), its reciprocal and the observation's rounded once to float32, then the 27 sums of the
+    ! residual r = m - x per block, corrected in double for the rounded scales; into s the corrected terms (cc_layout)
+    subroutine cc_sums( self, ids, rows, ph, s )
+        class(cartft_calc), intent(in)    :: self
+        integer,            intent(in)    :: ids(2)
+        real(real64),       intent(in)    :: rows(3, 2)
+        complex(real32),    intent(in)    :: ph(:)
+        real(real64),       intent(inout) :: s(:)
+        type(pixel_terms) :: px
+        complex(real64)   :: dcm, dcr
+        real(real64)      :: power, pm, mnorm, alpha, beta, c(27)
+        real(real32)      :: p32, qs(27), s32(27), ms, os, nr, ni, rr, ri, qr
+        integer           :: ip, h, k, kfrom, kto, shell, nblk, nh
+        ip    = ids(2)
+        kfrom = self%kfromto(1, ip)
+        kto   = self%kfromto(2, ip)
+        nh    = self%box / 2 + 1
+        power = self%power(ip)
+        ! the model's power: the half plane twice and the centre once
+        pm   = 0._real64
+        p32  = 0._real32
+        nblk = 0
+        do k = -kto, kto
+            do h = merge(0, 1, k > 0), kto
+                shell = self%shells(h, k)
+                if( shell < kfrom .or. shell > kto ) cycle
+                px   = pixel_of(self, ids, [h, k], rows, ph(nh + h) * ph(3 * nh - 1 + k))
+                p32  = p32 + px%m2
+                nblk = nblk + 1
+                if( nblk == CART_POSE_BLOCK )then
+                    pm   = pm + real(p32, real64)
+                    p32  = 0._real32
+                    nblk = 0
+                endif
+            end do
+        end do
+        pm  = 2._real64 * (pm + real(p32, real64))
+        dcm = (0._real64, 0._real64)
+        if( kfrom == 0 ) dcm = dc_model(self, ids)
+        pm = pm + real(conjg(dcm) * dcm, real64)
+        if( pm <= NUMERIC_FLOOR .or. power <= NUMERIC_FLOOR )then
+            s(1:NSUM_CC) = ieee_value(1._real64, ieee_quiet_nan)
+            return
+        endif
+        mnorm = sqrt(pm)
+        ms    = real(1._real64 / mnorm, real32)
+        os    = real(1._real64 / sqrt(power), real32)
+        c     = 0._real64
+        s32   = 0._real32
+        nblk  = 0
+        do k = -kto, kto
+            do h = merge(0, 1, k > 0), kto
+                shell = self%shells(h, k)
+                if( shell < kfrom .or. shell > kto ) cycle
+                px = pixel_of(self, ids, [h, k], rows, ph(nh + h) * ph(3 * nh - 1 + k))
+                ! the unit-norm model and the residual against the unit-norm observation; Im(conj(r) M)
+                nr = ms * real(px%model)
+                ni = ms * aimag(px%model)
+                rr = nr - os * real(px%x)
+                ri = ni - os * aimag(px%x)
+                qr = rr * aimag(px%model) - ri * real(px%model)
+                qs(1)     = rr * rr + ri * ri
+                qs(2:4)   = px%jr * rr + px%ji * ri
+                qs(5)     = -px%fh * qr
+                qs(6)     = -px%fk * qr
+                qs(7:9)   = px%jr * nr + px%ji * ni
+                qs(10:24) = px%hes
+                qs(25)    = px%fw * px%m2
+                qs(26)    = px%fw * px%xmr
+                qs(27)    = rr * nr + ri * ni
+                s32  = s32 + qs
+                nblk = nblk + 1
+                if( nblk == CART_POSE_BLOCK )then
+                    c    = c + real(s32, real64)
+                    s32  = 0._real32
+                    nblk = 0
+                endif
+            end do
+        end do
+        c = c + real(s32, real64)
+        ! the pass normalized by the float32 scales: r_s = alpha m - beta x = beta r + (alpha - beta) m, so
+        ! r = (r_s - (alpha - beta) m) / beta (the half plane's |m|**2 is (P - |M_dc|**2) / 2 / P)
+        alpha     = real(ms, real64) * mnorm
+        beta      = real(os, real64) * sqrt(power)
+        c(7:9)    = c(7:9) / alpha
+        c(2:4)    = (c(2:4) - (alpha - beta) * c(7:9)) / beta
+        c(5:6)    = c(5:6) / beta
+        c(1)      = (c(1) - 2._real64 * (alpha - beta) * c(27) / alpha + (alpha - beta)**2 * 0.5_real64 * &
+            &(pm - real(conjg(dcm) * dcm, real64)) / pm) / beta**2
+        ! each half-plane pixel stands for its Friedel mate as well; the centre has no Jacobian
+        c = 2._real64 * c
+        if( kfrom == 0 )then
+            dcr  = dcm / mnorm - cmplx(self%observed(0, 0, ip), kind=real64) / sqrt(power)
+            c(1) = c(1) + real(conjg(dcr) * dcr, real64)
+        endif
+        s(1:NSUM_CC) = cc_layout(c, pm)
+    end subroutine cc_sums
+
+    ! the correlation's terms as the finaliser reads them: the residual's power, the gradient sums, the model's
+    ! gradient (its shift components zero), the matrix's upper triangle, the frequency-weighted power and cross term,
+    ! the model's power; c holds the residual sums in cc_sums' order after the correction
+    pure function cc_layout( c, pm ) result(s)
+        real(real64), intent(in) :: c(27), pm
+        real(real64) :: s(NSUM_CC)
+        s(1)     = c(1)
+        s(2:6)   = c(2:6)
+        s(7:9)   = c(7:9)
+        s(10:11) = 0._real64
+        s(12:26) = c(10:24)
+        s(27)    = c(25)
+        s(28)    = c(26)
+        s(29)    = pm
+    end function cc_layout
+
+    ! the device's correlation sums r (29: the 27 residual sums over every pixel with its multiplicity, the model's
+    ! power, the model's scale as one partial) corrected in double as cc_sums corrects its own, for the observation's
+    ! scale real(1 / sqrt(power)) the device was given; the centre is one of the pixels, so the model's |m|**2 is 1
+    pure function cc_device_layout( power, r ) result(s)
+        real(real64), intent(in) :: power, r(:)
+        real(real64) :: s(NSUM_CC), c(27), alpha, beta, pm
+        pm = r(28)
+        if( pm <= NUMERIC_FLOOR .or. power <= NUMERIC_FLOOR )then
+            s = ieee_value(1._real64, ieee_quiet_nan)
+            return
+        endif
+        alpha  = r(29) * sqrt(pm)
+        beta   = real(real(1._real64 / sqrt(power), real32), real64) * sqrt(power)
+        c      = r(1:27)
+        c(7:9) = c(7:9) / alpha
+        c(2:4) = (c(2:4) - (alpha - beta) * c(7:9)) / beta
+        c(5:6) = c(5:6) / beta
+        c(1)   = (c(1) - 2._real64 * (alpha - beta) * c(27) / alpha + (alpha - beta)**2) / beta**2
+        s      = cc_layout(c, pm)
+    end function cc_device_layout
+
     ! the device's entries: per entry the slot, the reference and the rows (2 R(1, :), 2 R(2, :), shift) computed in
-    ! double precision and rounded once
+    ! double precision and rounded once, and the observation's scale real(1 / sqrt(power)) of the correlation
     subroutine entries_of( self, refs, batch, ent )
         class(cartft_calc),        intent(in)  :: self
         integer,                   intent(in)  :: refs(:)
@@ -1162,11 +1342,16 @@ contains
         integer :: i
         ent%slot = batch%iptcl
         ent%ref  = refs
-        allocate(ent%rows(8, size(refs)))
+        allocate(ent%rows(9, size(refs)))
         do i = 1, size(refs)
             ent%rows(1:3, i) = real(real(self%padf, real64) * batch%rotmat(1, :, i), real32)
             ent%rows(4:6, i) = real(real(self%padf, real64) * batch%rotmat(2, :, i), real32)
             ent%rows(7:8, i) = real(batch%shift(:, i), real32)
+            ent%rows(9, i)   = 0._real32
+            if( .not. allocated(self%power) ) cycle
+            if( batch%iptcl(i) < 1 .or. batch%iptcl(i) > size(self%power) ) cycle
+            if( self%power(batch%iptcl(i)) > 0._real64 ) ent%rows(9, i) = real(1._real64 / &
+                &sqrt(self%power(batch%iptcl(i))), real32)
         end do
         ent%euclid = self%batch_objfun /= OBJFUN_CC
     end subroutine entries_of
@@ -1290,33 +1475,31 @@ contains
         nt%hessian = nt%scale * nt%hessian
     end subroutine finalize_euclid_normal_terms
 
-    ! SIMPLE's finaliser of the correlation's sums s (the cross term, the model's power, five gradient sums, three
-    ! of the model's gradient, the matrix's upper triangle, the frequency-weighted power and cross term): one minus
-    ! the correlation, its gradient and the projected matrix scaled by the clamped slope; NaN when a power vanishes
-    subroutine finalize_cc_normal_terms( power, s, nt )
+    ! SIMPLE's finaliser of the correlation in residual form on its terms s (cc_layout): 1 - cc = |r|**2 / 2, its
+    ! gradient Re<r, J> / |M| - (1 - cc) Re<m, J> / |M| and the tangential Gauss-Newton block of the unit-norm model,
+    ! scaled by the clamped slope; NaN when a power vanishes
+    subroutine finalize_cc_residual_terms( power, s, nt )
         real(real64),       intent(in)  :: power, s(:)
         type(normal_terms), intent(out) :: nt
-        real(real64) :: normalizer, mg(5), h(5, 5)
+        real(real64) :: mg(5), h(5, 5)
         integer      :: a, b
-        if( power <= NUMERIC_FLOOR .or. s(2) <= NUMERIC_FLOOR )then
+        if( .not. (power > NUMERIC_FLOOR .and. s(29) > NUMERIC_FLOOR) )then
             call nan_terms(nt)
             return
         endif
-        mg(1:3)      = s(8:10)
-        mg(4:5)      = 0._real64
-        h            = upper_matrix(s(11:25))
-        normalizer   = sqrt(power * s(2))
-        nt%objective = 1._real64 - s(1) / normalizer
-        nt%gradient  = -s(3:7) / normalizer + s(1) * mg / (normalizer * s(2))
+        mg           = s(7:11)
+        h            = upper_matrix(s(12:26))
+        nt%objective = 0.5_real64 * s(1)
+        nt%gradient  = (s(2:6) - nt%objective * mg) / sqrt(s(29))
         do b = 1, 5
             do a = 1, 5
-                nt%hessian(a, b) = h(a, b) / s(2) - mg(a) * mg(b) / (s(2) * s(2))
+                nt%hessian(a, b) = (h(a, b) - mg(a) * mg(b)) / s(29)
             end do
         end do
         nt%scale = 1._real64
-        if( s(26) > NUMERIC_FLOOR ) nt%scale = curvature_scale(s(27) / s(26) * sqrt(s(2) / power))
+        if( s(27) > NUMERIC_FLOOR ) nt%scale = curvature_scale(s(28) / s(27) * sqrt(s(29) / power))
         nt%hessian = nt%scale * nt%hessian
-    end subroutine finalize_cc_normal_terms
+    end subroutine finalize_cc_residual_terms
 
     subroutine nan_terms( nt )
         type(normal_terms), intent(out) :: nt

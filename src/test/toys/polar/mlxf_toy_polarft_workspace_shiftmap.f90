@@ -351,6 +351,9 @@ contains
             end do
             deallocate(tl%ptcls, tl%cands, tl%pref, tl%pptcl, tl%idx, tl%loss, tl%sdev, tl%logz)
             call tl%lp%kill()
+            call tl%gout%kill()
+            call tl%rp%kill()
+            call tl%pp%kill()
             if( allocated(tl%maps) ) deallocate(tl%maps)
         end do
     end subroutine polarft_workspace_score_maps
@@ -493,7 +496,10 @@ contains
         ! L = 1 + (refpow - 2 C) / ptclpow, C = gout / nrots, (direction, rotation, radius, pair)
         lp   = (rp - gout * (2._real32 / real(nrots, real32))) / pp + 1._real32
         if( mblk%profile ) call map_stage_done(self, 1, t0, [lp])
-        tl%lp = lp
+        tl%lp   = lp
+        tl%gout = gout
+        tl%rp   = rp
+        tl%pp   = pp
         call reduce_map_tile(self, mblk, sh, tl, status)
     end subroutine tile_maps
 

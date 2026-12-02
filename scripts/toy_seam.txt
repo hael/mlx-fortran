@@ -54,6 +54,7 @@ mlxf_toy_projector_pft_batch host
 mlxf_toy_projector_pft_batch_mlx glue
 mlxf_toy_projector_workspace device
 mlxf_toy_reconstructor_pcg host
+mlxf_toy_reconstructor_pcg_accum host
 mlxf_toy_reconstructor_pcg_mlx glue
 mlxf_toy_reconstructor_pcg_workspace device
 mlxf_toy_srchspace_map host

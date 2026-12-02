@@ -6,13 +6,14 @@
 ! all device state is the component ws (class(device_work); this module imports no MLX name) and the glue submodule
 ! mlxf_toy_reconstructor_pcg_mlx holds what needs the device; the operator's five procedures then send a host
 ! volume to the device and bring the result back. On the host backend the spectra, the right-hand side and the
-! operator are SIMPLE's, on host arrays with FFTW's transforms of the padded lattice, solved by the host engine.
+! operator are SIMPLE's, on host arrays with FFTW's transforms of the padded lattice, solved by the host engine; the
+! host backend also accumulates prepared planes (submodule mlxf_toy_reconstructor_pcg_accum).
 module mlxf_toy_reconstructor_pcg
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PCG_XTOL, PCG_RESID_REPLACE, PCG_RHO_FLOOR_FRAC, &
                                 PCG_RHO_SAMPLED_FRAC, PCG_SUPPORT_DIV_MIN, PCG_ENVELOPE_FLOOR, PCG_STOP_INDEFINITE, &
-                                pcg_solver_options, parameters
+                                pcg_solver_options, parameters, fplane_type, ori, sym
 use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
 use mlxf_toy_device_work, only: device_work
 use mlxf_toy_pcg_solver,  only: pcg_solver_outcome, pcg_host_operator => pcg_operator, pcg_host_solve => pcg_solve
@@ -51,17 +52,27 @@ integer,          parameter :: P_WKER   = 9
 character(len=*), parameter :: NO_DEVICE_OPERATOR = 'refused: the host backend has no operator on device '// &
     &'vectors; its operator is the five host procedures'
 
+! the open accumulators of begin_accum on the padded lattice's full range (both signs of h): the right-hand side's
+! numerator B and the density D (SIMPLE's b_work and acc_work before the fold)
+type :: raw_accum
+    complex(real32), allocatable :: b(:,:,:)
+    real(real32),    allocatable :: d(:,:,:)
+end type raw_accum
+
 ! SIMPLE's members under SIMPLE's names, for the members the toy has. The lattice's (public, as pcg_lattice's are
 ! in SIMPLE): the native and padded boxes, the padding factor and offset, the native Nyquist radius, padsc =
 ! padf**3, the window's half-width in taps, the deposition envelope of the padded lattice (offset from voxel 1),
-! the hard support, the soft window. The reconstructor's: the ridge, absolute or relative to the data scale, the
+! the hard support, the soft window, and the accumulation's geometry: the window's width in taps, the plane's
+! disc bounds and squared radius, the accumulators' bounds, the period's wrap range, the squared radius below which
+! a window cannot wrap, the wrap table. The reconstructor's: the ridge, absolute or relative to the data scale, the
 ! envelope and its guarded reciprocal on the native box, the state flags. The toy's own: msg, the reason of the
 ! last refusal; nwaits, the host's waits; stage_s, the stages' seconds; l_prof, part_s and t_part, the profile of
 ! end_accum's parts and its clock; l_mlx, the backend taken at new; ws, the device state. The host backend's,
 ! under SIMPLE's names where it has them: nthr, the threads of its transforms; plan_fwd and plan_bwd, the padded
 ! lattice's transforms; rwork and cwork, the padded work cube and its half spectrum (SIMPLE's work image); b_work
 ! and acc_work, the raw accumulators until end_accum; Khat and precond, the kernel's and the preconditioner's
-! spectra; b_rhs, the right-hand side
+! spectra; b_rhs, the right-hand side; nptcls, rotmats and wts, the particles of prep_particles; nsym and symmats,
+! the point group of set_sym; acc, the open accumulators of begin_accum
 type :: reconstructor_pcg
     private
     integer,                           public              :: box     = 0
@@ -75,6 +86,13 @@ type :: reconstructor_pcg
     real(real32),                      allocatable, public :: mask(:,:,:)
     real(real32),                      allocatable, public :: window(:,:,:)
     logical,                           public              :: l_mask  = .false.
+    integer,                           public              :: wdim    = 0
+    integer,                           public              :: lims2(2, 2) = 0
+    integer,                           public              :: sqlp    = 0
+    integer,                           public              :: lims3(3, 2) = 0
+    integer,                           public              :: wlims(2) = 0
+    integer,                           public              :: sq_rim  = 0
+    integer,                           allocatable, public :: wrap(:)
     real(real32)                                           :: lambda     = 0._real32
     real(real32)                                           :: lambda_rel = 0._real32
     real(real32)                                           :: data_scale = 0._real32
@@ -104,6 +122,12 @@ type :: reconstructor_pcg
     real(real32),                      allocatable         :: Khat(:,:,:)
     real(real32),                      allocatable         :: precond(:,:,:)
     real(real32),                      allocatable         :: b_rhs(:,:,:)
+    integer                                                :: nptcls    = 0
+    integer                                                :: nsym      = 1
+    real(real32),                      allocatable         :: rotmats(:,:,:)
+    real(real32),                      allocatable         :: symmats(:,:,:)
+    real(real32),                      allocatable         :: wts(:)
+    type(raw_accum)                                        :: acc
   contains
     procedure          :: new
     procedure          :: kill
@@ -111,6 +135,12 @@ type :: reconstructor_pcg
     procedure          :: mask_mul
     procedure          :: set_lambda_relative
     procedure          :: set_raw_accum
+    procedure          :: prep_particles
+    procedure          :: set_sym
+    procedure          :: begin_accum
+    procedure          :: accumulate_batch
+    procedure          :: accumulate_walk
+    procedure          :: get_raw_accum
     procedure          :: end_accum
     procedure          :: apply_normal
     procedure          :: apply_normal_kernel
@@ -272,6 +302,66 @@ interface
     end subroutine get_pcg_operator_mlx
 end interface
 
+! the accumulation on the host backend, SIMPLE's under its names: the bodies are in the submodule
+! mlxf_toy_reconstructor_pcg_accum, a host file like this one
+interface
+    ! the padded lattice's accumulation geometry and the identity point group, made at new
+    module subroutine new_lattice( self )
+        class(reconstructor_pcg), intent(inout) :: self
+    end subroutine new_lattice
+
+    ! the particles of the accumulation: their rotations and weights (one when absent), particle i at orientations(i)
+    module subroutine prep_particles( self, orientations, weights )
+        class(reconstructor_pcg), intent(inout) :: self
+        type(ori),                intent(in)    :: orientations(:)
+        real(real32), optional,   intent(in)    :: weights(:)
+    end subroutine prep_particles
+
+    ! the point group's operators, each plane deposited at its rotation times each (the first the identity)
+    module subroutine set_sym( self, pgrpsyms )
+        class(reconstructor_pcg), intent(inout) :: self
+        type(sym),                intent(in)    :: pgrpsyms
+    end subroutine set_sym
+
+    ! the open accumulators zeroed, after prep_particles; on the host backend only
+    module subroutine begin_accum( self )
+        class(reconstructor_pcg), intent(inout) :: self
+    end subroutine begin_accum
+
+    ! the prepared planes y_batch(1:nb) of particles ifrom .. ifrom + nb - 1 accumulated: by the batch walk, or by the
+    ! per-particle loop at nranges = 0, the same bytes; ranges_used and index_used report the walk's first chunk
+    module subroutine accumulate_batch( self, y_batch, nb, ifrom, nranges, ranges_used, index_used )
+        class(reconstructor_pcg), intent(inout) :: self
+        type(fplane_type),        intent(in)    :: y_batch(:)
+        integer,                  intent(in)    :: nb, ifrom
+        integer, optional,        intent(in)    :: nranges
+        integer, optional,        intent(out)   :: ranges_used, index_used
+    end subroutine accumulate_batch
+
+    ! the batch walk: per chunk of the batch the prepared values, the ranges (the rule's, or idx_force and
+    ! bounds_force) and their walk; nranges sets the rule's range count, chunk_max the particles of a chunk
+    module subroutine accumulate_walk( self, y_batch, nb, ifrom, nranges, idx_force, bounds_force, chunk_max, nr_used, &
+        &idx_used )
+        class(reconstructor_pcg), intent(inout) :: self
+        type(fplane_type),        intent(in)    :: y_batch(:)
+        integer,                  intent(in)    :: nb, ifrom
+        integer, optional,        intent(in)    :: nranges, idx_force, bounds_force(:), chunk_max
+        integer, optional,        intent(out)   :: nr_used, idx_used
+    end subroutine accumulate_walk
+
+    ! a copy of the open accumulators on the full range (the bounds lims3), for the tests; empty when none is open
+    module subroutine get_raw_accum( self, b, d )
+        class(reconstructor_pcg),     intent(inout) :: self
+        complex(real32), allocatable, intent(out)   :: b(:,:,:)
+        real(real32),    allocatable, intent(out)   :: d(:,:,:)
+    end subroutine get_raw_accum
+
+    ! the open accumulators folded into the raw ones end_accum takes: their h >= 0 half, packed as set_raw_accum's
+    module subroutine fold_open_accum( self )
+        class(reconstructor_pcg), intent(inout) :: self
+    end subroutine fold_open_accum
+end interface
+
 contains
 
     ! a solve of the native box (even) on the padded lattice, with the absolute ridge lambda (default zero), on the
@@ -302,6 +392,7 @@ contains
         self%iwinsz  = ceiling(KBWINSZ - 0.5_real32)
         if( present(lambda) ) self%lambda = lambda
         call self%build_env()
+        call new_lattice(self)
         if( self%l_mlx )then
             call new_mlx(self, st)
         else
@@ -361,6 +452,20 @@ contains
         if( allocated(self%Khat) ) deallocate(self%Khat)
         if( allocated(self%precond) ) deallocate(self%precond)
         if( allocated(self%b_rhs) ) deallocate(self%b_rhs)
+        if( allocated(self%wrap) ) deallocate(self%wrap)
+        if( allocated(self%rotmats) ) deallocate(self%rotmats)
+        if( allocated(self%symmats) ) deallocate(self%symmats)
+        if( allocated(self%wts) ) deallocate(self%wts)
+        if( allocated(self%acc%b) ) deallocate(self%acc%b)
+        if( allocated(self%acc%d) ) deallocate(self%acc%d)
+        self%nptcls = 0
+        self%nsym   = 1
+        self%wdim   = 0
+        self%lims2  = 0
+        self%sqlp   = 0
+        self%lims3  = 0
+        self%wlims  = 0
+        self%sq_rim = 0
         self%nthr = 1
         if( allocated(self%dep1d) ) deallocate(self%dep1d)
         if( allocated(self%mask) ) deallocate(self%mask)
@@ -501,6 +606,8 @@ contains
             self%msg = 'reconstructor_pcg%set_raw_accum: refused: the accumulators are (box + 1, boxpd, boxpd)'
             return
         endif
+        if( allocated(self%acc%b) ) deallocate(self%acc%b)
+        if( allocated(self%acc%d) ) deallocate(self%acc%d)
         if( self%l_mlx )then
             call set_raw_accum_mlx(self, b, d)
         else
@@ -513,8 +620,9 @@ contains
         self%l_kernel  = .false.
     end subroutine set_raw_accum
 
-    ! closes the accumulation: the right-hand side from the numerator, the preconditioner and the kernel from the
-    ! density, one wait at the end; l_kernel = .false. (the matrix-free operator) is refused
+    ! closes the accumulation: the open accumulators of begin_accum folded first; the right-hand side from the
+    ! numerator, the preconditioner and the kernel from the density, one wait at the end; l_kernel = .false. (the
+    ! matrix-free operator) is refused
     subroutine end_accum( self, l_kernel )
         class(reconstructor_pcg), intent(inout) :: self
         logical,                  intent(in)    :: l_kernel
@@ -523,13 +631,14 @@ contains
         real(real64)              :: t0
         integer                   :: status
         if( .not. self%l_accum )then
-            self%msg = 'reconstructor_pcg%end_accum: refused: set_raw_accum has not been called'
+            self%msg = 'reconstructor_pcg%end_accum: refused: neither set_raw_accum nor begin_accum has been called'
             return
         endif
         if( .not. l_kernel )then
             self%msg = 'reconstructor_pcg%end_accum: refused: the toy has the kernel operator only'
             return
         endif
+        if( allocated(self%acc%b) ) call fold_open_accum(self)
         t0 = clock_s()
         if( self%l_prof ) self%t_part = t0
         if( self%l_mlx )then
@@ -790,18 +899,39 @@ contains
         call self%mask_mul(z)
     end function apply_precond
 
-    ! a . b in double: on the MLX backend the device's float32 sums of the (box, box) lines, added on the host in
-    ! double as the engine adds them (zero on a refusal, message); on the host backend the sum of the double products
+    ! a . b in double from float32 sums of the (box, box) lines of the first dimension, added in double in line
+    ! order: on the MLX backend the device's line sums (zero on a refusal, message); on the host backend SIMPLE's,
+    ! each line summed in index order by one thread of the team
     function dot_real_volume( self, a, b ) result(d)
         class(reconstructor_pcg), intent(inout) :: self
         real(real32),             intent(in)    :: a(self%box, self%box, self%box), b(self%box, self%box, self%box)
-        real(real64) :: d
+        real(real64)              :: d
+        real(real32), allocatable :: part(:,:)
+        real(real32)              :: s
+        integer                   :: i, j, k, n
         d = 0._real64
         if( self%l_mlx )then
             d = dot_real_volume_mlx(self, a, b)
-        else
-            d = sum(real(a, real64) * real(b, real64))
+            return
         endif
+        n = self%box
+        allocate(part(n, n))
+        !$omp parallel do collapse(2) default(shared) private(i, j, k, s) schedule(static) proc_bind(close)
+        do k = 1, n
+            do j = 1, n
+                s = 0._real32
+                do i = 1, n
+                    s = s + a(i, j, k) * b(i, j, k)
+                end do
+                part(j, k) = s
+            end do
+        end do
+        !$omp end parallel do
+        do k = 1, n
+            do j = 1, n
+                d = d + real(part(j, k), real64)
+            end do
+        end do
     end function dot_real_volume
 
     ! ---- the host backend's transforms and spectra ----------------------------------------------------------------

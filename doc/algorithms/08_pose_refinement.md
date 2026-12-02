@@ -25,7 +25,12 @@ shifts. For one particle at one trial pose, every pixel (h, k) of the half plane
 5. the products whose sums make the objective, the gradient and the matrix.
 
 For the Euclidean objective that is **23 sums**: the residual's power, 5 gradient sums, the 15 entries of the
-symmetric 5 × 5 Gauss-Newton matrix, and two sums of a regression slope. The correlation needs 27. On the host
+symmetric 5 × 5 Gauss-Newton matrix, and two sums of a regression slope. The correlation is SIMPLE's residual
+form: with the model and the observation scaled to unit norm, m = M/|M| and x = X/|X|, one minus the correlation is
+half the power of the residual m - x, so near the optimum it is a small sum of small terms instead of the
+difference of two numbers near one. It needs 27 sums of the residual, and the two scales are rounded once to
+float32, which SIMPLE's finaliser corrects for in double. The model's norm needs its own pass over the pixels
+first; the device forms make it themselves and return the model's power and scale as two more sums. On the host
 SIMPLE's finalisers turn the sums into the normalised objective, the gradient, and the Gauss-Newton matrix times
 the regression slope clamped to [0.05, 20]. About 520 flop a pixel; 6,136 pixels a pass at box 160 (shells 2
 to 62), so about 3.2 Mflop a trial pose.
@@ -35,7 +40,10 @@ to 62), so about 3.2 Mflop a trial pose.
 SIMPLE's damped solve (`lm_solve`) is a loop that calls the objective itself. Its rules are kept one by one: a
 scaled system, an observability test before the stationary test, an initial damping of 1e-3 with a floor on the
 diagonal, an unreliable damped solve counted as a rejection, step caps of 0.1 rad and 1 pixel, the predicted
-reduction's tests, an acceptance ratio of 0.25, relaxation at 0.75, a rejection multiplier from 4 with its cap,
+reduction's tests (a predicted reduction below 3e-5 of the objective ends the solve, and so does an accepted step
+whose reduction is below that share: SIMPLE's stops for these two solves, where float32 objectives would otherwise
+sway the decisions near the engine's default of 1e-6), an acceptance ratio of 0.25, relaxation at 0.75, a rejection
+multiplier from 4 with its cap,
 eight consecutive rejections, 40 iterations. Around it, SIMPLE's transaction: evaluate the starting pose, solve
 within the shift bound and 10 degrees of it, and commit only a finite objective strictly below the start's;
 otherwise the start is returned bit for bit with its status. At most 41 passes a particle.
@@ -78,8 +86,9 @@ damped solve in double; the poses and statuses. How the partials meet double pre
 - **The fused form**: one Metal kernel, **one threadgroup per (particle, pose) entry** (256 threads by default).
   Thread t walks the pixels t, t + 256, ... in that order, keeping a compensated partial per sum; `simd_sum` reduces the
   partials within each SIMD group of 32; the eight SIMD groups' sums pass through a threadgroup array between
-  barriers, and one thread adds them in a fixed order. No two threads write one element and nothing is atomic,
-  so the result is repeatable by construction. It uses MLX's precise cosine and sine. Metal multiply-add
+  barriers, and one thread adds them in a fixed order. For the correlation a first pass over the pixels, reduced
+  the same way, gives the model's power and its scale before the sums. No two threads write one element and nothing
+  is atomic, so the result is repeatable by construction. It uses MLX's precise cosine and sine. Metal multiply-add
   contraction is disabled to preserve the graph's separate rounding of the gather's arithmetic.
 
 The smaller default accommodates the compiled kernel's register requirements: a 512-thread launch exceeded
@@ -100,8 +109,9 @@ canonical driver (a median pass of 1.601 s against 1.584 and 1.596 s compensated
 Against the double-precision pose oracle, which evaluates the B-spline gather, the objectives and their
 derivatives directly and solves with its own damped solver.
 
-- **The terms.** Frozen on the calibration seed over both devices and both objectives: objective 2.37e-7,
-  gradient 1.26e-7, matrix 1.00e-6, scale 8.67e-7, each measured against its natural scale (the objective before
+- **The terms.** Frozen on the calibration seed over both devices, both objectives and the host route: objective
+  2.72e-7 (the host's Euclidean sums, SIMPLE's float32 blocks of 64 pixels), gradient 1.26e-7, matrix 1.00e-6, scale
+  8.67e-7, each measured against its natural scale (the objective before
   cancellation, the diagonal of the matrix); judged on two further seeds at twice those numbers. The fused form's
   terms are judged at four times: compiled into one loop, its per-pixel float32 rounding differs from that of MLX's
   separate element-wise operations, and reached 2.06 times the graph's numbers on one seed.
@@ -114,10 +124,13 @@ derivatives directly and solves with its own damped solver.
 - **The solve alone**, fed the oracle's double-precision terms, takes the oracle's 4 accepted steps and ends
   within 5.8e-16 rad and 1.1e-16 pixel of its pose.
 - **Recovery of planted poses**, noise-free, starts 0.05 to 0.15 rad and 0.5 to 2 pixels away: Euclidean within
-  8.6e-8 to 4.5e-7 rad and 1.1e-7 to 3.8e-7 pixel; the correlation within 3.2e-6 to 1.4e-4 rad, held to a fixed
-  ceiling of 1e-3 because its objective cancels near the optimum ([page 11](11_precision.md)).
-- **Noisy particles**: the final pose agrees with the oracle's solve from the same start within 6e-8 to 2.7e-7
-  (radians and pixels), and every transaction commits.
+  8.6e-8 to 4.5e-7 rad and 1.1e-7 to 3.8e-7 pixel; the correlation within 2.7e-8 to 2.4e-7 on every route and
+  seed. Its fixed ceiling of 1e-3 dates from the earlier form, whose objective cancelled near the optimum and left
+  errors up to 8.6e-4; the residual form removed the cancellation ([page 11](11_precision.md)).
+- **Noisy particles**: the final pose agrees with the oracle's solve from the same start, which stops by the same
+  rule, within 2.6e-8 to 2.3e-7 (radians and pixels), and every transaction commits. The stops at 3e-5 end the noisy
+  solves one or two passes sooner than the engine's default did; the noise-free recoveries do not move, since near
+  a zero residual neither relative stop can act.
 - **Independence and repeatability**: a particle alone against its batch, one thread against a team of four, two
   evaluations in a process and two invocations: bit for bit, in both forms.
 
@@ -148,6 +161,19 @@ at three, 1.88 to 1.96 at six).
 
 Memory per process (largest): graph 6.94e9 to 7.32e9 bytes of footprint, MLX peak 1.60e9 to 1.71e9; fused 4.46e9 to
 5.12e9, MLX peak 1.29e9 to 1.39e9.
+
+Measured again with the residual correlation, the solves' new stops and the 256-thread default, each form at its
+own tile (graph: 32 entries, 32 partials; fused: 256 threads, compensated, one partial), the canonical driver at one
+and at three processes of ten threads, graph, fused and graph again in one window (the two graph runs within 1.3 %),
+evaluations a second summed over the processes:
+
+| | 1 process (10 threads) | 3 processes (10 threads each) |
+| --- | --- | --- |
+| Euclidean, graph / fused | 9,150 to 9,180 / 49,900: fused 5.4 times | 11,450 to 11,600 / 86,900: 7.5 times |
+| correlation, graph / fused | 10,150 to 10,160 / 84,500: 8.3 times | 12,830 to 12,880 / 212,400: 16.5 times |
+
+The fused form is kept by the 1.30 that a second code path needs, in both objectives and both settings; why the
+correlation's ratio is the larger was not measured apart.
 
 No timing of SIMPLE's continuous refinement at these sizes is in hand, so no speed-up over SIMPLE is claimed; the
 rates are printed in SIMPLE's units so that one compares directly.

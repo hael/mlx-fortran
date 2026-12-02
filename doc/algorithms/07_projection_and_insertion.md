@@ -148,28 +148,32 @@ The colours keep SIMPLE's loop free of races inside one plane, so its threads sh
 region per plane copy and six short work-sharing loops inside it. On the M5 Ultra that team gave nothing: one
 process inserted 6,000 planes at box 160 in 2.74 s with one thread and in 2.89 s with ten.
 
-The toy's batch entry therefore threads across the batch. The volume is cut along its last index into slabs of 8
-voxels, and each slab has one owner at a time (the slabs are handed out one by one to the threads). An owner walks
-the whole batch in SIMPLE's order, plane, symmetry copy, colour of h, h, then k ascending, and adds only the terms
-that land in its slab. A sample's last coordinate is linear in k, so the owner first cuts each line down to the k
+The batch entry, SIMPLE's `insert_planes_batch`, therefore threads across the batch. The volume is cut along its
+second or third index into `min(n/3, 2 t)` slabs of equal thickness (n the layers of that index, t the team), and
+each slab has one owner. The index is chosen per batch from the planes' normals: a plane's samples spread along the
+index its normal points least along, so the rule estimates, for each index, the share of a plane the heaviest slab
+holds, and takes the index where that share is smaller (the third on a tie). An owner walks the whole batch in
+SIMPLE's order, plane, symmetry copy, colour of h, h, then k ascending, and adds only the terms that land in its
+slab. A sample's coordinate along the cut index is linear in k, so the owner first cuts each line down to the k
 that can reach its slab, then tests each remaining sample exactly, and computes the window's weights only for
 those. Nothing is stored per sample. Every voxel belongs to one slab, so it receives its additions from one thread
 in the order of the plane by plane loop: the bits are that loop's at one thread, at any team size. The tests hold
-it to them with 1, 2, 3, 10 and 30 threads, in both halves and in several batch splits, and at box 64 and 160 of
-the workflow; walking the batch in reverse, planted, fails them.
+it to them with 1, 2, 3, 4, 10 and 30 threads, in both halves and in several batch splits, with the worker forced
+on both indices and on unequal layouts, on near-top views, side views and batches the rule cannot balance, and at
+box 64 and 160 of the workflow; walking the batch in reverse, planted, fails them.
 
-The price is that a sample near a slab's face is prepared by both neighbours, so with one thread slabs are slower
-than the plane by plane loop (4.51 s against 2.69 s for the 6,000 planes), and with two as well (2.29 s against
-1.92 s). A team of one or two threads therefore keeps the plane by plane loop, and teams from three threads use
-slabs. With ten threads slabs take 0.49 s: 5.4 times faster than one thread of the plane by plane loop, and 9.1
-times faster than slabs with one thread. Of the thicknesses tried at ten threads, 8 voxels was the fastest (4:
-0.56 s, 6: 0.55 s, 8: 0.49 s, 12: 0.62 s, 16: 0.80 s): thin slabs prepare more samples twice, thick slabs leave
-too few to balance ten threads. Storing each sample's weights in a pre-pass, as the pull below does on the GPU,
-was slower than computing them again in a standalone trial of this loop on a Linux workstation, at every
-thread count.
+A sample near a slab's face is prepared by both neighbours, so slabs pay only when each thread has enough planes to
+itself. A team of fewer than two threads keeps the plane by plane loop, and so does a batch whose heaviest slab
+would hold more than 1.5 times a thread's share of it. At the workflows' sizes, where the orientations are uniform,
+every batch takes slabs at 8 and 10 threads (16 and 20 slabs), and at 30 threads it takes 55 slabs at box 160 and
+the plane by plane loop at box 64. With 3 processes of 10 threads, the CPU route inserts a part's share of the
+6,000 planes at box 160 in 0.256 s a pass, and one process of 30 threads the whole batch in 0.313 s
+([page 13](13_cpu_and_gpu.md)). Storing each sample's weights in a pre-pass, as the pull below does on the GPU,
+was slower than computing them again in a standalone trial of this loop on a Linux workstation, at every thread
+count.
 
-`insert_plane_oversamp`, the entry that mirrors SIMPLE's, keeps SIMPLE's loop. SIMPLE itself inserts plane by
-plane and was not measured here.
+`insert_plane_oversamp`, the entry that inserts one plane, keeps SIMPLE's loop. SIMPLE has the same batch entry and
+slab rule; its insertion was not measured here.
 
 ## The pull with its stencil pre-pass
 

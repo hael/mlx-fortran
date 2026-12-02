@@ -16,7 +16,12 @@ assemblies summed to 940 s of 3,929 s.
 
 The inputs are the master process's raw packed accumulators of one half of the data, summed over the part
 processes: B, the inserted numerator (CTF times data), and D, the inserted density (CTF squared), both on the
-padded Fourier lattice of side M = 2N, in SIMPLE's packed layout (M/2 + 1, M, M). The assembly (`end_accum`)
+padded Fourier lattice of side M = 2N, in SIMPLE's packed layout (M/2 + 1, M, M). On the host the toy can also
+make them itself, as SIMPLE's workers do: prepared planes (the CTF times the particle, and the CTF squared) go into
+the padded lattice through the three-tap window, by SIMPLE's per-particle loop over slabs or by its batch walk, in
+which each thread owns a range of layers for a whole chunk of the batch. Both give the same words at every team,
+and the assembly folds the open accumulators first. Against the lattice oracle fed the same planes they agree
+within 1.5e-6 of the largest magnitude at N = 8, 16 and 32. The assembly (`end_accum`)
 turns them into:
 
 - the **kernel spectrum** K̂: D inside a cut-off (N + 3), inverse-transformed, divided by the window's
@@ -63,6 +68,9 @@ With one wait at the end of the assembly, one before the loop and one for the ma
 iterations and 13 at 5. A wait costs 0.163 ms at N = 160 and 0.168 ms at N = 256 (the evaluation and copy of the
 N² partial sums, median of 100); at N = 256 under 5 iterations an iteration takes 0.036 s, and its two
 waits 0.34 ms, 0.9 % of it.
+
+**On the host route** the inner product is SIMPLE's: float32 products summed along each line of the volume, the
+line sums added in double in line order, so that a team of four threads gives one thread's bits.
 
 **On the host:** the envelopes, the window and its mask; the density's shell statistics (the ridge's scale, the
 preconditioner's floors and thresholds), read over a view of the device's density without a copy; the stopping

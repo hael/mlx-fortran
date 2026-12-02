@@ -182,7 +182,9 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      memoization's forward transforms of the particles and of the host route's references, on either backend
      (the memoization is host code): FFTW's batched transforms of a particle's or a reference's rings, one plan
      shared by the team and each thread on its own buffers, as SIMPLE memoizes; the direct sums in double stay
-     the default.
+     the default. A pair's distances and the draw from its row are SIMPLE's single-precision arithmetic:
+     the norm's reciprocal rounded once, the posterior's weights by SIMPLE's fast exponential, their compensated
+     total and running sums, and the pair's variate rounded to single precision.
    - The projector has a host route: `pad_fft` is FFTW's forward 3D transform in single precision divided by
      M³ (planned at `new`, as SIMPLE's image plans), `expand_cmat` fills SIMPLE's `cmat_exp` on the host by the
      cyclic maps with the Friedel mate, under the team, and `fproject_polar_batch_opt` gathers every sample from
@@ -198,10 +200,17 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      and brings the result back. On the host backend they are SIMPLE's: the volume is embedded at the centre of
      the padded cube and transformed by FFTW in single precision (the two plans of the cube at twice the box are
      made at `new`, for `nthr` threads), the half spectrum is multiplied by the kernel's or the preconditioner's
-     spectrum under the team, transformed back and cropped; the inner product is the sum of the double products.
-     `set_raw_accum` keeps the accumulators on the host and `end_accum` makes the right-hand side, both spectra
-     and the ridge's scale there (SIMPLE's `fold_and_ifft`, `finalize_density_accum`, `finalize_khat`,
-     `calibrate_kernel`); `solve_accum` solves with the host engine. `get_pcg_operator` hands out the operator on
+     spectrum under the team, transformed back and cropped; the inner product is SIMPLE's, float32 sums along
+     the lines of the first dimension added in double in line order. `set_raw_accum` keeps the accumulators on
+     the host and `end_accum` makes the right-hand side, both spectra and the ridge's scale there (SIMPLE's
+     `fold_and_ifft`, `finalize_density_accum`, `finalize_khat`, `calibrate_kernel`); `solve_accum` solves with the
+     host engine. The host route also accumulates, as SIMPLE's workers do (`prep_particles`, `set_sym`,
+     `begin_accum`, `accumulate_batch`, in the submodule `mlxf_toy_reconstructor_pcg_accum`): prepared planes
+     (the transfer times the particle and the squared transfer) go into the padded lattice's full-range
+     accumulators through the three-tap window, by SIMPLE's per-particle loop over slabs or by its batch walk,
+     in which each thread owns a range of layers for a whole chunk of the batch; both give the same bytes at every
+     team, and `end_accum` folds the open accumulators first. The MLX backend refuses `begin_accum` and takes
+     summed accumulators. `get_pcg_operator` hands out the operator on
      device vectors and is refused on the host backend, whose operator is the five procedures. Without FFTW a
      reconstructor on the host backend is refused with the message that names the install. The route is held to
      the reconstruction oracle at the device route's frozen bounds and is timed as the toy's CPU route of the
@@ -211,8 +220,9 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      no wrap and no conjugate; `pose_normal_terms` is the evaluation of one particle at one pose in SIMPLE's loop
      over the half plane of the slot's band (the rows and the shift's phase tables in double precision rounded
      once, the 27-voxel gather with its derivatives and each pixel's products in single precision, the 23 or 27
-     sums in double precision, SIMPLE's finalisers), and `pose_normal_terms_batch` runs one entry per iteration
-     of the team's loop. On the host each slot is evaluated on its own band and objective (the batch's common
+     sums as SIMPLE's float32 partials per 64 pixels added in double with the centre pixel in double, the
+     correlation in SIMPLE's residual form, SIMPLE's finalisers), and `pose_normal_terms_batch` runs one entry per
+     iteration of the team's loop. On the host each slot is evaluated on its own band and objective (the batch's common
      band is the device's need); the forms, the tiles and the kernel's launch are the MLX backend's and are
      refused. Without FFTW a calculator on the host backend is refused with the message that names the install.
      Its optimizer `cartft_pose_opt` is host code with no device state and no switch of its own: on a calculator
@@ -252,12 +262,15 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
    - The gridding reconstructor `reconstructor` (with its driver `calc_3Drec`, module `mlxf_toy_matcher_3drec`) has a
      host route: `insert_plane_oversamp` is SIMPLE's loop in single precision with its colours of h lines under the
      team, every `a b + c` one rounding, with `compress_exp` and `sampl_dens_correct` in plain Fortran. The batch
-     entry `insert_planes_batch`, an addition of the toy, is threaded over the batch on the host route: the expanded
-     lattice is cut along its last index into slabs of `REC_SLAB_THICK` voxels, each slab has one owner, and the
-     owner walks the batch in SIMPLE's order and adds only its slab's voxels, which gives the bits of the plane by
-     plane loop at every team size; a team of fewer than `REC_SLAB_MIN_THR` threads inserts plane by plane. SIMPLE
-     has no such loop at the pin (its `simple_matcher_3Drec` calls `insert_plane_oversamp` once per particle). The
-     host route is the
+     entry `insert_planes_batch` is SIMPLE's, with its dummy list (the weights in `ws`; `nslabs` and `axis` report
+     the slabs taken) and its slab rule: the expanded lattice is cut along its second or third index into
+     `min(n/3, REC_SLABS_PER_THR * team)` slabs of equal thickness, on the axis whose heaviest slab is estimated
+     from the planes' normals to hold the smaller share of a plane (the third on a tie), each slab has one owner,
+     and the owner walks the batch in SIMPLE's order and adds only its slab's voxels, which gives the bits of the
+     plane by plane loop at every team size. A team of fewer than `REC_SLAB_MIN_THR` threads, and a batch whose
+     heaviest slab would hold more than `REC_SLAB_MAX_LOAD` times a thread's share, inserts plane by plane. The
+     worker `insert_planes_slabs` is public, its layout (`slab_layout`) given by the caller, so that the tester
+     forces axes and layouts; the toy keeps its pinned roundings and its team from `nthr`. The host route is the
      float32 comparator of SIMPLE's order, which the device's pull reproduces bit for bit, and it is timed as the
      toy's CPU route of the workflow `insert` (`scripts/run_workflow.sh`; no speed of SIMPLE's is claimed from it);
      the off-state program writes its table (`mlxf_reconstructor_host_fixture`), which

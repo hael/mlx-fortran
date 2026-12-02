@@ -108,8 +108,10 @@ end type map_shared
 
 ! one tile of particles with every candidate of each: the particles' places in the block and their candidate
 ! references (ncand, particles), and per pair (candidate fastest) its reference and particle (inputs); the
-! tile's maps lp (nalpha, nrots, nrho, pairs) on the device, which the construction makes and the reductions read;
-! the flat mode index, loss, width and log evidence per pair, and the maps when asked (outputs)
+! tile's maps lp (nalpha, nrots, nrho, pairs) on the device and their parts before rounding, the cross terms gout
+! (nalpha, nrots, nrho, pairs), the reference's power rp (1, nrots, 1, pairs) and the particle's pp (1, 1, 1, pairs),
+! which the construction makes and the reductions read; the flat mode index, loss, width and log evidence per pair,
+! and the maps when asked (outputs)
 type :: map_tile
     integer,      allocatable :: ptcls(:)
     integer,      allocatable :: cands(:,:)
@@ -121,6 +123,9 @@ type :: map_tile
     real(real32), allocatable :: logz(:)
     real(real32), allocatable :: maps(:,:,:,:)
     type(mlx_array)           :: lp
+    type(mlx_array)           :: gout
+    type(mlx_array)           :: rp
+    type(mlx_array)           :: pp
 end type map_tile
 
 ! the inputs of a tile's tail: the inverse transform's rows (nrots, rt, bt), 1/(2 wsq) and inverse

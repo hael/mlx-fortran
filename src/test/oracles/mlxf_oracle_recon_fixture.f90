@@ -6,6 +6,7 @@
 ! packed half h = 0 .. m/2 is kept. Plain Fortran in double precision; the variates come from the caller.
 module mlxf_oracle_recon_fixture
 use, intrinsic :: iso_fortran_env, only: real64
+use mlxf_test_defs,         only: recon_fixture_plane
 use mlxf_oracle_projection, only: oracle_proj_stencil
 use mlxf_oracle_gridding,   only: oracle_grid_plane
 use mlxf_oracle_recon_pcg,  only: oracle_recon_lattice
@@ -13,6 +14,7 @@ use mlxf_test_reduce,       only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_recon_fixture_accum, oracle_recon_fixture_nplanes, oracle_recon_fixture_check
+public :: oracle_recon_fixture_plane
 private
 
 real(real64),    parameter :: PI        = acos(-1._real64)
@@ -39,14 +41,6 @@ real(real64),    parameter :: BLOB_SIGMAS(2) = [1._real64, 0.7_real64]
 real(real64),    parameter :: BLOB_AMPS(2)   = [1._real64, 0.7_real64]
 real(real64),    parameter :: BLOB_UNIT      = 6._real64
 
-! one plane of the fixture: its rotation (rows: the plane's two axes, then its normal), shift in pixels and weight,
-! and on h, k = -n/2 .. n/2 its sample y and CTF t
-type :: fixture_plane_data
-    real(real64)                 :: rot(3, 3) = 0._real64, sh(2) = 0._real64, omega = 0._real64
-    complex(real64), allocatable :: y(:,:)
-    real(real64),    allocatable :: t(:,:)
-end type fixture_plane_data
-
 contains
 
     ! the planes a vector of variates describes: three for the global rotation, then three per plane
@@ -62,10 +56,10 @@ contains
         real(real64),    intent(in)  :: u(:)
         complex(real64), intent(out) :: b(:,:,:)
         real(real64),    intent(out) :: d(:,:,:)
-        type(fixture_plane_data) :: pl
-        complex(real64)          :: cs
-        real(real64)             :: loc(3), w(3, 3), ww, phi, ds
-        integer                  :: tap(3, 3), m, nyq, h, k, a, j, j1, j2, j3, i(3)
+        type(recon_fixture_plane) :: pl
+        complex(real64)           :: cs
+        real(real64)              :: loc(3), w(3, 3), ww, phi, ds
+        integer                   :: tap(3, 3), m, nyq, h, k, a, j, j1, j2, j3, i(3)
         m   = 2 * n
         nyq = n / 2
         b   = CZERO
@@ -109,7 +103,7 @@ contains
         real(real64), intent(out) :: err
         type(oracle_grid_plane)      :: plane
         type(oracle_recon_lattice)   :: lat
-        type(fixture_plane_data)     :: pl
+        type(recon_fixture_plane)    :: pl
         complex(real64), allocatable :: b(:,:,:)
         real(real64),    allocatable :: d(:,:,:), s2(:,:)
         integer                      :: j
@@ -130,12 +124,25 @@ contains
         call lat%kill()
     end subroutine oracle_recon_fixture_check
 
+    ! plane j of the variates u in a box of n, for a consumer that inserts the fixture's planes itself: its rotation,
+    ! shift, weight, sample and CTF (the noise variance is one), y and t on h, k = -n/2 .. n/2
+    pure subroutine oracle_recon_fixture_plane( n, u, j, pl )
+        integer,                   intent(in)    :: n, j
+        real(real64),              intent(in)    :: u(:)
+        type(recon_fixture_plane), intent(inout) :: pl
+        if( allocated(pl%y) ) deallocate(pl%y)
+        if( allocated(pl%t) ) deallocate(pl%t)
+        allocate(pl%y(-n/2:n/2, -n/2:n/2), source=(0._real64, 0._real64))
+        allocate(pl%t(-n/2:n/2, -n/2:n/2), source=0._real64)
+        call fixture_plane(n, u, j, pl)
+    end subroutine oracle_recon_fixture_plane
+
     ! plane j of u in a box of n, its sample y = t exp(+i phi) F((h, k, 0) R) / n**3 with F the phantom's transform;
     ! y and t come allocated on -n/2 .. n/2
     pure subroutine fixture_plane( n, u, j, pl )
-        integer,                  intent(in)    :: n, j
-        real(real64),             intent(in)    :: u(:)
-        type(fixture_plane_data), intent(inout) :: pl
+        integer,                   intent(in)    :: n, j
+        real(real64),              intent(in)    :: u(:)
+        type(recon_fixture_plane), intent(inout) :: pl
         real(real64) :: g(3, 3), r0(3, 3), z, az, psi, e1(3), e2(3), nv(3), q(3), phi
         integer      :: np, iform, h, k
         np    = oracle_recon_fixture_nplanes(u)

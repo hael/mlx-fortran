@@ -79,6 +79,8 @@ contains
         nb = max(1, maxval(self%nbatch))
         if( allocated(self%batches) ) deallocate(self%batches)
         allocate(self%batches(nb, 2))
+        if( allocated(self%slabs) ) deallocate(self%slabs)
+        allocate(self%slabs(2, nb, 2), source=0)
         if( allocated(self%parts%cmat) ) deallocate(self%parts%cmat)
         if( allocated(self%parts%rho) ) deallocate(self%parts%rho)
         if( allocated(self%corr%cmat) ) deallocate(self%corr%cmat)
@@ -129,7 +131,8 @@ contains
                 if( cfg%l_gpu ) call self%recs(h)%set_insert_form(REC_FORMS%pull, tile=REC_PULL_TILE)
                 do b = 1, self%nbatch(h)
                     call self%recs(h)%insert_planes_batch(self%build%pgrpsyms, self%batches(b, h)%os, &
-                        &self%batches(b, h)%fpls)
+                        &self%batches(b, h)%fpls, self%batches(b, h)%os(:)%w, nslabs=self%slabs(1, b, h), &
+                        &axis=self%slabs(2, b, h))
                 end do
                 if( len(self%recs(h)%message()) > 0 ) self%msg = 'insert: '//self%recs(h)%message()
             case( 3 )
@@ -168,15 +171,25 @@ contains
         class(wf_insert),   intent(in)    :: self
         type(workflow_cfg), intent(in)    :: cfg
         type(bench_record), intent(inout) :: rec
-        integer(int64)    :: hd
-        real(real64)      :: copies
-        character(len=32) :: b
+        character(len=:), allocatable :: s
+        integer(int64)                :: hd
+        real(real64)                  :: copies
+        character(len=32)             :: b
+        integer                       :: h, ib
         if( cfg%l_gpu )then
             call rec%add('forms', 'insertion: the pull (8 x 8 x 8 voxels per threadgroup); compression, correction: '// &
                 &'graphs')
         else
             call rec%add('forms', 'host route: SIMPLE''s order in single precision; a batch by slabs of the lattice, one '// &
-                &'owner each (a team under three threads: plane by plane, the colours of h lines)')
+                &'owner each, or plane by plane with the colours of h lines, by SIMPLE''s slab rule')
+            do h = 1, 2
+                s = ''
+                do ib = 1, self%nbatch(h)
+                    s = s//' '//itoa_l(self%slabs(1, ib, h))//'/'//itoa_l(self%slabs(2, ib, h))
+                end do
+                call rec%add('slabs '//trim(merge('even', 'odd ', h == 1)), 'per batch, slabs/axis (0/0: plane by '// &
+                    &'plane):'//s)
+            end do
         endif
         call rec%add('batch', itoa_l(MAXIMGBATCHSZ)//' planes')
         call rec%add('halves', itoa_l(self%nhalf(1))//' even, '//itoa_l(self%nhalf(2))//' odd planes')

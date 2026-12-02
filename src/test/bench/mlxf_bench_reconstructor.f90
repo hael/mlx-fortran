@@ -995,7 +995,8 @@ contains
         endif
         do b0 = 1, np, batch
             b1 = min(np, b0 + batch - 1)
-            call rec%insert_planes_batch(build%pgrpsyms, build%spproj_field(b0:b1), build%fpls(b0:b1))
+            call rec%insert_planes_batch(build%pgrpsyms, build%spproj_field(b0:b1), build%fpls(b0:b1), &
+                &build%spproj_field(b0:b1)%w)
         end do
         call rec%get_exp(c3, d3)
         g%msg   = rec%message()

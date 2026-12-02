@@ -282,7 +282,7 @@ contains
 
     ! the fill's two branches on one fixture: the MLX backend's rows against the host backend's within the bounds
     ! of the MLX backend's fixture, entry by entry valid or invalid alike; the pairs whose drawn rotation differs
-    ! are reported (the host draws with the variate in double precision, the device with it rounded once)
+    ! are reported (the two branches' rows differ in their last bits, so a variate near a boundary may draw apart)
     subroutine test_branches( fx, dev )
         type(polarft_host_fixture), intent(in) :: fx
         integer,                    intent(in) :: dev

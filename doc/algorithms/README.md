@@ -173,10 +173,13 @@ thread carrying one particle through its whole solve. On the GPU the loop is tur
 stops at each request for an evaluation, the batch advances in lockstep rounds (every particle's solver advanced on
 the host's threads, all trial poses evaluated in one device call with one wait), and converged particles leave the
 launch. One evaluation is a 27-voxel B-spline gather with its derivatives at every pixel of the particle's band,
-reduced to 23 sums; the 5 × 5 solve, the poses and every accept or reject decision stay in double on the host.
+reduced to 23 sums (the correlation, in SIMPLE's residual form, to 27 and the model's norm); the 5 × 5 solve, the
+poses and every accept or reject decision stay in double on the host, and the solve stops, as SIMPLE's, at a
+relative reduction of 3e-5.
 
 A fused kernel with one threadgroup per (particle, pose) and a fixed reduction tree refines one part's share of a pass
-(30,000 particles at box 160) 6.5 times faster than the graph form at one process and about 9 times at three. The terms
+(30,000 particles at box 160) 5.4 times faster than the graph form at one process of ten threads and 7.5 times at
+three (the correlation 8.3 and 16.5 times). The terms
 agree with the double oracle to about 1e-6, planted poses are recovered to float32's floor, and a particle's result is
 independent of its batch and of the thread team, bit for bit.
 
@@ -252,10 +255,10 @@ In full: [determinism and repeatability](12_determinism.md).
 Five of the toys' workflows run as SIMPLE runs them, with the same processes and threads, once on the toy's own CPU
 route (plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by those processes. On an
 M5 Ultra with three processes of ten threads, at box 160, the GPU makes the dense table of particles against
-references 14 times faster (its fill 20 times), the preparation of a state's references 5.8 times (the gather of the
-sections alone 70 times), the continuous pose refinement 5.0 times and the assembly and solve of a reconstruction
-3.1 times (the solve 4 to 5 times). The insertion of particle planes is 1.4 times faster on the CPU route when
-three processes share the one GPU, and 1.2 times faster with the GPU when one process has it to itself. Flags mark
+references 15 times faster (its fill 17 times), the preparation of a state's references 5.8 times (the gather of the
+sections alone 70 times), the continuous pose refinement 4.5 times and the assembly and solve of a reconstruction
+2.4 times (the solve 3 to 4 times). The insertion of particle planes is 1.3 times faster on the CPU route, both when
+three processes share the one GPU and when one process of 30 threads has it to itself. Flags mark
 the stages whose CPU baseline is weak. The numbers are capacity added to that CPU allocation, not a comparison with
 SIMPLE; one command reproduces them on another machine.
 

@@ -216,7 +216,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_projector_pft_batch_mlx.f90` — the toy batch projector on MLX (glue): the gather through the projector's workspace, to the host or left on the device
         - `mlxf_toy_projector_tester.f90` — tests of the toy projector: the polar gather against the host oracle, its controls, repeatability, its lifecycle
         - `mlxf_toy_projector_workspace.f90` — the toy projector's GPU workspace (test only): the padded transform, the expanded cube and the polar gather in two forms
-      - **recon/** — the reconstruction toys: reconstructor_pcg with its GPU workspace, the PCG engine's record and its device engine; the gridding reconstructor with its driver calc_3Drec, its GPU workspace (the graph form and the pull with its stencil pre-pass) and host fixture; and their testers
+      - **recon/** — the reconstruction toys: reconstructor_pcg with its host accumulation of prepared planes and its GPU workspace, the PCG engine's record and its device engine; the gridding reconstructor with its driver calc_3Drec, its GPU workspace (the graph form and the pull with its stencil pre-pass) and host fixture; and their testers
         - `mlxf_reconstructor_host_fixture.f90` — the fixture of the gridding reconstructor's host route: seeded prepared planes and orientations, the table of calc_3Drec's stored halves
         - `mlxf_toy_matcher_3drec.f90` — the toy driver calc_3Drec (test only): SIMPLE's reconstruction of a part, a half at a time in batches of prepared planes
         - `mlxf_toy_pcg_solver.f90` — the toy PCG engine on the host (test only): SIMPLE's pcg_operator, pcg_solve and pcg_solver_outcome of simple_pcg_solver
@@ -225,6 +225,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_reconstructor.f90` — the toy reconstructor (test only): a miniature of SIMPLE's gridding insertion of prepared planes into the expanded accumulators
         - `mlxf_toy_reconstructor_mlx.f90` — the toy reconstructor on MLX (glue): its device state, the batches handed to the workspace, the stored half and the copies to the host
         - `mlxf_toy_reconstructor_pcg.f90` — the toy reconstructor_pcg (test only): a miniature of SIMPLE's PCG reconstruction from the raw accumulators to the map
+        - `mlxf_toy_reconstructor_pcg_accum.f90` — the toy reconstructor_pcg's accumulation of prepared planes on the host backend: SIMPLE's per-particle loop over slabs and its batch walk over ranges, to the same bytes
         - `mlxf_toy_reconstructor_pcg_mlx.f90` — the toy reconstructor_pcg on MLX (glue): its device state, the device forms of the operator, the engine's adapter and the transfers
         - `mlxf_toy_reconstructor_pcg_tester.f90` — tests of the toy reconstructor_pcg: the operator, preconditioner, kernel and right-hand side against the host oracle
         - `mlxf_toy_reconstructor_pcg_tester_solve.f90` — the toy reconstructor_pcg's solve gates: iterates against the oracle under rules E, F2, F5 and T, start and ship, repeatability

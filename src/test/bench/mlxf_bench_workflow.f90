@@ -166,13 +166,15 @@ end type plane_batch
 ! the insertion of a part's planes, as calc_3Drec inserts them: per half (even, odd) the planes' preparation (each
 ! batch's orientations and planes gathered), insert_planes_batch per batch of MAXIMGBATCHSZ, compress_exp with the
 ! copy of the stored half (write_state_half_partial), then sampl_dens_correct with the copy of the corrected half;
-! the planes are split among the parts
+! the planes are split among the parts; slabs(:, b, h), the slabs and the axis batch b of half h took on the host
+! route at its last insertion (0: plane by plane)
 type, extends(workflow) :: wf_insert
     type(parameters)               :: params
     type(builder)                  :: build
     integer,           allocatable :: half(:,:), nhalf(:)
     type(plane_batch), allocatable :: batches(:,:)
     integer                        :: nbatch(2) = 0
+    integer,           allocatable :: slabs(:,:,:)
     type(reconstructor)            :: recs(2)
     type(rec_partial)              :: parts, corr
 

@@ -161,7 +161,11 @@ right-hand side; the operator and the preconditioner against their explicit matr
 production (2 and 5 iterations, absolute ridge) and of the engine's rules up to their stop; start and ship; three
 assemblies bit for bit; 100 lifecycle cycles; each of the operator's five procedures on host volumes against its
 device form brought to the host, byte for byte, and its refusal on the host backend. Rule T (200 iterations past the
-engine's rules) is reported, not gated.
+engine's rules) is reported, not gated. The host route's accumulation of the fixture's planes is held to the oracle's
+lattice fed the same planes (n = 8, 16 and 32, the gate `accumulators`), its batch walk to its per-particle loop word
+for word (forced ranges on both indices, chunks, the rule's own ranges, the batch in two calls, c1 and d2, teams of 1
+to 16, the batch in reverse as the control that differs), and an accumulated half to the oracle's solve at the
+solve's tolerances; the MLX backend's refusal of the accumulation is checked on both devices.
 `unit_kernels suite=reconstructor_pcg_n32` is named-only: the same at n = 32 against the oracle's matrix-free
 products (the iterates at 1, 2 and 5 and the stop iteration and test judged, the stop iterate reported).
 `unit_kernels suite=polar_shiftmap_accuracy` is named-only: a direct-residual sample at the production
@@ -191,9 +195,11 @@ the Cartesian calculator and its optimizer against `mlxf_oracle_pose` on seeded 
 oracle's public interface (`mlxf_cartft_fixture`): the prediction (local and global measures), the objective,
 gradient, scaled matrix and scale of both objectives, the shift terms, the clamp, a near tie, the shell residual,
 the resumable solve against the oracle's steps, recovery of planted poses (starts the reference solve recovers),
-noisy agreement with the oracle's solve, independence of batch and team and repeatability, in the graph form on
-both devices and the fused form on the GPU; the numbers are frozen on seed 1 (`CARTFT_*` in `mlxf_test_defs.f90`)
-and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4 set it.
+noisy agreement with the oracle's solve (both solves stop at `CARTFT_LM_RELATIVE_TOL`), independence of batch and
+team and repeatability, in the graph form on both devices, the fused form on the GPU and the host route; the numbers
+are frozen on seed 1 over the devices, the objectives and the host route, which is held to them on seed 1
+(`CARTFT_*` in `mlxf_test_defs.f90`), and judged on seeds 2 and 3 at twice, or four times where rulings R3 and R4
+set it.
 `unit_kernels suite=cartft_calc_n64` is named-only: the middle fixture (box 64, shells 2 to 25) and the
 accumulation tables of both forms.
 The polar continuous solve has three sub-suites on the host and four on the device. `oracle_polar_cont` asserts the oracle's 20 self-checks (the
@@ -205,7 +211,8 @@ oracle on seeded fixtures built through its public interface (`mlxf_polar_cont_f
 frame, a team of four against one thread bit for bit, and the refusals. `pftc_shsrch_grad` checks the engine with
 the bounded problem fed the oracle's terms against the oracle's own solve, the recovery of planted poses against the
 oracle's minimiser of the same objective (within fixed ceilings and an objective bound on every seed, the minimiser's
-distance from the planted pose printed as the definition's bias), the transaction's branches bit for bit, and
+distance from the planted pose printed as the definition's bias), the transaction's branches bit for bit (a
+solution at the disk's rim is valid and returns its seed), and
 repeatability alone, in a batch of 64 and on teams of one and four. The evaluations' numbers are frozen on seed 1
 (`POLAR_CONT_*`) and judged on seeds 2 and 3 at twice. `unit_kernels suite=pftc_shsrch_grad_n64` is named-only: the
 middle fixture (box 64, 72 samples a half ring, shells 2 to 25).
@@ -222,8 +229,12 @@ is named-only: the middle fixture's solves on the device (232 checks, about 80 s
 `reconstructor` on the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the correction
 on the oracle's own accumulators and the adjoint identity at n = 8; `reconstructor_n16` on 64 seeded planes at
 n = 16 with weights, both halves, a twofold axis and several batches, the driver `calc_3Drec`, the adjoint, the
-pull's batch splits and tile shapes; `reconstructor_host` on the host route (its team, and the table the off-state
-program writes byte for byte). The graph form on both devices and the pull on the GPU are judged by the rows
+pull's batch splits and tile shapes, and the pull against the host route's batch inserted by slabs (a team of four,
+seven slabs) word for word; `reconstructor_host` on the host route (its team; the batch entry against
+the plane by plane loop byte for byte at teams of 1 to 30 threads, with the slabs and the axis its slab rule gives
+near-top views, side views and batches it cannot balance, and the slab worker forced on both axes and on unequal
+layouts; and the table the off-state program writes byte for byte). The graph form on both devices and the pull on
+the GPU are judged by the rows
 `REC_INS_TOLERANCES` of `mlxf_test_defs.f90`, frozen on seed 1 (as rulings R1 to R4 of run `mlxf_kernel_k6` set
 them) and judged on seeds 2 and 3 at twice.
 

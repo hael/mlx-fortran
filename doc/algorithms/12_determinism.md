@@ -47,9 +47,10 @@ kept.
 | Polar reference lists | listed entries equal the dense entries in any list, block and team on the host and on the CPU device (on Apple's CPU); repeats, slots, teams and invocations on the GPU for a fixed list, order and tile plan |
 | Projection | repeats and invocations, for every form and route; different tile shapes of one form give the same bits |
 | Pose refinement | a particle alone against its batch; one thread against a team of four; two evaluations; two invocations; both forms |
-| PCG reconstruction | passes and invocations, maps and residual histories, at N = 160 and 256 |
-| Insertion, the pull | repeats from fresh objects, invocations, batch splits of 500, 250 and 1 plane copies, and tile shapes of 8 × 8 × 8, 4 × 8 × 8 and 4 × 4 × 4: one checksum at n = 160; and the host route's bits, SIMPLE's order of summation, at n = 16 and 160 |
-| Insertion, the host route | a team of 4 threads against 1; a batch inserted by slabs with teams of 1, 2, 3, 10 and 30 threads against the planes inserted one by one by one thread, with the batch in reverse order as the control that differs; the build without MLX writes the same table byte for byte |
+| PCG reconstruction | passes and invocations, maps and residual histories, at N = 160 and 256; on the host route, a team of 4 threads against 1 (the inner product's line sums are added in line order) |
+| PCG accumulation, the host route | the batch walk, each thread owning a range of layers for a whole chunk of the batch, against the per-particle loop word for word at teams of 1, 2, 4 and 16, at forced ranges and chunks, through the rule's choice and over two calls; the batch in reverse as the control that differs |
+| Insertion, the pull | repeats from fresh objects, invocations, batch splits of 500, 250 and 1 plane copies, and tile shapes of 8 × 8 × 8, 4 × 8 × 8 and 4 × 4 × 4: one checksum at n = 160; and the host route's bits, SIMPLE's order of summation, at n = 16 and 160, also against the host route's batch inserted by slabs (a team of 4, 7 slabs, at n = 16) |
+| Insertion, the host route | a team of 4 threads against 1; a batch inserted by slabs with teams of 1, 2, 3, 4, 10 and 30 threads against the planes inserted one by one by one thread, the slabs forced on both indices and on unequal layouts, near-top views, side views and batches the slab rule cannot balance, with the batch in reverse order as the control that differs; the build without MLX writes the same table byte for byte |
 
 ## Where bits move, and what is promised instead
 

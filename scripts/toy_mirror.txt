@@ -7,24 +7,43 @@
 # A name is a type T, a binding T%binding or a procedure. Rule `mirror` of scripts/check_rules.py holds the ledger
 # to the code; rule `arity` exempts the mirrored procedures from the five-dummy limit and no others.
 #
-# Read from SIMPLE commit 28c753993 (src/main/pftc/simple_polarft_calc.f90 and its submodules; for the driver
-# src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90; for the projector
-# src/main/image/simple_projector.f90, simple_projector_pft_batch.f90 and, for the procedures projector inherits
-# from image, simple_image.f90 and simple_image_fft.f90; for the PCG reconstruction src/main/volume/
-# simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures reconstructor_pcg inherits,
-# and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
-# simple_cartft_pose_opt_system.f90, and src/utils/math/simple_lm_solver.f90 and simple_linalg.f90; for the gridding reconstructor src/main/volume/simple_reconstructor.f90,
-# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90; for the classic strategies src/main/strategies/search/simple_strategy3D_srch.f90, simple_strategy3D_greedy.f90, simple_strategy3D_shc.f90,
-# simple_strategy3D_utils.f90 and, for their batch, simple_strategy3D_matcher.f90). The polar calculator's memos are those of its one memo layout
-# (ft_ref_terms, ft_ptcl_wterms), which the pin holds since 23eb95cc2; the earlier pin was d354efee2.
-# The polar continuous solve's modules were read from SIMPLE commit 211c6a24d (src/main/pftc/simple_pftc_shsrch_grad.f90,
-# simple_polarft_cont_calc.f90, simple_polarft_corr.f90, src/main/cftc/simple_cartft_calc.f90, src/main/opt/simple_opt_lm.f90).
-
+# Read from SIMPLE commit 5cab4f524: for the polar calculator src/main/pftc/simple_polarft_calc.f90 and its
+# submodules (its memos are those of its one memo layout, ft_ref_terms and ft_ptcl_wterms) with
+# simple_polarft_shiftmap.f90; for the driver src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90 and
+# simple_eul_prob_tab_utils.f90; for the projector src/main/image/simple_projector.f90, simple_projector_pft_batch.f90
+# and, for the procedures projector inherits from image, simple_image.f90 and simple_image_fft.f90; for the PCG
+# reconstruction src/main/volume/simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures
+# reconstructor_pcg inherits, and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator
+# src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
+# simple_cartft_pose_opt_system.f90 and src/defs/simple_defs_cartft.f90, and src/utils/math/simple_lm_solver.f90,
+# simple_linalg.f90 and simple_math.f90; for the gridding reconstructor src/main/volume/simple_reconstructor.f90,
+# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90; for the classic strategies
+# src/main/strategies/search/simple_strategy3D_srch.f90, simple_strategy3D_greedy.f90, simple_strategy3D_shc.f90,
+# simple_strategy3D_utils.f90 and, for their batch, simple_strategy3D_matcher.f90; for the polar continuous solve
+# src/main/pftc/simple_pftc_shsrch_grad.f90, simple_polarft_cont_calc.f90, simple_polarft_corr.f90 and
+# src/main/opt/simple_opt_lm.f90. A comment below that says "read at the header's commit" names an item whose form
+# was taken from it in the last catch-up.
+#
+# One difference of that commit is not taken: SIMPLE's quadratic B-spline gather (src/main/interp/
+# simple_cartesian_fourier.f90, commit 612a93509) subtracts the centre coefficient before the weighted sums, a
+# change of the interpolation's rounding whose own message asks for the maintainer's check. Until he confirms it,
+# every gather of the toys (the Cartesian calculator's host route, graph and fused kernel, the projector's gather
+# and the polar cut) keeps the weighted sums of the coefficients themselves, and the oracles stay as they are.
 # ---- the opaque device state of a toy class ----
 mlxf_toy_device_work device_work addition the abstract type a toy class holds its device state as, so that its host files import no MLX name; SIMPLE has no MLX backend yet
 mlxf_toy_device_work device_work%kill addition deferred: releases every device object of the extension; a holder calls it on each element before it deallocates
 
 # ---- the polar calculator ----
+# The host route's distances and draw were read at the header's commit and are private procedures of the block
+# submodule (mlxf_toy_polarft_block), so the ledger has no line for them: euclid_dists_from_crvec has SIMPLE's
+# dummy list and its float32 arithmetic (the reciprocal of the norm rounded once, the invalid marker above the
+# invalid distance); draw_posterior_row and posterior_weights have SIMPLE's float32 weights, compensated total and
+# prefixes and float32 variate, with the toy's lists (dists, temp, w, u, which) and (dists, temp, dmin, w): the
+# sizes from the arrays, the draw's distance read by the caller as dists(which), and the invalid bound
+# POLAR_DIST_VALID, as rule arity keeps a procedure the ledger does not list to five dummies. SIMPLE's
+# exp_neg_array, sum_compensated and cumsum_compensated (simple_math) are in the same submodule under SIMPLE's
+# names, dummy lists and arithmetic, private too: rule mirror lists public members of a toy module beside
+# simple_<stem>, and a toy module beside simple_math would be a source file of its own.
 mlxf_toy_polarft_calc polarft_calc simple_polarft_calc polarft_calc
 mlxf_toy_polarft_calc polarft_calc%new simple_polarft_calc polarft_calc%new
 mlxf_toy_polarft_calc polarft_calc%kill simple_polarft_calc polarft_calc%kill
@@ -44,6 +63,16 @@ mlxf_toy_polarft_calc polarft_calc%get_nrefs simple_polarft_calc polarft_calc%ge
 mlxf_toy_polarft_calc polarft_calc%get_pftsz simple_polarft_calc polarft_calc%get_pftsz
 mlxf_toy_polarft_calc polarft_calc%ptcl_iseven simple_polarft_calc polarft_calc%ptcl_iseven
 mlxf_toy_polarft_calc polarft_calc%wsqsum_ptcl_band simple_polarft_calc polarft_calc%wsqsum_ptcl_band
+# The shift maps' reductions (in the workspace's device graphs, mlxf_toy_polarft_workspace_mapreduce) were read at
+# the header's commit (shiftmap_draw) and take its steps in its order: the log mass from the construction's
+# parts with each rotation's largest cross term and the smallest row loss removed before float32 rounding; the mode
+# by the maximum per magnitude, the first magnitude holding it and its first cell; the width's moments about the
+# physical mode, each row's in its own frame and turned into the particle's; sums compensated; the removed constant
+# restored in the log evidence alone. What stays different, the device's: no double precision on the GPU, so the
+# rows' sums are a pairwise compensated float32 tree (SIMPLE: sum_compensated per row, rows in double); MLX's
+# exponential with the cut at 40 where SIMPLE has exp_neg_array; the physical map is built from the parts at the
+# physical temperature, the same map as SIMPLE's affine image of the tempered one, and defined at a tempered
+# temperature of zero, which the toy's interface admits; the toy has no draw (its modes are the greedy cells).
 mlxf_toy_polarft_calc polarft_calc%new_shiftmap simple_polarft_calc polarft_calc%new_shiftmap
 mlxf_toy_polarft_calc polarft_calc%setup_shiftmaps simple_polarft_calc polarft_calc%setup_shiftmaps
 mlxf_toy_polarft_calc polarft_calc%kill_shiftmap simple_polarft_calc polarft_calc%kill_shiftmap
@@ -254,17 +283,44 @@ mlxf_toy_projector_workspace gather_kernel_builds addition inquiry: whether MLX 
 
 # ---- the PCG reconstruction (one half's assembly after the reduction) ----
 # mask_mul, apply_normal, apply_normal_kernel, apply_precond and dot_real_volume take and return SIMPLE's host arrays
-# with SIMPLE's dummy lists (dot_real_volume returns a double). What stays different: each body is a round trip to
-# the device (the toy has no host route; on the host backend each is refused with a message), self is intent(inout)
-# in all five so that a refusal can leave its message (SIMPLE's mask_mul and dot_real_volume are pure, self
-# intent(in)), and dot_real_volume adds the device's float32 line sums in double where SIMPLE adds the products
-# in double. new takes an optional params (the backend, as projector%new does) after SIMPLE's box and lambda.
+# with SIMPLE's dummy lists (dot_real_volume returns a double). On the host backend each is SIMPLE's arithmetic in
+# plain Fortran (dot_real_volume read at the header's commit: float32 products summed along each line of the
+# first dimension, the line sums added in double in line order; the toy sums a line in index order, one of the orders
+# SIMPLE's simd reduction permits); on the MLX backend each body is a round trip to the device, whose line sums
+# float32 adds in its own order. What stays different: self is intent(inout) in all five so that a refusal can leave
+# its message (SIMPLE's mask_mul and dot_real_volume are pure, self intent(in)); new takes an optional params (the
+# backend, as projector%new does) after SIMPLE's box and lambda. Declared trims: solve_accum has no mres_at_exit
+# (SIMPLE's engine option at that pin), as the toy's engines track no preconditioned residual and the host engine
+# exits before the exit iteration's preconditioner application, which is SIMPLE's mres_at_exit = .false.; end_accum
+# has no d_raw (the toy has no regularized twin and hands no raw density on). The density statistics
+# (update_lambda_from_density, finalize_density_accum) stay serial in the order m, k, h, where SIMPLE sums the
+# shells in per-thread partial sums reduced in thread order: the toy's sums do not depend on the team.
+# The accumulation (submodule mlxf_toy_reconstructor_pcg_accum, read at the header's commit, the host backend
+# only: the MLX backend refuses begin_accum and takes summed accumulators by set_raw_accum) has SIMPLE's
+# per-particle loop over slabs (accumulate_batch at nranges = 0) and its batch walk over ranges, with SIMPLE's chunk
+# bytes, range layout, odd-slab buffers, rim segments and row_k_interval's margin, to the loop's bytes. What the toy
+# trims: the planes arrive prepared as the toy's fplane_type (the transfer times the particle and the squared
+# transfer on the half k <= 0, the mates' conjugates, for SIMPLE's y_batch with build_transfer), so prep_particles
+# takes the orientations as the toy's ori records and the weights, without use_ctf and inv_sig2 (no noise
+# spectrum), and the weight multiplies each value once where SIMPLE splits its square root over the two factors;
+# no raw-accumulator files; set_sym takes the toy's sym record. accumulate_walk is public, where SIMPLE's is private,
+# so that the tester forces ranges and chunks as SIMPLE's tester submodule does. The walk's helpers keep SIMPLE's
+# names as private procedures of the submodule, their dummies above five carried in records (the chunk's values,
+# a thread's odd-slab buffers, a window's deposit, a range as [index, lo, hi]). The open accumulators are folded
+# into end_accum's raw ones (their h >= 0 half) when end_accum starts; get_raw_accum refuses with a message where
+# SIMPLE stops (no accumulators open), and self is intent(inout) for that message.
 mlxf_toy_reconstructor_pcg reconstructor_pcg simple_reconstructor_pcg reconstructor_pcg
 mlxf_toy_reconstructor_pcg reconstructor_pcg%new simple_reconstructor_pcg reconstructor_pcg%new
 mlxf_toy_reconstructor_pcg reconstructor_pcg%kill simple_reconstructor_pcg reconstructor_pcg%kill
 mlxf_toy_reconstructor_pcg reconstructor_pcg%set_window_sphere simple_reconstructor_pcg reconstructor_pcg%set_window_sphere
 mlxf_toy_reconstructor_pcg reconstructor_pcg%mask_mul simple_reconstructor_pcg reconstructor_pcg%mask_mul
 mlxf_toy_reconstructor_pcg reconstructor_pcg%set_lambda_relative simple_reconstructor_pcg reconstructor_pcg%set_lambda_relative
+mlxf_toy_reconstructor_pcg reconstructor_pcg%prep_particles simple_reconstructor_pcg reconstructor_pcg%prep_particles
+mlxf_toy_reconstructor_pcg reconstructor_pcg%set_sym simple_reconstructor_pcg reconstructor_pcg%set_sym
+mlxf_toy_reconstructor_pcg reconstructor_pcg%begin_accum simple_reconstructor_pcg reconstructor_pcg%begin_accum
+mlxf_toy_reconstructor_pcg reconstructor_pcg%accumulate_batch simple_reconstructor_pcg reconstructor_pcg%accumulate_batch
+mlxf_toy_reconstructor_pcg reconstructor_pcg%accumulate_walk simple_reconstructor_pcg reconstructor_pcg%accumulate_walk
+mlxf_toy_reconstructor_pcg reconstructor_pcg%get_raw_accum simple_reconstructor_pcg reconstructor_pcg%get_raw_accum
 mlxf_toy_reconstructor_pcg reconstructor_pcg%end_accum simple_reconstructor_pcg reconstructor_pcg%end_accum
 mlxf_toy_reconstructor_pcg reconstructor_pcg%apply_normal simple_reconstructor_pcg reconstructor_pcg%apply_normal
 mlxf_toy_reconstructor_pcg reconstructor_pcg%apply_normal_kernel simple_reconstructor_pcg reconstructor_pcg%apply_normal_kernel
@@ -273,7 +329,7 @@ mlxf_toy_reconstructor_pcg reconstructor_pcg%dot_real_volume simple_reconstructo
 mlxf_toy_reconstructor_pcg reconstructor_pcg%solve_accum simple_reconstructor_pcg reconstructor_pcg%solve_accum
 mlxf_toy_reconstructor_pcg reconstructor_pcg%get_effective_lambda simple_reconstructor_pcg reconstructor_pcg%get_effective_lambda
 mlxf_toy_reconstructor_pcg reconstructor_pcg%get_solve_support simple_reconstructor_pcg reconstructor_pcg%get_solve_support
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_raw_accum addition stands for the master's reduction of the parts' raw files into its accumulators; the inverse of SIMPLE's get_raw_accum
+mlxf_toy_reconstructor_pcg reconstructor_pcg%set_raw_accum addition stands for the master's reduction of the parts' raw files into its accumulators (packed, the h >= 0 half); the inverse of a fold of what get_raw_accum hands out
 mlxf_toy_reconstructor_pcg reconstructor_pcg%copy_spectra addition hands over the kernel's and the preconditioner's spectra, which the testers hold to the oracle; SIMPLE keeps them private
 mlxf_toy_reconstructor_pcg reconstructor_pcg%copy_volumes addition hands over the right-hand side and the envelopes, which the testers hold to the oracle; SIMPLE keeps them private
 mlxf_toy_reconstructor_pcg reconstructor_pcg%message addition inquiry: the reason of the last refusal; a mirrored procedure has no status argument and SIMPLE stops where the toy refuses
@@ -334,6 +390,15 @@ mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_message add
 mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%message addition inquiry: the reason of the last refusal
 
 # ---- the Cartesian calculator (src/main/cftc/simple_cartft_calc.f90) ----
+# pose_normal_terms was read at the header's commit. The correlation is its residual form: 1 - cc is half the
+# power of m - x, m and x the model and the observation at unit norm, their scales rounded once to float32, the
+# sums corrected for that rounding as SIMPLE does and finalised by its residual finaliser. On the host route the
+# sums of both objectives are SIMPLE's float32 partials per CART_POSE_BLOCK pixels, each block added in double, the
+# centre pixel in double; the correlation gathers each pixel twice (the model's power, then the sums), where SIMPLE
+# keeps the pass's values, so that the team's loop allocates nothing. The device forms (graph and fused kernel)
+# take the same objective in two passes: the observation's scale is the entry's ninth row, the model's power and
+# scale are made on the device and returned as the last two sums, the centre is a pixel of multiplicity one, and
+# the host applies the rounding's correction; their partials stay the device's own.
 mlxf_toy_cartft_calc cartft_calc simple_cartft_calc cartft_calc
 mlxf_toy_cartft_calc cartft_calc%new simple_cartft_calc cartft_calc%new
 mlxf_toy_cartft_calc cartft_calc%kill simple_cartft_calc cartft_calc%kill
@@ -384,6 +449,11 @@ mlxf_toy_cartft_workspace cartft_workspace%kill addition releases the cubes, the
 mlxf_toy_cartft_workspace cartft_kernel_source_available addition inquiry: whether the fused pose evaluation has source for MLX's backend; compilation and launch support are checked at evaluation
 
 # ---- the Cartesian pose optimizer (src/main/cftc/simple_cartft_pose_opt.f90) ----
+# The solve's stops were read at the header's commit: SIMPLE's refine_shift and refine_joint set the engine's
+# predicted and accepted tolerances to CARTFT_LM_RELATIVE_TOL (simple_defs_cartft), and the engine's defaults stay
+# for its other clients. The toy has one solve (the shift and the joint by the active mask) and sets them there;
+# the tester's reference solve and the pose oracle's solve take the same stops, so that the toy is judged against
+# a solve that stops by its rule.
 mlxf_toy_cartft_pose_opt cartft_pose_opt simple_cartft_pose_opt cartft_pose_opt
 mlxf_toy_cartft_pose_opt cartft_pose_opt%new simple_cartft_pose_opt cartft_pose_opt%new
 mlxf_toy_cartft_pose_opt cartft_pose_opt%kill simple_cartft_pose_opt cartft_pose_opt%kill
@@ -414,6 +484,10 @@ mlxf_toy_polarft_cont_calc polarft_cont_calc%cut_section addition the thread's c
 mlxf_toy_polarft_cont_calc polarft_cont_calc%message addition the refusal of new or of the calling thread's last query (SIMPLE stops instead)
 
 # ---- the continuous polar searches (src/main/pftc/simple_pftc_shsrch_grad.f90) and opt_lm's problem ----
+# minimize_joint's end of a solve was read at the header's commit: a solution at or within JOINT_BOUND_TOL of
+# the diameter from the disk's rim, or beyond it, is valid and not an improvement (shift_pinned_at_disk, a private
+# function of the module under SIMPLE's name and dummy list), so that the seed returns, as for a box bound. SIMPLE
+# counts these demotions among its profile counters (get_disk_rejects); the toy keeps no profile counters.
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad simple_pftc_shsrch_grad pftc_shsrch_grad
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_fixed simple_pftc_shsrch_grad pftc_shsrch_grad%new_fixed
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_joint simple_pftc_shsrch_grad pftc_shsrch_grad%new_joint
@@ -466,6 +540,18 @@ mlxf_toy_cartft_workspace_fused cartft_fused_spec addition the fused kernel of o
 mlxf_toy_cartft_workspace_fused cartft_fused_evaluate addition one launch of the fused kernel and the copy of its partials
 
 # ---- the gridding reconstructor (src/main/volume/simple_reconstructor.f90) and its driver ----
+# insert_planes_batch and insert_planes_slabs were read at the header's commit: the entry has SIMPLE's dummy list
+# (the weights in ws, nslabs and axis reported, 0 where the per-plane loop ran) and SIMPLE's slab rule under its
+# constants (REC_SLABS_PER_THR, REC_SLAB_MAX_LOAD, REC_SLAB_MIN_THR in mlxf_test_defs). What stays the toy's: every
+# a b + c pinned to one rounding with ieee_fma and the toy's own window polynomial (the device's pull reproduces the
+# host route's bits on them), the team from self%nthr with num_threads where SIMPLE reads omp_get_max_threads, a
+# refusal with a message where SIMPLE stops, and the toy's sym and ori records (type, intent(in)). The worker
+# insert_planes_slabs is public, where SIMPLE's is private, so that the tester forces axes and layouts through it as
+# SIMPLE's tester does through its submodule; SIMPLE's arguments axis and slab_lo are one record, slab_layout, and
+# its rotations rmats(:,:,isym,irec) are the particle's matrix times the operator in double precision rounded once.
+# SIMPLE's plane_batch (extra poses, the pool of re-shifted planes) is not mirrored: update_state_half_rec keeps its
+# trimmed dummy list (no fplanes, weights, extra or shift_scale: the planes are the builder's, the weights the
+# orientations', and the toy inserts committed poses only) and calls insert_planes_batch with the batch directly.
 mlxf_toy_reconstructor reconstructor simple_reconstructor reconstructor
 mlxf_toy_reconstructor reconstructor%new_accumulator simple_reconstructor reconstructor%new_accumulator
 mlxf_toy_reconstructor reconstructor%reset_exp simple_reconstructor reconstructor%reset_exp
@@ -474,7 +560,8 @@ mlxf_toy_reconstructor reconstructor%compress_exp simple_reconstructor reconstru
 mlxf_toy_reconstructor reconstructor%sampl_dens_correct simple_reconstructor reconstructor%sampl_dens_correct
 mlxf_toy_reconstructor reconstructor%dealloc_exp simple_reconstructor reconstructor%dealloc_exp
 mlxf_toy_reconstructor reconstructor%kill simple_reconstructor reconstructor%kill
-mlxf_toy_reconstructor reconstructor%insert_planes_batch addition the batch entry: what update_state_half_rec's loop of insert_plane_oversamp inserts, as one submission on the device; on the host route threaded over slabs of the lattice, one owner each, to the bits of that loop (SIMPLE has no such loop at the pin: simple_matcher_3Drec calls insert_plane_oversamp once per particle)
+mlxf_toy_reconstructor reconstructor%insert_planes_batch simple_reconstructor reconstructor%insert_planes_batch
+mlxf_toy_reconstructor reconstructor%insert_planes_slabs simple_reconstructor reconstructor%insert_planes_slabs
 mlxf_toy_reconstructor reconstructor%get_cmat_rho addition the stored half's numerator and density to the host, in the place of write_raw_accum (one copy on the device)
 mlxf_toy_reconstructor reconstructor%get_exp addition inquiry: the expanded accumulators to the host for the tests (SIMPLE's are public members)
 mlxf_toy_reconstructor reconstructor%message addition inquiry: the reason of the last refusal

@@ -1,12 +1,13 @@
 !@descr: the polar workspace's shift-map reductions: a tile's mode, widths and evidence from its maps, and their compiled callbacks
-! A map's construction ends in its maps L (nalpha, nrots, nrho, pairs) of SIMPLE's cells; their reductions are
-! these, apart from the construction, in SIMPLE's order: the mode (the first largest log
-! mass in Fortran order) and its loss, the widths at the physical temperature under the pairs' cutoffs (one
-! synchronization per tile supplies every cutoff decision), the optional evidence, and the copies to the host.
+! A map's construction ends in its maps L (nalpha, nrots, nrho, pairs) of SIMPLE's cells and their parts; the
+! reductions are SIMPLE's shiftmap_draw in its order: the log mass with the shared energy removed before rounding,
+! the mode by a two-pass maximum and its loss, the widths at the physical temperature about the physical mode under
+! the pairs' cutoffs (one synchronization per tile supplies every cutoff decision), the optional evidence, sums
+! compensated, and the copies to the host.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_mapreduce
 use, intrinsic :: iso_fortran_env, only: int32, int64
 use mlxf,           only: mlx_from, mlx_to, mlx_eval, reshape, mlx_take_along_dim, mlx_take, merge, minval, minloc, &
-                          sum, sqrt, exp, mlx_logsumexp, max
+                          maxval, maxloc, sqrt, exp, log, max, mlx_slice, mlx_concatenate, mlx_zeros_like
 use mlxf_test_defs, only: POLAR_MAP_LOG_CUT
 implicit none
 
@@ -18,7 +19,8 @@ contains
         type(map_shared),         intent(in)    :: sh
         type(map_tile),           intent(inout) :: tl
         integer,                  intent(out)   :: status
-        type(mlx_array)              :: lp, tt, tp, idx, loss, sdev, logz, lse, width_maps, active_idx
+        type(mlx_array)              :: lp, tt, ta, tp, idx, loss, sdev, logz, lse, active_idx
+        type(mlx_array)              :: wg, wr, wp
         type(mlx_array), allocatable :: outs(:)
         real(real32),    allocatable :: t(:), tph(:), widths(:), cuts(:)
         integer,         allocatable :: active(:)
@@ -40,7 +42,7 @@ contains
         end do
         t0   = map_clock()
         tt   = mlx_from(reshape(t, [1, 1, 1, np]))
-        call self%maps(im)%map_select%apply([lp, tt, sh%cellprior], outs, status)
+        call self%maps(im)%map_select%apply([tl%gout, tl%rp, tl%pp, tt, sh%cellprior, lp], outs, status)
         if( status /= 0 )then
             self%msg = 'polarft_workspace%score_maps: a tile''s selection could not be built'
             return
@@ -62,14 +64,19 @@ contains
         if( .not. mblk%widths ) active = pack(active, .false.)
         nactive = size(active)
         if( nactive > 0 )then
-            width_maps = lp
+            wg = tl%gout
+            wr = tl%rp
+            wp = tl%pp
             if( nactive < np )then
                 active_idx = mlx_from(int(active, int32))
-                width_maps = mlx_take(lp, active_idx, 4)
+                wg = mlx_take(tl%gout, active_idx, 4)
+                wr = mlx_take(tl%rp, active_idx, 4)
+                wp = mlx_take(tl%pp, active_idx, 4)
             endif
+            ta = mlx_from(reshape(t(active), [1, 1, 1, nactive]))
             tp = mlx_from(reshape(tph(active), [1, 1, 1, nactive]))
-            call self%maps(im)%map_reduce%apply([width_maps, tp, sh%cellprior, self%maps(im)%cellx, &
-                &self%maps(im)%celly, self%maps(im)%cellr2, sh%cosr, sh%sinr], outs, status)
+            call self%maps(im)%map_reduce%apply([wg, wr, wp, ta, tp, sh%cellprior, self%maps(im)%cellx, &
+                &self%maps(im)%celly, sh%cosr, sh%sinr], outs, status)
             if( status /= 0 )then
                 self%msg = 'polarft_workspace%score_maps: a tile''s width reduction could not be built'
                 return
@@ -80,7 +87,7 @@ contains
         ! Separate compiled graphs ensure unrequested evidence is never evaluated with the width.
         if( mblk%evidence )then
             lse = mlx_from(real(sh%lse_prior, real32))
-            call self%maps(im)%map_evidence%apply([lp, tt, sh%cellprior, lse], outs, status)
+            call self%maps(im)%map_evidence%apply([tl%gout, tl%rp, tl%pp, tt, sh%cellprior, lse], outs, status)
             if( status /= 0 )then
                 self%msg = 'polarft_workspace%score_maps: a tile''s evidence reduction could not be built'
                 return
@@ -110,72 +117,199 @@ contains
         if( mblk%profile ) self%mstage_s(4) = self%mstage_s(4) + (map_clock() - t0)
     end subroutine reduce_map_tile
 
-    ! the compiled selection: inputs (the maps L (nalpha, nrots, nrho, np), the tempered inverse temperatures
-    ! (1, 1, 1, np), the cells' prior with the log area (1, 1, nrho, 1)); outputs (the flat index of the mode, the
-    ! first largest log mass in Fortran order, and its loss), each (np)
+    ! the compiled selection: inputs (the cross terms gout (nalpha, nrots, nrho, np), the reference's power
+    ! (1, nrots, 1, np), the particle's (1, 1, 1, np), the tempered inverse temperatures (1, 1, 1, np), the cells'
+    ! prior with the log area (1, 1, nrho, 1), the maps L); outputs (the flat index of the mode, the first largest log
+    ! mass in Fortran order by the two-pass maximum, and its loss), each (np)
     module subroutine map_select_callback( inputs, outputs, status )
         type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         integer,                      intent(out) :: status
-        type(mlx_array) :: flat, idx
+        type(mlx_array) :: lw, common, idx, m
         integer         :: shp(4), ncell, np
         status = 1
-        if( size(inputs) /= 3 ) return
+        if( size(inputs) /= 6 ) return
         shp   = inputs(1)%shape()
         ncell = shp(1) * shp(2) * shp(3)
         np    = shp(4)
-        flat  = reshape(inputs(3) - inputs(1) * inputs(2), [ncell, np])
-        idx   = minloc(-flat, 1)
+        call log_mass(inputs(1:3), inputs(4), inputs(5), lw, common)
+        call two_pass_max(lw, idx, m)
         allocate(outputs(2))
         outputs(1) = idx
-        outputs(2) = reshape(mlx_take_along_dim(reshape(inputs(1), [ncell, np]), reshape(idx, [1, np]), 1), [np])
+        outputs(2) = reshape(mlx_take_along_dim(reshape(inputs(6), [ncell, np]), reshape(idx, [1, np]), 1), [np])
         status = 0
     end subroutine map_select_callback
 
-    ! Width inputs: maps, physical inverse temperatures, prior, shift x/y/radius squared and rotation cos/sin.
-    ! The moments rotate each cell into the particle frame; negligible mass is cut before summing.
+    ! Width inputs: the parts of the maps (as the selection's), tempered and physical inverse temperatures, prior,
+    ! the cells' shifts x and y and the rotations' cosines and sines. The physical map's mode is the origin: each
+    ! row's shifts about the mode's place in the row's frame, the row's moments turned into the particle's frame;
+    ! negligible mass is cut before summing
     module subroutine map_reduce_callback( inputs, outputs, status )
         type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         integer,                      intent(out) :: status
-        type(mlx_array) :: lph, mp, a, w, w0, w1x, w1y, mx, my, w2, var, zero
-        integer         :: shp(4), ncell, np
+        type(mlx_array) :: lph, common, idx, mp, a, w, zero, c, sn, xr, yr, ox, oy, lox, loy, dx, dy
+        type(mlx_array) :: w0, rmx, rmy, mx, my, w2, var
+        integer         :: shp(4), na, nr, nh, np, ncell
         status = 1
-        if( size(inputs) /= 8 ) return
+        if( size(inputs) /= 10 ) return
         shp   = inputs(1)%shape()
-        ncell = shp(1) * shp(2) * shp(3)
+        na    = shp(1)
+        nr    = shp(2)
+        nh    = shp(3)
         np    = shp(4)
-        lph   = inputs(3) - inputs(1) * inputs(2)
-        mp    = reshape(-minval(reshape(-lph, [ncell, np]), 1), [1, 1, 1, np])
-        a     = lph - mp
-        zero  = mlx_from(0._real32)
-        w     = merge(exp(a), zero, a > real(POLAR_MAP_LOG_CUT, real32))
-        w0    = sum(reshape(w, [ncell, np]), 1)
-        w1x   = sum(sum(w * inputs(4), 3), 1)
-        w1y   = sum(sum(w * inputs(5), 3), 1)
-        mx    = sum(w1x * inputs(7) - w1y * inputs(8), 1)
-        my    = sum(w1x * inputs(8) + w1y * inputs(7), 1)
-        w2    = sum(reshape(w * inputs(6), [ncell, np]), 1)
-        var   = (w2 - (mx * mx + my * my) / w0) / w0
+        ncell = na * nr * nh
+        call log_mass(inputs(1:3), inputs(5), inputs(6), lph, common)
+        call two_pass_max(lph, idx, mp)
+        ! the mode's place in the particle's frame, then in each row's frame
+        c   = reshape(inputs(9), [1, nr, 1, 1])
+        sn  = reshape(inputs(10), [1, nr, 1, 1])
+        xr  = inputs(7) * c - inputs(8) * sn
+        yr  = inputs(7) * sn + inputs(8) * c
+        ox  = reshape(mlx_take(reshape(xr, [ncell]), idx, 1), [1, 1, 1, np])
+        oy  = reshape(mlx_take(reshape(yr, [ncell]), idx, 1), [1, 1, 1, np])
+        lox = ox * c + oy * sn
+        loy = oy * c - ox * sn
+        dx  = inputs(7) - lox
+        dy  = inputs(8) - loy
+        a    = lph - reshape(mp, [1, 1, 1, np])
+        zero = mlx_from(0._real32)
+        w    = merge(exp(a), zero, a > real(POLAR_MAP_LOG_CUT, real32))
+        ! each row's sums over its directions, then the rows' sums
+        w0  = row_sums(w, na, nr * nh * np)
+        rmx = reshape(row_sums(w * dx, na, nr * nh * np), [nr, nh, np])
+        rmy = reshape(row_sums(w * dy, na, nr * nh * np), [nr, nh, np])
+        c   = reshape(inputs(9), [nr, 1, 1])
+        sn  = reshape(inputs(10), [nr, 1, 1])
+        mx  = compensated_sum(reshape(rmx * c - rmy * sn, [nr * nh, np]))
+        my  = compensated_sum(reshape(rmx * sn + rmy * c, [nr * nh, np]))
+        w2  = compensated_sum(reshape(row_sums(w * (dx * dx + dy * dy), na, nr * nh * np), [nr * nh, np]))
+        w0  = compensated_sum(reshape(w0, [nr * nh, np]))
+        mx  = mx / w0
+        my  = my / w0
+        var = w2 / w0 - (mx * mx + my * my)
         allocate(outputs(1))
         outputs(1) = sqrt(max(var, 0._real32))
         status = 0
     end subroutine map_reduce_callback
 
-    ! Evidence uses the tempered temperature and the prior normalizer, independently of the width graph.
+    ! Evidence uses the tempered temperature and the prior normalizer, independently of the width graph: the
+    ! removed energy restored, the largest log mass, and the log of the compensated mass relative to it
     module subroutine map_evidence_callback( inputs, outputs, status )
         type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         integer,                      intent(out) :: status
-        integer :: shp(4), ncell
+        type(mlx_array) :: lw, common, idx, m, a, w, zero, s
+        integer         :: shp(4), na, nr, nh, np
         status = 1
-        if( size(inputs) /= 4 ) return
+        if( size(inputs) /= 6 ) return
         shp = inputs(1)%shape()
-        ncell = product(shp(1:3))
+        na  = shp(1)
+        nr  = shp(2)
+        nh  = shp(3)
+        np  = shp(4)
+        call log_mass(inputs(1:3), inputs(4), inputs(5), lw, common)
+        call two_pass_max(lw, idx, m)
+        a    = lw - reshape(m, [1, 1, 1, np])
+        zero = mlx_from(0._real32)
+        w    = merge(exp(a), zero, a > real(POLAR_MAP_LOG_CUT, real32))
+        s    = compensated_sum(reshape(row_sums(w, na, nr * nh * np), [nr * nh, np]))
         allocate(outputs(1))
-        outputs(1) = mlx_logsumexp(reshape(inputs(3) - inputs(1) * inputs(2), [ncell, shp(4)]), 1) - inputs(4)
+        outputs(1) = reshape(-(inputs(4) * common), [np]) + m + log(s) - inputs(6)
         status = 0
     end subroutine map_evidence_callback
+
+    ! SIMPLE's log mass of the cells at inverse temperature t, cell prior cp: from the parts [gout, rp, pp], each
+    ! rotation's largest cross term and, of the rows' losses, the smallest are removed before rounding, so that the
+    ! cells hold small non-negative differences; common is the smallest row loss, the removed constant
+    subroutine log_mass( parts, t, cp, lw, common )
+        type(mlx_array), intent(in)  :: parts(:)
+        type(mlx_array), intent(in)  :: t, cp
+        type(mlx_array), intent(out) :: lw, common
+        type(mlx_array) :: cb, q, ic, rpc, cbc, rowd
+        real(real32)    :: c
+        integer         :: shp(4), nr, np
+        shp = parts(1)%shape()
+        nr  = shp(2)
+        np  = shp(4)
+        c   = 2._real32 / real(nr, real32)
+        ! each rotation's largest cross term, and its row loss less one, (1, nrots, 1, np)
+        cb  = maxval(parts(1), dims=[1, 3], keepdims=.true.)
+        q   = (parts(2) - cb * c) / parts(3)
+        ! the rows' losses less the smallest, as differences of the parts
+        ic     = reshape(minloc(reshape(q, [nr, np]), 1), [1, np])
+        rpc    = reshape(mlx_take_along_dim(reshape(parts(2), [nr, np]), ic, 1), [1, 1, 1, np])
+        cbc    = reshape(mlx_take_along_dim(reshape(cb, [nr, np]), ic, 1), [1, 1, 1, np])
+        rowd   = ((parts(2) - rpc) - (cb - cbc) * c) / parts(3)
+        rowd   = rowd - reshape(minval(reshape(rowd, [nr, np]), 1), [1, 1, 1, np])
+        common = reshape(mlx_take_along_dim(reshape(q, [nr, np]), ic, 1), [1, 1, 1, np]) + 1._real32
+        lw     = (cp - t * rowd) + ((t * c) / parts(3)) * (parts(1) - cb)
+    end subroutine log_mass
+
+    ! SIMPLE's two-pass maximum of a map (nalpha, nrots, nrho, np): each magnitude's largest log mass, the first
+    ! magnitude holding the largest, and its first cell in Fortran order; idx the flat 1-based cell, m the maximum
+    subroutine two_pass_max( lw, idx, m )
+        type(mlx_array), intent(in)  :: lw
+        type(mlx_array), intent(out) :: idx, m
+        type(mlx_array) :: cells, ringmax, irm, ring
+        integer         :: shp(4), nc, nh, np
+        shp     = lw%shape()
+        nc      = shp(1) * shp(2)
+        nh      = shp(3)
+        np      = shp(4)
+        cells   = reshape(lw, [nc, nh, np])
+        ringmax = maxval(cells, 1)
+        irm     = maxloc(ringmax, 1)
+        m       = maxval(ringmax, 1)
+        ring    = reshape(mlx_take_along_dim(cells, reshape(irm, [1, 1, np]), 2), [nc, np])
+        idx     = maxloc(ring, 1) + (irm - 1) * nc
+    end subroutine two_pass_max
+
+    ! the sums of the rows of x along its first dimension of n, compensated: (n, m) to (m)
+    function row_sums( x, n, m ) result(r)
+        type(mlx_array), intent(in) :: x
+        integer,         intent(in) :: n, m
+        type(mlx_array) :: r
+        r = compensated_sum(reshape(x, [n, m]))
+    end function row_sums
+
+    ! a compensated sum along the first dimension of x (n, m), to (m): a pairwise tree of error-free sums, the
+    ! errors carried beside the sums and added once at the end
+    function compensated_sum( x ) result(r)
+        type(mlx_array), intent(in) :: x
+        type(mlx_array) :: r
+        type(mlx_array) :: hi, lo, a, b, la, lb, s, bb, e, l, parts(2)
+        integer         :: shp(2), n, m, h
+        shp = x%shape()
+        n   = shp(1)
+        m   = shp(2)
+        hi  = x
+        lo  = mlx_zeros_like(x)
+        do while( n > 1 )
+            h  = n / 2
+            a  = mlx_slice(hi, [1, 1], [h, m])
+            b  = mlx_slice(hi, [h + 1, 1], [2 * h, m])
+            la = mlx_slice(lo, [1, 1], [h, m])
+            lb = mlx_slice(lo, [h + 1, 1], [2 * h, m])
+            s  = a + b
+            bb = s - a
+            e  = (a - (s - bb)) + (b - bb)
+            l  = (la + lb) + e
+            if( mod(n, 2) == 1 )then
+                parts(1) = s
+                parts(2) = mlx_slice(hi, [n, 1], [n, m])
+                hi       = mlx_concatenate(parts, 1)
+                parts(1) = l
+                parts(2) = mlx_slice(lo, [n, 1], [n, m])
+                lo       = mlx_concatenate(parts, 1)
+            else
+                hi = s
+                lo = l
+            endif
+            n = h + mod(n, 2)
+        end do
+        r = reshape(hi + lo, [m])
+    end function compensated_sum
 
     module function map_clock() result(t)
         real(real64)   :: t

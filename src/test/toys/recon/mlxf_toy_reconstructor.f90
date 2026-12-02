@@ -10,26 +10,27 @@ module mlxf_toy_reconstructor
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_fma
 use mlxf_test_defs,       only: KBWINSZ, KBALPHA, REC_DATA_TINY, REC_RHO_FLOOR, REC_ROT_TOL, REC_PULL_TILE, &
-                                REC_SLAB_THICK, REC_SLAB_MIN_THR, parameters, fplane_type, ori, sym
+                                REC_SLABS_PER_THR, REC_SLAB_MAX_LOAD, REC_SLAB_MIN_THR, parameters, fplane_type, ori, &
+                                sym, slab_layout
 use mlxf_toy_device_work, only: device_work
 implicit none
 
 public :: reconstructor
 private
 
-real(real64),     parameter :: PI         = acos(-1._real64)
+real(real64),     parameter :: PI          = acos(-1._real64)
 ! the padding factor of the prepared planes' limits, and the window's polynomial terms
-integer,          parameter :: PADF       = 2
-integer,          parameter :: NCOEF      = 15
-! the slabs' line cut: a sample reaches a layer within 1.5 voxels of its last coordinate, taken with a margin; a
-! line whose last coordinate moves less than SLAB_FLAT per k is not cut
-real(real64),     parameter :: SLAB_REACH = 1.75_real64
-real(real64),     parameter :: SLAB_FLAT  = 1.e-3_real64
+integer,          parameter :: PADF        = 2
+integer,          parameter :: NCOEF       = 15
+! the slabs' line cut, SIMPLE's: a window reaches a slab when the sample's coordinate along the axis lies within
+! its taps' reach of it, SLAB_MARGIN added; a line whose coordinate moves less than SLAB_FLAT per k is not cut
+real(real64),     parameter :: SLAB_MARGIN = 0.75_real64
+real(real64),     parameter :: SLAB_FLAT   = 1.e-3_real64
 ! the driver's stages timed: object construction, packing on the host, upload and submission, the insertion's
 ! evaluation (the host's waits), compression, the copy out
-integer,          parameter :: NSTAGES    = 6
+integer,          parameter :: NSTAGES     = 6
 ! what a procedure answers before new_accumulator
-character(len=*), parameter :: NOT_MADE   = 'refused: no accumulators (new_accumulator first)'
+character(len=*), parameter :: NOT_MADE    = 'refused: no accumulators (new_accumulator first)'
 
 ! SIMPLE's members under SIMPLE's names, for the members the toy has: the box, the Nyquist index, the window's
 ! width in taps, the Friedel limits and the expanded bounds, the expanded accumulators (public, as SIMPLE's, on the
@@ -65,6 +66,7 @@ type :: reconstructor
     procedure          :: reset_exp
     procedure          :: insert_plane_oversamp
     procedure          :: insert_planes_batch
+    procedure          :: insert_planes_slabs
     procedure          :: compress_exp
     procedure          :: sampl_dens_correct
     procedure          :: dealloc_exp
@@ -78,7 +80,8 @@ type :: reconstructor
     procedure          :: kernels_made
     procedure, private :: check_batch
     procedure, private :: insert_host
-    procedure, private :: insert_host_slabs
+    procedure, private :: check_planes
+    procedure, private :: slab_rule
     final              :: reconstructor_final
 end type reconstructor
 
@@ -218,47 +221,61 @@ contains
         type(ori),              intent(in)    :: o
         type(fplane_type),      intent(in)    :: fpl
         real(real32), optional, intent(in)    :: w
-        real(real32), allocatable :: rows(:,:,:)
+        real(real32), allocatable :: rmats(:,:,:,:)
         type(ori)                 :: os(1)
         type(fplane_type)         :: fpls(1)
-        os(1) = o
-        if( present(w) ) os(1)%w = w
-        if( .not. present(w) ) os(1)%w = 1._real32
+        real(real32)              :: ws(1)
+        os(1)   = o
         fpls(1) = fpl
+        ws(1)   = 1._real32
+        if( present(w) ) ws(1) = w
         if( self%l_mlx )then
-            call self%insert_planes_batch(se, os, fpls)
+            call self%insert_planes_batch(se, os, fpls, ws)
             return
         endif
-        if( .not. self%check_batch(se, os, fpls, rows) ) return
-        call self%insert_host(rows, os(1)%w, fpls(1))
+        if( .not. self%check_batch(se, os, fpls, rmats) ) return
+        call self%insert_host(rmats(:, :, :, 1), ws(1), fpls(1))
         self%nbatches = self%nbatches + 1
     end subroutine insert_plane_oversamp
 
-    ! the planes fpls(i) at orientations os(i) with their weights os(i)%w, and their symmetry copies under se, added
-    ! in order: what update_state_half_rec's loop inserts, as one batch on the device (one submission); on the host
-    ! by slabs with the team across the batch, or plane by plane when the team is under REC_SLAB_MIN_THR threads
-    subroutine insert_planes_batch( self, se, os, fpls )
+    ! the planes fpls(i) at orientations os(i) with the weights ws(i), and their symmetry copies under se, added in
+    ! order: update_state_half_rec's batch, on the device one submission, on the host by the slabs of slab_rule with
+    ! the team across the batch, or plane by plane; nslabs and axis report the slabs taken (0: plane by plane)
+    subroutine insert_planes_batch( self, se, os, fpls, ws, nslabs, axis )
         class(reconstructor), intent(inout) :: self
         type(sym),            intent(in)    :: se
         type(ori),            intent(in)    :: os(:)
         type(fplane_type),    intent(in)    :: fpls(:)
+        real(real32),         intent(in)    :: ws(:)
+        integer, optional,    intent(out)   :: nslabs, axis
+        type(slab_layout)            :: lay
         complex(real32), allocatable :: cpl(:,:,:)
-        real(real32),    allocatable :: qpl(:,:,:), rows(:,:,:), wts(:)
+        real(real32),    allocatable :: qpl(:,:,:), rmats(:,:,:,:), wts(:)
         real(real64)                 :: t0
         integer                      :: nb, ns, i, s, j
+        if( present(nslabs) ) nslabs = 0
+        if( present(axis) ) axis = 0
         t0 = clock_s()
-        if( .not. self%check_batch(se, os, fpls, rows) ) return
+        if( size(ws) /= size(os) )then
+            self%msg = 'reconstructor%insert_planes_batch: refused: the orientations and the weights do not agree in '// &
+                &'number'
+            return
+        endif
+        if( .not. self%check_batch(se, os, fpls, rmats) ) return
         nb = size(os)
         ns = se%nsym
         if( .not. self%l_mlx )then
-            if( self%nthr >= REC_SLAB_MIN_THR .and. nb > 0 )then
-                call self%insert_host_slabs(rows, os, fpls)
+            if( self%nthr >= REC_SLAB_MIN_THR .and. nb > 0 ) lay = self%slab_rule(rmats)
+            if( lay%axis > 0 )then
+                call self%insert_planes_slabs(rmats, fpls, ws, lay)
+                if( present(nslabs) ) nslabs = size(lay%slab_lo) - 1
+                if( present(axis) ) axis = lay%axis
             else
                 do i = 1, nb
-                    call self%insert_host(rows(:, :, 1 + ns * (i - 1):ns * i), os(i)%w, fpls(i))
+                    call self%insert_host(rmats(:, :, :, i), ws(i), fpls(i))
                 end do
+                self%nbatches = self%nbatches + 1
             endif
-            self%nbatches = self%nbatches + 1
             return
         endif
         allocate(cpl(2 * self%nyq + 1, self%nyq + 1, nb), qpl(2 * self%nyq + 1, self%nyq + 1, nb), wts(nb * ns))
@@ -267,7 +284,7 @@ contains
             qpl(:, :, i) = fpls(i)%ctfsq_plane(-self%nyq:self%nyq, -self%nyq:0)
             do s = 1, ns
                 j      = s + ns * (i - 1)
-                wts(j) = os(i)%w
+                wts(j) = ws(i)
             end do
         end do
         self%stage_s(2) = self%stage_s(2) + (clock_s() - t0)
@@ -275,22 +292,64 @@ contains
         call wait_exp_mlx(self)
         self%stage_s(4) = self%stage_s(4) + (clock_s() - t0)
         t0 = clock_s()
-        call insert_planes_batch_mlx(self, cpl, qpl, rows, wts)
+        call insert_planes_batch_mlx(self, cpl, qpl, reshape(rmats(1:2, :, :, :), [2, 3, ns * nb]), wts)
         self%stage_s(3) = self%stage_s(3) + (clock_s() - t0)
         self%nbatches = self%nbatches + 1
     end subroutine insert_planes_batch
 
-    ! the batch's refusals (no accumulators, a plane of another box or without its halves, a point group without
-    ! its matrices, rows that are not a rotation's) and its copies' rows (2, 3, nplanes nsym): of the particle's
-    ! matrix times each operator, in double precision rounded once
-    logical function check_batch( self, se, os, fpls, rows )
+    ! SIMPLE's slab rule for the rotations rmats(:,:,isym,irec) at the team self%nthr: min(n/3, REC_SLABS_PER_THR
+    ! nthr) slabs of equal thickness along the index (2 or 3) whose heaviest slab holds the smaller estimated share
+    ! of a plane, the third on a tie; no slab (axis 0) where that share times the team exceeds REC_SLAB_MAX_LOAD
+    function slab_rule( self, rmats ) result(lay)
+        class(reconstructor), intent(in) :: self
+        real(real32),         intent(in) :: rmats(:,:,:,:)
+        type(slab_layout) :: lay
+        real(real64)      :: fload(2), t, den
+        integer           :: n, nsl, ax, irec, isym, a, i
+        ! the second and third index have the same layers; a slab is never thinner than the window
+        n   = self%ldim_exp(2, 2) - self%ldim_exp(2, 1) + 1
+        nsl = 1
+        if( self%nthr > 1 ) nsl = max(1, min(n / 3, REC_SLABS_PER_THR * self%nthr))
+        ax  = 3
+        if( nsl > 1 )then
+            ! a plane's share in the heaviest slab: min(1, 2 t / (pi R s)), s the sine of the angle between the
+            ! plane's normal (the third row) and the axis
+            t     = real(n, real64) / real(nsl, real64)
+            fload = 0._real64
+            do irec = 1, size(rmats, 4)
+                do isym = 1, size(rmats, 3)
+                    do a = 2, 3
+                        den = PI * real(self%nyq, real64) * sqrt(max(0._real64, 1._real64 - &
+                            &real(rmats(3, a, isym, irec), real64)**2))
+                        if( den <= 2._real64 * t )then
+                            fload(a - 1) = fload(a - 1) + 1._real64
+                        else
+                            fload(a - 1) = fload(a - 1) + 2._real64 * t / den
+                        endif
+                    end do
+                end do
+            end do
+            if( fload(1) < fload(2) ) ax = 2
+            if( fload(ax - 1) / real(size(rmats, 3) * size(rmats, 4), real64) * real(self%nthr, real64) > &
+                &REC_SLAB_MAX_LOAD ) return
+        endif
+        lay%axis = ax
+        allocate(lay%slab_lo(nsl + 1))
+        do i = 1, nsl + 1
+            lay%slab_lo(i) = self%ldim_exp(ax, 1) + ((i - 1) * n) / nsl
+        end do
+    end function slab_rule
+
+    ! the batch's refusals (no accumulators, a point group without its matrices, a plane of another box or without
+    ! its halves, rows that are not a rotation's) and its copies' rotations rmats(3, 3, nsym, nplanes): the
+    ! particle's matrix times each operator, in double precision rounded once
+    logical function check_batch( self, se, os, fpls, rmats )
         class(reconstructor),      intent(inout) :: self
         type(sym),                 intent(in)    :: se
         type(ori),                 intent(in)    :: os(:)
         type(fplane_type),         intent(in)    :: fpls(:)
-        real(real32), allocatable, intent(out)   :: rows(:,:,:)
-        real(real32) :: rc(3, 3), r1(3), r2(3)
-        integer      :: i, s, j, ns
+        real(real32), allocatable, intent(out)   :: rmats(:,:,:,:)
+        integer :: i, s, ns
         check_batch = .false.
         if( .not. (self%exists .and. self%l_exp) )then
             self%msg = 'reconstructor%insert_plane_oversamp: '//NOT_MADE
@@ -306,41 +365,56 @@ contains
                 &'agree in number'
             return
         endif
-        allocate(rows(2, 3, size(os) * ns))
+        allocate(rmats(3, 3, ns, size(os)))
         do i = 1, size(os)
+            do s = 1, ns
+                rmats(:, :, s, i) = real(matmul(real(os(i)%rmat, real64), real(se%rmats(:, :, s), real64)), real32)
+            end do
+        end do
+        check_batch = self%check_planes('reconstructor%insert_plane_oversamp: ', rmats, fpls)
+    end function check_batch
+
+    ! the records' refusals, with the caller's name proc: a plane of another box or without its halves, a copy's
+    ! first two rows (the plane's axes) that are not a rotation's
+    logical function check_planes( self, proc, rmats, fpls )
+        class(reconstructor), intent(inout) :: self
+        character(len=*),     intent(in)    :: proc
+        real(real32),         intent(in)    :: rmats(:,:,:,:)
+        type(fplane_type),    intent(in)    :: fpls(:)
+        real(real32) :: r1(3), r2(3)
+        integer      :: i, s
+        check_planes = .false.
+        do i = 1, size(fpls)
             if( fpls(i)%nyq /= self%nyq .or. .not. allocated(fpls(i)%cmplx_plane) .or. &
                 &.not. allocated(fpls(i)%ctfsq_plane) )then
-                self%msg = 'reconstructor%insert_plane_oversamp: refused: a plane of another box'
+                self%msg = proc//'refused: a plane of another box'
                 return
             endif
             if( lbound(fpls(i)%cmplx_plane, 1) > -self%nyq .or. ubound(fpls(i)%cmplx_plane, 1) < self%nyq .or. &
                 &lbound(fpls(i)%cmplx_plane, 2) > -self%nyq .or. ubound(fpls(i)%cmplx_plane, 2) < 0 )then
-                self%msg = 'reconstructor%insert_plane_oversamp: refused: a plane of another box'
+                self%msg = proc//'refused: a plane of another box'
                 return
             endif
-            do s = 1, ns
-                j  = s + ns * (i - 1)
-                rc = real(matmul(real(os(i)%rmat, real64), real(se%rmats(:, :, s), real64)), real32)
-                r1 = rc(1, :)
-                r2 = rc(2, :)
+            do s = 1, size(rmats, 3)
+                r1 = rmats(1, :, s, i)
+                r2 = rmats(2, :, s, i)
                 if( abs(dot_product(r1, r1) - 1._real32) > REC_ROT_TOL .or. abs(dot_product(r2, r2) - 1._real32) > REC_ROT_TOL &
                     &.or. abs(dot_product(r1, r2)) > REC_ROT_TOL )then
-                    self%msg = 'reconstructor%insert_plane_oversamp: refused: rows that are not a rotation''s'
+                    self%msg = proc//'refused: rows that are not a rotation''s'
                     return
                 endif
-                rows(1, :, j) = r1
-                rows(2, :, j) = r2
             end do
         end do
-        check_batch = .true.
-    end function check_batch
+        check_planes = .true.
+    end function check_planes
 
     ! SIMPLE's insertion of one plane's copies on the host in single precision: per copy, the colours of the h
     ! lines (lines of one colour too far apart to share a voxel) under the team, then k ascending; a pixel's three
-    ! taps per axis at nint(loc) - 1 .. + 1, weights normalised by the reciprocal of their sum
-    subroutine insert_host( self, rows, w, fpl )
+    ! taps per axis at nint(loc) - 1 .. + 1, weights normalised by the reciprocal of their sum; copy isym's
+    ! rotation is rmats(:, :, isym), whose first two rows span the plane
+    subroutine insert_host( self, rmats, w, fpl )
         class(reconstructor), intent(inout) :: self
-        real(real32),         intent(in)    :: rows(:,:,:), w
+        real(real32),         intent(in)    :: rmats(:,:,:), w
         type(fplane_type),    intent(in)    :: fpl
         complex(real32) :: comp
         real(real32)    :: source_scale, dens_w, ctfval, loc(3), wt(3, 3), ww, rs, wyz, re, im
@@ -353,7 +427,7 @@ contains
         nyq_disk      = self%nyq * (self%nyq + 1)
         !$omp parallel default(shared) private(isym, l, h, k, kmax, comp, ctfval, loc, a, t0, wt, rs, j, ix, iy, iz, &
         !$omp& ww, wyz, re, im, hx, ky, mz) num_threads(self%nthr) proc_bind(close)
-        do isym = 1, size(rows, 3)
+        do isym = 1, size(rmats, 3)
             do l = 0, stride - 1
                 !$omp do schedule(static, 1)
                 do h = fpllims(1, 1) + l, fpllims(1, 2), stride
@@ -371,7 +445,7 @@ contains
                         comp   = comp * source_scale
                         ctfval = ctfval * dens_w
                         do a = 1, 3
-                            loc(a) = ieee_fma(real(k, real32), rows(2, a, isym), real(h, real32) * rows(1, a, isym))
+                            loc(a) = ieee_fma(real(k, real32), rmats(2, a, isym), real(h, real32) * rmats(1, a, isym))
                             t0(a)  = nint(loc(a)) - 1
                         end do
                         if( t0(1) + 2 < self%lims(1, 1) ) cycle
@@ -405,58 +479,103 @@ contains
         !$omp end parallel
     end subroutine insert_host
 
-    ! a batch's copies on the host with the team across the batch: the expanded lattice is cut along its last index
-    ! into slabs, and a slab's one owner walks the batch in insert_host's order (plane, copy, colour of h, h, k) and
-    ! adds only the voxels of its slab, so that every voxel receives its additions in the order of one thread
-    subroutine insert_host_slabs( self, rows, os, fpls )
+    ! SIMPLE's slab worker on the host: the records (copy isym of plane irec at rotation rmats(:,:,isym,irec), with
+    ! the weight ws(irec)) added over the slabs of layout, one task each; a slab's owner walks the batch in
+    ! insert_host's order (plane, copy, colour of h, h, k) and adds only its slab's voxels, as one thread would
+    subroutine insert_planes_slabs( self, rmats, fpls, ws, layout )
         class(reconstructor), intent(inout) :: self
-        real(real32),         intent(in)    :: rows(:,:,:)
-        type(ori),            intent(in)    :: os(:)
+        real(real32),         intent(in)    :: rmats(:,:,:,:)
         type(fplane_type),    intent(in)    :: fpls(:)
-        complex(real32) :: comp
-        real(real32)    :: source_scale, dens_w, ctfval, loc(3), wt(3, 3), ww, rs, wyz, re, im
-        integer         :: fpllims(2, 2), ns, nslabs, isl, zs(2), kr(2), i, isym, l, h, k, kmax, a, j, ix, iy, iz
-        integer         :: stride, nyq_disk, t0(3), hx, ky, mz
-        ns       = size(rows, 3) / size(os)
+        real(real32),         intent(in)    :: ws(:)
+        type(slab_layout),    intent(in)    :: layout
+        character(len=*), parameter :: PROC = 'reconstructor%insert_planes_slabs: '
+        complex(real32)             :: comp
+        real(real32)                :: source_scale, dens_w, ctfval, loc(3), wt(3, 3), ww, rs, wyz, re, im
+        real(real64)                :: c(2)
+        integer                     :: fpllims(2, 2), ax, n0, n, nsl, isl, slo, shi, kr(2), irec, isym, l, h, k, kmax, a, j
+        integer                     :: ix, iy, iz, stride, nyq_disk, t0(3), hx, ky, mz
+        logical                     :: l_whole
+        if( .not. (self%exists .and. self%l_exp) )then
+            self%msg = PROC//NOT_MADE
+            return
+        endif
+        if( self%l_mlx )then
+            self%msg = PROC//'refused: the slabs are the host route''s'
+            return
+        endif
+        ax = layout%axis
+        if( ax /= 2 .and. ax /= 3 )then
+            self%msg = PROC//'refused: the slab axis is the second or the third index'
+            return
+        endif
+        nsl = -1
+        if( allocated(layout%slab_lo) ) nsl = size(layout%slab_lo) - 1
+        if( nsl < 1 )then
+            self%msg = PROC//'refused: no slab'
+            return
+        endif
+        n0 = self%ldim_exp(ax, 1)
+        n  = self%ldim_exp(ax, 2) - n0 + 1
+        if( layout%slab_lo(1) /= n0 .or. layout%slab_lo(nsl + 1) /= n0 + n )then
+            self%msg = PROC//'refused: the slabs do not cover the lattice'
+            return
+        endif
+        if( any(layout%slab_lo(2:) <= layout%slab_lo(:nsl)) )then
+            self%msg = PROC//'refused: a slab without a layer'
+            return
+        endif
+        if( size(rmats, 1) /= 3 .or. size(rmats, 2) /= 3 .or. size(rmats, 4) /= size(fpls) .or. &
+            &size(ws) /= size(fpls) )then
+            self%msg = PROC//'refused: the rotations, planes and weights do not agree in number'
+            return
+        endif
+        if( .not. self%check_planes(PROC, rmats, fpls) ) return
         stride   = ceiling(sqrt(3._real32) * real(self%wdim, real32))
         nyq_disk = self%nyq * (self%nyq + 1)
-        nslabs   = (self%ldim_exp(3, 2) - self%ldim_exp(3, 1) + REC_SLAB_THICK) / REC_SLAB_THICK
-        !$omp parallel do default(shared) private(isl, zs, kr, i, fpllims, source_scale, dens_w, isym, l, h, k, kmax, &
-        !$omp& comp, ctfval, loc, a, t0, wt, rs, j, ix, iy, iz, ww, wyz, re, im, hx, ky, mz) schedule(dynamic, 1) &
-        !$omp& num_threads(self%nthr) proc_bind(close)
-        do isl = 1, nslabs
-            zs(1) = self%ldim_exp(3, 1) + (isl - 1) * REC_SLAB_THICK
-            zs(2) = min(self%ldim_exp(3, 2), zs(1) + REC_SLAB_THICK - 1)
-            do i = 1, size(os)
-                fpllims(1, :) = [ceil_div(fpls(i)%frlims(1, 1), PADF), floor_div(fpls(i)%frlims(1, 2), PADF)]
-                fpllims(2, :) = [ceil_div(fpls(i)%frlims(2, 1), PADF), floor_div(fpls(i)%frlims(2, 2), PADF)]
-                source_scale  = real(PADF * PADF, real32) * os(i)%w
-                dens_w        = os(i)%w
-                do isym = 1 + ns * (i - 1), ns * i
+        l_whole  = nsl == 1
+        !$omp parallel do default(shared) private(isl, slo, shi, c, kr, irec, fpllims, source_scale, dens_w, isym, l, &
+        !$omp& h, k, kmax, comp, ctfval, loc, a, t0, wt, rs, j, ix, iy, iz, ww, wyz, re, im, hx, ky, mz) &
+        !$omp& schedule(dynamic, 1) num_threads(self%nthr) proc_bind(close)
+        do isl = 1, nsl
+            slo = layout%slab_lo(isl)
+            shi = layout%slab_lo(isl + 1) - 1
+            ! a window of taps nint(x) - 1 .. nint(x) + 1 reaches the slab only when x lies inside c(1) .. c(2)
+            c(1) = real(slo - 1, real64) - SLAB_MARGIN
+            c(2) = real(shi + 1, real64) + SLAB_MARGIN
+            do irec = 1, size(fpls)
+                fpllims(1, :) = [ceil_div(fpls(irec)%frlims(1, 1), PADF), floor_div(fpls(irec)%frlims(1, 2), PADF)]
+                fpllims(2, :) = [ceil_div(fpls(irec)%frlims(2, 1), PADF), floor_div(fpls(irec)%frlims(2, 2), PADF)]
+                source_scale  = real(PADF * PADF, real32) * ws(irec)
+                dens_w        = ws(irec)
+                do isym = 1, size(rmats, 3)
                     do l = 0, stride - 1
                         do h = fpllims(1, 1) + l, fpllims(1, 2), stride
                             if( h * h > nyq_disk ) cycle
                             kmax  = int(sqrt(real(nyq_disk - h * h, real32)))
                             kr(1) = max(fpllims(2, 1), -kmax)
                             kr(2) = min(fpllims(2, 2), kmax)
-                            call slab_k_range(rows(:, 3, isym), h, self%nyq, zs, kr)
+                            if( .not. l_whole ) call slab_k_range(rmats(1, ax, isym, irec), rmats(2, ax, isym, irec), h, &
+                                &c, kr)
                             do k = kr(1), kr(2)
-                                ! the sample's last coordinate first: its three taps must reach the slab
-                                loc(3) = ieee_fma(real(k, real32), rows(2, 3, isym), real(h, real32) * rows(1, 3, isym))
-                                t0(3)  = nint(loc(3)) - 1
-                                if( t0(3) > zs(2) .or. t0(3) + 2 < zs(1) ) cycle
+                                ! the window along the slab axis decides membership, and the additions use it
+                                loc(ax) = ieee_fma(real(k, real32), rmats(2, ax, isym, irec), &
+                                    &real(h, real32) * rmats(1, ax, isym, irec))
+                                t0(ax)  = nint(loc(ax)) - 1
+                                if( t0(ax) > shi .or. t0(ax) + 2 < slo ) cycle
                                 if( k <= 0 )then
-                                    comp   = fpls(i)%cmplx_plane(h, k)
-                                    ctfval = fpls(i)%ctfsq_plane(h, k)
+                                    comp   = fpls(irec)%cmplx_plane(h, k)
+                                    ctfval = fpls(irec)%ctfsq_plane(h, k)
                                 else
-                                    comp   = conjg(fpls(i)%cmplx_plane(-h, -k))
-                                    ctfval = fpls(i)%ctfsq_plane(-h, -k)
+                                    comp   = conjg(fpls(irec)%cmplx_plane(-h, -k))
+                                    ctfval = fpls(irec)%ctfsq_plane(-h, -k)
                                 endif
                                 if( abs(real(comp)) + abs(aimag(comp)) <= REC_DATA_TINY .and. ctfval <= REC_DATA_TINY ) cycle
                                 comp   = comp * source_scale
                                 ctfval = ctfval * dens_w
-                                do a = 1, 2
-                                    loc(a) = ieee_fma(real(k, real32), rows(2, a, isym), real(h, real32) * rows(1, a, isym))
+                                do a = 1, 3
+                                    if( a == ax ) cycle
+                                    loc(a) = ieee_fma(real(k, real32), rmats(2, a, isym, irec), &
+                                        &real(h, real32) * rmats(1, a, isym, irec))
                                     t0(a)  = nint(loc(a)) - 1
                                 end do
                                 if( t0(1) + 2 < self%lims(1, 1) ) cycle
@@ -469,9 +588,10 @@ contains
                                 end do
                                 do iz = 1, 3
                                     mz = t0(3) + iz - 1
-                                    if( mz < zs(1) .or. mz > zs(2) ) cycle
+                                    if( ax == 3 .and. (mz < slo .or. mz > shi) ) cycle
                                     do iy = 1, 3
-                                        ky  = t0(2) + iy - 1
+                                        ky = t0(2) + iy - 1
+                                        if( ax == 2 .and. (ky < slo .or. ky > shi) ) cycle
                                         wyz = wt(iy, 2) * wt(iz, 3)
                                         do ix = 1, 3
                                             hx = t0(1) + ix - 1
@@ -490,27 +610,30 @@ contains
             end do
         end do
         !$omp end parallel do
-    end subroutine insert_host_slabs
+        self%nbatches = self%nbatches + 1
+    end subroutine insert_planes_slabs
 
-    ! the k of the line h whose taps can reach the layers zs(1) .. zs(2), cut out of kr (empty as kr(1) > kr(2)): a
-    ! superset with a margin, since the last coordinate h rz(1) + k rz(2) is linear in k; the caller tests each sample
-    pure subroutine slab_k_range( rz, h, nyq, zs, kr )
-        real(real32), intent(in)    :: rz(2)
-        integer,      intent(in)    :: h, nyq, zs(2)
+    ! SIMPLE's cut of the line h to the k whose windows can reach a slab: the coordinate along the slab axis,
+    ! h r1 + k r2, is linear in k; a superset of those k with one more at each end (empty as kr(1) > kr(2)) for
+    ! the window interval c, which the caller tests sample by sample
+    pure subroutine slab_k_range( r1, r2, h, c, kr )
+        real(real32), intent(in)    :: r1, r2
+        integer,      intent(in)    :: h
+        real(real64), intent(in)    :: c(2)
         integer,      intent(inout) :: kr(2)
-        real(real64) :: base, slope, zmin, zmax, k1, k2, span
-        base  = real(h, real64) * real(rz(1), real64)
-        slope = real(rz(2), real64)
-        zmin  = real(zs(1), real64) - SLAB_REACH
-        zmax  = real(zs(2), real64) + SLAB_REACH
-        span  = real(nyq + 1, real64) * abs(slope)
-        if( base + span < zmin .or. base - span > zmax )then
+        real(real64) :: base, slope, clo, chi, k1, k2
+        if( kr(1) > kr(2) ) return
+        base  = real(h, real64) * real(r1, real64)
+        slope = real(r2, real64)
+        clo   = base + min(real(kr(1), real64) * slope, real(kr(2), real64) * slope)
+        chi   = base + max(real(kr(1), real64) * slope, real(kr(2), real64) * slope)
+        if( chi < c(1) .or. clo > c(2) )then
             kr(2) = kr(1) - 1
             return
         endif
         if( abs(slope) < SLAB_FLAT ) return
-        k1    = (zmin - base) / slope
-        k2    = (zmax - base) / slope
+        k1    = (c(1) - base) / slope
+        k2    = (c(2) - base) / slope
         kr(1) = max(kr(1), floor(min(k1, k2)) - 1)
         kr(2) = min(kr(2), ceiling(max(k1, k2)) + 1)
     end subroutine slab_k_range

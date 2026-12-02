@@ -838,6 +838,16 @@ real(real32),         parameter :: PCG_LAMBDA           = 1.e-3_real32
 character(len=*),     parameter :: PCG_STOP_INDEFINITE  = 'indefinite'
 real(real64),         parameter :: PCG_ENVELOPE_FLOOR   = 1.e-8_real64
 
+! SIMPLE's accumulation of the PCG reconstruction, restated (simple_reconstructor_pcg, simple_kbinterpol): the most
+! bytes of prepared plane values a chunk of the batch walk holds, and the coefficients of the window's polynomial
+! in u = 1 - (2 x / W)**2 for the three-tap window (KBWINSZ 1.5, KBALPHA 2), lowest order first
+integer(int64), parameter :: PCG_ACC_CHUNK_BYTES = 268435456_int64
+
+real(real32), parameter :: PCG_KB_FAST_COEFFS(0:14) = [1.0000000_real32, 1.0517297e1_real32, &
+    &2.7653385e1_real32, 3.2315430e1_real32, 2.1241936e1_real32, 8.9363103_real32, 2.6107175_real32, &
+    &5.6036106e-1_real32, 9.2085685e-2_real32, 1.1956698e-2_real32, 1.2575214e-3_real32, 1.0930353e-4_real32, &
+    &7.9831782e-6_real32, 4.9681336e-7_real32, 2.6658846e-8_real32]
+
 ! the options of a PCG solve, SIMPLE's record for the members the toy engine reads: the iteration limit, the
 ! residual's and the step's tolerances (rtol <= 0: exactly maxits iterations, no test), the recomputation's
 ! interval, and the relative residual above which a non-zero start is replaced by zero (negative: never)
@@ -857,8 +867,10 @@ type :: recon_pcg_tolerance
     real(real64)      :: frozen  = 0._real64
 end type recon_pcg_tolerance
 
-! the operator's gates (first nine), the engine's and the stencil's, and the solve's: calibrated on seed 1 and frozen before seeds 2 and 3 ran
-type(recon_pcg_tolerance), parameter :: RECON_PCG_TOLERANCES(16) = [&
+! the operator's gates (first nine), the engine's and the stencil's, and the solve's: calibrated on seed 1 and frozen before seeds 2 and 3 ran;
+! the accumulation's (the last): the host route's packed accumulators against the lattice oracle, twice seed 1's
+! largest error over the boxes 8, 16 and 32 (it grows with the box, as float32 sums of more deposits do)
+type(recon_pcg_tolerance), parameter :: RECON_PCG_TOLERANCES(17) = [&
     &recon_pcg_tolerance('window', 4.77e-7_real64, 4.76837158e-7_real64), &
     &recon_pcg_tolerance('envelope', 4.77e-7_real64, 4.76837158e-7_real64), &
     &recon_pcg_tolerance('kernel', 1.e-4_real64, 4.76837158e-7_real64), &
@@ -874,7 +886,16 @@ type(recon_pcg_tolerance), parameter :: RECON_PCG_TOLERANCES(16) = [&
     &recon_pcg_tolerance('stencil residual', 1.e-4_real64, 2.02348e-6_real64), &
     &recon_pcg_tolerance('iterate', 1.e-3_real64, 1.672904e-5_real64), &
     &recon_pcg_tolerance('residual history', 2.e-6_real64, 4.76837158e-7_real64), &
-    &recon_pcg_tolerance('step', 3.e-4_real64, 7.42524e-7_real64)]
+    &recon_pcg_tolerance('step', 3.e-4_real64, 7.42524e-7_real64), &
+    &recon_pcg_tolerance('accumulators', 1.e-5_real64, 3.0134e-6_real64)]
+
+! one plane of the reconstruction's PCG fixture (mlxf_oracle_recon_fixture): its rotation (rows: the plane's two axes, then its normal), shift in pixels and weight,
+! and on h, k = -n/2 .. n/2 its sample y and CTF t
+type :: recon_fixture_plane
+    real(real64)                 :: rot(3, 3) = 0._real64, sh(2) = 0._real64, omega = 0._real64
+    complex(real64), allocatable :: y(:,:)
+    real(real64),    allocatable :: t(:,:)
+end type recon_fixture_plane
 
 ! rule T's residual tolerance: ten times the lowest true residual the device reaches in 200 iterations on seed 1
 ! of the small fixture, system R, on either device, at most 1e-4; the residual the solve reports is held to the
@@ -915,6 +936,9 @@ integer,                 parameter :: CARTFT_PIX_QUANTUM       = 128
 integer,                 parameter :: CARTFT_TILE_DEFAULT      = 32
 integer,                 parameter :: CARTFT_PARTIALS_GRID(4)  = [1, 8, 32, 128]
 integer,                 parameter :: CARTFT_PARTIALS          = 32
+! SIMPLE's block of the host's single-precision pose sums (simple_cartft_calc): pixels whose float32 partials are
+! added in double at once
+integer,                 parameter :: CART_POSE_BLOCK          = 64
 ! the fused form's launch by default: threads per threadgroup (one threadgroup per entry), the entry quantum the
 ! active count is rounded up to (one kernel object per rounded count), the partials per sum it writes (1: one
 ! thread adds the SIMD groups' sums; 0: one partial per SIMD group), compensated per-thread partials; the sweep's
@@ -927,15 +951,16 @@ logical,                 parameter :: CARTFT_FUSED_COMPENSATED = .true.
 integer,                 parameter :: CARTFT_FUSED_TG_GRID(3)  = [128, 256, 512]
 integer,                 parameter :: CARTFT_FUSED_QUANTA(3)   = [32, 64, 128]
 ! the tolerances of the calculator against the pose oracle (an error's measure is in the tester's header): the
-! largest error on seed 1 over both devices and both objectives at the default partials, frozen; seeds 2 and 3 are
-! judged at POLAR_ROW_FACTOR times each; the middle fixture's number folds its measures (the prediction's local one
-! included) into one. CUDA: measured on a CUDA device when the fused form's CUDA source first runs there (it is
-! judged by these numbers), recorded beside them
+! largest error on seed 1 over both devices and both objectives at the default partials, the host route included
+! (it is held to these numbers themselves on seed 1), frozen; seeds 2 and 3 are judged at POLAR_ROW_FACTOR times
+! each; the middle fixture's number folds its measures (the prediction's local one included) into one. CUDA:
+! measured on a CUDA device when the fused form's CUDA source first runs there (it is judged by these numbers),
+! recorded beside them
 real(real64),            parameter :: CARTFT_PRED_ERR          = 4.681636174e-06_real64
 real(real64),            parameter :: CARTFT_PRED_GLOBAL_ERR   = 4.540504890e-07_real64
-real(real64),            parameter :: CARTFT_OBJ_ERR           = 2.371977086e-07_real64
+real(real64),            parameter :: CARTFT_OBJ_ERR           = 2.718100659e-07_real64
 real(real64),            parameter :: CARTFT_GRAD_ERR          = 1.264699382e-07_real64
-real(real64),            parameter :: CARTFT_MAT_ERR           = 1.004261184e-06_real64
+real(real64),            parameter :: CARTFT_MAT_ERR           = 1.004509048e-06_real64
 real(real64),            parameter :: CARTFT_SCALE_ERR         = 8.670418551e-07_real64
 real(real64),            parameter :: CARTFT_N64_ERR           = 8.797353025e-06_real64
 real(real64),            parameter :: CARTFT_N64_GLOBAL_ERR    = 7.884616913e-07_real64
@@ -1089,7 +1114,7 @@ integer,      parameter :: CARTFT_ITERATION_LIMIT           = LM_ITERATION_LIMIT
 real(real64), parameter :: CARTFT_POSE_FLOOR_FACTOR         = 4._real64
 real(real64), parameter :: CARTFT_REC_ROT                   = 1.526873134e-07_real64
 real(real64), parameter :: CARTFT_REC_SHIFT                 = 2.637782925e-07_real64
-real(real64), parameter :: CARTFT_NOISY_ROT                 = 1.102257080e-07_real64
+real(real64), parameter :: CARTFT_NOISY_ROT                 = 1.259594049e-07_real64
 real(real64), parameter :: CARTFT_NOISY_SHIFT               = 2.673065556e-07_real64
 real(real64), parameter :: CARTFT_CEIL_REC                  = 1.e-5_real64
 ! the correlation's noise-free recovery: a fixed ceiling, not frozen (the owner's ruling): one minus a correlation
@@ -1111,6 +1136,10 @@ real(real64), parameter :: CARTFT_CEIL_NOISY                = 1.e-3_real64
 ! the resumable solve fed the oracle's terms against the oracle's own solve: final poses within this (radians and
 ! pixels; both are double precision, guessed)
 real(real64), parameter :: CARTFT_SOLVE_TOL                 = 1.e-10_real64
+! SIMPLE's stops of both continuous pose solves (simple_defs_cartft), relative to |f|: the predicted and the accepted
+! reduction; float32 objectives move the acceptance ratio by less than a tenth of its threshold above it. The
+! engine's defaults stay for its other clients
+real(real64), parameter :: CARTFT_LM_RELATIVE_TOL           = 3.e-5_real64
 
 ! SIMPLE's options of the engine: maxits, the stops, and per coordinate the scale of the damped system and whether
 ! the solve may move it
@@ -1166,6 +1195,13 @@ type :: sym
     real(real32), allocatable :: rmats(:,:,:)
 end type sym
 
+! the slabs of a host batch insertion, SIMPLE's arguments axis and slab_lo of insert_planes_slabs in one record: the
+! lattice index cut (2 or 3) and the slabs' first layers along it, slab_lo(nslabs + 1) one past the last
+type :: slab_layout
+    integer              :: axis = 0
+    integer, allocatable :: slab_lo(:)
+end type slab_layout
+
 ! SIMPLE's builder, for what calc_3Drec reads: the point group (pgrpsyms), the particles' orientations
 ! (spproj_field) and the stack of prepared planes that stands for reading and preparing the images (fpls)
 type :: builder
@@ -1189,10 +1225,13 @@ real(real32), parameter :: REC_DATA_TINY     = 1.e-10_real32
 real(real32), parameter :: REC_RHO_FLOOR     = 1.e-6_real32
 real(real32), parameter :: REC_ROT_TOL       = 1.e-5_real32
 integer,      parameter :: REC_GRAPH_TILE    = 50
-! the host route's batch insertion: the expanded lattice is cut along its last index into slabs of REC_SLAB_THICK
-! voxels, one owner each; a team of fewer than REC_SLAB_MIN_THR threads inserts plane by plane instead
-integer,      parameter :: REC_SLAB_THICK    = 8
-integer,      parameter :: REC_SLAB_MIN_THR  = 3
+! the host route's batch insertion, SIMPLE's rule under SIMPLE's names: the expanded lattice is cut along its second
+! or third index into min(n/3, REC_SLABS_PER_THR * team) slabs of equal thickness, one owner each; the batch takes
+! the plane by plane loop under a team of REC_SLAB_MIN_THR threads, and where the heaviest slab is estimated to hold
+! more than REC_SLAB_MAX_LOAD times a thread's share of the batch
+integer,      parameter :: REC_SLABS_PER_THR = 2
+real(real64), parameter :: REC_SLAB_MAX_LOAD = 1.5_real64
+integer,      parameter :: REC_SLAB_MIN_THR  = 2
 ! how a form computes a coordinate h r1 + k r2 in single precision (the insertion fixture's references): one fma of
 ! the second product onto the rounded first, or each product and the sum rounded once
 integer,      parameter :: FIXTURE_COORD_FMA = 1

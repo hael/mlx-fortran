@@ -413,8 +413,9 @@ contains
 
     ! the joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the rotation bounded
     ! to two cells either side of the seed, the first evaluation the seed's cost; a solve is valid when its costs are
-    ! finite, its point inside the limits and the disk, its cost not below -JOINT_NEG_COST_TOL, an improvement when the
-    ! cost fell materially and no coordinate is pinned to a bound; otherwise the seed is returned (irot = irot_in)
+    ! finite, its point inside the limits, its cost not below -JOINT_NEG_COST_TOL, an improvement when the cost fell
+    ! materially and neither a coordinate is pinned to a bound nor the shift to the disk's rim; otherwise the seed is
+    ! returned (irot = irot_in)
     function minimize_joint( self, irot, xy_in, sh_rot, rotind_frac, evaluation_valid, improved, initial_cost_out, &
             &irot_in, xsol, rotind_seed, disk_radius ) result(cxy)
         class(pftc_shsrch_grad), intent(inout)         :: self
@@ -532,7 +533,6 @@ contains
                 &coordinate_tol(1:ndim)) .and. all(real(self%x(1:ndim), real64) <= &
                 &real(self%limits(1:ndim, 2), real64) + coordinate_tol(1:ndim))
         endif
-        if( valid_coordinates ) valid_coordinates = shift_inside_disk(self%x(1:2), res%disk)
         valid_result = self%joint_initial_cost_valid .and. ieee_is_finite(initial_cost) .and. &
             &ieee_is_finite(final_cost) .and. valid_coordinates
         if( valid_result )then
@@ -556,6 +556,10 @@ contains
                     exit
                 endif
             end do
+        endif
+        ! the disk is a bound like the box's: a solution at or beyond its rim is valid and demoted to the seed
+        if( improved_result )then
+            if( shift_pinned_at_disk(self%x(1:2), res%disk, JOINT_BOUND_TOL) ) improved_result = .false.
         endif
         res%valid    = valid_result
         res%improved = improved_result
@@ -1106,19 +1110,17 @@ contains
         cost_to_score = real(exp(-max(0._real64, cost)), real32)
     end function cost_to_score
 
-    ! whether a shift lies in the disk of radius (no radius, or one not positive: always), allowing the rounding of a
-    ! single-precision rotation at the rim
-    pure logical function shift_inside_disk( xy, radius ) result(inside)
+    ! SIMPLE's test of a shift pinned by the disk of radius: within rel_tol of the diameter from its rim, or beyond
+    ! it, as a box bound pins a coordinate; no radius, or one not positive, pins nothing
+    pure logical function shift_pinned_at_disk( xy, radius, rel_tol ) result(pinned)
         real(real32),           intent(in) :: xy(2)
         real(real32), optional, intent(in) :: radius
-        real(real64) :: bound
-        inside = .true.
+        real(real64),           intent(in) :: rel_tol
+        pinned = .false.
         if( .not. present(radius) ) return
         if( radius <= 0._real32 ) return
-        bound  = real(radius, real64) * (1._real64 + 8._real64 * real(epsilon(1._real32), real64))
-        inside = all(ieee_is_finite(xy))
-        if( inside ) inside = sum(real(xy, real64)**2) <= bound**2
-    end function shift_inside_disk
+        pinned = sqrt(sum(real(xy, real64)**2)) > real(radius, real64) * (1._real64 - 2._real64 * rel_tol)
+    end function shift_pinned_at_disk
 
     ! SIMPLE's 2D rotation matrix of ang degrees, [[c, s], [-s, c]]
     pure subroutine rotmat2d( ang, mat )

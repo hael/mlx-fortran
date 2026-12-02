@@ -5,7 +5,9 @@
 ! both devices against explicit matrices; the named-only one (n = 32) against the oracle's matrix-free products.
 ! Each inexact gate has a tolerance in RECON_PCG_TOLERANCES: while it is not frozen, only seed 1 runs, against the
 ! ceiling, and the errors printed are its calibration. The host backend (a fixture with l_host set) is held to the
-! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test.
+! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test. The host
+! backend's accumulation of the fixture's planes is held to the oracle's lattice, its batch walk to its per-particle
+! loop word for word, and an accumulated half to the oracle's solve.
 module mlxf_toy_reconstructor_pcg_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
@@ -13,14 +15,16 @@ use mlxf,                       only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx
                                       mlx_active_memory, mlx_synchronize
 use mlxf_test_defs,             only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
                                       RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
-                                      RECON_PCG_TOLERANCES, FFTW_MISSING, parameters
+                                      RECON_PCG_TOLERANCES, FFTW_MISSING, parameters, fplane_type, ori, sym, &
+                                      recon_fixture_plane
 use mlxf_test_fftw,             only: fftw_available
 use mlxf_toy_device_work,       only: device_work
 use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
-use mlxf_oracle_recon_fixture,  only: oracle_recon_fixture_accum
+use mlxf_oracle_recon_fixture,  only: oracle_recon_fixture_accum, oracle_recon_fixture_plane, &
+                                      oracle_recon_fixture_nplanes
 use mlxf_oracle_recon_pcg,      only: oracle_recon_problem, oracle_recon_dense_matrices, &
-                                      oracle_recon_reference_spectrum
-use mlxf_oracle_gridding,       only: oracle_grid_envelope, oracle_grid_reciprocal
+                                      oracle_recon_reference_spectrum, oracle_recon_lattice
+use mlxf_oracle_gridding,       only: oracle_grid_envelope, oracle_grid_reciprocal, oracle_grid_plane
 use mlxf_test_utils,            only: assert_true, device_name, test_devices, family_seeds, seeded_uniform, bits_equal
 use mlxf_test_reduce,           only: nan_maxval, nan_max
 implicit none
@@ -29,23 +33,33 @@ public :: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests
 
 ! the unit vectors of the explicit operator built before one evaluation; the lifecycle's cycles; the fixed vectors
 ! of the named-only fixture
-integer, parameter :: NCOLS       = 64
-integer, parameter :: NCYCLES     = 100
-integer, parameter :: NVEC_N32    = 8
+integer, parameter :: NCOLS        = 64
+integer, parameter :: NCYCLES      = 100
+integer, parameter :: NVEC_N32     = 8
 ! the gates of the operator, and those of the solve, in RECON_PCG_TOLERANCES
-integer, parameter :: NOP_GATES   = 9
-integer, parameter :: SOLVE_FIRST = 10
-integer, parameter :: SOLVE_LAST  = 16
+integer, parameter :: NOP_GATES    = 9
+integer, parameter :: SOLVE_FIRST  = 10
+integer, parameter :: SOLVE_LAST   = 16
 ! the second team of the host backend's comparison of teams
-integer, parameter :: NTEAM       = 4
+integer, parameter :: NTEAM        = 4
+! the accumulation: the gate's index in RECON_PCG_TOLERANCES, the boxes held to the oracle (the first the
+! calibration's), the box of the walk's checks, the teams of the walk's checks, the particle the batch is cut after
+integer, parameter :: ACC_GATE     = 17
+integer, parameter :: ACC_BOXES(3) = [8, 16, 32]
+integer, parameter :: ACC_WALK_BOX = 16
+integer, parameter :: ACC_TEAMS(4) = [1, 2, 4, 16]
+integer, parameter :: ACC_CUT      = 7
 
-! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened);
-! l_host: the reconstructors of this fixture are made on the host backend
+! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened), and
+! the variates of its planes; l_host: the reconstructors of this fixture are made on the host backend; l_accum: they
+! accumulate the planes themselves (host backend), and the oracle's accumulators are its own in double precision
 type :: recon_fixture
     integer                      :: n    = 0
     integer                      :: seed = 0
     logical                      :: l_host = .false.
+    logical                      :: l_accum = .false.
     real(real64)                 :: mskrad = 0._real64
+    real(real64),    allocatable :: u(:)
     complex(real32), allocatable :: b32(:,:,:)
     real(real32),    allocatable :: d32(:,:,:)
     complex(real64), allocatable :: b64(:,:,:)
@@ -86,6 +100,14 @@ interface
         type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
     end subroutine assemble
+
+    ! the toy's inputs of the fixture's planes: their orientations (rotation, weight) and prepared planes (the
+    ! transfer times the sample, t exp(-i phi) y, and the squared transfer t**2, on the half k <= 0 of the disc)
+    module subroutine accum_inputs( fx, os, planes )
+        type(recon_fixture),            intent(in)  :: fx
+        type(ori),         allocatable, intent(out) :: os(:)
+        type(fplane_type), allocatable, intent(out) :: planes(:)
+    end subroutine accum_inputs
 
     module function fixed_volume( n, k ) result(v)
         integer, intent(in) :: n, k
@@ -140,7 +162,7 @@ contains
     subroutine run_all_reconstructor_pcg_tests
         integer, allocatable :: devs(:), seeds(:)
         type(recon_fixture)  :: fx
-        integer              :: is, id
+        integer              :: is, id, ib
         write(*,'(a)') '**** running all reconstructor_pcg tests ****'
         call test_devices(devs)
         seeds = family_seeds()
@@ -158,6 +180,7 @@ contains
             call test_repeatability(fx)
             call test_history_controls(fx)
             call test_host_forms(fx)
+            call test_accum_refused
         end do
         if( .not. fftw_available() )then
             call test_host_refused(fx)
@@ -172,6 +195,20 @@ contains
         call test_repeatability(fx)
         call test_history_controls(fx)
         call test_host_backend(fx)
+        ! the accumulation: the oracle at the calibration's box and seed until the gate is frozen, then every box and
+        ! seed; the walk against the loop; an accumulated half through the solve
+        do ib = 1, size(ACC_BOXES)
+            do is = 1, size(seeds)
+                if( any(judged_seeds(ACC_GATE, ACC_GATE) == seeds(is)) .and. (ib == 1 .or. &
+                    &RECON_PCG_TOLERANCES(ACC_GATE)%frozen > 0._real64) ) call test_accum_oracle(ACC_BOXES(ib), seeds(is))
+            end do
+        end do
+        call test_accum_walk(ACC_WALK_BOX)
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
+            call accum_fixture(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
+        end do
     end subroutine run_all_reconstructor_pcg_tests
 
     ! the named-only fixture: n = 32 against the oracle's matrix-free products, on every device
@@ -219,6 +256,8 @@ contains
         fx%mskrad = mskrad
         allocate(fx%b64(n+1, 2*n, 2*n), fx%d64(n+1, 2*n, 2*n))
         u = seeded_uniform(3 * RECON_PCG_PLANES_PER_N * n + 3, seed)
+        fx%u       = u
+        fx%l_accum = .false.
         call oracle_recon_fixture_accum(n, u, fx%b64, fx%d64)
         fx%b32 = cmplx(real(fx%b64, real32), real(aimag(fx%b64), real32), real32)
         fx%d32 = real(fx%d64, real32)
@@ -551,7 +590,9 @@ contains
         type(reconstructor_pcg)         :: rec
         class(device_work), allocatable :: op
         real(real32)                    :: u(fx%n, fx%n, fx%n), pu(fx%n, fx%n, fx%n)
+        real(real32)                    :: v(fx%n, fx%n, fx%n)
         real(real32),       allocatable :: y(:,:,:), supp(:,:,:), x1(:,:,:), x2(:,:,:)
+        real(real64)                    :: d1, d4, dref
         integer                         :: nthr0
         write(*,'(a)') 'test_host_backend'
         u = fixed_volume(fx%n, 7)
@@ -578,8 +619,18 @@ contains
         call assert_true(.not. allocated(op) .and. index(rec%message(), 'get_pcg_operator: refused: the host backend '// &
             'has no operator on device vectors') > 0, 'the host backend hands out no operator on device vectors: '// &
             rec%message())
-        call rec%kill()
+        v     = fixed_volume(fx%n, 8)
         nthr0 = omp_get_max_threads()
+        call omp_set_num_threads(1)
+        d1 = rec%dot_real_volume(u, v)
+        call omp_set_num_threads(NTEAM)
+        d4 = rec%dot_real_volume(u, v)
+        call omp_set_num_threads(nthr0)
+        dref = line_dot(u, v)
+        call assert_true(bits_equal(d1, dref) .and. bits_equal(d4, dref) .and. abs(dref) > 0._real64, &
+            'reconstructor_pcg%dot_real_volume on the host backend is SIMPLE''s line sums (float32 along the first '// &
+            'dimension, added in double in line order), bit for bit, under a team of one and of four threads')
+        call rec%kill()
         call omp_set_num_threads(1)
         call team_map(fx, x1)
         call omp_set_num_threads(NTEAM)
@@ -588,6 +639,24 @@ contains
         call assert_true(same_volume(x1, x2) .and. nan_maxval(abs(x1)) > 0._real32, 'the host backend''s map of five '// &
             'iterations is the same bit for bit under a team of one and of four threads')
     end subroutine test_host_backend
+
+    ! a . b as SIMPLE's dot_real_volume sums it: each line of the first dimension in float32 in index order, the
+    ! line sums added in double in line order
+    pure real(real64) function line_dot( a, b ) result(d)
+        real(real32), intent(in) :: a(:,:,:), b(:,:,:)
+        real(real32) :: s
+        integer      :: i, j, k
+        d = 0._real64
+        do k = 1, size(a, 3)
+            do j = 1, size(a, 2)
+                s = 0._real32
+                do i = 1, size(a, 1)
+                    s = s + a(i, j, k) * b(i, j, k)
+                end do
+                d = d + real(s, real64)
+            end do
+        end do
+    end function line_dot
 
     ! the shipped map of five fixed iterations from zero, the reconstructor made, assembled and killed under the
     ! team in force, with as many threads asked of its transforms
@@ -624,6 +693,284 @@ contains
         if( any(shape(y) /= shape(ref)) ) return
         same_volume = all(bits_equal(y, ref))
     end function same_volume
+
+    ! ---- the accumulation on the host backend -------------------------------------------------------------
+
+    ! the fixture made to accumulate its planes on the host backend, the oracle given its own double accumulators
+    subroutine accum_fixture( fx )
+        type(recon_fixture), intent(inout) :: fx
+        fx%l_host  = .true.
+        fx%l_accum = .true.
+        call oracle_recon_fixture_accum(fx%n, fx%u, fx%b64, fx%d64)
+    end subroutine accum_fixture
+
+    ! the per-particle loop's accumulators of the fixture's planes (box n, seed) against the reconstruction oracle's
+    ! lattice fed the same planes: the packed numerator's and density's largest difference over the reference's
+    ! largest magnitude, within the accumulators' gate
+    subroutine test_accum_oracle( n, seed )
+        integer, intent(in) :: n, seed
+        type(recon_fixture)            :: fx
+        type(reconstructor_pcg)        :: rec
+        type(oracle_recon_lattice)     :: lat
+        type(oracle_grid_plane)        :: plane
+        type(recon_fixture_plane)      :: pl
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: b(:,:,:)
+        real(real32),      allocatable :: d(:,:,:)
+        complex(real64),   allocatable :: bp(:,:,:), bo(:,:,:)
+        real(real64),      allocatable :: dp(:,:,:), dor(:,:,:), s2(:,:)
+        real(real64)                   :: e
+        integer                        :: j
+        write(*,'(a,i0,a,i0)') 'test_accum_oracle n=', n, ' seed=', seed
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, seed, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        call rec%new(n, params=parameters(l_mlx=.false.))
+        call rec%prep_particles(os, weights=os(:)%w)
+        call rec%begin_accum()
+        call rec%accumulate_batch(planes, size(planes), 1, nranges=0)
+        call rec%get_raw_accum(b, d)
+        call assert_true(len(rec%message()) == 0, 'reconstructor_pcg accumulates the fixture''s planes: '//rec%message())
+        call rec%kill()
+        call pack_half(b, d, n, bp, dp)
+        allocate(s2(n + 1, n + 1), source=1._real64)
+        call lat%new(n)
+        call plane%new(1, n)
+        do j = 1, oracle_recon_fixture_nplanes(fx%u)
+            call oracle_recon_fixture_plane(n, fx%u, j, pl)
+            call plane%set_data(pl%y, pl%t, s2)
+            call plane%set_pose(pl%rot, pl%omega, pl%sh)
+            call lat%insert(plane)
+        end do
+        bo  = lat%packed_numerator()
+        dor = lat%packed_density()
+        call plane%kill()
+        call lat%kill()
+        e = huge(1._real64)
+        if( all(shape(bp) == shape(bo)) ) e = nan_max(nan_maxval(abs(bp - bo)) / nan_maxval(abs(bo)), &
+            &nan_maxval(abs(dp - dor)) / nan_maxval(abs(dor)))
+        call report('accumulators', fx, e, tol('accumulators'))
+        call assert_true(e <= tol('accumulators'), 'the per-particle loop''s packed accumulators agree with the '// &
+            &'reconstruction oracle''s lattice fed the same planes')
+    end subroutine test_accum_oracle
+
+    ! the full-range accumulators b, d (bounds -n .. n, -n .. n - 1, -n .. n - 1 of the padded lattice of 2 n) packed
+    ! as the oracle packs: h = 0 .. n first, the Nyquist mate h = n read at -n, k and m by 1 + modulo(k, 2 n)
+    subroutine pack_half( b, d, n, bp, dp )
+        integer,                      intent(in)  :: n
+        complex(real32),              intent(in)  :: b(-n:, -n:, -n:)
+        real(real32),                 intent(in)  :: d(-n:, -n:, -n:)
+        complex(real64), allocatable, intent(out) :: bp(:,:,:)
+        real(real64),    allocatable, intent(out) :: dp(:,:,:)
+        integer :: h, k, m, hh
+        allocate(bp(n + 1, 2 * n, 2 * n), dp(n + 1, 2 * n, 2 * n))
+        do m = -n, n - 1
+            do k = -n, n - 1
+                do h = 0, n
+                    hh = h
+                    if( h == n ) hh = -n
+                    bp(h + 1, 1 + modulo(k, 2 * n), 1 + modulo(m, 2 * n)) = cmplx(b(hh, k, m), kind=real64)
+                    dp(h + 1, 1 + modulo(k, 2 * n), 1 + modulo(m, 2 * n)) = real(d(hh, k, m), real64)
+                end do
+            end do
+        end do
+    end subroutine pack_half
+
+    ! SIMPLE's cases of the batch walk on the fixture's planes at box n (seed 1), the point groups c1 and d2: every
+    ! case gives the per-particle loop's accumulators of one thread word for word, at the teams of ACC_TEAMS; the
+    ! loop itself at each team; forced ranges along both indices (one range, three equal ones, one-layer ranges, two
+    ! unequal layouts) with chunks of 1, 3, 7 and all particles; the rule with its own range count and with three;
+    ! the batch given in two calls. The batch in reverse order differs; the walk's refusals
+    subroutine test_accum_walk( n )
+        integer, intent(in) :: n
+        type(recon_fixture)            :: fx
+        type(reconstructor_pcg)        :: rec
+        type(sym)                      :: se
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: bref(:,:,:), b(:,:,:)
+        real(real32),      allocatable :: dref(:,:,:), d(:,:,:)
+        integer,           allocatable :: bounds(:)
+        character(len=96)              :: label
+        integer                        :: ipg, it, idx, il, np, nl, lo, nru, idxu, nthr0, chunks(4)
+        write(*,'(a,i0)') 'test_accum_walk n=', n
+        nthr0 = omp_get_max_threads()
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        np     = size(planes)
+        chunks = [1, 3, ACC_CUT, np]
+        do ipg = 1, 2
+            se = point_group(ipg)
+            call omp_set_num_threads(1)
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_batch(planes, np, 1, nranges=0)
+            call rec%get_raw_accum(bref, dref)
+            nl = rec%wlims(2) - rec%wlims(1) + 1
+            lo = rec%wlims(1)
+            call rec%kill()
+            do it = 1, size(ACC_TEAMS)
+                call omp_set_num_threads(ACC_TEAMS(it))
+                write(label,'(a,i0,a,i0)') 'point group ', ipg, ', team ', ACC_TEAMS(it)
+                call accum_run(fx, os, se, rec)
+                call rec%accumulate_batch(planes, np, 1, nranges=0)
+                call rec%get_raw_accum(b, d)
+                call rec%kill()
+                call assert_true(same_accum(b, d, bref, dref), 'the per-particle loop has the bytes of one thread ('// &
+                    &trim(label)//')')
+                do idx = 2, 3
+                    do il = 1, 5
+                        select case( il )
+                            case( 1 )
+                                bounds = [lo, lo + nl]
+                            case( 2 )
+                                bounds = equal_ranges(lo, nl, 3)
+                            case( 3 )
+                                bounds = equal_ranges(lo, nl, nl)
+                            case( 4 )
+                                bounds = [lo, lo + 1, lo + nl - 1, lo + nl]
+                            case default
+                                bounds = [lo, lo + nl / 2 - 1, lo + nl / 2, lo + nl / 2 + 1, lo + nl]
+                        end select
+                        call accum_run(fx, os, se, rec)
+                        call rec%accumulate_walk(planes, np, 1, idx_force=idx, bounds_force=bounds, &
+                            &chunk_max=chunks(1 + modulo(il - 1, 4)))
+                        call rec%get_raw_accum(b, d)
+                        call assert_true(same_accum(b, d, bref, dref) .and. len(rec%message()) == 0, 'the walk over '// &
+                            &'forced ranges has the loop''s bytes ('//trim(label)//', index '//int_str(idx)//', layout '// &
+                            &int_str(il)//'): '//rec%message())
+                        call rec%kill()
+                    end do
+                end do
+                do il = 0, 3, 3
+                    call accum_run(fx, os, se, rec)
+                    if( il == 0 )then
+                        call rec%accumulate_batch(planes, np, 1, ranges_used=nru, index_used=idxu)
+                    else
+                        call rec%accumulate_batch(planes, np, 1, nranges=il, ranges_used=nru, index_used=idxu)
+                    endif
+                    call rec%get_raw_accum(b, d)
+                    call rec%kill()
+                    call assert_true(same_accum(b, d, bref, dref) .and. nru >= 1 .and. (idxu == 2 .or. idxu == 3), &
+                        &'the walk by its rule has the loop''s bytes ('//trim(label)//', '//int_str(nru)//' ranges on '// &
+                        &'index '//int_str(idxu)//')')
+                end do
+                call accum_run(fx, os, se, rec)
+                call rec%accumulate_batch(planes(1:ACC_CUT), ACC_CUT, 1)
+                call rec%accumulate_batch(planes(ACC_CUT + 1:), np - ACC_CUT, ACC_CUT + 1)
+                call rec%get_raw_accum(b, d)
+                call rec%kill()
+                call assert_true(same_accum(b, d, bref, dref), 'the batch given in two calls has the loop''s bytes ('// &
+                    &trim(label)//')')
+            end do
+            ! the planted control: the batch in reverse order
+            call omp_set_num_threads(NTEAM)
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_walk(planes(np:1:-1), np, 1, idx_force=3, bounds_force=equal_ranges(lo, nl, 4))
+            call rec%get_raw_accum(b, d)
+            call rec%kill()
+            call assert_true(.not. same_accum(b, d, bref, dref), 'the walk of the batch in reverse order does not have '// &
+                &'the loop''s bytes (the check sees the order; point group '//int_str(ipg)//')')
+        end do
+        call omp_set_num_threads(nthr0)
+        ! the refusals
+        call rec%new(n, params=parameters(l_mlx=.false.))
+        call rec%accumulate_batch(planes, np, 1)
+        call assert_true(index(rec%message(), 'begin_accum has not been called') > 0, 'the host backend accumulates '// &
+            &'nothing before begin_accum: '//rec%message())
+        call rec%get_raw_accum(b, d)
+        call assert_true(size(b) == 0 .and. index(rec%message(), 'no accumulators are open') > 0, 'get_raw_accum '// &
+            &'refuses without open accumulators: '//rec%message())
+        call rec%prep_particles(os, weights=os(:)%w)
+        call rec%begin_accum()
+        call rec%accumulate_batch(planes, np, 2)
+        call assert_true(index(rec%message(), 'outside the particles') > 0, 'the batch must lie inside the '// &
+            &'particles of prep_particles: '//rec%message())
+        call rec%accumulate_walk(planes, np, 1, idx_force=3, bounds_force=[lo + 1, lo + nl])
+        call assert_true(index(rec%message(), 'do not cover the lattice') > 0, 'forced ranges cover the lattice: '// &
+            &rec%message())
+        call rec%accumulate_walk(planes, np, 1, idx_force=1, bounds_force=[lo, lo + nl])
+        call assert_true(index(rec%message(), 'the second or the third') > 0, 'the range index is the second or the '// &
+            &'third: '//rec%message())
+        call rec%get_raw_accum(b, d)
+        call assert_true(size(b) > 0 .and. all(abs(b) <= 0._real32) .and. all(abs(d) <= 0._real32), 'refused '// &
+            &'batches add nothing')
+        call rec%kill()
+    end subroutine test_accum_walk
+
+    ! a host reconstructor of the fixture's box with its particles and point group, its accumulators open
+    subroutine accum_run( fx, os, se, rec )
+        type(recon_fixture),     intent(in)    :: fx
+        type(ori),               intent(in)    :: os(:)
+        type(sym),               intent(in)    :: se
+        type(reconstructor_pcg), intent(inout) :: rec
+        call rec%new(fx%n, params=parameters(l_mlx=.false.))
+        call rec%set_sym(se)
+        call rec%prep_particles(os, weights=os(:)%w)
+        call rec%begin_accum()
+    end subroutine accum_run
+
+    ! the point groups of the walk's checks: c1 (1) and d2 (2)
+    function point_group( ipg ) result(se)
+        integer, intent(in) :: ipg
+        type(sym) :: se
+        integer   :: g
+        se%nsym = merge(1, 4, ipg == 1)
+        allocate(se%rmats(3, 3, se%nsym), source=0._real32)
+        do g = 1, 3
+            se%rmats(g, g, 1) = 1._real32
+        end do
+        if( se%nsym == 1 ) return
+        se%rmats(:, :, 2) = reshape([1._real32, 0._real32, 0._real32, 0._real32, -1._real32, 0._real32, 0._real32, &
+            &0._real32, -1._real32], [3, 3])
+        se%rmats(:, :, 3) = reshape([-1._real32, 0._real32, 0._real32, 0._real32, 1._real32, 0._real32, 0._real32, &
+            &0._real32, -1._real32], [3, 3])
+        se%rmats(:, :, 4) = reshape([-1._real32, 0._real32, 0._real32, 0._real32, -1._real32, 0._real32, 0._real32, &
+            &0._real32, 1._real32], [3, 3])
+    end function point_group
+
+    ! nr ranges of equal thickness over the n layers from lo
+    pure function equal_ranges( lo, n, nr ) result(bounds)
+        integer, intent(in) :: lo, n, nr
+        integer :: bounds(nr + 1), i
+        do i = 1, nr + 1
+            bounds(i) = lo + ((i - 1) * n) / nr
+        end do
+    end function equal_ranges
+
+    ! whether two pairs of accumulators have the same shape and bytes
+    pure logical function same_accum( b, d, bref, dref )
+        complex(real32), intent(in) :: b(:,:,:), bref(:,:,:)
+        real(real32),    intent(in) :: d(:,:,:), dref(:,:,:)
+        same_accum = all(shape(b) == shape(bref)) .and. all(shape(d) == shape(dref))
+        if( same_accum ) same_accum = all(bits_equal(real(b), real(bref))) .and. all(bits_equal(aimag(b), aimag(bref)))
+        if( same_accum ) same_accum = all(bits_equal(d, dref))
+    end function same_accum
+
+    ! the MLX backend refuses the accumulation with its reason
+    subroutine test_accum_refused
+        type(reconstructor_pcg) :: rec
+        type(ori)               :: os(1)
+        write(*,'(a,a)') 'test_accum_refused ', device_name_now()
+        os(1)%rmat = reshape([1._real32, 0._real32, 0._real32, 0._real32, 1._real32, 0._real32, 0._real32, 0._real32, &
+            &1._real32], [3, 3])
+        call rec%new(RECON_PCG_N_SMALL)
+        call rec%prep_particles(os)
+        call rec%begin_accum()
+        call assert_true(index(rec%message(), 'begin_accum: refused: the accumulation is the host backend''s') > 0, &
+            &'the MLX backend refuses begin_accum with its reason: '//rec%message())
+        call rec%kill()
+    end subroutine test_accum_refused
+
+    ! a whole number as text
+    function int_str( i ) result(s)
+        integer, intent(in) :: i
+        character(len=:), allocatable :: s
+        character(len=16)             :: buf
+        write(buf, '(i0)') i
+        s = trim(buf)
+    end function int_str
 
     ! ---- the named-only fixture ----------------------------------------------------------------------------
 

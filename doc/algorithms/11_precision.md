@@ -3,7 +3,8 @@
 Apple GPUs have no float64. MLX refuses a float64 operation on the GPU, and its CPU device, which has float64,
 computes several float64 operations (`exp`, `sin`, `cos`, every FFT) in float32 anyway. A scientific code that
 moves to this GPU therefore computes in float32 and complex64, while the codes it replaces, SIMPLE among them,
-form some quantities in double on purpose: inner products, step sizes, optimizer decisions.
+form some quantities in double on purpose: inner products (since the catch-up with SIMPLE's later forms, often
+as float32 partial sums added in double, the form this page arrives at), step sizes, optimizer decisions.
 
 The approach of this repository rests on one observation. On unified memory the host's double precision is
 always at hand and costs only a copy of what it needs. So the work is split by what each quantity needs:
@@ -26,10 +27,12 @@ rounded once to float32, so the recipe cannot beat the products' own rounding; i
 **In the PCG solve** ([page 9](09_pcg_reconstruction.md)) every inner product a·b of two N³ volumes comes back
 as N² float32 line sums, each over the N products along one line (`sum(a * b, dim=1)`). The host adds the N²
 line sums in double. The step sizes α and β and the stopping tests are host doubles; α and β return to the
-device rounded once to float32, as SIMPLE applies its double scalars to its single-precision vectors.
+device rounded once to float32, as SIMPLE applies its double scalars to its single-precision vectors. SIMPLE's own
+host inner product has since taken the same shape, float32 products summed along each line and the line sums added
+in double, and the toy's host route has it (within 1.4e-8 of the double sum on the small fixture).
 
-Measured over 250 inner products of 50 iterations on the GPU, as the largest relative error against SIMPLE's own
-arithmetic (the host's double sum of double products, read through views of the device's vectors):
+Measured over 250 inner products of 50 iterations on the GPU, as the largest relative error against the double sum
+of double products (read through views of the device's vectors):
 
 | Form | N = 160 | N = 256 |
 | --- | --- | --- |
@@ -64,8 +67,11 @@ it is not (the matrix 5.2 times the best), because MLX's CPU `sum` is serial. Th
 path, therefore uses 32 partials, at no measurable cost (a batch of 1,500 took 0.553 s at P = 1 and at P = 32,
 0.563 s at 128). The fused kernel's tree gives one float32 total per sum within 1.5 times the best (for example
 1.234e-7 / 3.509e-7 / 5.244e-7 at P = 1 against 1.317e-7 / 3.510e-7 / 4.565e-7 at P = 8, Euclidean), so it sends
-one partial. SIMPLE's own stopping tests are relative reductions of 1e-6, about a hundred times above the tree's
-error.
+one partial. The two pose solves stop on relative reductions of 3e-5, SIMPLE's choice for them: near its engine's
+default of 1e-6 the float32 objectives moved the acceptance ratio by up to 0.42 against a double reference, and at
+3e-5 by a few hundredths. The host route sums as SIMPLE's CPU code does: float32 partials over blocks of 64 pixels,
+each block added in double, the centre pixel in double; its errors are of the device forms' size (the Euclidean
+objective at most 2.7e-7 on the small fixture).
 
 ## Recipe 2: constants in double on the host, rounded once
 
@@ -105,8 +111,11 @@ the fused kernels of pages 6 and 8 reduce by trees.
 - free where the kernel is bound by other work: 2.8 % in the polar tail, inside the equivalence band, so the
   tail's sum of weights and the pose kernel's per-thread partials are compensated;
 - 14 % where the sums are the kernel, for 50 to 90 times the accuracy: a choice for each tolerance;
-- nothing measurable in the polar shift maps: plain and compensated sums gave the same results to every
-  check's resolution.
+- in the polar shift maps' reductions, which are graphs rather than kernels, a pairwise tree of error-free sums
+  (each addition's error kept beside it and added once at the end) carries SIMPLE's compensated sums: on data whose
+  plain float32 sum loses its small terms it gives the exact sum inside a compiled graph on both devices. With the
+  shared energy removed before rounding and the width's moments taken about the mode, the maps' variance error
+  fell two to three times, to at most 2.4e-7.
 
 Kernels built through mlx-c run in MLX's safe math mode, which honours compensated sums instead of optimising them
 away, and where `metal::precise::exp`, `cos` and `sin` are within one unit of the correctly rounded value; plain
@@ -194,13 +203,15 @@ arithmetic (1.93e-6 to 5.35e-6). Even that second error peaks at the window's ed
 a weight about 14 times as much on each of three axes, so the ceilings of those checks are set at the float32 floor of
 the edge (2e-5 of a voxel's terms for most), not at a rounding of the sum alone.
 
-**Cancellation near an optimum.** The correlation objective is 1 minus a correlation, and near the optimum the
-correlation is close to 1. Its float32 error, about 1e-7, is the objective a pose 1e-4 rad from the minimum still
-has, so the solver stops on its reduction tests there. Measured on noise-free planted poses with the cumulative
-guard removed: the correlation ends 3e-6 to 1.4e-4 rad short on the CPU device and 3.2e-6 to 7.1e-5 rad on the GPU,
-where the oracle's double terms reach 1e-6. The Euclidean objective has no cancellation at zero residual and
-recovers poses to 8.6e-8 to 4.5e-7 rad. No partial-sum recipe helps, because the loss happens in the objective's
-definition, not in the sums; the correlation's recovery is judged at a fixed ceiling of 1e-3.
+**Cancellation near an optimum.** Written as 1 minus a correlation, the correlation objective cancels: near the
+optimum the correlation is close to 1, its float32 error, about 1e-7, is the objective a pose 1e-4 rad from the
+minimum still has, and the solver stopped on its reduction tests there (3e-6 to 1.4e-4 rad short on the CPU device
+and up to 8.6e-4 on the GPU). No partial-sum recipe helps, because the loss happens in the objective's definition,
+not in the sums. SIMPLE's residual form changes the definition instead: with model and observation at unit norm,
+one minus the correlation is half the power of their difference, a small sum of small terms at the optimum, with
+the two norms rounded once and corrected for in double. In that form the correlation recovers planted poses to
+2.7e-8 to 2.4e-7 on every route, as the Euclidean objective does (8.6e-8 to 4.5e-7 rad), which has no
+cancellation at zero residual. The correlation's recovery is still judged at its fixed ceiling of 1e-3.
 
 **A ridge below float32's resolution.** SIMPLE's PCG uses an absolute ridge of 1e-3, estimated (not measured) to lie
 far below what float32 resolves of the operator on the benchmark's data, so a residual target means nothing there; the solve is judged

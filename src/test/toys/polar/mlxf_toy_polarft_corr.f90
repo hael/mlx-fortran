@@ -108,7 +108,8 @@ contains
                     bw%ct(j) = conjg(acc)
                 end do
                 call pair_inverse(bw%out)
-                call euclid_dists_from_crvec(bw%out, self%wsqsums_ptcls(i) * real(2 * self%nrots, real64), bw%rot_dists)
+                call euclid_dists_from_crvec(self%nrots, bw%out, self%wsqsums_ptcls(i) * real(2 * self%nrots, real64), &
+                    &bw%rot_dists)
                 do irot = 1, self%nrots
                     vals(irot) = 0._real32
                     if( bw%rot_dists(irot) < POLAR_DIST_VALID ) vals(irot) = exp(-max(0._real32, bw%rot_dists(irot)))

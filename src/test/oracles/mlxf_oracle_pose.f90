@@ -8,6 +8,7 @@ module mlxf_oracle_pose
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan
 use mlxf_oracle_dft,  only: oracle_dft_3d, oracle_finite_or_inf
+use mlxf_test_defs,   only: CARTFT_LM_RELATIVE_TOL
 use mlxf_test_reduce, only: nan_maxval, nan_max
 implicit none
 
@@ -30,9 +31,9 @@ real(real64),             parameter :: SCALE_MAX        = 20._real64
 ! the solve: parameter scaling, the stops, the caps of a step, the acceptance ratios and the damping schedule
 real(real64),             parameter :: SOLVE_SC(5)      = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
 real(real64),             parameter :: GRAD_STOP        = 1.e-8_real64
-real(real64),             parameter :: PRED_STOP        = 1.e-6_real64
+real(real64),             parameter :: PRED_STOP        = CARTFT_LM_RELATIVE_TOL
 real(real64),             parameter :: STEP_STOP        = 1.e-8_real64
-real(real64),             parameter :: REL_STOP         = 1.e-6_real64
+real(real64),             parameter :: REL_STOP         = CARTFT_LM_RELATIVE_TOL
 real(real64),             parameter :: ROT_CAP          = 0.1_real64
 real(real64),             parameter :: SHIFT_CAP        = 1._real64
 real(real64),             parameter :: ACCEPT_RATIO     = 0.25_real64
@@ -1508,15 +1509,15 @@ contains
                 expected = .false.
                 actual   = 0._real64
                 if( ieee_is_nan(trace(7, it)) )then
-                    ! no trial: the predicted decrease is not positive, or it is below 1e-6 of the objective,
+                    ! no trial: the predicted decrease is not positive, or it is below PRED_STOP of the objective,
                     ! which ends the solve with status 2
                     if( trace(6, it) > 0._real64 )then
-                        if( .not. (trace(6, it) < 1.e-6_real64 * abs(held)) ) nbad = nbad + 1
+                        if( .not. (trace(6, it) < PRED_STOP * abs(held)) ) nbad = nbad + 1
                         if( it /= size(trace, 2) .or. status /= 2 ) nbad = nbad + 1
                     endif
                 else
                     ! a trial is not evaluated below the stop on the predicted decrease
-                    if( trace(6, it) < 1.e-6_real64 * abs(held) ) nbad = nbad + 1
+                    if( trace(6, it) < PRED_STOP * abs(held) ) nbad = nbad + 1
                     ! accepted when the decrease is positive and at least a quarter of the predicted one
                     actual = held - trace(7, it)
                     if( trace(6, it) > 0._real64 .and. actual > 0._real64 ) expected = actual / trace(6, it) >= 0.25_real64

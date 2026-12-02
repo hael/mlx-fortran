@@ -78,34 +78,39 @@ Box 160, 3 processes of 10 threads (`pcg`: one process of 30), seconds per pass:
 
 | Workflow, stage | CPU route | With the GPU | CPU / GPU | Flags |
 | --- | --- | --- | --- | --- |
-| `insert`: gathering the planes | 0.0085 | 0.0124 | 0.68 | weak scaling (not threaded) |
-| `insert`: inserting them | 0.208 | 0.290 | 0.72 | weak scaling (5.4) |
-| `insert`: compression, correction | 0.017 | 0.037 | 0.45 | weak scaling (not threaded) |
-| **`insert`, the whole pass** | **0.228** | **0.326** | **0.70** | |
-| `match`: memoizing the particles | 0.087 | 0.083 | 1.05 | weak scaling (3.4) |
-| `match`: filling the table | 6.884 | 0.351 | 19.6 |  |
-| **`match`, the whole pass** | **6.988** | **0.498** | **14.0** | |
+| `insert`: gathering the planes | 0.0077 | 0.0146 | 0.53 | weak scaling (not threaded) |
+| `insert`: inserting them | 0.221 | 0.302 | 0.73 | weak scaling (5.4) |
+| `insert`: compression, correction | 0.018 | 0.043 | 0.42 | weak scaling (not threaded) |
+| **`insert`, the whole pass** | **0.256** | **0.326** | **0.79** | |
+| `match`: memoizing the particles | 0.083 | 0.090 | 0.92 | weak scaling (3.4) |
+| `match`: filling the table | 7.496 | 0.437 | 17.2 |  |
+| **`match`, the whole pass** | **7.591** | **0.510** | **14.9** | |
 | `reproject`: padding and transforming | 0.058 | 0.056 | 1.03 | weak scaling (5.7) |
 | `reproject`: expanding | 0.011 | 0.018 | 0.59 |  |
 | `reproject`: the sections and their memoization | 0.734 | 0.063 | 11.6 | weak scaling (5.6); slow baseline (3.7 of the limit) |
 | **`reproject`, the whole pass** | **0.841** | **0.145** | **5.8** | both modes ran three times |
-| `pose`: preparing the reference | 0.055 | 0.038 | 1.45 |  |
-| `pose`: refining the particles | 5.795 | 1.119 | 5.2 |  |
-| **`pose`, the whole pass** | **5.843** | **1.163** | **5.0** | |
-| `pcg`: setting the accumulators | 0.0066 | 0.0060 | 1.09 | weak scaling (not threaded) |
-| `pcg`: the assembly | 0.130 | 0.111 | 1.17 | weak scaling (5.0) |
-| `pcg`: two iterations | 0.189 | 0.044 | 4.3 |  |
-| `pcg`: five iterations | 0.444 | 0.092 | 4.8 |  |
-| **`pcg`, the whole pass** | **0.769** | **0.250** | **3.1** | |
+| `pose`: preparing the reference | 0.055 | 0.034 | 1.62 |  |
+| `pose`: refining the particles | 4.782 | 1.017 | 4.7 |  |
+| **`pose`, the whole pass** | **4.840** | **1.071** | **4.5** | |
+| `pcg`: setting the accumulators | 0.0069 | 0.0054 | 1.28 | weak scaling (not threaded) |
+| `pcg`: the assembly | 0.134 | 0.106 | 1.26 | weak scaling (5.0) |
+| `pcg`: two iterations | 0.139 | 0.044 | 3.1 |  |
+| `pcg`: five iterations | 0.332 | 0.092 | 3.6 |  |
+| **`pcg`, the whole pass** | **0.614** | **0.253** | **2.4** | |
 
-The two runs of a mode differed by 0.03 % to 2.2 %, except `reproject`'s (2.8 % on the CPU route, 4.2 % with the
-GPU, over three runs each). In `reproject` the CPU route memoizes the references as it sets them, inside the
+The rows of `insert`, `match`, `pose` and `pcg` were measured again after the toys took SIMPLE's later forms (the
+insertion's slab rule, the PCG's inner product, the polar host rows' arithmetic, the pose solve's sums and stops);
+their two runs of a mode differed by 0.06 % to 2.8 % (`insert` with the GPU). The flags are those of the first
+measurement, whose one-thread runs were not repeated. `reproject`'s rows are the first measurement's (its code did
+not change); its two runs of a mode differed by 2.8 % on the CPU route and 4.2 % with the GPU, over three runs
+each. In `reproject` the CPU route memoizes the references as it sets them, inside the
 sections' stage, and the GPU route in a stage of its own (0.053 s); the row adds the two. The sections alone take
 0.010 s with the GPU.
 
 At the `small` sizes, for a 16 GB Mac (box 64; `insert` 12,000 planes; `match` 18,000 particles against 1,000
 references per half on rings of 144 rotations, shells 2 to 25; `reproject` 2,000 directions; `pose` batches as
-above, shells 2 to 25; `pcg` 24 half maps on the padded grid of 128³), measured on the same machine and setting:
+above, shells 2 to 25; `pcg` 24 half maps on the padded grid of 128³), measured on the same machine and setting
+(the first measurement; these sizes were not timed again):
 
 | Workflow, the whole pass | CPU route | With the GPU | CPU / GPU |
 | --- | --- | --- | --- |
@@ -119,13 +124,15 @@ The same 30 threads cut differently, at box 160, CPU route / with the GPU / rati
 
 | Workflow | 1 process of 30 threads | 3 of 10 | 6 of 5 |
 | --- | --- | --- | --- |
-| `insert` | 0.497 / 0.412 / 1.21 | 0.228 / 0.326 / 0.70 | 0.224 / 0.337 / 0.67 |
-| `match` | 7.13 / 0.704 / 10.1 | 6.99 / 0.498 / 14.0 | 7.02 / 0.492 / 14.3 |
+| `insert` | 0.313 / 0.410 / 0.76 | 0.256 / 0.326 / 0.79 | 0.224 / 0.337 / 0.67 |
+| `match` | 7.74 / 0.682 / 11.3 | 7.59 / 0.510 / 14.9 | 7.02 / 0.492 / 14.3 |
 | `reproject` | 0.361 / 0.0673 / 5.4 | 0.841 / 0.145 / 5.8 | 1.554 / 0.277 / 5.6 |
-| `pose` | 5.63 / 1.83 / 3.1 | 5.84 / 1.16 / 5.0 | 5.98 / 1.04 / 5.8 |
-| `pcg` | 0.769 / 0.250 / 3.1 | the same run | the same run |
+| `pose` | 4.51 / 1.69 / 2.7 | 4.84 / 1.07 / 4.5 | 5.98 / 1.04 / 5.8 |
+| `pcg` | 0.614 / 0.253 / 2.4 | the same run | the same run |
 
-`insert` and `match` do the same work in the three columns, and so does `pose` (30,000 particles). Every process of
+`insert` and `match` do the same work in the three columns, and so does `pose` (30,000 particles). The columns of
+one and three processes for `insert`, `match`, `pose` and `pcg` are the second measurement; the six-process column
+and `reproject`'s row are the first. Every process of
 `reproject` prepares the whole state, so its columns hold one, three and six preparations at once. With six
 processes the GPU's first run of `match` took 0.699 s and the next two 0.492 and 0.489 s; the table has the median.
 
@@ -188,19 +195,23 @@ the shift solve's graph and fused forms, 32 for the joint solve, 16 and 64 for t
 
 ## What it means
 
-**Filling the table gains most.** With the GPU the dense table fills 20 times faster at three processes, and the
-whole pass 14 times, now that both modes memoize the particles with FFTW as SIMPLE does (the toy's direct
+**Filling the table gains most.** With the GPU the dense table fills 17 times faster at three processes, and the
+whole pass 15 times (20 and 14 before the CPU route's rows took SIMPLE's single-precision distances and draw, which
+made its fill 9 % slower), now that both modes memoize the particles with FFTW as SIMPLE does (the toy's direct
 transform took a second a pass before, in both modes, and held the pass to 5.6 times). The CPU route's fill is a sound baseline: ten
 threads make it 9.5 times faster than one, and it costs 12 to 14 thread-microseconds per pair, under the limit of
 15 (three times the recorded 5). The memoization scales only 3.4 times, on a stage of 1 % of the CPU pass. With the GPU the
-fill is still 80 % of the pass and the memoization, host work in both modes, 19 %: the next thing to gain from is
+fill is still 86 % of the pass and the memoization, host work in both modes, 18 %: the next thing to gain from is
 the fill's share of the one GPU, which three processes divide.
 
-**Pose refinement gains five times, more with more processes.** The CPU route refines 5,100 particles a second on
-three processes of ten threads, the GPU 26,100. The CPU route is not a weak baseline by its scaling: one process's ten threads refine 7.8 times as many
+**Pose refinement gains four and a half times, more with more processes.** The CPU route refines 6,200 particles a
+second on three processes of ten threads, the GPU 28,200 (5,100 and 26,100 before both solves took SIMPLE's stops at
+3e-5 of the objective, which end them a pass or two sooner, and the CPU route SIMPLE's float32 sums). The CPU route
+is not a weak baseline by its scaling: one process's ten threads refine 7.8 times as many
 particles a second as one thread. With the GPU nearly all of the pass is still the
-refinement, and it depends on how the threads are cut: one process of 30 threads takes 1.83 s for the 30,000
-particles, three processes 1.16 s and six 1.04 s. The likely reason, not measured apart, is that each process
+refinement, and it depends on how the threads are cut: one process of 30 threads takes 1.69 s for the 30,000
+particles, three processes 1.07 s (six took 1.04 s in the first measurement). The likely reason, not measured
+apart, is that each process
 drives its batches' solves from one thread between the kernel's launches, so more processes keep the GPU busier.
 At box 64 the gain is 2.4 times. These times are with the fused kernel as it is now, 256 threads per particle and
 pose by default and no fused multiply-add ([page 8](08_pose_refinement.md)); before those two changes, with 512
@@ -219,19 +230,23 @@ and past ten threads the machine's twenty slower cores join its ten fastest. The
 the GPU: when the workflow was run again in a later session the same code took 0.665 s on the CPU route and 0.150 s
 with the GPU, 4.4 times, and the reason for the CPU route's difference from the table is not known.
 
-**The reconstruction's solve gains four to five times, its assembly nothing.** Two and five iterations run 4.3 and
-4.8 times faster with the GPU against FFTW's threaded transforms on 30 threads. The assembly is host work on both
-routes (1.2 times), and with the GPU it becomes 44 % of the pass: it is the next bottleneck. The CPU solves are a sound baseline by their scaling (6.7 and 6.9 times on ten threads); the
+**The reconstruction's solve gains three to four times, its assembly little.** Two and five iterations run 3.1 and
+3.6 times faster with the GPU against FFTW's threaded transforms on 30 threads (4.3 and 4.8 before the CPU route's
+inner product became SIMPLE's float32 line sums, which made its iterations a quarter faster). The assembly is host
+work on both routes (1.3 times), and with the GPU it becomes 42 % of the pass: it is the next bottleneck. The CPU
+solves are a sound baseline by their scaling (6.7 and 6.9 times on ten threads); the
 assembly is flagged (5.0), because the density's statistics and its divisions are not threaded. Two and
 five iterations are a cost, not a converged map: the residual after five is 0.0045 of the right-hand side.
 
-**The insertion does not gain from the GPU when the processes share it.** Three processes of ten threads insert
-26,000 plane copies a second on the CPU route, by slabs of the volume with one owner each
-([page 7](07_projection_and_insertion.md)); the one GPU they share inserts 18,000, so the pass is 1.4 times faster
-without the GPU, and more so at six processes and at box 64. One process with the GPU to itself is 1.2 times
-faster than its 30 threads. The two routes give the same sum bit for bit, so which one inserts is a question of
+**The insertion does not gain from the GPU.** Three processes of ten threads insert 24,600 plane copies a second
+on the CPU route, by slabs of the volume with one owner each under SIMPLE's slab rule
+([page 7](07_projection_and_insertion.md)); the one GPU they share inserts 19,300, so the pass is 1.3 times faster
+without the GPU, and more so at six processes and at box 64. One process of 30 threads, whose batches now take 55
+slabs each, is 1.3 times faster than the same process with the GPU to itself (the first measurement had the GPU
+1.2 times faster than 30 threads under the toy's earlier rule). The two routes give the same sum bit for bit, so
+which one inserts is a question of
 speed alone. The CPU route's insertion is flagged for its scaling (ten threads are 5.4 times faster
-than one thread of the plane by plane loop) but not for its cost: 0.8 thread-milliseconds per plane copy, under a
+than one thread of the plane by plane loop) but not for its cost: 0.85 thread-milliseconds per plane copy, under a
 tenth of the limit of 9.
 
 **At 2D sizes the GPU gains less, and more with more processes.** Against a bank of 100 to 500 classes the GPU
@@ -253,8 +268,8 @@ The CPU route is the toy's, written after SIMPLE's loops in single precision; it
 page is SIMPLE's. Where a flag marks a stage, the ratio beside it flatters the GPU by as much as the baseline is
 weak. The table is for the M5 Ultra at the built-in sizes; a smaller machine gets the `small` sizes (box 64), which
 change the shares. The ratio is capacity added to a number of processes and threads; the third table shows how it
-moves when the same threads are cut differently. The insertion's batch loop over slabs is the toy's: SIMPLE inserts
-plane by plane, and its insertion was not measured. The workflows are stages, not a job: an iteration that chains
+moves when the same threads are cut differently. The insertion's batch entry over slabs and its slab rule are
+SIMPLE's; SIMPLE's own insertion was not measured here. The workflows are stages, not a job: an iteration that chains
 reprojection, matching, insertion and the solve would weigh them as a job does, and was not run.
 
 The workflows: [`src/test/bench/mlxf_bench_workflow.f90`](../../src/test/bench/mlxf_bench_workflow.f90) and its

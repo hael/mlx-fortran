@@ -16,6 +16,7 @@ use mlxf_oracle_recon_pcg,   only: oracle_recon_support_index, oracle_recon_symm
 use mlxf_oracle_pcg,         only: oracle_pcg_cholesky
 implicit none
 
+real(real64), parameter :: TWOPI              = 2._real64 * acos(-1._real64)
 ! SIMPLE's engine rules (E) and production's iterations (F2, F5); rule T's iterations; the residual floor's samples
 real(real64), parameter :: RTOL_E             = 1.e-4_real64
 real(real64), parameter :: XTOL_E             = 1.5e-2_real64
@@ -89,16 +90,66 @@ contains
         end do
     end function tol
 
-    ! the toy's assembly of a fixture under system R (relative ridge) up to end_accum, on the fixture's backend
+    ! the toy's assembly of a fixture under system R (relative ridge) up to end_accum, on the fixture's backend: the
+    ! summed accumulators handed over, or the fixture's planes accumulated (one batch, the walk by its rule)
     module subroutine assemble( fx, rec )
         type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
         call rec%new(fx%n, params=parameters(l_mlx=.not. fx%l_host))
         call rec%set_window_sphere(real(fx%mskrad, real32))
         call rec%set_lambda_relative(RECON_PCG_LAMBDA_REL)
-        call rec%set_raw_accum(fx%b32, fx%d32)
+        call fill_accum(fx, rec)
         call rec%end_accum(.true.)
     end subroutine assemble
+
+    ! the fixture's accumulators into a new reconstructor: handed over summed, or its planes accumulated in one
+    ! batch (the walk by its rule)
+    subroutine fill_accum( fx, rec )
+        type(recon_fixture),     intent(in)    :: fx
+        type(reconstructor_pcg), intent(inout) :: rec
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        if( fx%l_accum )then
+            call accum_inputs(fx, os, planes)
+            call rec%prep_particles(os, weights=os(:)%w)
+            call rec%begin_accum()
+            call rec%accumulate_batch(planes, size(planes), 1)
+        else
+            call rec%set_raw_accum(fx%b32, fx%d32)
+        endif
+    end subroutine fill_accum
+
+    module subroutine accum_inputs( fx, os, planes )
+        type(recon_fixture),            intent(in)  :: fx
+        type(ori),         allocatable, intent(out) :: os(:)
+        type(fplane_type), allocatable, intent(out) :: planes(:)
+        type(recon_fixture_plane) :: pl
+        complex(real64)           :: y(-fx%n/2:fx%n/2, -fx%n/2:fx%n/2)
+        real(real64)              :: t(-fx%n/2:fx%n/2, -fx%n/2:fx%n/2), phi
+        integer                   :: j, h, k, r, np
+        r  = fx%n / 2
+        np = oracle_recon_fixture_nplanes(fx%u)
+        allocate(os(np), planes(np), pl%y(-r:r, -r:r), pl%t(-r:r, -r:r))
+        do j = 1, np
+            call oracle_recon_fixture_plane(fx%n, fx%u, j, pl)
+            y = pl%y
+            t = pl%t
+            os(j)%rmat = real(pl%rot, real32)
+            os(j)%w    = real(pl%omega, real32)
+            allocate(planes(j)%cmplx_plane(-r:r, -r:0), planes(j)%ctfsq_plane(-r:r, -r:0))
+            planes(j)%nyq         = r
+            planes(j)%cmplx_plane = (0._real32, 0._real32)
+            planes(j)%ctfsq_plane = 0._real32
+            do k = -r, 0
+                do h = -r, r
+                    if( h * h + k * k > r * r ) cycle
+                    phi = TWOPI * (real(h, real64) * pl%sh(1) + real(k, real64) * pl%sh(2)) / real(fx%n, real64)
+                    planes(j)%cmplx_plane(h, k) = cmplx(t(h, k) * exp(cmplx(0._real64, -phi, real64)) * y(h, k), kind=real32)
+                    planes(j)%ctfsq_plane(h, k) = real(t(h, k)**2, real32)
+                end do
+            end do
+        end do
+    end subroutine accum_inputs
 
     ! a fixed vector of the n-cube from integers
     module function fixed_volume( n, k ) result(v)
@@ -137,7 +188,9 @@ contains
     module function route_name( fx ) result(name)
         type(recon_fixture), intent(in) :: fx
         character(len=:), allocatable :: name
-        if( fx%l_host )then
+        if( fx%l_accum )then
+            name = 'host accumulated'
+        else if( fx%l_host )then
             name = 'host'
         else
             name = device_name_now()
@@ -220,13 +273,13 @@ contains
         call rec%solve_accum(x, maxits=k, rtol=0._real32, outcome=outcome)
     end subroutine toy_iterate
 
-    ! the system P of a fixture: SIMPLE's absolute ridge, the same support and accumulators
+    ! the system P of a fixture: SIMPLE's absolute ridge, the same support and accumulators (or planes)
     subroutine assemble_production( fx, rec )
         type(recon_fixture),     intent(in)    :: fx
         type(reconstructor_pcg), intent(inout) :: rec
         call rec%new(fx%n, lambda=PCG_LAMBDA, params=parameters(l_mlx=.not. fx%l_host))
         call rec%set_window_sphere(real(fx%mskrad, real32))
-        call rec%set_raw_accum(fx%b32, fx%d32)
+        call fill_accum(fx, rec)
         call rec%end_accum(.true.)
     end subroutine assemble_production
 

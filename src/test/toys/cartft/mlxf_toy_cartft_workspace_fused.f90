@@ -1,10 +1,10 @@
 !@descr: the Cartesian calculator's fused kernels (test only): the pose evaluation and the polar sections' cut, each one custom kernel per launch, its source, spec and launch
 ! The kernel is the graph form's tile (mlxf_toy_cartft_workspace) in one launch: one threadgroup per entry, each thread
-! over the pixels t, t + TG, ... with the graph's per-pixel arithmetic (MLX's precise cosine and sine) and its sums in
-! the graph's order, each thread's partial compensated (or plain), simd_sum within each SIMD group, the SIMD groups'
-! sums through a threadgroup array, written as one partial per SIMD group or added by one thread in a fixed order. No
-! two threads write one element and nothing is atomic: the result is repeatable. Inputs and outputs are MLX arrays. The
-! kernel has a Metal and a CUDA source.
+! over the pixels t, t + TG, ... with the graph's per-pixel arithmetic (MLX's precise cosine and sine; the correlation's
+! model power in a first pass) and its sums in the graph's order, each thread's partial compensated (or plain),
+! simd_sum within each SIMD group, the groups' sums through a threadgroup array, written as one partial per group or
+! added by one thread in a fixed order. No two threads write one element and nothing is atomic: the result is
+! repeatable. Inputs and outputs are MLX arrays. The kernel has a Metal and a CUDA source.
 module mlxf_toy_cartft_workspace_fused
 use, intrinsic :: iso_fortran_env, only: real32
 use mlxf,           only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_eval, mlx_to, MLX_DTYPES
@@ -18,8 +18,9 @@ character(len=1), parameter :: NL = achar(10)
 
 ! the entry, its slot, bank offset and rows; a thread's compensated partials; inputs bank (complex64, flat), obs
 ! (complex64, NPIX x slots), trv (float, NPIX x slots), tab (float, 4 x NPIX: h, k, multiplicity, shell), ent (float,
-! 8 x n: 2 R(1,:), 2 R(2,:), shift), sl (int32 0-based slots), rb (int32 bank offsets), cnt (int32, the entries), fs
-! (float, 2 pi / box). Disabling contraction keeps the graph's separate multiply/add rounding in the gather.
+! 9 x n: 2 R(1,:), 2 R(2,:), shift, the observation's scale), sl (int32 0-based slots), rb (int32 bank offsets),
+! cnt (int32, the entries), fs (float, 2 pi / box). Disabling contraction keeps the graph's separate multiply/add
+! rounding in the gather.
 character(len=*), parameter :: HEAD = &
     &'#pragma clang fp contract(off)'//NL// &
     &'threadgroup float shm[NSG * NS];'//NL// &
@@ -30,14 +31,79 @@ character(len=*), parameter :: HEAD = &
     &'if (e >= uint(cnt[0])) return;'//NL// &
     &'const uint s0 = uint(sl[e]);'//NL// &
     &'const uint rbase = uint(rb[e]);'//NL// &
-    &'const float r1[3] = {ent[8 * e], ent[8 * e + 1], ent[8 * e + 2]};'//NL// &
-    &'const float r2[3] = {ent[8 * e + 3], ent[8 * e + 4], ent[8 * e + 5]};'//NL// &
-    &'const float s1 = ent[8 * e + 6];'//NL// &
-    &'const float s2 = ent[8 * e + 7];'//NL// &
+    &'const float r1[3] = {ent[9 * e], ent[9 * e + 1], ent[9 * e + 2]};'//NL// &
+    &'const float r2[3] = {ent[9 * e + 3], ent[9 * e + 4], ent[9 * e + 5]};'//NL// &
+    &'const float s1 = ent[9 * e + 6];'//NL// &
+    &'const float s2 = ent[9 * e + 7];'//NL// &
+    &'const float osc = ent[9 * e + 8];'//NL// &
     &'const float fsc = fs[0];'//NL// &
     &'float acc[NS];'//NL// &
     &'float cmp[NS];'//NL// &
     &'for (int q = 0; q < NS; ++q) { acc[q] = 0.0f; cmp[q] = 0.0f; }'//NL
+
+! the correlation's first pass (residual form): the model M = phase transfer V over the pixels t, t + TG, ... (the
+! pixel loop's arithmetic), the thread's |M|**2 times the multiplicity summed (compensated or plain), simd_sum per
+! SIMD group, the groups' sums added in index order by one thread; every thread then takes the unit-norm model's
+! scale msc = 1 / sqrt(|M|**2), rounded once
+character(len=*), parameter :: POWER = &
+    &'float msc = 0.0f;'//NL// &
+    &'if (!EUCLID) {'//NL// &
+    &'  float pa = 0.0f;'//NL// &
+    &'  float pcm = 0.0f;'//NL// &
+    &'  for (uint p = t; p < uint(NPIX); p += uint(TG)) {'//NL// &
+    &'    const float hh = tab[4 * p];'//NL// &
+    &'    const float kk = tab[4 * p + 1];'//NL// &
+    &'    const float mult = tab[4 * p + 2];'//NL// &
+    &'    float l[3]; float wt[3][3]; int nb[3];'//NL// &
+    &'    for (int a = 0; a < 3; ++a) {'//NL// &
+    &'      l[a] = hh * r1[a] + kk * r2[a];'//NL// &
+    &'      const float mr = metal::rint(l[a]);'//NL// &
+    &'      const float o = l[a] - mr;'//NL// &
+    &'      const float om = o - 0.5f;'//NL// &
+    &'      const float op = o + 0.5f;'//NL// &
+    &'      wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - o * o; wt[2][a] = op * op * 0.5f;'//NL// &
+    &'      nb[a] = int(mr) + OFF;'//NL// &
+    &'    }'//NL// &
+    &'    float vr = 0.0f, vi = 0.0f;'//NL// &
+    &'    for (int c = 0; c < 3; ++c) {'//NL// &
+    &'      for (int b = 0; b < 3; ++b) {'//NL// &
+    &'        for (int a = 0; a < 3; ++a) {'//NL// &
+    &'          const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
+    &NL// &
+    &'          const complex64_t g = bank[pos];'//NL// &
+    &'          const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'          vr += w * g.real; vi += w * g.imag;'//NL// &
+    &'        }'//NL// &
+    &'      }'//NL// &
+    &'    }'//NL// &
+    &'    const float arg = (hh * s1 + kk * s2) * fsc;'//NL// &
+    &'    const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
+    &'    const float pc = metal::precise::cos(arg) * tr;'//NL// &
+    &'    const float ps = metal::precise::sin(arg) * tr;'//NL// &
+    &'    const float mr = pc * vr - ps * vi;'//NL// &
+    &'    const float mi = pc * vi + ps * vr;'//NL// &
+    &'    const float v = (mr * mr + mi * mi) * mult;'//NL// &
+    &'    if (COMP) {'//NL// &
+    &'      const float y = v - pcm;'//NL// &
+    &'      const float z = pa + y;'//NL// &
+    &'      pcm = (z - pa) - y;'//NL// &
+    &'      pa = z;'//NL// &
+    &'    } else {'//NL// &
+    &'      pa += v;'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'  const float sp = simd_sum(pa);'//NL// &
+    &'  if (lane == 0) shm[sg] = sp;'//NL// &
+    &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL// &
+    &'  if (t == 0) {'//NL// &
+    &'    float sum = 0.0f;'//NL// &
+    &'    for (uint g = 0; g < uint(NSG); ++g) sum += shm[g];'//NL// &
+    &'    shm[NSG] = sum;'//NL// &
+    &'  }'//NL// &
+    &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL// &
+    &'  msc = metal::precise::divide(1.0f, metal::precise::sqrt(shm[NSG]));'//NL// &
+    &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL// &
+    &'}'//NL
 
 ! the pixel loop: coordinates, the stencil's weights and slopes, 27 gathered values, the model and its Jacobians
 character(len=*), parameter :: PIXEL = &
@@ -117,14 +183,20 @@ character(len=*), parameter :: PIXEL = &
     &'    for (int j = 0; j < 15; ++j) qs[6 + j] = hes[j];'//NL// &
     &'    qs[21] = fw * m2; qs[22] = fw * xmr;'//NL// &
     &'  } else {'//NL// &
-    &'    qs[0] = xmr; qs[1] = m2;'//NL// &
-    &'    for (int a = 0; a < 3; ++a) { qs[2 + a] = xr * jr[a] + xi * ji[a]; qs[7 + a] = mr * jr[a] + mi * ji[a]; }'//NL// &
-    &'    qs[5] = (fh * q) * (-1.0f); qs[6] = (fk * q) * (-1.0f);'//NL// &
-    &'    for (int j = 0; j < 15; ++j) qs[10 + j] = hes[j];'//NL// &
-    &'    qs[NS - 2] = fw * m2; qs[NS - 1] = fw * xmr;'//NL// &
+    &'    const float nr = msc * mr;'//NL// &
+    &'    const float ni = msc * mi;'//NL// &
+    &'    const float rr = nr - osc * xr;'//NL// &
+    &'    const float ri = ni - osc * xi;'//NL// &
+    &'    const float qr = rr * mi - ri * mr;'//NL// &
+    &'    qs[0] = rr * rr + ri * ri;'//NL// &
+    &'    for (int a = 0; a < 3; ++a) { qs[1 + a] = jr[a] * rr + ji[a] * ri; qs[6 + a] = jr[a] * nr + ji[a] * ni; }'//NL// &
+    &'    qs[4] = (fh * qr) * (-1.0f); qs[5] = (fk * qr) * (-1.0f);'//NL// &
+    &'    for (int j = 0; j < 15; ++j) qs[9 + j] = hes[j];'//NL// &
+    &'    qs[24] = fw * m2; qs[25] = fw * xmr; qs[26] = rr * nr + ri * ni; qs[27] = m2;'//NL// &
+    &'    qs[28] = (p == 0u) ? msc : 0.0f;'//NL// &
     &'  }'//NL// &
     &'  for (int j = 0; j < NS; ++j) {'//NL// &
-    &'    const float v = qs[j] * mult;'//NL// &
+    &'    const float v = (!EUCLID && j == NS - 1) ? qs[j] : qs[j] * mult;'//NL// &
     &'    if (COMP) {'//NL// &
     &'      const float y = v - cmp[j];'//NL// &
     &'      const float z = acc[j] + y;'//NL// &
@@ -173,14 +245,78 @@ character(len=*), parameter :: CUDA_HEAD = &
     &'if (e >= uint(cnt[0])) return;'//NL// &
     &'const uint s0 = uint(sl[e]);'//NL// &
     &'const uint rbase = uint(rb[e]);'//NL// &
-    &'const float r1[3] = {ent[8 * e], ent[8 * e + 1], ent[8 * e + 2]};'//NL// &
-    &'const float r2[3] = {ent[8 * e + 3], ent[8 * e + 4], ent[8 * e + 5]};'//NL// &
-    &'const float s1 = ent[8 * e + 6];'//NL// &
-    &'const float s2 = ent[8 * e + 7];'//NL// &
+    &'const float r1[3] = {ent[9 * e], ent[9 * e + 1], ent[9 * e + 2]};'//NL// &
+    &'const float r2[3] = {ent[9 * e + 3], ent[9 * e + 4], ent[9 * e + 5]};'//NL// &
+    &'const float s1 = ent[9 * e + 6];'//NL// &
+    &'const float s2 = ent[9 * e + 7];'//NL// &
+    &'const float osc = ent[9 * e + 8];'//NL// &
     &'const float fsc = fs[0];'//NL// &
     &'float acc[NS];'//NL// &
     &'float cmp[NS];'//NL// &
     &'for (int q = 0; q < NS; ++q) { acc[q] = 0.0f; cmp[q] = 0.0f; }'//NL
+
+! the correlation's first pass for MLX's CUDA backend (see the pose kernel's note): each warp's sum by the shuffle
+! tree, __syncthreads for the barriers, sqrtf and the division correctly rounded (MLX compiles without fast math)
+character(len=*), parameter :: CUDA_POWER = &
+    &'float msc = 0.0f;'//NL// &
+    &'if (!EUCLID) {'//NL// &
+    &'  float pa = 0.0f;'//NL// &
+    &'  float pcm = 0.0f;'//NL// &
+    &'  for (uint p = t; p < uint(NPIX); p += uint(TG)) {'//NL// &
+    &'    const float hh = tab[4 * p];'//NL// &
+    &'    const float kk = tab[4 * p + 1];'//NL// &
+    &'    const float mult = tab[4 * p + 2];'//NL// &
+    &'    float l[3]; float wt[3][3]; int nb[3];'//NL// &
+    &'    for (int a = 0; a < 3; ++a) {'//NL// &
+    &'      l[a] = __fmul_rn(hh, r1[a]) + __fmul_rn(kk, r2[a]);'//NL// &
+    &'      const float mr = rintf(l[a]);'//NL// &
+    &'      const float o = l[a] - mr;'//NL// &
+    &'      const float om = o - 0.5f;'//NL// &
+    &'      const float op = o + 0.5f;'//NL// &
+    &'      wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - __fmul_rn(o, o); wt[2][a] = op * op * 0.5f;'//NL// &
+    &'      nb[a] = int(mr) + OFF;'//NL// &
+    &'    }'//NL// &
+    &'    float vr = 0.0f, vi = 0.0f;'//NL// &
+    &'    for (int c = 0; c < 3; ++c) {'//NL// &
+    &'      for (int b = 0; b < 3; ++b) {'//NL// &
+    &'        for (int a = 0; a < 3; ++a) {'//NL// &
+    &'          const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
+    &NL// &
+    &'          const complex64_t g = bank[pos];'//NL// &
+    &'          const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
+    &'          vr += __fmul_rn(w, g.real()); vi += __fmul_rn(w, g.imag());'//NL// &
+    &'        }'//NL// &
+    &'      }'//NL// &
+    &'    }'//NL// &
+    &'    const float arg = (__fmul_rn(hh, s1) + __fmul_rn(kk, s2)) * fsc;'//NL// &
+    &'    const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
+    &'    const float pc = cosf(arg) * tr;'//NL// &
+    &'    const float ps = sinf(arg) * tr;'//NL// &
+    &'    const float mr = __fmul_rn(pc, vr) - __fmul_rn(ps, vi);'//NL// &
+    &'    const float mi = __fmul_rn(pc, vi) + __fmul_rn(ps, vr);'//NL// &
+    &'    const float v = __fmul_rn(__fmul_rn(mr, mr) + __fmul_rn(mi, mi), mult);'//NL// &
+    &'    if (COMP) {'//NL// &
+    &'      const float y = v - pcm;'//NL// &
+    &'      const float z = pa + y;'//NL// &
+    &'      pcm = (z - pa) - y;'//NL// &
+    &'      pa = z;'//NL// &
+    &'    } else {'//NL// &
+    &'      pa += v;'//NL// &
+    &'    }'//NL// &
+    &'  }'//NL// &
+    &'  float sp = pa;'//NL// &
+    &'  for (int sh = 16; sh > 0; sh /= 2) sp += __shfl_down_sync(0xffffffffu, sp, sh);'//NL// &
+    &'  if (lane == 0) shm[sg] = sp;'//NL// &
+    &'  __syncthreads();'//NL// &
+    &'  if (t == 0) {'//NL// &
+    &'    float sum = 0.0f;'//NL// &
+    &'    for (uint g = 0; g < uint(NSG); ++g) sum += shm[g];'//NL// &
+    &'    shm[NSG] = sum;'//NL// &
+    &'  }'//NL// &
+    &'  __syncthreads();'//NL// &
+    &'  msc = 1.0f / sqrtf(shm[NSG]);'//NL// &
+    &'  __syncthreads();'//NL// &
+    &'}'//NL
 
 character(len=*), parameter :: CUDA_PIXEL = &
     &'for (uint p = t; p < uint(NPIX); p += uint(TG)) {'//NL// &
@@ -259,17 +395,23 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'    for (int j = 0; j < 15; ++j) qs[6 + j] = hes[j];'//NL// &
     &'    qs[21] = fw * m2; qs[22] = fw * xmr;'//NL// &
     &'  } else {'//NL// &
-    &'    qs[0] = xmr; qs[1] = m2;'//NL// &
+    &'    const float nr = msc * mr;'//NL// &
+    &'    const float ni = msc * mi;'//NL// &
+    &'    const float rr = __fmul_rn(msc, mr) - __fmul_rn(osc, xr);'//NL// &
+    &'    const float ri = __fmul_rn(msc, mi) - __fmul_rn(osc, xi);'//NL// &
+    &'    const float qr = __fmul_rn(rr, mi) - __fmul_rn(ri, mr);'//NL// &
+    &'    qs[0] = __fmul_rn(rr, rr) + __fmul_rn(ri, ri);'//NL// &
     &'    for (int a = 0; a < 3; ++a) {'//NL// &
-    &'      qs[2 + a] = __fmul_rn(xr, jr[a]) + __fmul_rn(xi, ji[a]);'//NL// &
-    &'      qs[7 + a] = __fmul_rn(mr, jr[a]) + __fmul_rn(mi, ji[a]);'//NL// &
+    &'      qs[1 + a] = __fmul_rn(jr[a], rr) + __fmul_rn(ji[a], ri);'//NL// &
+    &'      qs[6 + a] = __fmul_rn(jr[a], nr) + __fmul_rn(ji[a], ni);'//NL// &
     &'    }'//NL// &
-    &'    qs[5] = (fh * q) * (-1.0f); qs[6] = (fk * q) * (-1.0f);'//NL// &
-    &'    for (int j = 0; j < 15; ++j) qs[10 + j] = hes[j];'//NL// &
-    &'    qs[NS - 2] = fw * m2; qs[NS - 1] = fw * xmr;'//NL// &
+    &'    qs[4] = (fh * qr) * (-1.0f); qs[5] = (fk * qr) * (-1.0f);'//NL// &
+    &'    for (int j = 0; j < 15; ++j) qs[9 + j] = hes[j];'//NL// &
+    &'    qs[24] = fw * m2; qs[25] = fw * xmr; qs[26] = __fmul_rn(rr, nr) + __fmul_rn(ri, ni); qs[27] = m2;'//NL// &
+    &'    qs[28] = (p == 0u) ? msc : 0.0f;'//NL// &
     &'  }'//NL// &
     &'  for (int j = 0; j < NS; ++j) {'//NL// &
-    &'    const float v = __fmul_rn(qs[j], mult);'//NL// &
+    &'    const float v = (!EUCLID && j == NS - 1) ? qs[j] : __fmul_rn(qs[j], mult);'//NL// &
     &'    if (COMP) {'//NL// &
     &'      const float y = v - cmp[j];'//NL// &
     &'      const float z = acc[j] + y;'//NL// &
@@ -453,8 +595,8 @@ contains
         if( launch%compensated ) ic = 1
         if( launch%euclid ) ie = 1
         spec%name               = 'cartft_pose_normal_terms_kernel'
-        spec%source             = HEAD//PIXEL//TREE
-        spec%cuda_source        = CUDA_HEAD//CUDA_PIXEL//CUDA_TREE
+        spec%source             = HEAD//POWER//PIXEL//TREE
+        spec%cuda_source        = CUDA_HEAD//CUDA_POWER//CUDA_PIXEL//CUDA_TREE
         spec%input_names        = [character(len=4) :: 'bank', 'obs', 'trv', 'tab', 'ent', 'sl', 'rb', 'cnt', 'fs']
         spec%output_names       = [character(len=4) :: 'part']
         spec%output_shapes      = [launch%nsum, launch%partials, launch%nq]

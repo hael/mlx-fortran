@@ -12,11 +12,12 @@ use mlxf,                             only: mlx_set_default_device, mlx_default_
 use mlxf_test_defs,                   only: POLAR_ROW_FACTOR, REC_INS_TOLERANCES, REC_RHO_FLOOR, REC_DATA_TINY, &
                                             FIXTURE_COORD_FMA, FIXTURE_COORD_TWO, RH_BOX, RH_NPTCLS, REC_FORMS, &
                                             REC_PULL_TILE, parameters, probe_case, fplane_type, ori, sym, builder, &
-                                            rec_partial, rec_ins_tolerance
+                                            rec_partial, rec_ins_tolerance, slab_layout
 use mlxf_toy_reconstructor,           only: reconstructor
 use mlxf_toy_reconstructor_workspace, only: pull_kernels_build
 use mlxf_toy_matcher_3drec,           only: calc_3Drec
-use mlxf_reconstructor_host_fixture,  only: make_reconstructor_host_builder, write_reconstructor_host_table
+use mlxf_reconstructor_host_fixture,  only: make_reconstructor_host_builder, make_slab_batch, &
+                                            write_reconstructor_host_table
 use mlxf_oracle_insert_fixture,       only: oracle_case, seeded_case, oracle_insert, symmetric_case, twofold_axis, &
                                             pack_planes, case_subset, insert_reference, lattice_shape
 use mlxf_oracle_gridding,             only: oracle_grid_plane, oracle_grid_lattice, oracle_grid_correct, &
@@ -41,8 +42,11 @@ integer,      parameter :: NP_ADJ8          = 12
 integer,      parameter :: BATCH16          = 7
 integer,      parameter :: NTEAM            = 4
 ! the teams of the host route's batch insertion held to the plane-by-plane loop (the environment's thread limit
-! caps a team)
-integer,      parameter :: SLAB_TEAMS(5)    = [1, 2, 3, 10, 30]
+! caps a team, not the slab rule's), the team of the reversed batch (the rule gives it slabs at n = 16), the planes
+! of a slab rule's batch
+integer,      parameter :: SLAB_TEAMS(6)    = [1, 2, 3, 4, 10, 30]
+integer,      parameter :: REVERSE_TEAM     = 4
+integer,      parameter :: NP_SLAB          = 8
 ! the seed streams of the fixtures beside the planes': the adjoint's volume
 integer,      parameter :: ADJ_SEED         = 900
 ! a density within this factor of a floor is counted, not judged
@@ -67,6 +71,28 @@ type :: ins_setup
     type(ori),         allocatable :: os(:)
     type(fplane_type), allocatable :: fpls(:)
 end type ins_setup
+
+! a case of the slab rule: the box, the kind of batch (make_slab_batch), the team, and the slabs and the axis the
+! rule gives (0: plane by plane), derived from SIMPLE's estimate with a margin of at least 5 % (the cases' comment)
+type :: slab_case
+    integer          :: box  = 0
+    character(len=7) :: kind = ''
+    integer          :: team = 0
+    integer          :: nsl  = 0
+    integer          :: ax   = 0
+end type slab_case
+
+! at box b the second and third index have n = b + 5 layers and the rule takes s = min(n/3, 2 team) slabs of
+! t = n/s; a normal at sine q to an axis puts min(1, 2t/(pi b q/2)) of its plane into the heaviest slab, and the
+! batch takes the loop where the mean over its planes on the lighter axis times the team exceeds 1.5
+type(slab_case), parameter :: SLAB_CASES(19) = [ &
+    &slab_case(16, 'top', 1, 0, 0), slab_case(16, 'top', 2, 4, 2), slab_case(16, 'top', 3, 6, 2), &
+    &slab_case(16, 'top', 4, 7, 2), slab_case(16, 'top', 10, 0, 0), slab_case(16, 'top', 30, 0, 0), &
+    &slab_case(16, 'side', 2, 4, 3), slab_case(16, 'side', 3, 6, 3), slab_case(16, 'side', 4, 7, 3), &
+    &slab_case(16, 'side', 10, 0, 0), slab_case(16, 'side', 30, 0, 0), slab_case(16, 'cross', 2, 4, 3), &
+    &slab_case(16, 'cross', 3, 0, 0), slab_case(16, 'cross', 4, 0, 0), slab_case(8, 'cross30', 2, 0, 0), &
+    &slab_case(32, 'top', 10, 12, 2), slab_case(32, 'side', 10, 12, 3), slab_case(96, 'top', 30, 33, 2), &
+    &slab_case(96, 'side', 30, 33, 3)]
 
 ! a run's expanded grids, flat: the numerator and the density
 type :: grid_pair
@@ -137,6 +163,8 @@ contains
         call test_adjoint(fd, N8)
         call test_host_team
         call test_host_slabs
+        call test_slab_worker
+        call test_slab_rule
         call test_host_table
     end subroutine run_all_reconstructor_host_tests
 
@@ -248,29 +276,33 @@ contains
 
     ! the toy's expanded grids of half st%half, flat, inserted in batches of st%batch planes through
     ! insert_planes_batch (the first plane of each batch through insert_plane_oversamp) or in one batch; rec is
-    ! left holding them
-    subroutine run_toy( st, rec, gnum, gdens )
+    ! left holding them; slabs, the slabs and the axis of the last batch (0: plane by plane)
+    subroutine run_toy( st, rec, gnum, gdens, slabs )
         type(ins_setup),              intent(in)    :: st
         type(reconstructor),          intent(inout) :: rec
         complex(real32), allocatable, intent(out)   :: gnum(:)
         real(real32),    allocatable, intent(out)   :: gdens(:)
+        integer, optional,            intent(out)   :: slabs(2)
         complex(real32), allocatable :: c3(:,:,:)
         real(real32),    allocatable :: d3(:,:,:)
         integer,         allocatable :: idx(:)
-        integer                      :: i, b0, b1, nb
+        integer                      :: i, b0, b1, nb, sl(2)
+        sl = 0
         call rec%new_accumulator(parameters(box=st%n, nthr=st%nthr, l_mlx=st%l_mlx), expand=.true.)
         if( st%l_mlx ) call rec%set_insert_form(st%form, tile=st%tile, refuse=st%refuse)
         idx = pack([(i, i = 1, size(st%os))], st%os(:)%eo == st%half)
         nb  = size(idx)
         if( st%batch <= 0 )then
-            call rec%insert_planes_batch(st%se, st%os(idx), st%fpls(idx))
+            call rec%insert_planes_batch(st%se, st%os(idx), st%fpls(idx), st%os(idx)%w, nslabs=sl(1), axis=sl(2))
         else
             do b0 = 1, nb, st%batch
                 b1 = min(nb, b0 + st%batch - 1)
                 call rec%insert_plane_oversamp(st%se, st%os(idx(b0)), st%fpls(idx(b0)), w=st%os(idx(b0))%w)
-                if( b1 > b0 ) call rec%insert_planes_batch(st%se, st%os(idx(b0+1:b1)), st%fpls(idx(b0+1:b1)))
+                if( b1 > b0 ) call rec%insert_planes_batch(st%se, st%os(idx(b0+1:b1)), st%fpls(idx(b0+1:b1)), &
+                    &st%os(idx(b0+1:b1))%w, nslabs=sl(1), axis=sl(2))
             end do
         endif
+        if( present(slabs) ) slabs = sl
         call rec%get_exp(c3, d3)
         gnum  = reshape(c3, [size(c3)])
         gdens = reshape(d3, [size(d3)])
@@ -754,7 +786,7 @@ contains
         type(reconstructor)          :: rec
         complex(real32), allocatable :: g1(:), g(:)
         real(real32),    allocatable :: d1(:), d(:)
-        integer                      :: it, half, np
+        integer                      :: it, half, np, sl(2)
         write(*,'(a)') 'test_host_slabs'
         fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
         call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
@@ -769,8 +801,10 @@ contains
             do it = 1, size(SLAB_TEAMS)
                 st%nthr  = SLAB_TEAMS(it)
                 st%batch = 0
-                call run_toy(st, rec, g, d)
+                call run_toy(st, rec, g, d, slabs=sl)
                 call rec%kill()
+                write(*,'(a,i0,a,i0,a,i0,a,i0)') '    half ', half, ', team ', SLAB_TEAMS(it), ': slabs ', sl(1), &
+                    &', axis ', sl(2)
                 call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: one batch with '// &
                     &'a team of '//int_str(SLAB_TEAMS(it))//' has the bits of the planes inserted one by one by one thread')
                 st%batch = BATCH16
@@ -783,14 +817,180 @@ contains
             sr       = st
             sr%os    = st%os(np:1:-1)
             sr%fpls  = st%fpls(np:1:-1)
-            sr%nthr  = SLAB_TEAMS(size(SLAB_TEAMS) - 1)
+            sr%nthr  = REVERSE_TEAM
             sr%batch = 0
-            call run_toy(sr, rec, g, d)
+            call run_toy(sr, rec, g, d, slabs=sl)
             call rec%kill()
+            call assert_true(sl(1) > 0, 'host route: the reversed batch is inserted by slabs')
             call assert_true(count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))) > 0, 'host route: the batch in '// &
                 &'reverse order does not have the bits of the planes in order (the check sees the order)')
         end do
     end subroutine test_host_slabs
+
+    ! SIMPLE's cases of the slab worker at one thread, on the seeded fixture at n = 16 (seed 1, a twofold axis, half
+    ! 0): forced on the second and the third index with 1, 2, max(3, n/6), n/3 and n slabs and two unequal layouts
+    ! (one-layer slabs at both ends, and in the middle), the bits of the plane by plane loop; the batch in reverse
+    ! on an unequal layout differs; the worker's refusals
+    subroutine test_slab_worker
+        type(form_dev)               :: fd
+        type(ins_setup)              :: st
+        type(probe_case)             :: cc
+        type(reconstructor)          :: rec
+        type(slab_layout)            :: lay(7)
+        complex(real32), allocatable :: g1(:), g(:)
+        real(real32),    allocatable :: d1(:), d(:)
+        integer,         allocatable :: idx(:), counts(:)
+        integer                      :: ax, il, n, n0, i, nb
+        write(*,'(a)') 'test_slab_worker'
+        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
+        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
+        st%half  = 0
+        st%nthr  = 1
+        st%batch = 1
+        call run_toy(st, rec, g1, d1)
+        call rec%kill()
+        idx   = pack([(i, i = 1, size(st%os))], st%os(:)%eo == 0)
+        nb    = size(idx)
+        do ax = 2, 3
+            call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
+            n0 = rec%ldim_exp(ax, 1)
+            n  = rec%ldim_exp(ax, 2) - n0 + 1
+            call rec%kill()
+            counts = [1, 2, max(3, n / 6), n / 3, n]
+            do il = 1, size(counts)
+                lay(il)%axis    = ax
+                lay(il)%slab_lo = [(n0 + ((i - 1) * n) / counts(il), i = 1, counts(il) + 1)]
+            end do
+            lay(6)%axis    = ax
+            lay(6)%slab_lo = [n0, n0 + 1, n0 + n - 1, n0 + n]
+            lay(7)%axis    = ax
+            lay(7)%slab_lo = [n0, n0 + n / 2 - 1, n0 + n / 2, n0 + n / 2 + 1, n0 + n]
+            do il = 1, size(lay)
+                call worker_grids(st, idx, lay(il), g, d)
+                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: the slab '// &
+                    &'worker on index '//int_str(ax)//' with '//int_str(size(lay(il)%slab_lo) - 1)//' slabs (layout '// &
+                    &int_str(il)//') has the bits of the planes inserted one by one by one thread')
+            end do
+            call worker_grids(st, idx(nb:1:-1), lay(7), g, d)
+            call assert_true(count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))) > 0, 'host route: the slab '// &
+                &'worker on the batch in reverse order does not have the bits of the planes in order (index '// &
+                &int_str(ax)//')')
+        end do
+        ! the refusals: the first index, slabs that leave a layer out, a slab without a layer, weights of another
+        ! count; nothing is added
+        lay(1)%axis = 1
+        call worker_refused(st, idx, lay(1), 'the slab axis')
+        lay(1)%axis    = 3
+        lay(1)%slab_lo = [n0 + 1, n0 + n]
+        call worker_refused(st, idx, lay(1), 'the slabs do not cover')
+        lay(1)%slab_lo = [n0, n0, n0 + n]
+        call worker_refused(st, idx, lay(1), 'a slab without a layer')
+        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
+        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx(2:))%w, lay(7))
+        call assert_true(index(rec%message(), 'do not agree in number') > 0, 'host route: the slab worker refuses '// &
+            &'weights of another count: '//rec%message())
+        call rec%kill()
+    end subroutine test_slab_worker
+
+    ! the copies' rotations of the setup's planes idx as the class makes them: the particle's matrix times each
+    ! operator in double precision, rounded once
+    function batch_rmats( st, idx ) result(rmats)
+        type(ins_setup), intent(in) :: st
+        integer,         intent(in) :: idx(:)
+        real(real32), allocatable :: rmats(:,:,:,:)
+        integer                   :: i, s
+        allocate(rmats(3, 3, st%se%nsym, size(idx)))
+        do i = 1, size(idx)
+            do s = 1, st%se%nsym
+                rmats(:, :, s, i) = real(matmul(real(st%os(idx(i))%rmat, real64), real(st%se%rmats(:, :, s), real64)), &
+                    &real32)
+            end do
+        end do
+    end function batch_rmats
+
+    ! the expanded grids, flat, of the setup's planes idx in that order, with their weights, inserted by the slab
+    ! worker with one thread over the layout
+    subroutine worker_grids( st, idx, lay, g, d )
+        type(ins_setup),              intent(in)  :: st
+        integer,                      intent(in)  :: idx(:)
+        type(slab_layout),            intent(in)  :: lay
+        complex(real32), allocatable, intent(out) :: g(:)
+        real(real32),    allocatable, intent(out) :: d(:)
+        type(reconstructor)          :: rec
+        complex(real32), allocatable :: c3(:,:,:)
+        real(real32),    allocatable :: d3(:,:,:)
+        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
+        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx)%w, lay)
+        call assert_true(len(rec%message()) == 0, 'host route: the slab worker inserts: '//rec%message())
+        call rec%get_exp(c3, d3)
+        g = reshape(c3, [size(c3)])
+        d = reshape(d3, [size(d3)])
+        call rec%kill()
+    end subroutine worker_grids
+
+    ! the slab worker refuses the layout with a message holding what, and adds nothing
+    subroutine worker_refused( st, idx, lay, what )
+        type(ins_setup),   intent(in) :: st
+        integer,           intent(in) :: idx(:)
+        type(slab_layout), intent(in) :: lay
+        character(len=*),  intent(in) :: what
+        type(reconstructor)          :: rec
+        complex(real32), allocatable :: c3(:,:,:)
+        real(real32),    allocatable :: d3(:,:,:)
+        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
+        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx)%w, lay)
+        call assert_true(index(rec%message(), what) > 0, 'host route: the slab worker refuses ('//what//'): '// &
+            &rec%message())
+        call rec%get_exp(c3, d3)
+        call assert_true(all(abs(c3) <= 0._real32) .and. all(abs(d3) <= 0._real32), 'host route: a refused layout '// &
+            &'adds nothing ('//what//')')
+        call rec%kill()
+    end subroutine worker_refused
+
+    ! the slab rule through the entry (SLAB_CASES): each batch's slabs and axis as the rule gives them, and its bits
+    ! those of the planes inserted one by one by one thread; every team above one meets both branches
+    subroutine test_slab_rule
+        type(builder)                :: build
+        complex(real32), allocatable :: g1(:), g(:)
+        real(real32),    allocatable :: d1(:), d(:)
+        integer                      :: ic, sl(2), sl1(2)
+        write(*,'(a)') 'test_slab_rule'
+        do ic = 1, size(SLAB_CASES)
+            build = make_slab_batch(SLAB_CASES(ic)%box, trim(SLAB_CASES(ic)%kind), NP_SLAB)
+            call rule_grids(build, 1, g1, d1, sl1)
+            call rule_grids(build, SLAB_CASES(ic)%team, g, d, sl)
+            write(*,'(a,i0,a,a,a,i0,a,i0,a,i0)') '    box ', SLAB_CASES(ic)%box, ', ', trim(SLAB_CASES(ic)%kind), &
+                &', team ', SLAB_CASES(ic)%team, ': slabs ', sl(1), ', axis ', sl(2)
+            call assert_true(all(sl1 == 0), 'host route: a team of one inserts plane by plane')
+            call assert_true(sl(1) == SLAB_CASES(ic)%nsl .and. sl(2) == SLAB_CASES(ic)%ax, 'host route: the slab '// &
+                &'rule gives '//int_str(SLAB_CASES(ic)%nsl)//' slabs on index '//int_str(SLAB_CASES(ic)%ax)//' to '// &
+                &trim(SLAB_CASES(ic)%kind)//' views at box '//int_str(SLAB_CASES(ic)%box)//' and a team of '// &
+                &int_str(SLAB_CASES(ic)%team))
+            call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: '// &
+                &trim(SLAB_CASES(ic)%kind)//' views at box '//int_str(SLAB_CASES(ic)%box)//' with a team of '// &
+                &int_str(SLAB_CASES(ic)%team)//' have the bits of the planes inserted one by one by one thread')
+        end do
+    end subroutine test_slab_rule
+
+    ! the expanded grids, flat, of the builder's batch inserted by the entry with a team, and its slabs and axis
+    subroutine rule_grids( build, team, g, d, sl )
+        type(builder),                intent(in)  :: build
+        integer,                      intent(in)  :: team
+        complex(real32), allocatable, intent(out) :: g(:)
+        real(real32),    allocatable, intent(out) :: d(:)
+        integer,                      intent(out) :: sl(2)
+        type(reconstructor)          :: rec
+        complex(real32), allocatable :: c3(:,:,:)
+        real(real32),    allocatable :: d3(:,:,:)
+        call rec%new_accumulator(parameters(box=2 * build%fpls(1)%nyq, nthr=team, l_mlx=.false.), expand=.true.)
+        call rec%insert_planes_batch(build%pgrpsyms, build%spproj_field, build%fpls, build%spproj_field(:)%w, &
+            &nslabs=sl(1), axis=sl(2))
+        call assert_true(len(rec%message()) == 0, 'host route: the batch inserts: '//rec%message())
+        call rec%get_exp(c3, d3)
+        g = reshape(c3, [size(c3)])
+        d = reshape(d3, [size(d3)])
+        call rec%kill()
+    end subroutine rule_grids
 
     ! the host route's table of the host fixture (what the off-state program writes, byte for byte)
     subroutine test_host_table
@@ -805,8 +1005,8 @@ contains
     end subroutine test_host_table
 
     ! the pull's batch-split identity on the seeded fixture at n = 16 (seed 1, half 0, a twofold axis): one batch,
-    ! batches of 16 planes and of one plane give the same bits; reported, not judged: the voxels whose bits differ
-    ! from the host route's (SIMPLE's order in single precision) and from the graph form's on the GPU
+    ! batches of 16 planes and of one plane give the same bits; the host route's batch by slabs (SIMPLE's order in
+    ! single precision) gives them word for word; reported, not judged: the voxels that differ from the graph form's
     subroutine test_batch_split( fd )
         type(form_dev), intent(in) :: fd
         type(ins_setup)              :: st
@@ -815,7 +1015,7 @@ contains
         complex(real32), allocatable :: g1(:), g(:)
         real(real32),    allocatable :: d1(:), d(:)
         integer,         parameter   :: BATCHES(2) = [16, 1]
-        integer                      :: ib, nd
+        integer                      :: ib, nd, sl(2)
         write(*,'(a)') 'test_batch_split '//trim(fd%label)
         call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
         st%half  = 0
@@ -831,11 +1031,19 @@ contains
                 &'bits of one batch')
         end do
         call tiles_equal(fd, st, g1, d1)
+        ! the host route by slabs (a team the slab rule gives slabs at this size): the pull's bits, word for word
         st%l_mlx = .false.
-        call run_toy(st, rec, g, d)
+        st%batch = 0
+        st%nthr  = REVERSE_TEAM
+        call run_toy(st, rec, g, d, slabs=sl)
         call rec%kill()
-        write(*,'(a,i0,a,i0)') '    '//trim(fd%label)//': voxels whose bits differ from the host route''s: ', &
-            &count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1))), ' of ', size(d1)
+        nd = count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1)))
+        write(*,'(a,i0,a,i0,a,i0,a,i0,a,i0)') '    '//trim(fd%label)//': the host route''s batch with a team of ', &
+            &st%nthr, ' takes ', sl(1), ' slabs on index ', sl(2), '; voxels whose bits differ from it: ', nd
+        call assert_true(sl(1) > 0, trim(fd%label)//': the host route''s batch takes slabs at this size and team')
+        call assert_int(0, nd, trim(fd%label)//': the pull has the bits of the host route''s batch by slabs, word for '// &
+            &'word')
+        st%nthr  = 1
         st%l_mlx = .true.
         st%form  = REC_FORMS%graph
         call run_toy(st, rec, g, d)

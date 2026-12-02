@@ -22,7 +22,11 @@ frame that turns the Cartesian gradient into the polar one is applied after the 
 
 Every evaluation returns the objective, its gradient and, when the solver asks for it, the matrix of the damped
 Gauss-Newton step. The solver, the bounds, the prior on the shift and every decision of the iteration stay in
-double precision on the host.
+double precision on the host. A joint or view solve ends as SIMPLE's does: it is valid when its costs are finite,
+its point inside the box and its cost not materially negative, and it improves on its seed only when the cost fell
+materially and the solution is pinned neither to a bound of the box nor to the rim of the disk that bounds the
+shift's increment (within a thousandth of the diameter, or beyond it); otherwise the seed's cell, shift and score
+return bit for bit. A solution at the rim is thus a valid solve that did not improve, not an invalid one.
 
 ## The host route
 

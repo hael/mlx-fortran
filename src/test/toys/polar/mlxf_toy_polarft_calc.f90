@@ -719,12 +719,13 @@ interface
         real(real32),                         intent(out) :: r(:)
     end subroutine ring_inverse_fft
 
-    ! SIMPLE's euclid_dists_from_crvec: the rotations' distances 1 + r / norm of a pair's inverse transform r, the
-    ! invalid marker above the invalid distance
-    pure module subroutine euclid_dists_from_crvec( r, norm, dists )
-        real(real32), intent(in)  :: r(:)
+    ! SIMPLE's euclid_dists_from_crvec: the n rotations' distances 1 + r / norm of a pair's inverse transform r in
+    ! single precision, the reciprocal of norm rounded once, the invalid marker above the invalid distance
+    pure module subroutine euclid_dists_from_crvec( n, r, norm, dists )
+        integer,      intent(in)  :: n
+        real(real32), intent(in)  :: r(n)
         real(real64), intent(in)  :: norm
-        real(real32), intent(out) :: dists(:)
+        real(real32), intent(out) :: dists(n)
     end subroutine euclid_dists_from_crvec
 
     ! ---- correlations ----
