@@ -307,6 +307,11 @@ static gate before a build starts. The working record, every plan, decision, del
 is kept in [`doc/implementation_notes/`](doc/implementation_notes/README.md) and [`doc/history/`](doc/history/);
 questions and defect reports for the MLX team are in [`doc/collaboration/`](doc/collaboration/apple_questions.md).
 
+## Collaboration and support
+
+The development of mlx-fortran is a collaboration with Samy Bengio and co-workers at Apple, and it is supported
+by the Anthropic AI for Science program.
+
 ## Layout
 
 | path | what |
