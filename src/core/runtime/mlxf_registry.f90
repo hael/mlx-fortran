@@ -3,11 +3,14 @@
 ! the serial tells a new object at a reused address from the one a stale copy still names. Not thread-safe:
 ! the library is called from one thread.
 module mlxf_registry
+use, intrinsic :: iso_c_binding,   only: c_int
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_error, only: mlxf_report, mlxf_guard_thread
+use mlxf_defs,  only: MLX_ERROR_CLASSES
+use mlxf_error, only: mlxf_report, mlxf_guard_thread, mlxf_check, mlxf_fail
 implicit none
 
 public :: mlx_live_count, registry_add, registry_retain, registry_release, registry_is_live, registry_stale_releases
+public :: mlx_built_since_eval, mlx_set_build_limit, registry_count_built, registry_evaluated
 private
 
 integer(int64), parameter :: EMPTY = 0_int64, TOMB = -1_int64
@@ -18,6 +21,9 @@ type :: handle_table
     integer,        allocatable :: counts(:)
     integer                     :: nlive = 0, nused = 0, nstale = 0
     integer(int64)              :: last_serial = 0_int64
+    ! the arrays adopted since the last evaluation that succeeded, and the limit on them (0: none)
+    integer(int64)              :: built = 0_int64
+    integer(int64)              :: limit = 0_int64
 end type handle_table
 
 ! the live MLX objects of the process: the one table the library keeps, like MLX's own allocator state
@@ -36,6 +42,47 @@ contains
         registry_stale_releases = table%nstale
     end function registry_stale_releases
 
+    ! the number of arrays the library has built (adopted) since the last call that submitted an evaluation and
+    ! succeeded; it counts what was built, not what is still pending
+    integer(int64) function mlx_built_since_eval()
+        call mlxf_guard_thread('mlx_built_since_eval')
+        mlx_built_since_eval = table%built
+    end function mlx_built_since_eval
+
+    ! the most arrays that may be built between evaluations before an operator stops (0 or below: no limit, the
+    ! default); previous returns the limit it replaces
+    subroutine mlx_set_build_limit( n, previous )
+        integer,           intent(in)  :: n
+        integer, optional, intent(out) :: previous
+        call mlxf_guard_thread('mlx_set_build_limit')
+        if( present(previous) ) previous = int(table%limit)
+        table%limit = int(max(0, n), int64)
+    end subroutine mlx_set_build_limit
+
+    ! counts an adopted array; beyond the limit an adoption without status stops (one with status, the trampolines'
+    ! and the checked procedures', never does)
+    subroutine registry_count_built( proc, checked )
+        character(len=*), intent(in) :: proc
+        logical,          intent(in) :: checked
+        character(len=160) :: msg
+        table%built = table%built + 1_int64
+        if( table%limit == 0_int64 ) return
+        if( table%built <= table%limit .or. checked ) return
+        write(msg,'(I0,A,I0,A)') table%built, ' arrays built since the last evaluation (limit ', table%limit, &
+            &'); evaluate at a batch boundary with mlx_eval'
+        call mlxf_fail(proc, trim(msg))
+    end subroutine registry_count_built
+
+    ! the status of a call that submitted an evaluation: success starts the count of built arrays again; then as
+    ! mlxf_check
+    subroutine registry_evaluated( ierr, proc, status )
+        integer(c_int),    intent(in)  :: ierr
+        character(len=*),  intent(in)  :: proc
+        integer, optional, intent(out) :: status
+        if( ierr == 0 ) table%built = 0_int64
+        call mlxf_check(ierr, proc, status)
+    end subroutine registry_evaluated
+
     ! registers a new MLX object with count 1 and returns its serial. A failure (the object registered already,
     ! a table that cannot grow) stops, or with status returns serial 0 and leaves the object unregistered: the
     ! C trampolines of the callbacks take that path, since they must not stop
@@ -48,18 +95,19 @@ contains
         if( present(status) ) status = 0
         if( .not. allocated(table%keys) )then
             if( .not. rehash(MIN_CAPACITY) )then
-                call mlxf_report('registry', 'the handle table could not be allocated', status)
+                call mlxf_report('registry', 'the handle table could not be allocated', &
+                    &MLX_ERROR_CLASSES%memory, status)
                 return
             endif
         endif
         if( 2 * (table%nused + 1) > size(table%keys) )then
             if( .not. rehash(max(MIN_CAPACITY, 4 * table%nlive)) )then
-                call mlxf_report('registry', 'the handle table could not grow', status)
+                call mlxf_report('registry', 'the handle table could not grow', MLX_ERROR_CLASSES%memory, status)
                 return
             endif
         endif
         if( find(key) > 0 )then
-            call mlxf_report('registry', 'an MLX object registered twice', status)
+            call mlxf_report('registry', 'an MLX object registered twice', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         slot = free_slot(key)

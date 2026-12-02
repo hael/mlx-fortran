@@ -7,6 +7,7 @@ use mlxf_c_transforms, only: mlxc_eval, mlxc_async_eval
 use mlxf_c_vector,     only: mlxc_vector_array_new_data, mlxc_vector_array_free
 use mlxf_defs,         only: MLX_DEVICES
 use mlxf_error,        only: mlxf_check
+use mlxf_registry,     only: registry_evaluated
 use mlxf_device,       only: mlxf_enter, mlxf_synchronize_device, mlx_default_device, mlx_device_count
 implicit none
 
@@ -16,7 +17,7 @@ contains
         type(mlx_array),   intent(in)  :: a
         integer, optional, intent(out) :: status
         call mlxf_enter('mlx_eval')
-        call mlxf_check(mlxc_array_eval(mlxf_handle(a, 'mlx_eval')), 'mlx_eval', status)
+        call registry_evaluated(mlxc_array_eval(mlxf_handle(a, 'mlx_eval')), 'mlx_eval', status)
     end subroutine eval_one
 
     ! evaluates the arrays together (shared work is done once)
@@ -29,7 +30,7 @@ contains
         v    = mlxf_vector_of(arrays, 'mlx_eval')
         ierr = mlxc_eval(v)
         call mlxf_check(mlxc_vector_array_free(v), 'mlx_eval')
-        call mlxf_check(ierr, 'mlx_eval', status)
+        call registry_evaluated(ierr, 'mlx_eval', status)
     end subroutine eval_list
 
     ! queues the evaluation and returns at once; mlx_eval, mlx_to or mlx_view later wait for it
@@ -51,7 +52,7 @@ contains
         v    = mlxf_vector_of(arrays, 'mlx_async_eval')
         ierr = mlxc_async_eval(v)
         call mlxf_check(mlxc_vector_array_free(v), 'mlx_async_eval')
-        call mlxf_check(ierr, 'mlx_async_eval', status)
+        call registry_evaluated(ierr, 'mlx_async_eval', status)
     end subroutine async_eval_list
 
     module function mlxf_vector_of( arrays, proc ) result(v)
@@ -112,7 +113,7 @@ contains
         ierr = mlxc_eval(v)
         if( ierr == 0 ) ierr = mlxc_get_array_buffer_size(bytes, v)
         call mlxf_check(mlxc_vector_array_free(v), 'mlx_buffer_size')
-        call mlxf_check(ierr, 'mlx_buffer_size', status)
+        call registry_evaluated(ierr, 'mlx_buffer_size', status)
         if( ierr == 0 ) n = int(bytes, int64)
     end function mlx_buffer_size
 

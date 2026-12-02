@@ -24,7 +24,8 @@ use mlxf_c_types,       only: mlxc_stream, mlxc_vector_array, mlxc_map_string_to
                               mlxc_map_string_to_string_iterator, mlxc_io_gguf, mlxc_node_namer
 use mlxf_c_vector,      only: mlxc_vector_array_new, mlxc_vector_array_free
 use mlxf_c_array,       only: mlxc_array_dtype
-use mlxf_defs,          only: MLXF_MAP_END, MLX_DTYPES, mlxf_file_info, mlxf_save_target
+use mlxf_defs,          only: MLXF_MAP_END, MLX_DTYPES, mlxf_file_info, mlxf_save_target, MLX_ERROR_CLASSES
+use mlxf_registry,      only: registry_evaluated
 use mlxf_array,         only: mlx_array, mlx_is_live, mlxf_handle, mlxf_vector_export, mlx_eval
 use mlxf_device,        only: mlxf_require_device
 use mlxf_error,         only: mlxf_check, mlxf_report
@@ -80,7 +81,7 @@ contains
         call mlx_eval(a, status=st)
         if( st == 0 ) call mlxf_save_begin(file, '.npy', 'mlx_save', t, st)
         if( st == 0 )then
-            call mlxf_check(mlxc_save(t%temp//c_null_char, mlxf_handle(a, 'mlx_save')), 'mlx_save', status=st)
+            call registry_evaluated(mlxc_save(t%temp//c_null_char, mlxf_handle(a, 'mlx_save')), 'mlx_save', status=st)
             call mlxf_save_end(t, 'mlx_save', st)
         endif
         call mlxf_check(int(st, c_int), 'mlx_save', status)
@@ -111,14 +112,15 @@ contains
         if( .not. named_arrays(names, arrays, 'mlx_save_safetensors', status) ) return
         if( present(metadata) )then
             if( size(metadata, 1) /= 2 )then
-                call mlxf_report('mlx_save_safetensors', 'metadata are pairs: a (2, n) array of strings', status)
+                call mlxf_report('mlx_save_safetensors', 'metadata are pairs: a (2, n) array of strings', &
+                    &MLX_ERROR_CLASSES%argument, status)
                 return
             endif
         endif
         do i = 1, size(arrays)
             if( dtype_of(arrays(i), 'mlx_save_safetensors') == MLX_DTYPES%float64 )then
                 call mlxf_report('mlx_save_safetensors', 'safetensors has no float64 in MLX; nothing was written', &
-                    &status)
+                    &MLX_ERROR_CLASSES%unsupported, status)
                 return
             endif
         end do
@@ -141,7 +143,7 @@ contains
                     &trim(metadata(2, i))//c_null_char), 'mlx_save_safetensors', status=st)
             end do
         endif
-        if( st == 0 ) call mlxf_check(mlxc_save_safetensors(t%temp//c_null_char, m, meta), 'mlx_save_safetensors', &
+        if( st == 0 ) call registry_evaluated(mlxc_save_safetensors(t%temp//c_null_char, m, meta), 'mlx_save_safetensors', &
             &status=st)
         call mlxf_check(mlxc_map_string_to_array_free(m), 'mlx_save_safetensors cleanup', status=cleanup)
         if( st == 0 ) st = cleanup
@@ -199,7 +201,7 @@ contains
             if( .not. any(dtype_of(arrays(i), 'mlx_save_gguf') == [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, &
                 &MLX_DTYPES%float16, MLX_DTYPES%float32]) )then
                 call mlxf_report('mlx_save_gguf', 'GGUF in MLX takes int8, int16, int32, float16 and float32 only; '//&
-                    &'nothing was written', status)
+                    &'nothing was written', MLX_ERROR_CLASSES%unsupported, status)
                 return
             endif
         end do
@@ -215,7 +217,7 @@ contains
             if( st == 0 ) call mlxf_check(mlxc_io_gguf_set_array(g, trim(names(i))//c_null_char, &
                 &mlxf_handle(arrays(i), 'mlx_save_gguf')), 'mlx_save_gguf', status=st)
         end do
-        if( st == 0 ) call mlxf_check(mlxc_save_gguf(t%temp//c_null_char, g), 'mlx_save_gguf', status=st)
+        if( st == 0 ) call registry_evaluated(mlxc_save_gguf(t%temp//c_null_char, g), 'mlx_save_gguf', status=st)
         call mlxf_check(mlxc_io_gguf_free(g), 'mlx_save_gguf cleanup', status=cleanup)
         if( st == 0 ) st = cleanup
         call mlxf_save_end(t, 'mlx_save_gguf', st)
@@ -286,7 +288,7 @@ contains
             f = c_fdopen(c_dup(1_c_int), 'w'//c_null_char)
         endif
         if( .not. c_associated(f) )then
-            call mlxf_report(proc, 'the file could not be opened for writing', status)
+            call mlxf_report(proc, 'the file could not be opened for writing', MLX_ERROR_CLASSES%file, status)
             return
         endif
         v = mlxc_vector_array_new()
@@ -304,7 +306,8 @@ contains
         call mlxf_check(mlxc_vector_array_free(v), proc, status=cleanup)
         if( st == 0 ) st = cleanup
         closed = c_fclose(f)
-        if( closed /= 0 .and. st == 0 ) call mlxf_report(proc, 'the file could not be closed', status=st)
+        if( closed /= 0 .and. st == 0 ) call mlxf_report(proc, 'the file could not be closed', &
+            &MLX_ERROR_CLASSES%file, status=st)
         call mlxf_check(int(st, c_int), proc, status)
     end subroutine write_graph
 
@@ -325,7 +328,7 @@ contains
         status = 0
         t%dest = trim(file)
         if( len(t%dest) == 0 )then
-            call mlxf_report(proc, 'the file name is empty', status)
+            call mlxf_report(proc, 'the file name is empty', MLX_ERROR_CLASSES%file, status)
             return
         endif
         if( len(t%dest) < len(suffix) )then
@@ -336,15 +339,17 @@ contains
         info = c_file_info(t%dest)
         if( info%exists )then
             if( info%link )then
-                call mlxf_report(proc, 'the destination is a symbolic link; save to the file it names', status)
+                call mlxf_report(proc, 'the destination is a symbolic link; save to the file it names', &
+                    &MLX_ERROR_CLASSES%file, status)
             else if( .not. info%regular )then
-                call mlxf_report(proc, 'the destination exists and is not a regular file', status)
+                call mlxf_report(proc, 'the destination exists and is not a regular file', &
+                    &MLX_ERROR_CLASSES%file, status)
             else if( info%nlink > 1 )then
                 call mlxf_report(proc, 'the destination has other hard links, which a replacement would not update', &
-                    &status)
+                    &MLX_ERROR_CLASSES%file, status)
             else if( info%uid /= int(c_geteuid()) )then
                 call mlxf_report(proc, 'the destination belongs to another user, whose ownership a replacement '//&
-                    &'would not keep', status)
+                    &'would not keep', MLX_ERROR_CLASSES%file, status)
             endif
             if( status /= 0 ) return
             t%existed = .true.
@@ -359,14 +364,14 @@ contains
             if( c_associated(f) )then
                 if( c_fclose(f) /= 0 )then
                     ierr = c_unlink(t%temp//c_null_char)
-                    call mlxf_report(proc, 'the temporary file could not be closed', status)
+                    call mlxf_report(proc, 'the temporary file could not be closed', MLX_ERROR_CLASSES%file, status)
                 else if( t%existed )then
                     ! the empty file is the owner's alone before any data reaches it: the program's default mode
                     ! may be wider than the destination's, which the file takes only at the end (mlxf_save_end)
                     if( c_chmod(t%temp//c_null_char, int(o'600', c_int16_t)) /= 0 )then
                         ierr = c_unlink(t%temp//c_null_char)
                         call mlxf_report(proc, 'the temporary file could not be made private; nothing was written', &
-                            &status)
+                            &MLX_ERROR_CLASSES%file, status)
                     endif
                 endif
                 return
@@ -374,7 +379,8 @@ contains
             info = c_file_info(t%temp)
             if( .not. info%exists ) exit
         end do
-        call mlxf_report(proc, 'a temporary file could not be created beside the destination '//t%dest, status)
+        call mlxf_report(proc, 'a temporary file could not be created beside the destination '//t%dest, &
+            &MLX_ERROR_CLASSES%file, status)
     end subroutine mlxf_save_begin
 
     ! the last step of a save begun by mlxf_save_begin: after a complete write (status 0 on entry) the temporary
@@ -387,11 +393,13 @@ contains
         integer(c_int) :: ierr
         if( status == 0 .and. t%existed )then
             if( c_chmod(t%temp//c_null_char, int(t%mode, c_int16_t)) /= 0 ) &
-                call mlxf_report(proc, 'the permissions of the destination could not be given to the new file', status)
+                call mlxf_report(proc, 'the permissions of the destination could not be given to the new file', &
+                    &MLX_ERROR_CLASSES%file, status)
         endif
         if( status == 0 )then
             if( c_rename(t%temp//c_null_char, t%dest//c_null_char) /= 0 ) &
-                call mlxf_report(proc, 'the destination could not be replaced; it is unchanged', status)
+                call mlxf_report(proc, 'the destination could not be replaced; it is unchanged', &
+                    &MLX_ERROR_CLASSES%file, status)
         endif
         if( status /= 0 ) ierr = c_unlink(t%temp//c_null_char)
     end subroutine mlxf_save_end
@@ -414,7 +422,7 @@ contains
         do i = 1, size(arrays)
             if( .not. mlx_is_live(arrays(i)) ) live_arrays = .false.
         end do
-        if( .not. live_arrays ) call mlxf_report(proc, 'an array is empty or stale', status)
+        if( .not. live_arrays ) call mlxf_report(proc, 'an array is empty or stale', MLX_ERROR_CLASSES%argument, status)
     end function live_arrays
 
     ! whether names and arrays pair up, no name is given twice (MLX would keep one of the two arrays without a
@@ -426,7 +434,7 @@ contains
         integer :: i, j
         named_arrays = size(names) == size(arrays)
         if( .not. named_arrays )then
-            call mlxf_report(proc, 'one name per array is needed', status)
+            call mlxf_report(proc, 'one name per array is needed', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         do i = 2, size(names)
@@ -435,7 +443,7 @@ contains
             end do
         end do
         if( .not. named_arrays )then
-            call mlxf_report(proc, 'a name is given twice', status)
+            call mlxf_report(proc, 'a name is given twice', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         named_arrays = live_arrays(arrays, proc, status)

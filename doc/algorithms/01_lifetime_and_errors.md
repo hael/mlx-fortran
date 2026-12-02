@@ -71,6 +71,14 @@ and returns. What happens next depends on when the error occurs:
   `mlx_last_error()`, and MLX stays usable. An evaluation that needs a buffer beyond the device's limit returns
   a status, and the same graph at a smaller batch then evaluates.
 
+Beside the message, `mlx_last_error_class()` says what kind of failure it was, so that a program can react
+without reading text: a refused argument, memory, something the device or MLX cannot do, a file, a callback,
+or an error of MLX's own (a member of `MLX_ERROR_CLASSES`). The status keeps its value; the class is a second
+question asked after it. MLX hands its handler a message and nothing else, so the class of MLX's own errors is
+read from the message: its allocators' messages mean memory, and the message mlx-c raises after a callback
+failed means a callback. Any other message of MLX's is just MLX's. A failure the library finds itself is
+given its class where it is detected.
+
 A procedure that C++ calls (the error handler, a buffer's deleter, the trampoline of a Fortran callback)
 never stops: it records and returns, because unwinding a Fortran `stop` through C++ frames is undefined.
 Fortran callbacks of `mlx_function` follow the same rule by contract: they return a status.

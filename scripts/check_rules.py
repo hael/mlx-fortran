@@ -35,7 +35,8 @@ Rules:
   cbstop     a procedure C++ calls (a bind(c) procedure with a body) never stops: no stop, error stop or
              THROW_* inside it
   prints     library code does not print: no write(*,...), print, or write to output_unit/error_unit in
-             src/core outside the error module (testers, *_tester.f90, are test code and may)
+             src/core outside the error module, and no variable given output_unit or error_unit (a write
+             through it prints too); testers, *_tester.f90, are test code and may
   state      no module-level variable outside the ledger: module-scope declarations are constants or
              nothing (doc/architecture_principles.md, section 2, lists the allowed state)
   arity      no procedure has more than five dummy arguments; one that needs more takes a spec type.
@@ -164,8 +165,8 @@ Rules:
              elsewhere is in DEVQUERY_LEDGER or fails. The outside programs of test/consumer/, which cannot use the
              test library, classify for themselves: a file that asks for the GPU count also calls both backend
              queries, else a CUDA build without a GPU looks like a CPU-only MLX
-  docex      the documents' Fortran is run: every fenced fortran block of README.md, doc/quickstart.md and
-             CONTRIBUTING.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
+  docex      the documents' Fortran is run: every fenced fortran block of README.md, doc/quickstart.md,
+             CONTRIBUTING.md and doc/how2s/how2time.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
              file's lines (scripts/check_install.sh compiles and runs those programs against the installed
              package); every row | D<n> | of the quickstart's table has exactly one block ! D<n> in
              test/consumer/mlxf_example_differences.f90 or names a member of the registry's GUARDS, and every
@@ -194,6 +195,17 @@ Rules:
              compiler's own, so a seeded fixture would be other data there and its frozen tolerances would judge
              what they were never calibrated on. Test code draws with seeded_random after set_fixed_seed
              (src/test/framework/mlxf_test_random.f90), whose sequence its tester holds to known numbers
+  apiex      an example of the reference (scripts/generate_api_reference.py) is a region of a tester from a line
+             `!@example <name>` to the next `!@endexample`: the markers pair (no region left open, no end
+             without a start, no start inside a region), the name is a public name of mlxf, the region holds no
+             assertion (assert_*) and no name the file imports from the test library (mlxf_test_*), and the
+             file is a tester the test registry runs. EXAMPLE_FLOOR names the public names that keep an example
+             (it may only grow). A self-test plants a region left open, one naming a name that is not public and
+             one holding an assertion on every run, and fails the rule when one is not found
+  errclass   every call of mlxf_report in the library names the class of its failure as its third argument,
+             a member of MLX_ERROR_CLASSES other than none (MLX_ERROR_CLASSES%argument, ...), so that
+             mlx_last_error_class() describes every error the library finds itself. A self-test plants a call
+             that names none on every run, and fails the rule when it is not found
   xfail      the failures a CUDA session expects (CUDA_EXPECTED of mlxf_test_defs, which the test library
              counts apart on a CUDA build) may only shrink: every line is written
              expected_failure('<suite>', '<message>', <question>), is in XFAIL_LEDGER with the same question,
@@ -227,7 +239,9 @@ CBIND_LEDGER = {}
 NANMAX_LEDGER = {}
 LIBC_LEDGER = {}
 PRINT_ALLOWED = ('src/core/runtime/mlxf_error.f90',)
-PRINT_LEDGER = {}
+PRINT_LEDGER = {
+    'src/core/io/mlxf_print.f90': (1, 'mlx_print writes an array\'s text to the unit the caller gives, the standard output by default'),
+}
 # the process-global state the register allows: the handle registry, the last error and the initialisation
 # flag of the library, and the assertion totals of the test library
 STATE_LEDGER = {
@@ -235,7 +249,7 @@ STATE_LEDGER = {
     'src/core/runtime/mlxf_error.f90': (1, 'the last error: MLX reports it through a C callback, read by mlx_last_error'),
     'src/core/runtime/mlxf_registry.f90': (1, 'the handle registry: one table of the live MLX objects, serials and counts'),
     'src/test/framework/mlxf_test_random.f90': (2, 'the state of the test library\'s random sequence and whether it was seeded, in place of the intrinsic\'s hidden state'),
-    'src/test/framework/mlxf_test_utils.f90': (5, 'the assertion totals and the suite and failure records of the test library'),
+    'src/test/framework/mlxf_test_utils.f90': (6, 'the assertion totals, the suite and failure records of the test library, and the record of the worst compared element since the last assertion'),
 }
 MAX_DUMMIES = 5
 # the largest library file (rule size), and the files above it with their line count; may only shrink
@@ -377,7 +391,8 @@ TYPED_CTOR = re.compile(r'\[\s*character\s*\(\s*(len\s*=\s*)?[^)]*\)\s*::', re.I
 LITERAL = re.compile(r"('[^']*')+|(\"[^\"]*\")+")
 # a stop statement, also as the action of a one-line if: `if( cond ) error stop 3`
 STOP = re.compile(r'(^\s*|\)\s*)(error\s+)?stop\b|\bTHROW_(HARD|WARN)\b', re.I)
-PRINT = re.compile(r'\bwrite\s*\(\s*(unit\s*=\s*)?(\*|6|0|output_unit|error_unit)\s*[,)]|\bprint\s*(\*|[\'"(]|\w+\s*,)', re.I)
+PRINT = re.compile(r'\bwrite\s*\(\s*(unit\s*=\s*)?(\*|6|0|output_unit|error_unit)\s*[,)]|\bprint\s*(\*|[\'"(]|\w+\s*,)'
+                   r'|[^=<>/]=\s*(output_unit|error_unit)\b', re.I)
 BIND_MLX = re.compile(r'\bbind\s*\(\s*c\s*,\s*name\s*=\s*[\'"]mlx_', re.I)
 LIBC_NAMES = ('strlen', 'memcpy', 'memset', 'posix_memalign', 'malloc', 'free', 'fopen', 'fclose', 'dup', 'fdopen',
               'rename', 'unlink', 'chmod', 'lstat', 'getpid', 'geteuid', 'symlink', 'link', 'mkdir', 'rmdir')
@@ -1100,7 +1115,7 @@ def check_devquery(root, files, out):
     return out
 
 
-DOCEX_FILES = ('README.md', 'doc/quickstart.md', 'CONTRIBUTING.md')
+DOCEX_FILES = ('README.md', 'doc/quickstart.md', 'CONTRIBUTING.md', 'doc/how2s/how2time.md')
 DOCEX_MARK = re.compile(r'^<!--\s*example:\s*(test/consumer/[\w.]+\.f90)\s*-->\s*$')
 DOCEX_TABLE = 'doc/quickstart.md'
 DOCEX_EXAMPLE = 'test/consumer/mlxf_example_differences.f90'
@@ -2133,6 +2148,131 @@ def check_kcontract(rel, lines, out):
                            '(write __fmul_rn(a, b)): %s' % (rel, name, stmt.strip()))
 
 
+ERRCLASS_CALL = re.compile(r'\bcall\s+mlxf_report\s*\(', re.I)
+ERRCLASS_MEMBER = re.compile(r'^\s*MLX_ERROR_CLASSES\s*%\s*(mlx|argument|memory|unsupported|file|callback)\s*$', re.I)
+
+
+def errclass_findings(rel, lines):
+    """the calls of mlxf_report in lines whose third argument is not a class of MLX_ERROR_CLASSES"""
+    found = []
+    for start, stmt in logical_lines([code_of(l) for l in lines]):
+        for m in ERRCLASS_CALL.finditer(stmt):
+            args, depth, cur = [], 0, ''
+            for c in stmt[m.end():]:
+                if c == '(':
+                    depth += 1
+                elif c == ')':
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif c == ',' and depth == 0:
+                    args.append(cur)
+                    cur = ''
+                    continue
+                cur += c
+            args.append(cur)
+            if len(args) < 3 or '=' in args[2] or not ERRCLASS_MEMBER.match(args[2]):
+                found.append('%s:%d: errclass: a call of mlxf_report names no class of MLX_ERROR_CLASSES as its '
+                             'third argument (mlx, argument, memory, unsupported, file or callback)' % (rel, start))
+    return found
+
+
+APIEX_BEGIN = re.compile(r'^\s*!@example\b\s*(\S*)')
+APIEX_END = re.compile(r'^\s*!@endexample\b')
+APIEX_ASSERT = re.compile(r'\bassert_\w+\s*\(', re.I)
+APIEX_TESTLIB = re.compile(r'^\s*use\s+(mlxf_test_\w+)\s*,\s*only\s*:(.*)$', re.I)
+APIEX_REGISTRY = 'src/test/framework/mlxf_test_registry.f90'
+# the public names that keep an example in the reference (a floor: it may only grow)
+EXAMPLE_FLOOR = ('mlx_slice', 'mlx_slice_update', 'mlx_take', 'mlx_take_along_dim', 'mlx_gather', 'mlx_scatter_add',
+                 'reshape', 'transpose', 'mlx_permute', 'matmul', 'mlx_einsum', 'mlx_tensordot', 'mlx_concatenate',
+                 'mlx_stack', 'mlx_split', 'mlx_meshgrid', 'mlx_tril', 'mlx_diag', 'maxloc', 'mlx_argsort',
+                 'mlx_rfftn', 'mlx_fftshift', 'mlx_conv1d', 'mlx_random_categorical', 'MLX_ERROR_CLASSES',
+                 'mlx_last_error_class', 'mlx_built_since_eval', 'mlx_set_build_limit', 'mlx_print')
+
+
+def apiex_findings(rel, lines, api, registered):
+    """(the findings of rule apiex in one file, the public names it gives an example)"""
+    found, named = [], []
+    public = {n.lower() for n in api}
+    testlib = set()
+    for start, stmt in logical_lines([code_of(l) for l in lines]):
+        m = APIEX_TESTLIB.match(stmt)
+        if m:
+            testlib |= {n.strip().lower() for n in m.group(2).split(',') if n.strip()}
+    module = None
+    for l in lines:
+        m = re.match(r'^\s*module\s+(\w+)\s*$', l, re.I)
+        if m:
+            module = m.group(1).lower()
+            break
+    open_at, name = 0, ''
+    for k, l in enumerate(lines, 1):
+        b, e = APIEX_BEGIN.match(l), APIEX_END.match(l)
+        if b:
+            if open_at:
+                found.append('%s:%d: apiex: an example starts inside the example of line %d' % (rel, k, open_at))
+            open_at, name = k, b.group(1)
+            if not rel.endswith('_tester.f90') or module not in registered:
+                found.append('%s:%d: apiex: an example outside a tester the test registry runs' % (rel, k))
+            if name.lower() not in public:
+                found.append('%s:%d: apiex: the example names %r, not a public name of mlxf' % (rel, k, name))
+            else:
+                named.append(name)
+        elif e:
+            if not open_at:
+                found.append('%s:%d: apiex: an end of an example without its start' % (rel, k))
+            open_at = 0
+        elif open_at:
+            c = code_of(l)
+            if APIEX_ASSERT.search(c):
+                found.append('%s:%d: apiex: an assertion inside the example of %s (it follows the region)'
+                             % (rel, k, name))
+            used = {w.lower() for w in re.findall(r'[A-Za-z_]\w*', c)} & testlib
+            if used:
+                found.append('%s:%d: apiex: the example of %s uses the test library (%s)'
+                             % (rel, k, name, ', '.join(sorted(used))))
+    if open_at:
+        found.append('%s:%d: apiex: the example of %s has no !@endexample' % (rel, open_at, name))
+    return found, named
+
+
+def check_apiex(root, files, api, out):
+    registered = {m.lower() for m in re.findall(r'^use\s+(\w+_tester)\s*,', read(root, APIEX_REGISTRY), re.M | re.I)}
+    named = set()
+    for rel in files:
+        text = read(root, rel)
+        if '!@example' not in text and '!@endexample' not in text:
+            continue
+        f, n = apiex_findings(rel, text.split('\n'), api, registered)
+        out.extend(f)
+        named |= {x.lower() for x in n}
+    for n in EXAMPLE_FLOOR:
+        if n.lower() not in named:
+            out.append('scripts/check_rules.py: apiex: %s is in EXAMPLE_FLOOR and no tester gives it an example' % n)
+    # the self-test, on every run: a region left open, one naming no public name, one holding an assertion
+    head = ['module mlxf_planted_tester', 'use mlxf_test_utils, only: assert_true']
+    plants = (head + ['        !@example mlx_slice', '        r = mlx_slice(a, 1, 2, 3)'],
+              head + ['        !@example mlx_no_such_name', '        r = a', '        !@endexample'],
+              head + ['        !@example mlx_slice', '        call assert_true(.true., \'x\')', '        !@endexample'])
+    for k, lines in enumerate(plants, 1):
+        if not apiex_findings('planted_tester.f90', lines, api, {'mlxf_planted_tester'})[0]:
+            out.append('scripts/check_rules.py: apiex: self-test: planted violation %d was not found' % k)
+    return out
+
+
+def check_errclass(root, files, out):
+    for rel in files:
+        if rel.startswith(('src/core/', 'src/defs/')) and not is_test_code(rel):
+            out.extend(errclass_findings(rel, read(root, rel).split('\n')))
+    # the self-test, on every run: a call that names no class must be found, and one that names a class must not
+    planted = ["        call mlxf_report(proc, 'the planted failure', status)"]
+    kept = ["        call mlxf_report(proc, 'the planted failure', &", "            &MLX_ERROR_CLASSES%file, status)"]
+    if len(errclass_findings('planted.f90', planted)) != 1 or errclass_findings('kept.f90', kept):
+        out.append('scripts/check_rules.py: errclass: self-test: a planted call without a class was not found, or '
+                   'a call with one was refused')
+    return out
+
+
 def check_xfail(root, files, out):
     code = '\n'.join(raw_code(l) for l in read(root, TEST_DEFS).split('\n'))
     entries = [(a, b, int(q)) for a, b, q in XFAIL_ENTRY.findall(code)]
@@ -2259,6 +2399,8 @@ def main():
     check_parity(root, files, api, out)
     check_seam(root, files, out)
     check_xfail(root, files, out)
+    check_errclass(root, files, out)
+    check_apiex(root, files, api, out)
     ledger_check('cbind', cbind, CBIND_LEDGER, out)
     ledger_check('libc', libc, LIBC_LEDGER, out)
     ledger_check('prints', prints, PRINT_LEDGER, out)

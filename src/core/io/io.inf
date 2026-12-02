@@ -1,1 +1,1 @@
-!@descr: arrays in files (npy, safetensors, GGUF), the text of a graph, and their round-trip tests
+!@descr: arrays in files (npy, safetensors, GGUF), the text of a graph and of an array (mlx_print), and their tests

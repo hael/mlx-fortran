@@ -184,9 +184,9 @@ contains
             self%sections = bank
         else if( .not. self%l_sections )then
             self%sections = mlx_slice_update(mlx_zeros([bs(1), nrefs], dtype=MLX_DTYPES%complex64), bank, &
-                &[1, iref_from], [bs(1), iref_from + bs(2) - 1])
+                &2, iref_from, iref_from + bs(2) - 1)
         else
-            self%sections = mlx_slice_update(self%sections, bank, [1, iref_from], [bs(1), iref_from + bs(2) - 1])
+            self%sections = mlx_slice_update(self%sections, bank, 2, iref_from, iref_from + bs(2) - 1)
         endif
         self%sec_npts   = bs(1)
         self%sec_nrefs  = nrefs
@@ -225,7 +225,7 @@ contains
         ring(1) = z
         ring(2) = conjg(z)
         full    = mlx_concatenate(ring, dim=1)
-        f(2)    = mlx_permute(mlx_slice(mlx_fft(full, dim=1), [1, 1, 1], [pftsz + 1, nk, self%sec_nrefs]), [2, 1, 3])
+        f(2)    = mlx_permute(mlx_slice(mlx_fft(full, dim=1), 1, 1, pftsz + 1), [2, 1, 3])
         a2      = real(z) * real(z) + aimag(z) * aimag(z)
         ring(1) = a2
         ring(2) = a2
@@ -318,7 +318,7 @@ contains
             self%msg = 'polarft_workspace%get_section: refused: no such section, or the wrong shape'
             return
         endif
-        call mlx_to(pft, reshape(mlx_slice(self%sections, [1, iref], [self%sec_npts, iref]), shape(pft)), status=status)
+        call mlx_to(pft, reshape(mlx_slice(self%sections, 2, iref, iref), shape(pft)), status=status)
         if( status /= 0 ) self%msg = 'polarft_workspace%get_section: the section could not be copied'
     end subroutine get_section
 

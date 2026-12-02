@@ -79,7 +79,10 @@ contract and validation requirements are in the
   private to one module, single-threaded by the one-thread rule, and listed in `check_rules.py`'s `state`
   ledger; nothing else may be added without an owner decision. Test code's counters (the assertion totals)
   are the other ledger entry, as in XEMA, and with them the state of the test library's random sequence
-  (`mlxf_test_random`, owner's go of 2026-11-30): it stands in place of the intrinsic generator's hidden state.
+  (`mlxf_test_random`, owner's go of 2026-11-30): it stands in place of the intrinsic generator's hidden state;
+  and the record of the worst element a comparison found since the last assertion (`mlxf_test_utils`, owner's
+  ruling of 2026-11-30), which a failing assertion prints, so that the many comparisons accumulated before one
+  judgment keep their form.
 - **Adopt (both): exported = defs, local = stay** (owner, 2026-11-21, reversing this register's first
   rejection). A named constant, a vocabulary or a behaviourless record that another module imports lives in
   `src/defs/`; one used only inside its module stays there, and a move happens on export, never in

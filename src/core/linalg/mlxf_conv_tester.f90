@@ -11,7 +11,7 @@ use mlxf,            only: mlx_array, mlx_set_default_device, mlx_default_device
                            mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d, &
                            mlx_conv_transpose3d, mlx_from, mlx_to
 use mlxf_test_utils, only: assert_true, test_devices, device_name, judge_error, find_tolerance, family_seeds, &
-                           seeded_uniform, seeded_array, shaped_error
+                           seeded_uniform, seeded_array, shaped_error, bits_equal
 use mlxf_test_defs,  only: ELEM_CEILING, CONV_TOLERANCES, elem_tolerance
 implicit none
 private
@@ -39,6 +39,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_conv_identity
             call test_conv1d
             call test_conv2d
@@ -472,5 +473,22 @@ contains
             call judge(err, tol, seeds(s))
         end do
     end subroutine test_conv_transpose3d
+
+    ! the example of the reference for mlx_conv1d, followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array) :: r
+        real(real32)    :: input(1, 5, 1), weight(1, 2, 1), out(1, 4, 1)
+        integer         :: i
+        write(*,'(a)') 'test_examples'
+        input(1, :, 1) = [(real(i, real32), i = 1, 5)]
+        weight = 1._real32
+        !@example mlx_conv1d
+        ! input (channels, width, batch) and weight (channels, kernel, outputs), a correlation as MLX computes it:
+        ! out(1, w, 1) is input(1, w, 1) + input(1, w+1, 1), so (3, 5, 7, 9)
+        r = mlx_conv1d(mlx_from(input), mlx_from(weight))
+        call mlx_to(out, r)
+        !@endexample
+        call assert_true(all(bits_equal(out(1, :, 1), [3._real32, 5._real32, 7._real32, 9._real32])), 'the example of mlx_conv1d')
+    end subroutine test_examples
 
 end module mlxf_conv_tester

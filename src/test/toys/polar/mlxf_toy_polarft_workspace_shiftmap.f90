@@ -510,10 +510,9 @@ contains
         integer         :: shp(5), q, nq
         shp = h%shape()
         nq = (shp(2) + nalpha - 1) / nalpha
-        d = mlx_fft(mlx_slice(h, [1, 1, 1, 1, 1], [shp(1), min(nalpha, shp(2)), shp(3), shp(4), shp(5)]), 2, n=nalpha)
+        d = mlx_fft(mlx_slice(h, 2, 1, min(nalpha, shp(2))), 2, n=nalpha)
         do q = 2, nq
-            d = d + mlx_fft(mlx_slice(h, [1, (q-1)*nalpha+1, 1, 1, 1], &
-                &[shp(1), min(q*nalpha, shp(2)), shp(3), shp(4), shp(5)]), 2, n=nalpha)
+            d = d + mlx_fft(mlx_slice(h, 2, (q-1)*nalpha+1, min(q*nalpha, shp(2))), 2, n=nalpha)
         end do
     end function complex_directions
 

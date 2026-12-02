@@ -7,13 +7,16 @@ to what it is: a generic interface and each of its specifics, a procedure, a typ
 operator, every specific), a spec type's components, or a constant and its codes. A specific's entry is its
 signature, one line per dummy with the dummy's own declaration (kind, rank, intent, optional), the result of a
 function, and the comment above it in the source; each name links to the section of the binding policy that holds
-its contract (MODULE_SECTIONS). A name that cannot be followed, a module without a section, or a procedure whose
+its contract (MODULE_SECTIONS). An entry then shows each example a tester of src/core marks for the name, from a
+line `!@example <name>` to the next `!@endexample`, unindented (the assertions that hold it follow the region in
+the tester). A name that cannot be followed, a module without a section, or a procedure whose
 declaration is not found fails the generator: the reference never guesses.
 
 usage: scripts/generate_api_reference.py [ROOT]              writes doc/api_reference.md
        scripts/generate_api_reference.py [ROOT] --check      exit 1 when doc/api_reference.md is not current
        scripts/generate_api_reference.py [ROOT] --self-test  planted changes: a changed dummy, a removed public
-                                                             name, an unknown one, must each change or fail it
+                                                             name, an unknown one, an edited example, must each
+                                                             change or fail it
 exit status: 0, 1 (not current, or a self-test failed), 2 (a name or declaration could not be followed).
 Python 3.7, standard library only.
 """
@@ -63,6 +66,7 @@ MODULE_SECTIONS = {
     'mlxf_conv': ('10. Operations, matrices and Fourier transforms', '10-operations-matrices-and-fourier-transforms'),
     'mlxf_fft': ('10. Operations, matrices and Fourier transforms', '10-operations-matrices-and-fourier-transforms'),
     'mlxf_io': ('17. Arrays in files, and the text of a graph', '17-arrays-in-files-and-the-text-of-a-graph'),
+    'mlxf_print': ('17. Arrays in files, and the text of a graph', '17-arrays-in-files-and-the-text-of-a-graph'),
     'mlxf_distributed': ('18. Distributed computing', '18-distributed-computing'),
     'mlxf_compile': ('11. Fortran callbacks and graph compilation', '11-fortran-callbacks-and-graph-compilation'),
     'mlxf_transforms': ('14. Function transforms, functions in files, compilation controls',
@@ -115,6 +119,34 @@ def units(lines):
         out.append((start, re.sub(r'\s+', ' ', (cur + part).strip()), ' '.join(comment)))
         cur = ''
     return out
+
+
+EXAMPLE_BEGIN = re.compile(r'^\s*!@example\s+(\w+)\s*$')
+EXAMPLE_END = re.compile(r'^\s*!@endexample\s*$')
+
+
+def examples(root, override=None):
+    """{lower-case name: [(tester, the region's lines unindented)]}, the marked regions of the testers of
+    src/core in file order; a region left open runs to the end of its file (rule apiex refuses it)"""
+    found = {}
+    rels = []
+    for d, _, fs in os.walk(os.path.join(root, 'src', 'core')):
+        rels += [os.path.relpath(os.path.join(d, f), root).replace(os.sep, '/') for f in fs
+                 if f.endswith('_tester.f90')]
+    for rel in sorted(rels):
+        text = override[rel] if override and rel in override else read(root, rel)
+        name, body = None, []
+        for line in text.split('\n') + ['!@endexample']:
+            m = EXAMPLE_BEGIN.match(line)
+            if m and name is None:
+                name, body = m.group(1), []
+            elif EXAMPLE_END.match(line) and name is not None:
+                lead = min([len(b) - len(b.lstrip()) for b in body if b.strip()] or [0])
+                found.setdefault(name.lower(), []).append((rel, [b[lead:].rstrip() for b in body]))
+                name = None
+            elif name is not None:
+                body.append(line)
+    return found
 
 
 class Source(object):
@@ -362,6 +394,7 @@ def generate(root, override=None):
         raise Unresolved('no public name in %s' % MODULE)
     src = Source(root, override)
     found = imports(root, override)
+    shown = examples(root, override)
     out = ['# The mlxf API reference', '',
            'Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` '
            'fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: '
@@ -373,6 +406,8 @@ def generate(root, override=None):
         if not modules:
             raise Unresolved('the public name %s is imported by no use line of %s' % (name, MODULE))
         out += ['## `%s`' % name, ''] + entry(src, name, modules)
+        for rel, body in shown.get(name.lower(), []):
+            out += ['*Example* (from `%s`, where assertions hold it):' % rel, '', '```fortran'] + body + ['```', '']
     return '\n'.join(out).rstrip('\n') + '\n'
 
 
@@ -409,11 +444,19 @@ def self_test(root):
         failures.append('an unknown public name did not fail the generator')
     except Unresolved:
         pass
+    # an edited example changes the reference
+    rel = 'src/core/ops/mlxf_ops_shape_tester.f90'
+    text = read(root, rel)
+    planted = text.replace('        r = mlx_slice(a, 1, 2, 3)\n', '        r = mlx_slice(a, 1, 1, 3)\n', 1)
+    if planted == text:
+        failures.append('the planted example change found no text to change')
+    elif generate(root, {rel: planted}) == base:
+        failures.append('an edited example did not change the reference')
     for f in failures:
         print('generate_api_reference: self-test: ' + f, file=sys.stderr)
     if not failures:
-        print('generate_api_reference: self-test passed (a changed dummy and a removed name change the reference, '
-              'an unknown name fails it)')
+        print('generate_api_reference: self-test passed (a changed dummy, a removed name and an edited example change '
+              'the reference, an unknown name fails it)')
     return 1 if failures else 0
 
 

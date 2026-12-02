@@ -31,7 +31,7 @@ use mlxf_c_types,      only: mlxc_fast_metal_kernel, mlxc_fast_metal_kernel_conf
                              mlxc_fast_cuda_kernel_config, mlxc_vector_array, mlxc_vector_string, mlxc_stream
 use mlxf_c_vector,     only: mlxc_vector_array_new, mlxc_vector_array_free, mlxc_vector_string_new, &
                              mlxc_vector_string_append_value, mlxc_vector_string_free
-use mlxf_defs,         only: mlx_custom_kernel_spec, MLX_DTYPES, mlx_rope_spec, mlx_attention_spec
+use mlxf_defs,         only: mlx_custom_kernel_spec, MLX_DTYPES, mlx_rope_spec, mlx_attention_spec, MLX_ERROR_CLASSES
 use mlxf_array,        only: mlx_array, mlx_is_live, mlxf_vector_import, mlxf_vector_export
 use mlxf_device,       only: mlxf_enter, mlxf_require_device, mlxf_default_stream, mlx_cuda_is_available
 use mlxf_error,        only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
@@ -303,7 +303,8 @@ contains
         vout = mlxc_vector_array_new()
         st = 0
         do i = 1, size(inputs)
-            if( .not. mlx_is_live(inputs(i)) ) call mlxf_report(PROC, 'an input array is empty or stale', status=st)
+            if( .not. mlx_is_live(inputs(i)) ) call mlxf_report(PROC, 'an input array is empty or stale', &
+                &MLX_ERROR_CLASSES%argument, status=st)
         end do
         if( st == 0 ) call mlxf_vector_export(vin, inputs, st)
         if( st == 0 )then
@@ -483,10 +484,10 @@ contains
         if( cuda )then
             ok = allocated(spec%cuda_source)
             if( .not. ok ) call mlxf_report(proc, 'the spec has no CUDA source (cuda_source), and this MLX is a '//&
-                &'CUDA build', status)
+                &'CUDA build', MLX_ERROR_CLASSES%argument, status)
         else
             ok = allocated(spec%source)
-            if( .not. ok ) call mlxf_report(proc, 'the spec has no source', status)
+            if( .not. ok ) call mlxf_report(proc, 'the spec has no source', MLX_ERROR_CLASSES%argument, status)
         endif
     end subroutine backend_source
 

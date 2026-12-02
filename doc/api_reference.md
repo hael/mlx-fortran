@@ -1,6 +1,6 @@
 # The mlxf API reference
 
-Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 317 names.
+Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 322 names.
 
 ## `mlxf_version_string`
 
@@ -105,6 +105,128 @@ MLX_DTYPES (a named constant)
     function mlx_live_count()
         result         integer
         ! the number of live MLX objects the library holds: equal before and after a loop that leaks nothing
+```
+
+## `MLX_ERROR_CLASSES`
+
+*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](policies/binding_contract_policy.md#5-kinds-and-scalars)
+
+```text
+MLX_ERROR_CLASSES (a named constant)
+    type(mlx_error_class_codes), parameter :: MLX_ERROR_CLASSES = mlx_error_class_codes()
+    codes:
+        component  integer :: none = 0
+        component  integer :: mlx = 1
+        component  integer :: argument = 2
+        component  integer :: memory = 3
+        component  integer :: unsupported = 4
+        component  integer :: file = 5
+        component  integer :: callback = 6
+```
+
+*Example* (from `src/core/runtime/mlxf_error_tester.f90`, where assertions hold it):
+
+```fortran
+! a program's reaction to the kind of the last failure
+select case( mlx_last_error_class() )
+    case( MLX_ERROR_CLASSES%memory )
+        what = 'make the batch smaller'
+    case( MLX_ERROR_CLASSES%argument )
+        what = 'fix the call'
+    case( MLX_ERROR_CLASSES%file )
+        what = 'check the path'
+    case default
+        what = 'report it'
+end select
+```
+
+## `mlx_last_error_class`
+
+*Module* `mlxf_error`; *contract:* [6. Errors](policies/binding_contract_policy.md#6-errors)
+
+```text
+    function mlx_last_error_class()
+        result         integer
+        ! the class (a member of MLX_ERROR_CLASSES) of the error mlx_last_error describes; MLX_ERROR_CLASSES%none if none
+```
+
+*Example* (from `src/core/runtime/mlxf_error_tester.f90`, where assertions hold it):
+
+```fortran
+! a refused copy (six elements into five) returns a status; the class says what kind of failure it was
+call mlx_to(y, a, status=st)
+if( st /= 0 ) k = mlx_last_error_class()
+! k is MLX_ERROR_CLASSES%argument, and mlx_last_error() holds the message
+```
+
+## `mlx_built_since_eval`
+
+*Module* `mlxf_registry`; *contract:* [3. Lifetime](policies/binding_contract_policy.md#3-lifetime)
+
+```text
+    function mlx_built_since_eval()
+        result         integer(int64)
+        ! the number of arrays the library has built (adopted) since the last call that submitted an evaluation and succeeded; it counts what was built, not what is still pending
+```
+
+*Example* (from `src/core/array/mlxf_array_tester.f90`, where assertions hold it):
+
+```fortran
+! operators build a graph and compute nothing; the count says how much was built since the last evaluation
+call mlx_eval(a)
+b = a + a
+c = b * b
+n = mlx_built_since_eval()
+! n is 2: two operators of two arrays (a scalar operand is an array too, and counts)
+```
+
+## `mlx_set_build_limit`
+
+*Module* `mlxf_registry`; *contract:* [3. Lifetime](policies/binding_contract_policy.md#3-lifetime)
+
+```text
+    subroutine mlx_set_build_limit(n, [previous])
+        n              integer, intent(in) :: n
+        previous       integer, optional, intent(out) :: previous
+        ! the most arrays that may be built between evaluations before an operator stops (0 or below: no limit, the default); previous returns the limit it replaces
+```
+
+*Example* (from `src/core/array/mlxf_array_tester.f90`, where assertions hold it):
+
+```fortran
+! a loop that evaluates at its batch boundary, under a limit that would stop it, with a clear message,
+! if the evaluation were forgotten
+call mlx_set_build_limit(10000, previous=old)
+do i = 1, 100
+    c = c * a
+    if( mod(i, 50) == 0 ) call mlx_eval(c)
+end do
+call mlx_set_build_limit(old)
+```
+
+## `mlx_print`
+
+*Module* `mlxf_print`; *contract:* [17. Arrays in files, and the text of a graph](policies/binding_contract_policy.md#17-arrays-in-files-and-the-text-of-a-graph)
+
+```text
+    subroutine mlx_print(a, [name], [unit], [limit], [status])
+        a              type(mlx_array), intent(in) :: a
+        name           character(len=*), optional, intent(in) :: name
+        unit           integer, optional, intent(in) :: unit
+        limit          integer, optional, intent(in) :: limit
+        status         integer, optional, intent(out) :: status
+        ! evaluates a and writes, to unit (the standard output by default), a header (name, the dtype, the Fortran shape) and the values: rank 0 and 1 one value a line, rank 2 as rows and columns (row i is a(i, :)), a higher rank as its matrices (:, :, k, ...) in array element order; at most limit (8) rows, columns and matrices
+```
+
+*Example* (from `src/core/io/mlxf_print_tester.f90`, where assertions hold it):
+
+```fortran
+! a (2, 3) int32 array written to unit u (the standard output when unit is absent), its rows as in Fortran:
+!     a: int32 (2, 3)
+!       1 3 5
+!       2 4 6
+a = mlx_from(reshape([1, 2, 3, 4, 5, 6], [2, 3]))
+call mlx_print(a, name='a', unit=u)
 ```
 
 ## `mlx_metal_is_available`
@@ -1229,6 +1351,15 @@ generic reshape
         ! Fortran's column-major reshape: the reversed shape gives MLX's row-major reshape of the same bytes
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! the elements in array element order, as Fortran's reshape takes them
+r = reshape(a, [4, 3])
+call mlx_to(x43, r)
+! x43 is reshape(x, [4, 3])
+```
+
 ## `mlx_permute`
 
 *Module* `mlxf_ops_shape`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -1239,6 +1370,16 @@ generic reshape
         order          integer, intent(in) :: order(:)
         result         type(mlx_array) :: r
         ! dimension i of the result is dimension order(i) of a; order is a permutation of 1 to the rank
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! dimension i of the result is dimension order(i) of the array: r(k, i, j) is y(i, j, k)
+b = mlx_from(y)
+r = mlx_permute(b, [3, 1, 2])
+call mlx_to(p, r)
+! p has the shape (4, 2, 3)
 ```
 
 ## `transpose`
@@ -1253,6 +1394,15 @@ generic transpose
         ! swaps dimensions 1 and 2, every other dimension a batch; MLX's transpose of a matrix, its matrix transpose of a higher rank
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! dimensions 1 and 2 exchanged, without a copy
+r = transpose(a)
+call mlx_to(xt, r)
+! xt is transpose(x)
+```
+
 ## `mlx_concatenate`
 
 *Module* `mlxf_ops_shape`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -1263,6 +1413,14 @@ generic transpose
         dim            integer, optional, intent(in) :: dim
         result         type(mlx_array) :: r
         ! the arrays joined along Fortran dimension dim, their other extents agreeing; without dim, the elements of each in array element order, joined into a rank-1 result
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! two (3, 4) arrays side by side along dimension 2: [x, x] of shape (3, 8)
+r = mlx_concatenate([a, a], 2)
+call mlx_to(wide, r)
 ```
 
 ## `mlx_slice`
@@ -1285,6 +1443,27 @@ generic mlx_slice
         slice_sizes    integer, intent(in) :: slice_sizes(:)
         result         type(mlx_array) :: r
         ! the section of a whose first element is at the 1-based positions start (a rank-1 integer array of the graph, one per listed dimension) and whose extents are slice_sizes, one per dimension of a; a section that leaves a is not checked and reads outside it
+    function mlx_slice(a, dim, lower, upper, [stride])
+        a              type(mlx_array), intent(in) :: a
+        dim            integer, intent(in) :: dim
+        lower          integer, intent(in) :: lower
+        upper          integer, intent(in) :: upper
+        stride         integer, optional, intent(in) :: stride
+        result         type(mlx_array) :: r
+        ! the section lower:upper:stride of dimension dim of a, every other dimension whole: the full form's spec, so its result and its bounds check, bit for bit
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! a section of one dimension, and the full form with a stride; x is real(real32) :: x(3, 4)
+a = mlx_from(x)
+r = mlx_slice(a, 1, 2, 3)
+call mlx_to(rows, r)
+! rows is x(2:3, :), of shape (2, 4)
+r = mlx_slice(a, [1, 4], [3, 1], stride=[1, -2])
+call mlx_to(cols, r)
+! cols is x(:, 4:1:-2), of shape (3, 2)
 ```
 
 ## `mlx_take_along_dim`
@@ -1300,6 +1479,14 @@ generic mlx_slice
         ! the elements of a at 1-based integer indices along dim; MLX checks no bounds, so an index of 0 wraps to the last element
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! one element of each column at a one-based row index: along(1, j) is x(k(j), j) for k = [3, 1, 2, 3]
+r = mlx_take_along_dim(a, mlx_from(reshape([3, 1, 2, 3], [1, 4])), 1)
+call mlx_to(along, r)
+```
+
 ## `mlx_take`
 
 *Module* `mlxf_ops_shape`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -1311,6 +1498,14 @@ generic mlx_slice
         dim            integer, optional, intent(in) :: dim
         result         type(mlx_array) :: r
         ! the slices of a at 1-based integer indices along dim, the indices' Fortran shape taking the place of dimension dim: r(.., i1, .., ik, ..) = a(.., indices(i1, .., ik), ..). Without dim, the elements at 1-based positions in array element order, in the indices' shape. MLX checks no bounds: an index of 0 wraps to the end
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! whole slices at one-based indices along dimension 2: taken is x(:, [3, 1])
+r = mlx_take(a, mlx_from([3, 1]), 2)
+call mlx_to(taken, r)
 ```
 
 ## `sum`
@@ -2415,6 +2610,19 @@ generic maxloc
         ! Fortran's maxloc(a): the subscripts of the first maximum in array element order, a rank-1 int32 array
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_reduce_tester.f90`, where assertions hold it):
+
+```fortran
+! the Fortran subscripts of the first maximum, one-based, and the row of the maximum of each column
+a = mlx_from(x)
+r = maxloc(a)
+call mlx_to(at, r)
+! at is (2, 3)
+r = maxloc(a, 1)
+call mlx_to(per_column, r)
+! per_column is (3, 1, 2, 1): the first maximum of each column
+```
+
 ## `mlx_mean`
 
 *Module* `mlxf_ops_reduce`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -2597,6 +2805,14 @@ generic mlx_softmax
         dim            integer, optional, intent(in) :: dim
         result         type(mlx_array) :: r
         ! the 1-based positions that sort a in ascending order
+```
+
+*Example* (from `src/core/ops/mlxf_ops_sort_tester.f90`, where assertions hold it):
+
+```fortran
+! the one-based positions that sort the values ascending: order is (2, 4, 3, 1)
+r = mlx_argsort(mlx_from([4._real32, 1._real32, 3._real32, 2._real32]))
+call mlx_to(order, r)
 ```
 
 ## `mlx_partition`
@@ -2855,6 +3071,15 @@ generic mlx_split
         ! a cut along dim, the last dimension when absent, before each 1-based position of indices: indices [4, 7] give the parts 1:3, 4:6 and 7:
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! two equal parts along the last dimension by default: x(:, 1:2) and x(:, 3:4)
+call mlx_split(a, 2, parts)
+call mlx_to(left, parts(1))
+call mlx_to(right, parts(2))
+```
+
 ## `mlx_stack`
 
 *Module* `mlxf_ops_shape`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -2865,6 +3090,14 @@ generic mlx_split
         dim            integer, optional, intent(in) :: dim
         result         type(mlx_array) :: r
         ! the arrays, of one shape, joined along a new dimension at position dim of the result, the last when absent
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! a new last dimension by default: stacked(:, :, k) is the k-th array, of shape (3, 4, 2)
+r = mlx_stack([a, a])
+call mlx_to(stacked, r)
 ```
 
 ## `mlx_unstack`
@@ -2924,6 +3157,14 @@ generic mlx_split
         ! of a vector, the matrix with it on diagonal k; of a matrix, its diagonal k. k > 0 is above the main diagonal of the Fortran matrix, elements (i, i + k), which is MLX's diagonal -k
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! the diagonal of a matrix: d(i) is m(i, i)
+r = mlx_diag(b)
+call mlx_to(d, r)
+```
+
 ## `mlx_diagonal`
 
 *Module* `mlxf_ops_shape`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -2963,6 +3204,15 @@ generic mlx_split
         k              integer, optional, intent(in) :: k
         result         type(mlx_array) :: r
         ! the lower triangle of the Fortran matrix in dimensions 1 and 2: elements (i, j) with j <= i + k, the others zero. MLX sees the transpose, so this is its upper triangle with diagonal -k
+```
+
+*Example* (from `src/core/ops/mlxf_ops_shape_tester.f90`, where assertions hold it):
+
+```fortran
+! the lower triangle of a matrix, its diagonal included: low(i, j) is m(i, j) for j <= i, else 0
+b = mlx_from(m)
+r = mlx_tril(b)
+call mlx_to(low, r)
 ```
 
 ## `mlx_triu`
@@ -3085,6 +3335,18 @@ generic mlx_split
         ! the coordinate grids of rank-1 arrays in matrix indexing: grid i has shape (n1, ..., nk) and varies along dimension i (extent 1 along the others when sparse). MLX numbers axes in the reverse order, so the list goes to it reversed and comes back reversed
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_create_tester.f90`, where assertions hold it):
+
+```fortran
+! matrix indexing in the Fortran view: grid i has the shape (3, 2) and varies along dimension i, so
+! g1(i, j) is u(i) and g2(i, j) is v(j)
+ua = mlx_from(u)
+va = mlx_from(v)
+call mlx_meshgrid([ua, va], grids)
+call mlx_to(g1, grids(1))
+call mlx_to(g2, grids(2))
+```
+
 ## `mlx_bartlett`
 
 *Module* `mlxf_ops_create`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -3151,6 +3413,15 @@ generic mlx_gather
         ! mlx_gather along one dimension
 ```
 
+*Example* (from `src/core/ops/mlxf_ops_index_tester.f90`, where assertions hold it):
+
+```fortran
+! slabs a(:, k:k) at one-based k = 4 and 2 along dimension 2, the indices' shape last: g(:, 1, p) is
+! x(:, k(p)), of shape (3, 1, 2)
+r = mlx_gather(a, mlx_from([4, 2]), 2, [3, 1])
+call mlx_to(g, r)
+```
+
 ## `mlx_scatter`
 
 *Module* `mlxf_ops_index`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -3192,6 +3463,15 @@ generic mlx_scatter_add
         dim            integer, intent(in) :: dim
         result         type(mlx_array) :: r
         ! one index array along dim: updates of rank(indices) + rank(a) are always slabs, as mlx_scatter's; otherwise indices and updates have a's rank and each update is added at its own position along dim, as mlx_put_along_dim writes it (the inverse of mlx_take_along_dim)
+```
+
+*Example* (from `src/core/ops/mlxf_ops_index_tester.f90`, where assertions hold it):
+
+```fortran
+! updates(:, 1, p) added to a(:, k(p)) along dimension 2; a repeated position accumulates: s is x with
+! s(:, 4) = x(:, 4) + u(:, 1, 1) + u(:, 1, 2), u of shape (3, 1, 2)
+r = mlx_scatter_add(a, mlx_from([4, 4]), mlx_from(u), 2)
+call mlx_to(s, r)
 ```
 
 ## `mlx_scatter_max`
@@ -3331,6 +3611,23 @@ generic mlx_slice_update
         dims           integer, intent(in) :: dims(:)
         result         type(mlx_array) :: r
         ! a with update written from the 1-based positions start (a rank-1 integer array of the graph, one per listed dimension); update's extents are the section's
+    function mlx_slice_update(a, update, dim, lower, upper)
+        a              type(mlx_array), intent(in) :: a
+        update         type(mlx_array), intent(in) :: update
+        dim            integer, intent(in) :: dim
+        lower          integer, intent(in) :: lower
+        upper          integer, intent(in) :: upper
+        result         type(mlx_array) :: r
+        ! a with update written into the section lower:upper of dimension dim, every other dimension whole: the full form's section, so its result and its bounds check, bit for bit
+```
+
+*Example* (from `src/core/ops/mlxf_ops_index_tester.f90`, where assertions hold it):
+
+```fortran
+! x with columns 2 to 3 replaced: w is x with w(:, 2:3) = z; x is (3, 4), z is (3, 2)
+a = mlx_from(x)
+r = mlx_slice_update(a, mlx_from(z), 2, 2, 3)
+call mlx_to(w, r)
 ```
 
 ## `mlx_slice_update_add`
@@ -3434,6 +3731,16 @@ generic matmul
         b              type(mlx_array), intent(in) :: b
         result         type(mlx_array) :: r
         ! Fortran's matmul(a, b), batched over dimensions 3 and up: in MLX's reversed view of the bytes this is matmul(b, a)
+```
+
+*Example* (from `src/core/linalg/mlxf_linalg_products_tester.f90`, where assertions hold it):
+
+```fortran
+! the Fortran product of matrices: c is matmul(x, w), x of shape (2, 3), w of (3, 2)
+a = mlx_from(x)
+b = mlx_from(w)
+r = matmul(a, b)
+call mlx_to(c, r)
 ```
 
 ## `mlx_gather_mm`
@@ -3577,6 +3884,14 @@ generic mlx_tensordot
         ! the contraction of dimension dims_a(i) of a with dimension dims_b(i) of b for every i: the remaining dimensions of a, then those of b, each in its order
 ```
 
+*Example* (from `src/core/linalg/mlxf_linalg_products_tester.f90`, where assertions hold it):
+
+```fortran
+! the last n dimensions of a contracted with the first n of b: n = 1 is matmul for matrices
+r = mlx_tensordot(a, b, n=1)
+call mlx_to(t, r)
+```
+
 ## `mlx_einsum`
 
 *Module* `mlxf_linalg`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -3587,6 +3902,14 @@ generic mlx_tensordot
         operands       type(mlx_array), intent(in) :: operands(:)
         result         type(mlx_array) :: r
         ! Einstein summation: in subscripts each operand has one letter per dimension, in Fortran's order, a repeated letter is summed over and '...' stands for the dimensions not named (they broadcast, aligned from the first). After '->' come the letters of the result; without it, the letters that occur once, capitals first and each case in alphabetical order, then the ellipsis
+```
+
+*Example* (from `src/core/linalg/mlxf_linalg_products_tester.f90`, where assertions hold it):
+
+```fortran
+! one letter per dimension in Fortran's order, a repeated letter summed: 'ij,jk->ik' is matmul
+r = mlx_einsum('ij,jk->ik', [a, b])
+call mlx_to(e, r)
 ```
 
 ## `mlx_hadamard_transform`
@@ -3879,6 +4202,15 @@ generic norm2
         ! the correlation of a (C, W, N) input with (C/groups, kW, C_out) kernels: element w' of the result's dimension 2 sums input(:, (w'-1)*stride - padding + (k-1)*dilation + 1, n)*weight(:, k, o) over the channels and k, where the input reaches (zeros outside); spec gives stride, padding, dilation and groups. A negative padding crops the input instead
 ```
 
+*Example* (from `src/core/linalg/mlxf_conv_tester.f90`, where assertions hold it):
+
+```fortran
+! input (channels, width, batch) and weight (channels, kernel, outputs), a correlation as MLX computes it:
+! out(1, w, 1) is input(1, w, 1) + input(1, w+1, 1), so (3, 5, 7, 9)
+r = mlx_conv1d(mlx_from(input), mlx_from(weight))
+call mlx_to(out, r)
+```
+
 ## `mlx_conv2d`
 
 *Module* `mlxf_conv`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -4123,6 +4455,15 @@ mlx_conv_spec (a derived type): the options of a convolution (mlx_conv1d to mlx_
         ! the FFT of a real array over the Fortran dimensions dims (absent: every dimension): the result keeps the n/2+1 non-negative frequencies along dims(1), the half-size dimension (dimension 1 when dims is absent)
 ```
 
+*Example* (from `src/core/fft/mlxf_fft_nd_tester.f90`, where assertions hold it):
+
+```fortran
+! a real (4, 3) array has the complex (4/2+1, 3) spectrum, halved along dimension 1 as in Fortran; the
+! spectrum of an impulse at (1, 1) is 1 everywhere
+r = mlx_rfftn(mlx_from(x))
+call mlx_to(f, r)
+```
+
 ## `mlx_irfftn`
 
 *Module* `mlxf_fft`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
@@ -4147,6 +4488,14 @@ mlx_conv_spec (a derived type): the options of a convolution (mlx_conv1d to mlx_
         dims           integer, optional, intent(in) :: dims(:)
         result         type(mlx_array) :: r
         ! a with the zero frequency moved to the centre of each listed dimension (absent: every dimension), element extent/2 + 1: a circular shift by extent/2 towards higher indices
+```
+
+*Example* (from `src/core/fft/mlxf_fft_nd_tester.f90`, where assertions hold it):
+
+```fortran
+! the zero frequency moved to element extent/2 + 1, Fortran's cshift(v, -(extent/2)): (3, 4, 0, 1, 2)
+r = mlx_fftshift(mlx_from([0._real32, 1._real32, 2._real32, 3._real32, 4._real32]))
+call mlx_to(shifted, r)
 ```
 
 ## `mlx_ifftshift`
@@ -4736,6 +5085,14 @@ generic mlx_random_normal
         key            type(mlx_array), optional, intent(in) :: key
         result         type(mlx_array) :: r
         ! one-based int32 categories drawn with the unnormalised log-probabilities logits holds along dim (1 by default): one per distribution, the result having logits' other dimensions; with num_samples that many per distribution, along a new first dimension; with shape a sample of that Fortran shape, which the other dimensions of logits broadcast to
+```
+
+*Example* (from `src/core/random/mlxf_random_tester.f90`, where assertions hold it):
+
+```fortran
+! four draws from unnormalised log-probabilities (0, 0, 50): category 3, one-based, all but surely
+r = mlx_random_categorical(mlx_from([0._real32, 0._real32, 50._real32]), num_samples=4)
+call mlx_to(draws, r)
 ```
 
 ## `mlx_random_permutation`

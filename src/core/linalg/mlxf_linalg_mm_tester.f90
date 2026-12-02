@@ -9,7 +9,8 @@ use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                             MLX_DTYPES, matmul, mlx_astype, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm
-use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance
+use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance, &
+                            checked_error
 use mlxf_test_random, only: set_fixed_seed, seeded_random
 use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, MM_TOLERANCES, elem_tolerance
 use mlxf_test_reduce, only: nan_maxval, nan_max
@@ -82,9 +83,11 @@ contains
         integer,           intent(in)    :: want(:)
         real(real64),      intent(in)    :: ref(:), bound(:)
         type(form_result), intent(inout) :: res
-        real(real32), allocatable :: got(:)
-        integer,      allocatable :: sh(:)
-        integer                   :: st
+        real(real32),     allocatable :: got(:)
+        integer,          allocatable :: sh(:)
+        character(len=:), allocatable :: cause
+        real(real64)                  :: err
+        integer                       :: st
         sh = r%shape()
         if( size(sh) /= size(want) )then
             res%shaped = .false.
@@ -100,7 +103,9 @@ contains
             res%shaped = .false.
             return
         endif
-        res%err = nan_max(res%err, nan_maxval(abs(real(got, real64)-ref)/max(1._real64, bound)))
+        err = checked_error(r, want, ref, bound, cause)
+        if( len(cause) > 0 ) write(*,'(A)') '    comparison refused: '//cause
+        res%err = nan_max(res%err, err)
         if( any(bound <= 0._real64 .and. abs(got) > 0._real32) ) res%zeroed = .false.
     end subroutine compare
 

@@ -6,10 +6,10 @@
 module mlxf_test_registry
 use, intrinsic :: iso_fortran_env,      only: int32, real32, real64
 use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx_live_count, mlx_last_error, &
-                                              mlx_set_default_device, MLX_DEVICES, MLX_DTYPES, exp, mlx_fft, mlx_fft2, &
-                                              mlx_astype, mlx_zeros, mlx_arange, mlx_custom_kernel, &
-                                              mlx_custom_kernel_spec, mlx_segmented_mm, mlx_qr, mlx_eigvalsh, &
-                                              mlx_conv1d, mlx_conv2d, mlx_conv_general, mlx_conv_spec, &
+                                              mlx_set_build_limit, mlx_slice, mlx_set_default_device, MLX_DEVICES, &
+                                              MLX_DTYPES, exp, mlx_fft, mlx_fft2, mlx_astype, mlx_zeros, mlx_arange, &
+                                              mlx_custom_kernel, mlx_custom_kernel_spec, mlx_segmented_mm, mlx_qr, &
+                                              mlx_eigvalsh, mlx_conv1d, mlx_conv2d, mlx_conv_general, mlx_conv_spec, &
                                               mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
                                               mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
                                               mlx_set_compile_mode, mlx_scaled_dot_product_attention, &
@@ -44,6 +44,7 @@ use mlxf_random_tester,                 only: run_all_random_tests
 use mlxf_compile_tester,                only: run_all_compile_tests
 use mlxf_transforms_tester,             only: run_all_transforms_tests
 use mlxf_export_tester,                 only: run_all_export_tests
+use mlxf_print_tester,                  only: run_all_print_tests
 use mlxf_toy_polarft_calc_tester,       only: run_all_polarft_calc_tests
 use mlxf_toy_polarft_shiftmap_tester,   only: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
 use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests
@@ -119,7 +120,7 @@ type :: guard_member
     character(len=3)  :: device = 'cpu'
 end type guard_member
 
-type(guard_member), parameter :: GUARDS(37) = [&
+type(guard_member), parameter :: GUARDS(40) = [&
     &guard_member('guard_empty_operation',   'object_contracts', 'cpu'), &
     &guard_member('guard_stale_handle',      'object_contracts', 'cpu'), &
     &guard_member('guard_openmp_region',     'object_contracts', 'cpu'), &
@@ -156,7 +157,10 @@ type(guard_member), parameter :: GUARDS(37) = [&
     &guard_member('guard_from_unknown_size', 'object_contracts', 'cpu'), &
     &guard_member('guard_scalar_int8',       'object_contracts', 'cpu'), &
     &guard_member('guard_scalar_unsigned',   'object_contracts', 'cpu'), &
-    &guard_member('guard_scalar_uint8',      'object_contracts', 'cpu')]
+    &guard_member('guard_scalar_uint8',      'object_contracts', 'cpu'), &
+    &guard_member('guard_build_limit',       'object_contracts', 'cpu'), &
+    &guard_member('guard_slice_dim_rank',    'object_contracts', 'cpu'), &
+    &guard_member('guard_slice_dim_bound',   'object_contracts', 'cpu')]
 
 contains
 
@@ -215,6 +219,7 @@ contains
                 call run_suite('random', run_all_random_tests, suite, ran)
             case('io')
                 call run_suite('io', run_all_io_tests, suite, ran)
+                call run_suite('print', run_all_print_tests, suite, ran)
                 call run_suite('test_bench_io', run_all_test_bench_io_tests, suite, ran)
             case('distributed')
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
@@ -376,6 +381,12 @@ contains
                 call guard_dtype_astype
             case('guard_scalar_int8')
                 call guard_scalar_int8
+            case('guard_build_limit')
+                call guard_build_limit
+            case('guard_slice_dim_rank')
+                call guard_slice_dim_rank
+            case('guard_slice_dim_bound')
+                call guard_slice_dim_bound
             case('guard_scalar_unsigned')
                 call guard_scalar_unsigned
             case('guard_scalar_uint8')
@@ -478,6 +489,36 @@ contains
         write(*,'(a)') 'guard_scalar_int8: an int8 array plus 300'
         r = mlx_astype(mlx_from([1]), MLX_DTYPES%int8)+300
     end subroutine guard_scalar_int8
+
+    ! the one-dimension section of a dimension the array does not have stops, as every dimension argument does
+    subroutine guard_slice_dim_rank
+        type(mlx_array) :: a, r
+        write(*,'(a)') 'guard_slice_dim_rank: dimension 3 of a rank-2 array'
+        a = mlx_zeros([2, 3])
+        r = mlx_slice(a, 3, 1, 1)
+    end subroutine guard_slice_dim_rank
+
+    ! a one-dimension section beyond the extent stops in the full form's bounds check
+    subroutine guard_slice_dim_bound
+        type(mlx_array) :: a, r
+        write(*,'(a)') 'guard_slice_dim_bound: rows 1 to 3 of a (2, 3) array'
+        a = mlx_zeros([2, 3])
+        r = mlx_slice(a, 1, 1, 3)
+    end subroutine guard_slice_dim_bound
+
+    ! the 101st operator after an evaluation, under a build limit of 100, stops (test_build_limit of the array
+    ! tester builds the first 100)
+    subroutine guard_build_limit
+        type(mlx_array) :: a, b
+        integer         :: i
+        write(*,'(a)') 'guard_build_limit: the 101st operator under a build limit of 100'
+        a = mlx_from([1._real32, 2._real32])
+        call mlx_eval(a)
+        call mlx_set_build_limit(100)
+        do i = 1, 101
+            b = a + a
+        end do
+    end subroutine guard_build_limit
 
     ! a negative default-integer scalar with an unsigned array: a stop, not a wrapped 2**32-1
     subroutine guard_scalar_unsigned

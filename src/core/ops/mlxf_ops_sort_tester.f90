@@ -24,6 +24,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_sort_along
             call test_sort_whole
             call test_partition
@@ -231,5 +232,18 @@ contains
         is_partition = abs(w(kth)-s(kth)) <= 0._real32 .and. all(w(:kth) <= w(kth)) .and. all(w(kth:) >= w(kth))
         if( is_partition ) is_partition = all(abs(w(stable_order(w))-s) <= 0._real32)
     end function is_partition
+
+    ! the example of the reference for mlx_argsort, followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array) :: r
+        integer(int32)  :: order(4)
+        write(*,'(a)') 'test_examples'
+        !@example mlx_argsort
+        ! the one-based positions that sort the values ascending: order is (2, 4, 3, 1)
+        r = mlx_argsort(mlx_from([4._real32, 1._real32, 3._real32, 2._real32]))
+        call mlx_to(order, r)
+        !@endexample
+        call assert_true(all(order == [2, 4, 3, 1]), 'the example of mlx_argsort')
+    end subroutine test_examples
 
 end module mlxf_ops_sort_tester

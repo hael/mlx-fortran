@@ -1,14 +1,16 @@
 !@descr: shared storage: mlx_view (read-only borrowing after evaluation) and mlx_alloc (writable initialisation of page-aligned memory)
 submodule(mlxf_transfer) mlxf_transfer_borrow
 use, intrinsic :: iso_c_binding, only: c_null_ptr, c_associated, c_f_pointer, c_funloc, c_sizeof
-use mlxf_c_array, only: mlxc_array_new_data_managed_payload, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, &
-                        mlxc_internal_array_is_row_contiguous
-use mlxf_c_types, only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
-                        MLXC_COMPLEX64
-use mlxf_libc,    only: c_posix_memalign, c_free
-use mlxf_error,   only: mlxf_check, mlxf_report
-use mlxf_device,  only: mlxf_enter, mlxf_require_device
-use mlxf_array,   only: mlxf_adopt, mlxf_handle
+use mlxf_c_array,  only: mlxc_array_new_data_managed_payload, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, &
+                         mlxc_internal_array_is_row_contiguous
+use mlxf_c_types,  only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
+                         MLXC_COMPLEX64
+use mlxf_defs,     only: MLX_ERROR_CLASSES
+use mlxf_registry, only: registry_evaluated
+use mlxf_libc,     only: c_posix_memalign, c_free
+use mlxf_error,    only: mlxf_check, mlxf_report
+use mlxf_device,   only: mlxf_enter, mlxf_require_device
+use mlxf_array,    only: mlxf_adopt, mlxf_handle
 implicit none
 
 integer(c_size_t), parameter :: PAGE_BYTES = 16384_c_size_t
@@ -42,25 +44,27 @@ contains
         h = mlxf_handle(a, PROC)
         s = a%shape()
         if( mlxc_array_dtype(h) /= dtype .or. size(s) /= vrank )then
-            call mlxf_report(PROC, 'the pointer and the mlx_array differ in kind or rank', status)
+            call mlxf_report(PROC, 'the pointer and the mlx_array differ in kind or rank', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         if( mlxc_array_size(h) == 0_c_size_t )then
-            call mlxf_report(PROC, 'the mlx_array has no element to view', status)
+            call mlxf_report(PROC, 'the mlx_array has no element to view', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         ierr = mlxc_array_eval(h)
         row  = .false.
         if( ierr == 0 ) ierr = mlxc_internal_array_is_row_contiguous(row, h)
-        call mlxf_check(ierr, PROC, status)
+        call registry_evaluated(ierr, PROC, status)
         if( ierr /= 0 ) return
         if( .not. row )then
             call mlxf_report(PROC, 'the mlx_array is not contiguous in Fortran order (a strided view): copy it '//&
-                &'with mlx_to', status)
+                &'with mlx_to', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         p = data_pointer(h, dtype)
-        if( .not. c_associated(p) ) call mlxf_report(PROC, 'MLX returned no storage for the mlx_array', status)
+        if( .not. c_associated(p) ) call mlxf_report(PROC, 'MLX returned no storage for the mlx_array', &
+            &MLX_ERROR_CLASSES%mlx, status)
     end function view_target
 
     ! points p, of rank 0 to 7, at q with the Fortran shape s; p is null when q is (a refused view or
@@ -115,7 +119,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_r32
 
     subroutine point_r64( q, s, p, proc, status )
@@ -166,7 +171,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_r64
 
     subroutine point_c32( q, s, p, proc, status )
@@ -217,7 +223,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_c32
 
     subroutine point_i32( q, s, p, proc, status )
@@ -268,7 +275,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_i32
 
     subroutine point_i8( q, s, p, proc, status )
@@ -319,7 +327,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_i8
 
     subroutine point_i16( q, s, p, proc, status )
@@ -370,7 +379,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_i16
 
     subroutine point_i64( q, s, p, proc, status )
@@ -421,7 +431,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_i64
 
     subroutine point_l( q, s, p, proc, status )
@@ -472,7 +483,8 @@ contains
             rank(15)
                 nullify(p)
         end select
-        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', status)
+        if( rank(p) > 7 .and. c_associated(q) ) call mlxf_report(proc, 'a pointer of rank above 7', &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine point_l
 
     module subroutine view_r32( a, p, status )
@@ -584,23 +596,25 @@ contains
         call mlxf_require_device(PROC)
         n = size(fshape)
         if( n > 7 .or. any(fshape < 0) )then
-            call mlxf_report(PROC, 'a shape of rank above 7 or with a negative extent', status)
+            call mlxf_report(PROC, 'a shape of rank above 7 or with a negative extent', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         ! whole pages: Metal maps whole pages without a copy, so the buffer covers only memory the library owns.
         ! A shape whose bytes do not fit is refused: a wrapped count would allocate less than MLX addresses
         nbytes = buffer_bytes(fshape, itemsize(dtype))
         if( nbytes < 0_c_size_t )then
-            call mlxf_report(PROC, 'a shape whose size in bytes is not representable', status)
+            call mlxf_report(PROC, 'a shape whose size in bytes is not representable', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         if( c_posix_memalign(buf, PAGE_BYTES, nbytes) /= 0 )then
-            call mlxf_report(PROC, 'posix_memalign failed', status)
+            call mlxf_report(PROC, 'posix_memalign failed', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         if( c_posix_memalign(rec, 16_c_size_t, int(c_sizeof(blank), c_size_t)) /= 0 )then
             call c_free(buf)
-            call mlxf_report(PROC, 'posix_memalign failed', status)
+            call mlxf_report(PROC, 'posix_memalign failed', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call c_f_pointer(rec, owner)
@@ -676,7 +690,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_FLOAT32, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_r32(q, fshape, view, 'mlx_alloc', status)
     end function alloc_r32
@@ -694,7 +709,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_FLOAT64, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_r64(q, fshape, view, 'mlx_alloc', status)
     end function alloc_r64
@@ -712,7 +728,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_COMPLEX64, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_c32(q, fshape, view, 'mlx_alloc', status)
     end function alloc_c32
@@ -730,7 +747,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_INT32, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_i32(q, fshape, view, 'mlx_alloc', status)
     end function alloc_i32
@@ -748,7 +766,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_INT8, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_i8(q, fshape, view, 'mlx_alloc', status)
     end function alloc_i8
@@ -766,7 +785,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_INT16, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_i16(q, fshape, view, 'mlx_alloc', status)
     end function alloc_i16
@@ -784,7 +804,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_INT64, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_i64(q, fshape, view, 'mlx_alloc', status)
     end function alloc_i64
@@ -802,7 +823,8 @@ contains
         if( rank(view) == size(fshape) )then
             q = alloc_target(a, fshape, MLXC_BOOL, status, zero_copy)
         else
-            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', status)
+            call mlxf_report('mlx_alloc', 'the view''s rank differs from the size of the shape', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
         call point_l(q, fshape, view, 'mlx_alloc', status)
     end function alloc_l

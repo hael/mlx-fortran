@@ -81,6 +81,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_reduce_family
             call test_scan_family
             call test_softmax
@@ -1385,5 +1386,27 @@ contains
         m = maxval(x)
         y = exp(x-m)/sum(exp(x-m))
     end subroutine o_softmax
+
+    ! the example of the reference for maxloc, followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array) :: a, r
+        real(real32)    :: x(3, 4)
+        integer(int32)  :: at(2), per_column(4)
+        write(*,'(a)') 'test_examples'
+        x = 0._real32
+        x(2, 3) = 5._real32
+        x(3, 1) = 1._real32
+        !@example maxloc
+        ! the Fortran subscripts of the first maximum, one-based, and the row of the maximum of each column
+        a = mlx_from(x)
+        r = maxloc(a)
+        call mlx_to(at, r)
+        ! at is (2, 3)
+        r = maxloc(a, 1)
+        call mlx_to(per_column, r)
+        ! per_column is (3, 1, 2, 1): the first maximum of each column
+        !@endexample
+        call assert_true(all(at == maxloc(x)) .and. all(per_column == maxloc(x, 1)), 'the example of maxloc')
+    end subroutine test_examples
 
 end module mlxf_ops_reduce_tester

@@ -152,7 +152,7 @@ signature.
 | elementwise | `abs`, `exp`, `sqrt`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `erf`, `floor`, `ceiling`, `aint`, `modulo`, `min`, `max`, `merge`, `real`, `aimag`, `conjg`, `cmplx`, `mlx_round`, `mlx_sign`, `mlx_sigmoid`, `mlx_square`, `mlx_reciprocal`, `mlx_rsqrt`, `mlx_expm1`, `mlx_log1p`, `mlx_log2`, `mlx_erfinv`, `mlx_degrees`, `mlx_radians`, `mlx_logaddexp`, `mlx_floor_divide`, `mlx_divmod`, `mlx_clip`, `mlx_nan_to_num`, `mlx_stop_gradient` |
 | tests and predicates | `mlx_isnan`, `mlx_isinf`, `mlx_isfinite`, `mlx_isposinf`, `mlx_isneginf`, `mlx_isclose`, `mlx_allclose`, `mlx_array_equal` |
 | integers and bits | `iand`, `ior`, `ieor`, `not`, `shiftl`, `mlx_right_shift` (arithmetic) |
-| shape and indexing | `reshape`, `transpose`, `mlx_permute`, `mlx_movedim`, `mlx_swapdims`, `mlx_squeeze`, `mlx_expand_dims`, `mlx_flatten`, `mlx_unflatten`, `mlx_atleast_1d`, `mlx_atleast_2d`, `mlx_atleast_3d`, `mlx_broadcast_to`, `mlx_broadcast_arrays`, `mlx_tile`, `mlx_repeat`, `mlx_pad`, `mlx_flip`, `cshift`, `mlx_concatenate`, `mlx_stack`, `mlx_unstack`, `mlx_split`, `mlx_slice`, `mlx_slice_update` (and `_add`, `_max`, `_min`, `_prod`), `mlx_take_along_dim`, `mlx_put_along_dim`, `mlx_take`, `mlx_gather`, `mlx_scatter` (and `_add`, `_max`, `_min`, `_prod`), `mlx_masked_scatter`, `mlx_searchsorted`, `mlx_unique`, `mlx_as_strided`, `mlx_bitcast`, `mlx_number_of_elements`, `mlx_check_indices` (untrusted indices checked before use) |
+| shape and indexing | `reshape`, `transpose`, `mlx_permute`, `mlx_movedim`, `mlx_swapdims`, `mlx_squeeze`, `mlx_expand_dims`, `mlx_flatten`, `mlx_unflatten`, `mlx_atleast_1d`, `mlx_atleast_2d`, `mlx_atleast_3d`, `mlx_broadcast_to`, `mlx_broadcast_arrays`, `mlx_tile`, `mlx_repeat`, `mlx_pad`, `mlx_flip`, `cshift`, `mlx_concatenate`, `mlx_stack`, `mlx_unstack`, `mlx_split`, `mlx_slice`, `mlx_slice_update` (every dimension, or one: `mlx_slice(a, dim, lower, upper)`; and `_add`, `_max`, `_min`, `_prod`), `mlx_take_along_dim`, `mlx_put_along_dim`, `mlx_take`, `mlx_gather`, `mlx_scatter` (and `_add`, `_max`, `_min`, `_prod`), `mlx_masked_scatter`, `mlx_searchsorted`, `mlx_unique`, `mlx_as_strided`, `mlx_bitcast`, `mlx_number_of_elements`, `mlx_check_indices` (untrusted indices checked before use) |
 | matrices | `mlx_diag`, `mlx_diagonal`, `mlx_trace`, `mlx_tril`, `mlx_triu` (diagonal k > 0 above the main diagonal of the Fortran matrix) |
 | reductions | `sum`, `product`, `maxval`, `minval`, `all`, `any`, `count`, `maxloc`, `minloc`, `mlx_mean`, `mlx_median`, `mlx_var`, `mlx_std`, `mlx_logsumexp` (one dimension, a list or all; `keepdims`), `mlx_softmax` (`maxloc` and `minloc`: one dimension, or the whole array's subscripts) |
 | scans and sorting | `mlx_cumsum`, `mlx_cumprod`, `mlx_cummax`, `mlx_cummin`, `mlx_logcumsumexp`, `mlx_diff`, `mlx_sort`, `mlx_argsort`, `mlx_partition`, `mlx_argpartition`, `mlx_topk` |
@@ -170,7 +170,8 @@ signature.
 | fused layers | `mlx_layer_norm`, `mlx_rms_norm`, `mlx_rope` (`mlx_rope_spec`), `mlx_scaled_dot_product_attention` (`mlx_attention_spec`), `mlx_cross_entropy` (features along dimension 1, positions along dimension 2, classes one-based) |
 | devices and memory | `mlx_metal_is_available`, `mlx_cuda_is_available`, `mlx_device_count`, `mlx_device_is_available`, `mlx_default_device`, `mlx_set_default_device`, `mlx_device_info_*`, `mlx_active_memory`, `mlx_peak_memory`, `mlx_reset_peak_memory`, `mlx_cache_memory`, `mlx_clear_cache`, `mlx_memory_limit`, `mlx_set_memory_limit`, `mlx_set_cache_limit`, `mlx_set_wired_limit`, `mlx_buffer_size`, `a%nbytes()`, `a%itemsize()`, `mlx_metal_start_capture`, `mlx_metal_stop_capture` |
 | streams | `mlx_stream`, `mlx_new_stream`, `mlx_default_stream`, `mlx_set_default_stream` (operations take no stream: they run on the default stream of the default device) |
-| runtime | `mlx_last_error`, `mlx_live_count`, `mlx_runtime_version`, `mlxf_version_string`, `mlxf_build_description`, `mlxf_runtime_description`, `MLX_DTYPES`, `MLX_DEVICES`, `MLXF_HARD_ERROR_STATUS` |
+| inspecting | `mlx_print` (an array's dtype, Fortran shape and values, as text), `mlx_built_since_eval`, `mlx_set_build_limit` (the arrays built since the last evaluation, and a stop with a message beyond a limit) |
+| runtime | `mlx_last_error`, `mlx_last_error_class`, `MLX_ERROR_CLASSES` (the kind of the last failure), `mlx_live_count`, `mlx_runtime_version`, `mlxf_version_string`, `mlxf_build_description`, `mlxf_runtime_description`, `MLX_DTYPES`, `MLX_DEVICES`, `MLXF_HARD_ERROR_STATUS` |
 
 </details>
 
@@ -288,7 +289,8 @@ The integration into SIMPLE comes after the review of those kernels. The
 | --- | --- |
 | a first program, and MLX's differences from Fortran | [quickstart](doc/quickstart.md) |
 | using the installed package: requirements, precision, errors, ownership, threads, costs | [installed use](doc/how2s/how2use_installed.md) |
-| every public signature | [API reference](doc/api_reference.md) |
+| every public signature, with examples for the names where Fortran and MLX differ most | [API reference](doc/api_reference.md) |
+| timing a lazy, asynchronous computation correctly | [how2time](doc/how2s/how2time.md) |
 | how the binding works and what the GPU kernels achieved, for reviewers | [How mlx-fortran works](doc/algorithms/README.md) |
 | the binding contract | [`binding_contract_policy.md`](doc/policies/binding_contract_policy.md) |
 | using it from SIMPLE, or as a BLAS replacement | [how2use_from_simple](doc/how2s/how2use_from_simple.md), [how2replace_blas](doc/how2s/how2replace_blas.md) |

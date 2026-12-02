@@ -287,20 +287,20 @@ contains
         lo  = mlx_zeros_like(x)
         do while( n > 1 )
             h  = n / 2
-            a  = mlx_slice(hi, [1, 1], [h, m])
-            b  = mlx_slice(hi, [h + 1, 1], [2 * h, m])
-            la = mlx_slice(lo, [1, 1], [h, m])
-            lb = mlx_slice(lo, [h + 1, 1], [2 * h, m])
+            a  = mlx_slice(hi, 1, 1, h)
+            b  = mlx_slice(hi, 1, h + 1, 2 * h)
+            la = mlx_slice(lo, 1, 1, h)
+            lb = mlx_slice(lo, 1, h + 1, 2 * h)
             s  = a + b
             bb = s - a
             e  = (a - (s - bb)) + (b - bb)
             l  = (la + lb) + e
             if( mod(n, 2) == 1 )then
                 parts(1) = s
-                parts(2) = mlx_slice(hi, [n, 1], [n, m])
+                parts(2) = mlx_slice(hi, 1, n, n)
                 hi       = mlx_concatenate(parts, 1)
                 parts(1) = l
-                parts(2) = mlx_slice(lo, [n, 1], [n, m])
+                parts(2) = mlx_slice(lo, 1, n, n)
                 lo       = mlx_concatenate(parts, 1)
             else
                 hi = s

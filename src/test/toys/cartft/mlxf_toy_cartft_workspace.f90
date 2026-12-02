@@ -648,20 +648,20 @@ contains
         parts(2) = t * (-2._real32)
         parts(3) = tp
         sst = mlx_stack(parts, dim=1)
-        wx  = reshape(mlx_slice(wst, [1, 1, 1, 1], [3, 1, np, tn]), [3, 1, 1, np, tn])
-        wy  = reshape(mlx_slice(wst, [1, 2, 1, 1], [3, 2, np, tn]), [1, 3, 1, np, tn])
-        wz  = reshape(mlx_slice(wst, [1, 3, 1, 1], [3, 3, np, tn]), [1, 1, 3, np, tn])
-        sx  = reshape(mlx_slice(sst, [1, 1, 1, 1], [3, 1, np, tn]), [3, 1, 1, np, tn])
-        sy  = reshape(mlx_slice(sst, [1, 2, 1, 1], [3, 2, np, tn]), [1, 3, 1, np, tn])
-        sz  = reshape(mlx_slice(sst, [1, 3, 1, 1], [3, 3, np, tn]), [1, 1, 3, np, tn])
+        wx  = reshape(mlx_slice(wst, 2, 1, 1), [3, 1, 1, np, tn])
+        wy  = reshape(mlx_slice(wst, 2, 2, 2), [1, 3, 1, np, tn])
+        wz  = reshape(mlx_slice(wst, 2, 3, 3), [1, 1, 3, np, tn])
+        sx  = reshape(mlx_slice(sst, 2, 1, 1), [3, 1, 1, np, tn])
+        sy  = reshape(mlx_slice(sst, 2, 2, 2), [1, 3, 1, np, tn])
+        sz  = reshape(mlx_slice(sst, 2, 3, 3), [1, 1, 3, np, tn])
         w27 = reshape(wx * wy * wz, [27, np, tn])
         ! the 0-based index of the tap below the nearest point m is m - 1 + M/2 + 1
         base = mlx_astype(mr, MLX_DTYPES%int32) + mlx_from([int(self%m / 2, int32)])
-        bx   = reshape(mlx_slice(base, [1, 1, 1], [1, np, tn]), [1, 1, 1, np, tn]) + &
+        bx   = reshape(mlx_slice(base, 1, 1, 1), [1, 1, 1, np, tn]) + &
                &mlx_from(reshape([0_int32, 1_int32, 2_int32], [3, 1, 1, 1, 1]))
-        by   = reshape(mlx_slice(base, [2, 1, 1], [2, np, tn]), [1, 1, 1, np, tn]) + &
+        by   = reshape(mlx_slice(base, 1, 2, 2), [1, 1, 1, np, tn]) + &
                &mlx_from(reshape([0_int32, 1_int32, 2_int32], [1, 3, 1, 1, 1]))
-        bz   = reshape(mlx_slice(base, [3, 1, 1], [3, np, tn]), [1, 1, 1, np, tn]) + &
+        bz   = reshape(mlx_slice(base, 1, 3, 3), [1, 1, 1, np, tn]) + &
                &mlx_from(reshape([0_int32, 1_int32, 2_int32], [1, 1, 3, 1, 1]))
         ee   = mlx_from([int(self%e, int32)])
         pos  = reshape(bx + (by + bz * ee) * ee + reshape(rbase, [1, 1, 1, 1, tn]), [27, np, tn]) + &
@@ -712,16 +712,16 @@ contains
             sl(i) = int(ent%slot(t0 + i - 1), int32)
         end do
         slots = mlx_from(sl)
-        hh    = reshape(mlx_slice(self%table, [1, 1], [1, np]), [1, np, 1])
-        kk    = reshape(mlx_slice(self%table, [2, 1], [2, np]), [1, np, 1])
-        r1    = reshape(mlx_slice(rows, [1, 1], [3, tn]), [3, 1, tn])
-        r2    = reshape(mlx_slice(rows, [4, 1], [6, tn]), [3, 1, tn])
+        hh    = reshape(mlx_slice(self%table, 1, 1, 1), [1, np, 1])
+        kk    = reshape(mlx_slice(self%table, 1, 2, 2), [1, np, 1])
+        r1    = reshape(mlx_slice(rows, 1, 1, 3), [3, 1, tn])
+        r2    = reshape(mlx_slice(rows, 1, 4, 6), [3, 1, tn])
         loc   = hh * r1 + kk * r2
         call gather(self, loc, entry_bases(self, ent, t0, tn), v, dv)
         hh   = reshape(hh, [np, 1])
         kk   = reshape(kk, [np, 1])
-        s1   = mlx_slice(rows, [7, 1], [7, tn])
-        s2   = mlx_slice(rows, [8, 1], [8, tn])
+        s1   = mlx_slice(rows, 1, 7, 7)
+        s2   = mlx_slice(rows, 1, 8, 8)
         arg  = (hh * s1 + kk * s2) * fs
         xo   = mlx_take(self%observed, slots, dim=2)
         tr   = mlx_take(self%transfer, slots, dim=2)
@@ -733,7 +733,7 @@ contains
         vi   = aimag(v)
         mr   = pc * vr - ps * vi
         mi   = pc * vi + ps * vr
-        mult = reshape(mlx_slice(self%table, [3, 1], [3, np]), [np, 1])
+        mult = reshape(mlx_slice(self%table, 1, 3, 3), [np, 1])
         if( ent%shells )then
             resr = mr - xr
             resi = mi - xi
@@ -742,7 +742,7 @@ contains
             return
         endif
         do a = 1, 3
-            l(a)  = reshape(mlx_slice(loc, [a, 1, 1], [a, np, tn]), [np, tn])
+            l(a)  = reshape(mlx_slice(loc, 1, a, a), [np, tn])
             dr(a) = real(dv(a))
             di(a) = aimag(dv(a))
         end do
@@ -800,7 +800,7 @@ contains
             allocate(qs(nq))
             pm     = reshape(sum(m2 * mult, dim=1), [1, tn])
             msc    = mlx_reciprocal(sqrt(pm))
-            osc    = mlx_slice(rows, [9, 1], [9, tn])
+            osc    = mlx_slice(rows, 1, 9, 9)
             nr     = msc * mr
             ni     = msc * mi
             resr   = nr - osc * xr
@@ -852,12 +852,12 @@ contains
         rows = mlx_from(ent%rows(:, 1:1))
         hh   = mlx_from(reshape(hk(1, :), [1, n, 1]))
         kk   = mlx_from(reshape(hk(2, :), [1, n, 1]))
-        r1   = reshape(mlx_slice(rows, [1, 1], [3, 1]), [3, 1, 1])
-        r2   = reshape(mlx_slice(rows, [4, 1], [6, 1]), [3, 1, 1])
+        r1   = reshape(mlx_slice(rows, 1, 1, 3), [3, 1, 1])
+        r2   = reshape(mlx_slice(rows, 1, 4, 6), [3, 1, 1])
         loc  = hh * r1 + kk * r2
         call gather(self, loc, entry_bases(self, ent, 1, 1), v, dv)
-        arg  = (reshape(hh, [n, 1]) * mlx_slice(rows, [7, 1], [7, 1]) + reshape(kk, [n, 1]) * &
-               &mlx_slice(rows, [8, 1], [8, 1])) * fs
+        arg  = (reshape(hh, [n, 1]) * mlx_slice(rows, 1, 7, 7) + reshape(kk, [n, 1]) * &
+               &mlx_slice(rows, 1, 8, 8)) * fs
         val  = cmplx(cos(arg), sin(arg)) * v
         call mlx_eval(val, status=status)
         if( status /= 0 )then

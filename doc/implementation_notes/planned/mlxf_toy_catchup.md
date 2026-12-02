@@ -4,7 +4,7 @@ Status, 2026-12-01: drafted on the maintainer's word ("Yes, draft both", on the 
 day) and **ruled by him the same day ("Rule as recommended"): every decision of section 3 stands as written.**
 **Run on the M5 on 2026-12-02** (run `mlxf_catchup`, 00:50 to 04:07, unattended, every phase of its list done:
 Progress below and the [report](../completed/mlxf_toy_catchup_report.md)); rebuilt by the controller at the read;
-in the working tree, awaiting the maintainer's read and commit. **Amended on 2026-12-01 on his word ("M5, first";
+committed in `c4b6c88`. **Amended on 2026-12-01 on his word ("M5, first";
 decision 31):** dell2 goes to another plan of his, so the catch-up is one run on the M5 Ultra, ahead of the user
 aids. Part A (Phases 0 to 5, the host routes) and Part B (Phases 10 to 17, the device forms, the timings and the
 pin) keep their names and their phase numbers, and Part B's phases start from the tree Phase 5 leaves.

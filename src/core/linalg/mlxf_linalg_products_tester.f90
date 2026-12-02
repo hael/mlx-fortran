@@ -7,7 +7,7 @@ module mlxf_linalg_products_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                             mlx_inner, mlx_outer, mlx_kron, mlx_vecdot, mlx_cross, mlx_tensordot, mlx_einsum, &
-                            mlx_addmm, mlx_hadamard_transform
+                            mlx_addmm, mlx_hadamard_transform, matmul
 use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance, &
                             family_seeds, seeded_uniform, seeded_array, shaped_error
 use mlxf_test_defs,   only: ELEM_CEILING, PRODUCT_TOLERANCES, elem_tolerance
@@ -29,6 +29,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_inner
             call test_outer
             call test_kron
@@ -520,5 +521,36 @@ contains
         call assert_true(bits_equal(got(1), sum(x*y)), 'mlx_inner does not conjugate')
         call assert_true(.not. bits_equal(dot_product(x, y), sum(x*y)), 'the two differ on this fixture')
     end subroutine test_complex_products
+
+    ! the examples of the reference for the products, each followed by the assertions that hold it (small whole
+    ! numbers, so every product is exact in float32)
+    subroutine test_examples
+        type(mlx_array) :: a, b, r
+        real(real32)    :: x(2, 3), w(3, 2), c(2, 2), e(2, 2), t(2, 2)
+        integer         :: i
+        write(*,'(a)') 'test_examples'
+        x = reshape([(real(i, real32), i = 1, 6)], [2, 3])
+        w = reshape([(real(7 - i, real32), i = 1, 6)], [3, 2])
+        !@example matmul
+        ! the Fortran product of matrices: c is matmul(x, w), x of shape (2, 3), w of (3, 2)
+        a = mlx_from(x)
+        b = mlx_from(w)
+        r = matmul(a, b)
+        call mlx_to(c, r)
+        !@endexample
+        call assert_true(all(bits_equal(c, matmul(x, w))), 'the example of matmul')
+        !@example mlx_einsum
+        ! one letter per dimension in Fortran's order, a repeated letter summed: 'ij,jk->ik' is matmul
+        r = mlx_einsum('ij,jk->ik', [a, b])
+        call mlx_to(e, r)
+        !@endexample
+        call assert_true(all(bits_equal(e, matmul(x, w))), 'the example of mlx_einsum')
+        !@example mlx_tensordot
+        ! the last n dimensions of a contracted with the first n of b: n = 1 is matmul for matrices
+        r = mlx_tensordot(a, b, n=1)
+        call mlx_to(t, r)
+        !@endexample
+        call assert_true(all(bits_equal(t, matmul(x, w))), 'the example of mlx_tensordot')
+    end subroutine test_examples
 
 end module mlxf_linalg_products_tester

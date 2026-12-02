@@ -222,8 +222,8 @@ contains
             return
         endif
         o   = outs(1)
-        c   = cmplx(reshape(mlx_slice(o, [1, 1, 1], [1, n1, self%pair_cap]), [n1, self%pair_cap]), &
-            &reshape(mlx_slice(o, [2, 1, 1], [2, n1, self%pair_cap]), [n1, self%pair_cap]))
+        c   = cmplx(reshape(mlx_slice(o, 1, 1, 1), [n1, self%pair_cap]), &
+            &reshape(mlx_slice(o, 1, 2, 2), [n1, self%pair_cap]))
         raw = reshape(mlx_irfft(c, 1, n=self%nrots), [self%nrots, 1, self%pair_cap])
         ! the tail of the listed rows in the workspace's form: the fused kernel of the capacity, or the compiled one
         if( self%tail_form == POLARFT_TAILS%metal )then

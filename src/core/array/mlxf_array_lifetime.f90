@@ -3,7 +3,7 @@ submodule (mlxf_array) mlxf_array_lifetime
 use, intrinsic :: iso_c_binding, only: c_intptr_t, c_null_ptr, c_associated, c_f_pointer
 use mlxf_c_array,  only: mlxc_array_free, mlxc_array_ndim, mlxc_array_shape, mlxc_array_size, mlxc_array_dtype
 use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_guard_thread
-use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live, registry_count_built
 use mlxf_device,   only: mlxf_enter
 implicit none
 
@@ -80,6 +80,7 @@ contains
         if( serial == 0_int64 ) return
         a%h      = h
         a%serial = serial
+        call registry_count_built(proc, present(status))
     end subroutine mlxf_adopt
 
     ! the MLX handle of a live array: stops on an empty array or a stale copy. A check, not an entry: every

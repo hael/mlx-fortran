@@ -65,7 +65,7 @@ interface cshift
 end interface cshift
 
 interface mlx_slice
-    module procedure slice_static, slice_dynamic
+    module procedure slice_static, slice_dynamic, slice_dim
 end interface mlx_slice
 
 interface mlx_split
@@ -789,6 +789,27 @@ contains
         if( present(stride) ) spec%stride = stride
         call mlxf_slice_op(r, mlxc_slice, a, spec, 'mlx_slice')
     end function slice_static
+
+    ! the section lower:upper:stride of dimension dim of a, every other dimension whole: the full form's spec, so
+    ! its result and its bounds check, bit for bit
+    function slice_dim( a, dim, lower, upper, stride ) result(r)
+        type(mlx_array), intent(in)           :: a
+        integer,         intent(in)           :: dim, lower, upper
+        integer,         optional, intent(in) :: stride
+        type(mlx_array)      :: r
+        integer, allocatable :: lo(:), hi(:), st(:)
+        integer              :: axis
+        call mlxf_enter('mlx_slice')
+        axis = axis_of(a%ndim(), dim, 'mlx_slice')
+        hi = a%shape()
+        allocate(lo(size(hi)), st(size(hi)))
+        lo = 1
+        st = 1
+        lo(dim) = lower
+        hi(dim) = upper
+        if( present(stride) ) st(dim) = stride
+        r = slice_static(a, lo, hi, st)
+    end function slice_dim
 
     ! the section of a whose first element is at the 1-based positions start (a rank-1 integer array of the
     ! graph, one per listed dimension) and whose extents are slice_sizes, one per dimension of a; a section

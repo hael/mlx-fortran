@@ -3,11 +3,11 @@
 ! stay private to the library.
 module mlxf
 use mlxf_defs,            only: MLXF_HARD_ERROR_STATUS, MLX_DEVICES, MLX_DTYPES, MLX_FFT_NORMS, mlx_custom_kernel_spec, &
-                                mlx_conv_spec, MLX_COMPILE_MODES, mlx_rope_spec, mlx_attention_spec
+                                mlx_conv_spec, MLX_COMPILE_MODES, mlx_rope_spec, mlx_attention_spec, MLX_ERROR_CLASSES
 use mlxf_version,         only: mlxf_version_string, mlxf_build_description, mlx_runtime_version, &
                                 mlxf_runtime_description
-use mlxf_error,           only: mlx_last_error
-use mlxf_registry,        only: mlx_live_count
+use mlxf_error,           only: mlx_last_error, mlx_last_error_class
+use mlxf_registry,        only: mlx_live_count, mlx_built_since_eval, mlx_set_build_limit
 use mlxf_device,          only: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_default_device, &
                                 mlx_set_default_device, mlx_device_info_size, mlx_device_info_string, &
                                 mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture
@@ -55,6 +55,7 @@ use mlxf_fft,             only: mlx_fft, mlx_ifft, mlx_rfft, mlx_irfft, mlx_fft2
                                 mlx_rfftfreq
 use mlxf_io,              only: mlx_save, mlx_load, mlx_save_safetensors, mlx_load_safetensors, mlx_save_gguf, &
                                 mlx_load_gguf, mlx_print_graph, mlx_export_to_dot
+use mlxf_print,           only: mlx_print
 use mlxf_distributed,     only: mlx_group, mlx_distributed_init, mlx_distributed_is_available, mlx_all_sum, &
                                 mlx_all_max, mlx_all_min, mlx_all_gather, mlx_sum_scatter, mlx_send, mlx_recv, &
                                 mlx_recv_like
@@ -73,6 +74,7 @@ implicit none
 
 public :: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf_runtime_description
 public :: MLXF_HARD_ERROR_STATUS, MLX_DEVICES, MLX_DTYPES, mlx_last_error, mlx_live_count
+public :: MLX_ERROR_CLASSES, mlx_last_error_class, mlx_built_since_eval, mlx_set_build_limit, mlx_print
 public :: mlx_metal_is_available, mlx_device_count, mlx_default_device, mlx_set_default_device, mlx_device_info_size
 public :: mlx_device_info_string, mlx_cuda_is_available
 public :: mlx_active_memory, mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache

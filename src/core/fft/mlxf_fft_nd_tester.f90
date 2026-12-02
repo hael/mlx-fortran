@@ -61,6 +61,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_transform_family
             call test_frequencies
             call test_shifts
@@ -605,5 +606,30 @@ contains
         r = mlx_irfft2(mlx_rfft2(a, [2, 3]), [2, 3], n=[N2, N3])
         call assert_true(all(r%shape() == [N1, N2, N3]), 'mlx_irfft2 with n gives the odd length back')
     end subroutine test_transform_conventions
+
+    ! the examples of the reference for the real transform and the shift, each followed by the assertions that hold
+    ! it
+    subroutine test_examples
+        type(mlx_array) :: r
+        real(real32)    :: x(4, 3), shifted(5)
+        complex(real32) :: f(3, 3)
+        write(*,'(a)') 'test_examples'
+        x = 0._real32
+        x(1, 1) = 1._real32
+        !@example mlx_rfftn
+        ! a real (4, 3) array has the complex (4/2+1, 3) spectrum, halved along dimension 1 as in Fortran; the
+        ! spectrum of an impulse at (1, 1) is 1 everywhere
+        r = mlx_rfftn(mlx_from(x))
+        call mlx_to(f, r)
+        !@endexample
+        call assert_true(all(abs(f - (1._real32, 0._real32)) <= 4._real32 * epsilon(1._real32)), 'the example of mlx_rfftn')
+        !@example mlx_fftshift
+        ! the zero frequency moved to element extent/2 + 1, Fortran's cshift(v, -(extent/2)): (3, 4, 0, 1, 2)
+        r = mlx_fftshift(mlx_from([0._real32, 1._real32, 2._real32, 3._real32, 4._real32]))
+        call mlx_to(shifted, r)
+        !@endexample
+        call assert_true(all(bits_equal(shifted, cshift([0._real32, 1._real32, 2._real32, 3._real32, 4._real32], -2))), &
+            &'the example of mlx_fftshift')
+    end subroutine test_examples
 
 end module mlxf_fft_nd_tester

@@ -114,13 +114,13 @@ contains
         do j = 1, nbt
             b0  = (j - 1) * self%bt + 1
             b1  = j * self%bt
-            ptj    = mlx_permute(mlx_slice(pt, [1, 1, b0], [2 * self%nk, n1, b1]), [3, 1, 2])
+            ptj    = mlx_permute(mlx_slice(pt, 3, b0, b1), [3, 1, 2])
             inp%pt = packed_terms(ptj)
-            tin%iw    = mlx_slice(iwa, [1, 1, b0], [1, 1, b1])
-            tin%temps = mlx_slice(ta, [1, 1, b0], [1, 1, b1])
+            tin%iw    = mlx_slice(iwa, 3, b0, b1)
+            tin%temps = mlx_slice(ta, 3, b0, b1)
             do t = 1, ntl
                 r0     = (t - 1) * self%rt + 1
-                inp%g  = reshape(mlx_slice(tiles, [1, 1, 1, t], [gk, gr, n1, t]), [gk, gr, n1])
+                inp%g  = reshape(mlx_slice(tiles, 4, t, t), [gk, gr, n1])
                 tin%u  = mlx_slice(ua, [r0, b0], [r0 + self%rt - 1, b1])
                 t0     = clock_s()
                 prod   = matmul(inp%pt, inp%g)
@@ -211,8 +211,8 @@ contains
         bt  = shp(1)
         n1  = shp(3)
         rt  = shp(2) / 2
-        re  = mlx_slice(prod, [1, 1, 1], [bt, rt, n1])
-        im  = mlx_slice(prod, [1, rt + 1, 1], [bt, 2 * rt, n1])
+        re  = mlx_slice(prod, 2, 1, rt)
+        im  = mlx_slice(prod, 2, rt + 1, 2 * rt)
         c   = mlx_permute(cmplx(re, im), [3, 2, 1])
         raw = mlx_irfft(c, 1, n=self%nrots)
     end function inverse_transform
@@ -427,25 +427,25 @@ contains
         do j = 1, nbt
             b0  = (j - 1) * self%bt + 1
             b1  = j * self%bt
-            ptj = mlx_permute(mlx_slice(pt, [1, 1, b0], [2 * nk, n1, b1]), [3, 1, 2])
-            pwj = mlx_slice(pwa, [1, 1, b0], [1, 1, b1])
+            ptj = mlx_permute(mlx_slice(pt, 3, b0, b1), [3, 1, 2])
+            pwj = mlx_slice(pwa, 3, b0, b1)
             if( self%objfun == OBJFUN_CC )then
-                p1 = packed_terms(mlx_slice(ptj, [1, 1, 1], [self%bt, nk, n1]))
-                p2 = packed_terms(mlx_slice(ptj, [1, nk + 1, 1], [self%bt, 2 * nk, n1]))
+                p1 = packed_terms(mlx_slice(ptj, 2, 1, nk))
+                p2 = packed_terms(mlx_slice(ptj, 2, nk + 1, 2 * nk))
             else
                 p1 = packed_terms(ptj)
             endif
             do t = 1, ntl
                 r0  = (t - 1) * self%rt + 1
-                rmt = mlx_slice(rma, [1, r0, 1], [1, r0 + self%rt - 1, 1])
+                rmt = mlx_slice(rma, 2, r0, r0 + self%rt - 1)
                 if( self%objfun == OBJFUN_CC )then
-                    g1 = reshape(mlx_slice(self%refs_pow, [1, 1, 1, t], [2 * nk, gr, n1, t]), [2 * nk, gr, n1])
-                    g2 = reshape(mlx_slice(self%refs_cross, [1, 1, 1, t], [2 * nk, gr, n1, t]), [2 * nk, gr, n1])
+                    g1 = reshape(mlx_slice(self%refs_pow, 4, t, t), [2 * nk, gr, n1])
+                    g2 = reshape(mlx_slice(self%refs_cross, 4, t, t), [2 * nk, gr, n1])
                     rp = inverse_transform(self, matmul(p1, g1))
                     cr = inverse_transform(self, matmul(p2, g2))
                     call self%pair_fn%apply([rp, cr, pwj, rmt], outs, ierr)
                 else
-                    g1 = reshape(mlx_slice(self%refs, [1, 1, 1, t], [gk, gr, n1, t]), [gk, gr, n1])
+                    g1 = reshape(mlx_slice(self%refs, 4, t, t), [gk, gr, n1])
                     rp = inverse_transform(self, matmul(p1, g1))
                     call self%pair_fn%apply([rp, pwj, rmt], outs, ierr)
                 endif

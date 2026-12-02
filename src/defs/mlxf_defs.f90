@@ -31,6 +31,20 @@ type :: mlx_device_codes
 end type mlx_device_codes
 type(mlx_device_codes), parameter :: MLX_DEVICES = mlx_device_codes()
 
+! the kind of the last error, beside its message (mlx_last_error_class): none yet; MLX reported it and the library
+! knows no more; an operand, shape, kind, index or handle refused; an allocation that failed or exceeds a device
+! limit; what the device or this MLX cannot do; a file that cannot be read, written or replaced; a callback failed
+type :: mlx_error_class_codes
+    integer :: none        = 0
+    integer :: mlx         = 1
+    integer :: argument    = 2
+    integer :: memory      = 3
+    integer :: unsupported = 4
+    integer :: file        = 5
+    integer :: callback    = 6
+end type mlx_error_class_codes
+type(mlx_error_class_codes), parameter :: MLX_ERROR_CLASSES = mlx_error_class_codes()
+
 ! the element types a%kind() returns; the unsigned integers and the 16-bit floats exist on the device only (no
 ! Fortran kind transfers them: convert with mlx_astype)
 type :: mlx_dtype_codes

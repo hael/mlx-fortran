@@ -2,11 +2,12 @@
 ! scripts/check_install.sh compiles it against the installed module: a removed public name fails it.
 program mlxf_api_names
 use mlxf, only: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf_runtime_description, &
-                MLXF_HARD_ERROR_STATUS, MLX_DEVICES, MLX_DTYPES, mlx_last_error, mlx_live_count, &
-                mlx_metal_is_available, mlx_device_count, mlx_default_device, mlx_set_default_device, &
-                mlx_device_info_size, mlx_device_info_string, mlx_cuda_is_available, mlx_active_memory, &
-                mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache, mlx_set_memory_limit, &
-                mlx_set_cache_limit, mlx_memory_limit, mlx_set_wired_limit, mlx_buffer_size, mlx_device_is_available, &
+                MLXF_HARD_ERROR_STATUS, MLX_DEVICES, MLX_DTYPES, mlx_last_error, mlx_live_count, MLX_ERROR_CLASSES, &
+                mlx_last_error_class, mlx_built_since_eval, mlx_set_build_limit, mlx_print, mlx_metal_is_available, &
+                mlx_device_count, mlx_default_device, mlx_set_default_device, mlx_device_info_size, &
+                mlx_device_info_string, mlx_cuda_is_available, mlx_active_memory, mlx_peak_memory, &
+                mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache, mlx_set_memory_limit, mlx_set_cache_limit, &
+                mlx_memory_limit, mlx_set_wired_limit, mlx_buffer_size, mlx_device_is_available, &
                 mlx_metal_start_capture, mlx_metal_stop_capture, mlx_stream, mlx_new_stream, mlx_default_stream, &
                 mlx_set_default_stream, mlx_save, mlx_load, mlx_save_safetensors, mlx_load_safetensors, mlx_save_gguf, &
                 mlx_load_gguf, mlx_print_graph, mlx_export_to_dot, mlx_group, mlx_distributed_init, &
@@ -49,5 +50,5 @@ use mlxf, only: mlxf_version_string, mlxf_build_description, mlx_runtime_version
                 mlx_random_truncated_normal, mlx_random_randint, mlx_random_bernoulli, mlx_random_multivariate_normal, &
                 mlx_random_categorical, mlx_random_permutation
 implicit none
-print '(A,I0)', 'mlxf public names: ', 317
+print '(A,I0)', 'mlxf public names: ', 322
 end program mlxf_api_names

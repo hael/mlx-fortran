@@ -4,7 +4,7 @@
 ! max(1, |reference|)). The conventions are asserted by name: modulo's sign, half to even, weak scalars.
 module mlxf_ops_math_tester
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_negative_inf
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_negative_inf
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                             MLX_DTYPES, abs, sin, cos, tan, sinh, cosh, tanh, log, log10, erf, asin, acos, atan, asinh, &
                             acosh, atanh, floor, ceiling, aint, mlx_round, mlx_sign, mlx_sigmoid, mlx_square, &
@@ -123,24 +123,12 @@ contains
         x = real(real(x, real32), real64)
     end subroutine draw
 
-    ! the largest error of r relative to max(1, |ref|), read back in r's kind; NaN where ref is finite is huge
+    ! the largest error of r relative to max(1, |ref|), the test library's measure; huge or +infinity when it fails
     function rel_error( r, ref ) result(err)
         type(mlx_array), intent(in) :: r
         real(real64),    intent(in) :: ref(:)
         real(real64) :: err
-        real(real32) :: y32(size(ref))
-        real(real64) :: y(size(ref))
-        if( r%kind() == MLX_DTYPES%float64 )then
-            call mlx_to(y, r)
-        else
-            call mlx_to(y32, r)
-            y = real(y32, real64)
-        endif
-        if( any(ieee_is_nan(y)) )then
-            err = huge(1._real64)
-        else
-            err = nan_maxval(abs(y-ref)/max(1._real64, abs(ref)))
-        endif
+        err = shaped_error(r, ref, abs(ref))
     end function rel_error
 
     ! one measured error against its tolerance, printed in float32 epsilons for the calibration record

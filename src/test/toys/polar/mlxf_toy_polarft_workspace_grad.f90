@@ -51,10 +51,10 @@ contains
         self%cont%pc   = mlx_from(res%ft_pc)
         self%cont%c2   = mlx_from(res%ft_c2)
         a = mlx_from(res%wterms)
-        b = mlx_slice(a, [1, 1, 1], [nk, np + 1, size(res%ptcl, 3)])
+        b = mlx_slice(a, 1, 1, nk)
         self%cont%pw = mlx_permute(b, [2, 1, 3])
         a = mlx_from(res%ref_terms)
-        b = mlx_slice(a, [1, 1, 1, 1], [nk, np + 1, nrefs, 2])
+        b = mlx_slice(a, 1, 1, nk)
         a = mlx_permute(b, [2, 1, 3, 4])
         self%cont%rt = reshape(a, [np + 1, nk, 2 * nrefs])
         allocate(ax(np, nk), ay(np, nk))
@@ -114,8 +114,8 @@ contains
         tn   = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%view)
         ns   = self%cont%np * self%cont%nk
         rows = mlx_from(rnd%rows(:, tile_index(rnd, t0, tn)))
-        f1   = reshape(mlx_slice(rows, [1, 1], [3, tn]), [3, 1, tn])
-        f2   = reshape(mlx_slice(rows, [4, 1], [6, tn]), [3, 1, tn])
+        f1   = reshape(mlx_slice(rows, 1, 1, 3), [3, 1, tn])
+        f2   = reshape(mlx_slice(rows, 1, 4, 6), [3, 1, tn])
         qx   = reshape(self%cont%qx, [1, ns, 1])
         qy   = reshape(self%cont%qy, [1, ns, 1])
         loc  = qx * f1 + qy * f2
@@ -230,13 +230,13 @@ contains
         mx   = ext_odd(cx)
         my   = ext_odd(cy)
         all3 = mlx_concatenate([e0, mx, my], dim=2)
-        f    = mlx_slice(mlx_fft(all3, 1), [1, 1, 1], [np + 1, 3 * nk, tn])
+        f    = mlx_slice(mlx_fft(all3, 1), 1, 1, np + 1)
         wk   = weights(self, ih, tn)
         pc   = mlx_take(self%cont%pc, ip, dim=3)
         i2   = mlx_from([cmplx(0._real32, 2._real32, real32)])
-        c(1) = mlx_slice(f, [1, 1, 1], [np + 1, nk, tn])
-        c(2) = mlx_slice(f, [1, nk + 1, 1], [np + 1, 2 * nk, tn])
-        c(3) = mlx_slice(f, [1, 2 * nk + 1, 1], [np + 1, 3 * nk, tn])
+        c(1) = mlx_slice(f, 2, 1, nk)
+        c(2) = mlx_slice(f, 2, nk + 1, 2 * nk)
+        c(3) = mlx_slice(f, 2, 2 * nk + 1, 3 * nk)
         rsum = sum(conjg(mlx_take(self%cont%rt, irs, dim=3)) * mlx_take(self%cont%pw, ip, dim=3), dim=2)
         ser(1) = rsum - sum(wk * pc * conjg(c(1)), dim=2) * 2._real32
         ser(2) = sum(wk * pc * conjg(c(2)), dim=2) * i2
@@ -297,11 +297,11 @@ contains
         do a = 1, 3
             do b = 1, 3
                 k = 3 * (a - 1) + b
-                fa(a, b) = reshape(mlx_slice(rows, [k, 1], [k, tn]), [1, tn])
+                fa(a, b) = reshape(mlx_slice(rows, 1, k, k), [1, tn])
             end do
             do b = 1, 2
                 k = 9 + 3 * (b - 1) + a
-                vs(a, b) = reshape(mlx_slice(rows, [k, 1], [k, tn]), [1, tn])
+                vs(a, b) = reshape(mlx_slice(rows, 1, k, k), [1, tn])
             end do
         end do
         q1 = reshape(self%cont%qx, [ns, 1])
@@ -362,13 +362,13 @@ contains
         tmp = sh * d2
         e2  = ext_even(tmp)
         cc  = mlx_concatenate([e0, ex, ey, e1, e2], dim=2)
-        ff  = mlx_slice(mlx_fft(cc, 1), [1, 1, 1], [np + 1, 5 * nk, tn])
+        ff  = mlx_slice(mlx_fft(cc, 1), 1, 1, np + 1)
         pw  = real(s) * real(s) + aimag(s) * aimag(s)
         p1  = (real(s) * real(d1) + aimag(s) * aimag(d1)) * 2._real32
         p2  = (real(s) * real(d2) + aimag(s) * aimag(d2)) * 2._real32
         rr  = mlx_concatenate([pw, p1, p2], dim=2)
         rr  = mlx_concatenate([rr, rr], dim=1)
-        rc  = mlx_slice(mlx_fft(rr * mlx_from([cmplx(1._real32, 0._real32, real32)]), 1), [1, 1, 1], [np + 1, 3 * nk, tn])
+        rc  = mlx_slice(mlx_fft(rr * mlx_from([cmplx(1._real32, 0._real32, real32)]), 1), 1, 1, np + 1)
         wk  = weights(self, ih, tn)
         pc  = mlx_take(self%cont%pc, ip, dim=3)
         c2  = mlx_take(self%cont%c2, ip, dim=3)
@@ -530,7 +530,7 @@ contains
         type(mlx_array), intent(in) :: x
         integer,         intent(in) :: j, nk, np, tn
         type(mlx_array) :: c
-        c = mlx_slice(x, [1, (j - 1) * nk + 1, 1], [np + 1, j * nk, tn])
+        c = mlx_slice(x, 2, (j - 1) * nk + 1, j * nk)
     end function col
 
     ! the ring derivative of a section's full ring [z; conj z] by two transforms (the frequencies' multiplier between,
@@ -549,7 +549,7 @@ contains
         g   = mlx_fft(e, 1) * self%cont%freq
         g   = conjg(g)
         h   = mlx_fft(g, 1)
-        du  = conjg(mlx_slice(h, [1, 1, 1], [np, nk, shp(3)])) * (1._real32 / real(self%cont%nr, real32))
+        du  = conjg(mlx_slice(h, 1, 1, np)) * (1._real32 / real(self%cont%nr, real32))
     end subroutine ring_derivative
 
     ! the particle's CTF squared at the reference's ring positions, linearly interpolated at the rotation tau cells

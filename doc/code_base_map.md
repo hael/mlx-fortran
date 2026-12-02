@@ -40,10 +40,12 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_fft.f90` — real and complex Fourier transforms along Fortran dimensions, their shifts and their frequencies
       - `mlxf_fft_nd_tester.f90` — transforms over several dimensions, the real ones' half-size dimension, the shifts and the frequencies against direct double-precision transforms
       - `mlxf_fft_tester.f90` — independent two-device checks of fft values and Fortran conventions
-    - **io/** — arrays in files (npy, safetensors, GGUF), the text of a graph, and their round-trip tests
+    - **io/** — arrays in files (npy, safetensors, GGUF), the text of a graph and of an array (mlx_print), and their tests
       - `mlxf_io.f90` — arrays in files: NumPy's .npy, safetensors and GGUF, and the text of a graph
       - `mlxf_io_calls.f90` — helpers of file input: an array read on the CPU's stream, and the arrays of a map or of a GGUF file as counted handles
       - `mlxf_io_tester.f90` — arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes
+      - `mlxf_print.f90` — mlx_print: an array's dtype, Fortran shape and values written as text, rows and columns as Fortran sees them
+      - `mlxf_print_tester.f90` — tests of mlx_print: the text of every dtype at ranks 0 to 4 against the tester's own formatting of the host values, limits, views and refusals
     - **linalg/** — products, matrices in the Fortran view (factorisations, solvers, norms), convolutions, and their two-device tests
       - `mlxf_conv.f90` — convolutions with Fortran dimensions: channels first, then the spatial dimensions, the batch last
       - `mlxf_conv_tester.f90` — the convolutions and transposed convolutions over one to three spatial dimensions against direct real64 sums in Fortran's layout
@@ -130,7 +132,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_test_reduce.f90` — NaN-safe maximum for test code: a NaN anywhere makes the result +infinity, so no tolerance accepts it
       - `mlxf_test_registry.f90` — the area suites and guard groups of mlxf_test_exec: sub-suites per area, and the members of each guard group
       - `mlxf_test_utils.f90` — assertions, suite tracking and the summary of mlxf_test_exec
-      - `mlxf_test_utils_tester.f90` — tests of the test library's ledger of expected failures (mlxf_test_utils): which assertion of which suite a ledger owns, alone and with the values a failed assertion appends
+      - `mlxf_test_utils_tester.f90` — tests of the test library (mlxf_test_utils): the ledger of expected failures, the cause a refused comparison names and the record of a failed comparison's worst element
     - **oracles/** — independent double-precision references the toys and the benchmarks are judged against: DFTs, polar scores and shift maps, neighbourhood lists and pools, poses (with the tester of their self-check), the polar continuous solve (sections with tilt derivatives, the shift, joint and view objectives and matrices, a bounded reference solve), projections, gridding, the reconstruction's fixture and PCG, the insertion's fixture, with their self-checks and the testers that assert them
       - `mlxf_oracle_dft.f90` — host oracle: direct discrete Fourier transforms in complex double precision, 1D and 3D, and their self-check
       - `mlxf_oracle_gridding.f90` — host oracle of the gridding insertion on the native grid: accumulators, stored half, density correction, map
@@ -243,6 +245,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - `mlxf_example_differences.f90` — the dtype-and-result table of doc/quickstart.md: one block per row, each asserting its row and printing D<n>: ok
     - `mlxf_example_errors.f90` — failures and ownership a caller handles: a status with mlx_last_error(), the named owner of mlx_view, the session's devices
     - `mlxf_example_first.f90` — the README's first program: two arrays, exp(-matmul(a, b)) on MLX's default device, copied back with a status
+    - `mlxf_example_timing.f90` — timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range
     - `mlxf_example_user_safety.f90` — the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms
   - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program (the polar host route's tables, the neighbourhood tables, the reconstructor's host table and the classic strategies' orientations)
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library

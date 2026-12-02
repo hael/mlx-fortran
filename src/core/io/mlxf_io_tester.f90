@@ -10,7 +10,8 @@ use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_is_live,
                            mlx_active_memory, mlx_eval, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
                            MLX_DTYPES, reshape, transpose, mlx_save, mlx_load, mlx_save_safetensors, &
                            mlx_load_safetensors, mlx_save_gguf, mlx_load_gguf, mlx_print_graph, mlx_export_to_dot, &
-                           mlx_buffer_size, mlx_zeros, mlx_device_info_size
+                           mlx_buffer_size, mlx_zeros, mlx_device_info_size, MLX_ERROR_CLASSES, mlx_last_error_class, &
+                           mlx_built_since_eval
 use mlxf_io,         only: mlxf_save_begin, mlxf_save_end
 use mlxf_libc,       only: c_file_info, c_chmod, c_getpid, c_symlink, c_link, c_mkdir, c_rmdir
 use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal, metal_check_runs
@@ -148,14 +149,19 @@ contains
         type(mlx_array)             :: a, t, back
         type(npy_expectation)       :: found
         real(real32)                :: x(2, 3), got(3, 2)
+        integer(int64)              :: built, after
         integer                     :: st
         character(len=*), parameter :: FILE = 'mlxf_io_view.npy'
         write(*,'(a)') 'test_strided_view'
         x = reshape([1._real32, 2._real32, 3._real32, 4._real32, 5._real32, 6._real32], [2, 3])
         a = mlx_from(x)
         t = transpose(a)
+        built = mlx_built_since_eval()
         call mlx_save(FILE, t, status=st)
         call assert_int(0, st, 'a transposed view is saved')
+        after = mlx_built_since_eval()
+        call assert_true(built > 0_int64 .and. after == 0_int64, 'mlx_save starts the count of '//&
+            &'built arrays again')
         call read_npy(FILE, found, st)
         call assert_true(st /= 0 .and. .not. found%c_order, 'MLX writes it in NumPy''s Fortran order, the bytes it already has')
         call assert_true(all(found%shape == [2, 3]), 'under the Fortran shape of the view, (3, 2), reversed')
@@ -443,6 +449,7 @@ contains
         facts(1) = same(contents(GG), oldg)
         call assert_true(st /= 0 .and. facts(1), 'an int64 GGUF save is refused, and the file keeps its bytes')
         call assert_true(index(mlx_last_error(), 'nothing was written') > 0, 'and the message says nothing was written')
+        call assert_int(MLX_ERROR_CLASSES%unsupported, mlx_last_error_class(), 'and its class is unsupported')
         call mlx_save_safetensors(CKPT, ['w', 'w'], [a, b], status=st)
         facts(1) = same(contents(CKPT), old)
         call assert_true(st /= 0 .and. facts(1), 'a name given twice: refused, bytes kept')
@@ -572,6 +579,7 @@ contains
         call assert_true(k == 0 .and. st /= 0 .and. info%link .and. facts(1), &
             &'a symbolic link as destination is refused, the link and the file it names unchanged')
         call assert_true(index(mlx_last_error(), 'symbolic link') > 0, 'and the message says why')
+        call assert_int(MLX_ERROR_CLASSES%file, mlx_last_error_class(), 'and its class is file')
         call remove('mlxf_io_link.safetensors')
         call remove('mlxf_io_hard.safetensors')
         k = int(c_link(CKPT//c_null_char, 'mlxf_io_hard.safetensors'//c_null_char))

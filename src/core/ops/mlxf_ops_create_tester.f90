@@ -8,7 +8,7 @@ use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device,
                             MLX_DTYPES, mlx_astype, mlx_ones, mlx_full, mlx_zeros_like, mlx_ones_like, mlx_full_like, &
                             mlx_identity, mlx_eye, mlx_tri, mlx_linspace, mlx_meshgrid, mlx_bartlett, mlx_blackman, &
                             mlx_hamming, mlx_hanning
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal
 use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, REDUCE_TOLERANCES, elem_tolerance
 use mlxf_test_reduce, only: nan_maxval
 implicit none
@@ -42,6 +42,7 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_constructor_family
             call test_create_conventions
             call test_matrices
@@ -414,5 +415,27 @@ contains
         v = mlx_from(-2._real32)
         r = mlx_full_like(like, v)
     end function c_full_like_array
+
+    ! the example of the reference for mlx_meshgrid, followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array), allocatable :: grids(:)
+        type(mlx_array)              :: ua, va
+        real(real32)                 :: g1(3, 2), g2(3, 2), u(3), v(2)
+        integer                      :: i, j
+        write(*,'(a)') 'test_examples'
+        u = [1._real32, 2._real32, 3._real32]
+        v = [10._real32, 20._real32]
+        !@example mlx_meshgrid
+        ! matrix indexing in the Fortran view: grid i has the shape (3, 2) and varies along dimension i, so
+        ! g1(i, j) is u(i) and g2(i, j) is v(j)
+        ua = mlx_from(u)
+        va = mlx_from(v)
+        call mlx_meshgrid([ua, va], grids)
+        call mlx_to(g1, grids(1))
+        call mlx_to(g2, grids(2))
+        !@endexample
+        call assert_true(all(bits_equal(g1, reshape([((u(i), i = 1, 3), j = 1, 2)], [3, 2]))) .and. &
+            &all(bits_equal(g2, reshape([((v(j), i = 1, 3), j = 1, 2)], [3, 2]))), 'the example of mlx_meshgrid')
+    end subroutine test_examples
 
 end module mlxf_ops_create_tester

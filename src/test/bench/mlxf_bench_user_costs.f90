@@ -107,7 +107,7 @@ contains
         do rep = 0, REPEATS
             w = clock()
             do i = 1, NREAD
-                call mlx_item(mlx_slice(b, [i], [i]), values(i))
+                call mlx_item(mlx_slice(b, 1, i, i), values(i))
             end do
             t(rep) = (clock()-w)/NREAD
             if( .not. check_values(values, real(x(:NREAD), real64), 0._real64, 'element reads') ) return

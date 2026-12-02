@@ -7,7 +7,7 @@ use mlxf_c_types,   only: mlxc_closure, mlxc_vector_array
 use mlxf_c_closure, only: mlxc_closure_new, mlxc_closure_new_func_payload, mlxc_closure_free, mlxc_closure_apply
 use mlxf_c_compile, only: mlxc_compile, mlxc_enable_compile, mlxc_disable_compile, mlxc_set_compile_mode
 use mlxf_c_vector,  only: mlxc_vector_array_new, mlxc_vector_array_free
-use mlxf_defs,      only: MLX_COMPILE_MODES
+use mlxf_defs,      only: MLX_COMPILE_MODES, MLX_ERROR_CLASSES
 use mlxf_array,     only: mlx_array, mlxf_vector_import, mlxf_vector_export
 use mlxf_device,    only: mlxf_enter, mlxf_require_device
 use mlxf_error,     only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
@@ -246,7 +246,8 @@ contains
                 if( allocated(outputs) )then
                     call mlxf_vector_export(res, outputs, st)
                 else
-                    call mlxf_report('mlx_function callback', 'callback did not allocate outputs', status=st)
+                    call mlxf_report('mlx_function callback', 'callback did not allocate outputs', &
+                        &MLX_ERROR_CLASSES%callback, status=st)
                 endif
             endif
         endif
@@ -260,7 +261,8 @@ contains
         integer                         :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
-        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', status=st)
+        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &
+            &MLX_ERROR_CLASSES%memory, status=st)
     end subroutine delete_payload
 
 end module mlxf_compile

@@ -8,7 +8,7 @@ use mlxf,             only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, M
                             mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, mlx_synchronize, &
                             mlx_clear_cache, mlx_active_memory, mlx_live_count, mlx_is_live, mlx_last_error, &
                             mlx_default_device, mlx_set_default_device, exp, sum, sqrt, reshape, transpose, matmul, &
-                            mlx_rfft, mlx_irfft
+                            mlx_rfft, mlx_irfft, mlx_built_since_eval, mlx_set_build_limit, mlx_async_eval
 use mlxf_registry,    only: registry_stale_releases
 use mlxf_array,       only: mlxf_handle
 use mlxf_calls,       only: mlxf_unary
@@ -49,6 +49,7 @@ contains
         do i = 1, size(devs)
             write(*,'(A)') '  on the '//device_name(devs(i))
             call mlx_set_default_device(devs(i))
+            call test_examples
             call test_identity_real32(devs(i))
             call test_identity_kinds(devs(i))
             call test_sections_and_empty
@@ -63,6 +64,8 @@ contains
             call test_item(devs(i))
             call test_device_dtypes(devs(i))
             call test_kind_leaks(devs(i))
+            call test_built_count
+            call test_build_limit
         end do
         call mlx_set_default_device(original)
         call test_zero_copy_table
@@ -1005,6 +1008,114 @@ contains
     end subroutine compiled_leak_body
 
     ! the affine callback the compiled leak loop applies
+    ! the count of arrays built since the last evaluation: one per operator of two arrays, back to 0 after each call
+    ! that evaluates (mlx_eval, mlx_async_eval, mlx_to, mlx_to_alloc, mlx_view, mlx_item)
+    subroutine test_built_count
+        type(mlx_array)           :: a, b, c, d
+        real(real32)              :: x(3), y(3), v
+        real(real32), allocatable :: z(:)
+        real(real32), pointer     :: p(:)
+        integer(int64)            :: n0, n3
+        integer                   :: st
+        write(*,'(a)') 'test_built_count'
+        x = [1._real32, 2._real32, 3._real32]
+        a = mlx_from(x)
+        call mlx_eval(a)
+        n0 = mlx_built_since_eval()
+        call build_three(a, b, c, d)
+        n3 = mlx_built_since_eval()
+        call assert_true(n0 == 0_int64 .and. n3 == 3_int64, 'none after mlx_eval, three after three operators of '//&
+            &'two arrays')
+        call mlx_eval(d)
+        call assert_true(mlx_built_since_eval() == 0_int64, 'mlx_eval starts the count again')
+        call build_three(a, b, c, d)
+        call mlx_async_eval(d)
+        call assert_true(mlx_built_since_eval() == 0_int64, 'mlx_async_eval starts the count again')
+        call mlx_synchronize()
+        call build_three(a, b, c, d)
+        call mlx_to(y, d, status=st)
+        n3 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. n3 == 0_int64, 'mlx_to starts the count again')
+        call build_three(a, b, c, d)
+        call mlx_to_alloc(z, d, status=st)
+        n3 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. n3 == 0_int64, 'mlx_to_alloc starts the count again')
+        call build_three(a, b, c, d)
+        call mlx_view(d, p, status=st)
+        n3 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. n3 == 0_int64, 'mlx_view starts the count again')
+        nullify(p)
+        call build_three(a, b, c, d)
+        b = sum(d)
+        call mlx_item(b, v, status=st)
+        n3 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. n3 == 0_int64, 'mlx_item starts the count again')
+        call mlx_to(z(1:2), d, status=st)
+        call assert_true(st /= 0, 'a refused copy evaluates nothing')
+        call build_three(a, b, c, d)
+        call mlx_to(z(1:2), d, status=st)
+        call assert_true(mlx_built_since_eval() == 3_int64, 'and leaves the count as it was')
+    end subroutine test_built_count
+
+    ! b = a + a, c = b * b, d = c - a: three operators of two arrays
+    subroutine build_three( a, b, c, d )
+        type(mlx_array), intent(in)    :: a
+        type(mlx_array), intent(inout) :: b, c, d
+        b = a + a
+        c = b * b
+        d = c - a
+    end subroutine build_three
+
+    ! a limit of 100: 100 operators build without a stop; with the count beyond the limit, adoptions with a status
+    ! (a compiled function's trace, its outputs, a failing callback) return their statuses and never stop
+    subroutine test_build_limit
+        type(mlx_function)           :: f, g, h
+        type(mlx_array)              :: a, b
+        type(mlx_array), allocatable :: outputs(:)
+        integer(int64)               :: n3
+        integer                      :: i, previous, st, st2
+        write(*,'(a)') 'test_build_limit'
+        a = mlx_from([1._real32, 2._real32])
+        call mlx_eval(a)
+        call mlx_set_build_limit(100, previous=previous)
+        call assert_int(0, previous, 'no limit is the default')
+        do i = 1, 100
+            b = a + a
+        end do
+        call assert_true(mlx_built_since_eval() == 100_int64, '100 operators build under a limit of 100')
+        call mlx_set_build_limit(1)
+        f = mlx_function(identity_callback)
+        g = mlx_compile(f)
+        call g%apply([a], outputs, status=st)
+        h = mlx_function(failing_callback)
+        call h%apply([a], outputs, status=st2)
+        n3 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. st2 /= 0 .and. n3 > 1_int64, 'beyond the limit, a '//&
+            &'compiled trace returns status 0 and a failing callback its failure, without a stop')
+        call mlx_set_build_limit(0, previous=previous)
+        call assert_int(1, previous, 'the previous limit is returned')
+        call mlx_eval(a)
+    end subroutine test_build_limit
+
+    ! returns its input: builds no array of its own
+    subroutine identity_callback( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        allocate(outputs(1))
+        outputs(1) = inputs(1)
+        status = 0
+    end subroutine identity_callback
+
+    ! fails through its status
+    subroutine failing_callback( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        if( size(inputs) < 0 ) allocate(outputs(0))
+        status = 1
+    end subroutine failing_callback
+
     subroutine leak_callback( inputs, outputs, status )
         type(mlx_array), intent(in)               :: inputs(:)
         integer,         intent(out)              :: status
@@ -1013,5 +1124,36 @@ contains
         outputs(1) = inputs(1)*2._real32+1._real32
         status = 0
     end subroutine leak_callback
+
+    ! the examples of the reference for the count of built arrays and its limit, each followed by the assertions
+    ! that hold it
+    subroutine test_examples
+        type(mlx_array) :: a, b, c
+        integer(int64)  :: n, left
+        integer         :: i, old
+        write(*,'(a)') 'test_examples'
+        a = mlx_from([1._real32, 1._real32])
+        !@example mlx_built_since_eval
+        ! operators build a graph and compute nothing; the count says how much was built since the last evaluation
+        call mlx_eval(a)
+        b = a + a
+        c = b * b
+        n = mlx_built_since_eval()
+        ! n is 2: two operators of two arrays (a scalar operand is an array too, and counts)
+        !@endexample
+        call assert_true(n == 2_int64, 'the example of mlx_built_since_eval')
+        !@example mlx_set_build_limit
+        ! a loop that evaluates at its batch boundary, under a limit that would stop it, with a clear message,
+        ! if the evaluation were forgotten
+        call mlx_set_build_limit(10000, previous=old)
+        do i = 1, 100
+            c = c * a
+            if( mod(i, 50) == 0 ) call mlx_eval(c)
+        end do
+        call mlx_set_build_limit(old)
+        !@endexample
+        left = mlx_built_since_eval()
+        call assert_true(left == 0_int64 .and. old == 0, 'the example of mlx_set_build_limit')
+    end subroutine test_examples
 
 end module mlxf_array_tester

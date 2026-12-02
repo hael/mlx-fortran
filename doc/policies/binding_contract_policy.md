@@ -287,6 +287,19 @@ written, the skill `mlxf-modern-fortran`.
   the destination keeps its allocation and its values (or stays unallocated); a destination that cannot be
   allocated gives the message "the destination could not be allocated". The old and the new allocation exist
   together during the copy.
+- **The class of an error.** `mlx_last_error_class()` returns the class of the error `mlx_last_error()`
+  describes, a member of `MLX_ERROR_CLASSES`; the status keeps its value (0 on success, nonzero otherwise). The
+  classes: `%none` (0, no error yet), `%mlx` (1, MLX reported it and the library knows no more), `%argument` (2,
+  an operand, a shape, a kind, an index, or an empty or stale handle the library refused), `%memory` (3, an
+  allocation that failed or exceeds a device limit), `%unsupported` (4, what the device or this build of MLX
+  cannot do: float64 on the GPU, a kernel on the CPU device, a dtype a file format lacks), `%file` (5, a file that
+  cannot be read, written or replaced) and `%callback` (6, a Fortran callback returned a failure). A failure the
+  library finds itself names its class where it is found. MLX's own messages carry no class, so the library reads
+  it from the message: those of MLX 0.32.4's allocators (`[metal::malloc]`, `[malloc] Unable to allocate`) are
+  `%memory`, mlx-c 0.8.0's "... returned a non-zero value", which follows every failed callback, is `%callback`,
+  and every other message of MLX's is `%mlx`. CUDA's other memory failures are not recognized and stay `%mlx`.
+  Like the message, the class is replaced by the next error and kept through later successes; a stop has none,
+  as the process ends.
 - **Recovery.** After a failed evaluation the library and MLX stay usable: an evaluation that needs one
   buffer beyond the device's `max_buffer_length` returns a status whose message names the allocation, and the
   same graph at a batch that fits evaluates (1 GiB in the fast gate; half the failing batch in the sub-suite
@@ -351,6 +364,22 @@ written, the skill `mlxf-modern-fortran`.
   evaluation stops while it is built (`[metal::malloc] Resource limit (499000) exceeded`, measured on an M5
   Ultra; 100000 steps evaluate). The limit depends on the machine, MLX and the graph, so no count is safe: a loop
   evaluates at its own batch boundary (`call mlx_eval(a)` every n steps). Operators never evaluate on their own.
+- **How much has been built.** `mlx_built_since_eval()` (int64) is the number of arrays the library has made
+  since the last call that submitted an evaluation and succeeded: `mlx_eval`, `mlx_async_eval`, `mlx_to`,
+  `mlx_to_alloc`, `mlx_view`, `mlx_item`, `mlx_buffer_size` and the saves of section 17. Every operator result
+  counts, and so does every scalar operand, which is an array of its own: one step of `a = a*0.999 + 0.001` adds
+  4. It counts what was built, not what is still pending: the library sees handles, not MLX's graph, so an
+  evaluation of one array starts the count again though another graph waits, and arrays already released
+  still count. The loop above stopped at 997,996 arrays built (step 249,500, on the GPU and on the CPU device
+  alike, measured on an M5 Ultra with MLX 0.32.4): what this machine reached, not a safe count.
+- **A limit, if wanted.** `call mlx_set_build_limit(n[, previous])` makes the operator that builds array n+1
+  stop with `mlxf: <procedure>: <count> arrays built since the last evaluation (limit <n>); evaluate at a batch
+  boundary with mlx_eval`, so that a loop that forgot its evaluation stops with that message instead of inside
+  Metal. `n` of 0 or below is no limit, the default; `previous` returns the limit replaced. Only arrays made
+  without a status stop: the checked procedures and the trampolines of callbacks count but never stop on it. A
+  callback's own operators do stop, as any program error there does, so a limit leaves room for a trace. With no
+  limit the counter costs one integer addition and one comparison an array, and nothing else changes; the library
+  never evaluates on its own.
 - `mlx_eval(a | arrays)` evaluates; `mlx_async_eval(a | arrays)` queues and returns; `mlx_synchronize()`
   waits for the work queued on every device; `mlx_to`, `mlx_to_alloc` and `mlx_view` evaluate. The overlap
   pattern, from one thread: queue block n+1 with `mlx_async_eval`, copy out block n, let the CPU consume it.
@@ -462,6 +491,14 @@ written, the skill `mlxf-modern-fortran`.
   (bounds as `mlx_slice`'s; `update` broadcasts to the section with leading dimensions aligned);
   `mlx_slice_update_add`, `_max`, `_min`, `_prod` combine with the section instead;
   `mlx_slice_update(a,update,start,dims)` is the dynamic form.
+- **One dimension of a section.** `mlx_slice(a, dim, lower, upper[, stride])` and
+  `mlx_slice_update(a, update, dim, lower, upper)`, all scalars, take the section `lower:upper[:stride]` of dimension
+  `dim` and every other dimension whole: `mlx_slice(w, 2, 3, 3)` is `mlx_slice(w, [1, 3, 1], [n1, 3, n3])` for a
+  rank-3 `w`. Each builds the full form's bounds and calls it, so the result is the full form's bit for bit, with
+  its bounds check (a bound outside 1 through the extent stops with "slice bounds outside array"); a `dim` outside
+  the rank stops as every dimension argument does. The update form has no stride (five arguments), and the
+  combining updates have no such form. There is no "from the end" and no section type: `size(a, dim)` is at hand,
+  and a negative position would contradict positions from 1.
 - `mlx_searchsorted(sorted,values[,side])` returns, with the values' shape, the one-based int32 positions
   from 1 to n + 1 at which each value would be inserted into the ascending rank-1 `sorted`; `side` is
   `'left'` (the default, before equal elements) or `'right'`.
@@ -1267,6 +1304,23 @@ dimension 1 and, where there is a sequence, positions along dimension 2**; the f
   metadata found in the file's own text; eight names given in no order, each back with its own array; twenty
   round trips through the three formats that leave the active memory where it was; the refusals; the sizes; the
   two graph texts. No Python is involved.
+- **An array as text.** `call mlx_print(a[, name, unit, limit, status])` evaluates `a` and writes to `unit` (the
+  standard output by default) a header, `[name: ]<dtype> (<Fortran shape>)`, and the values as Fortran sees them:
+  rank 0 and 1 one value a line, rank 2 as rows and columns (row i is `a(i, :)`), a higher rank as its matrices
+  `(:, :, k, ...)` in array element order, each under its own label. Values are right-aligned to the widest one
+  shown and separated by one blank. At most `limit` rows, columns and matrices are written (8 by default), from
+  the first, with a line saying what was left out (`... the first 8 of 10 rows, the first 8 of 9 columns`). Every
+  dtype prints exactly: float32, float16 and bfloat16 with 9 significant digits (`ES16.8`), float64 with 17,
+  complex64 as `(re, im)`, integers in full (uint64 up to 2**64 - 1, made from int64's bits in the graph, as are
+  uint8 to uint32 from a wider signed kind and the 16-bit floats from float32), booleans as `T` and `F`; an array
+  of no element writes its header alone. It is a checked procedure: an empty or stale array, a limit below 1
+  (class argument), a unit that is not open or a failed write (class file) return a status, and an evaluation
+  that fails returns its own. It is the one procedure of the library that writes to a unit of the caller's (rule
+  `prints` lists it). The tests (`unit_io`, sub-suite `print`): the fourteen dtypes (float64 on the CPU device) at
+  ranks 0 to 4 on both devices, written to a scratch unit and compared character for character with the tester's
+  own formatting of the host values, one layout written out literally, uint64 2**63 and 2**64 - 1, an array of no
+  element, a transposed view, an array beyond the limit in each dimension under the default limit and a limit of 3,
+  and the refusals.
 
 ## 18. Distributed computing
 

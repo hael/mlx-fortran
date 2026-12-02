@@ -6,16 +6,32 @@ module mlxf_error
 use, intrinsic :: iso_c_binding,   only: c_char, c_int, c_ptr, c_funloc, c_null_ptr, c_null_funptr
 use, intrinsic :: iso_fortran_env, only: error_unit
 use mlxf_c_error, only: mlxc_set_error_handler
-use mlxf_defs,    only: MLXF_HARD_ERROR_STATUS
+use mlxf_defs,    only: MLXF_HARD_ERROR_STATUS, MLX_ERROR_CLASSES
 use mlxf_libc,    only: c_string_copy
 implicit none
 
-public :: mlx_last_error, mlxf_fail, mlxf_check, mlxf_report, mlxf_install_error_handler
+public :: mlx_last_error, mlx_last_error_class, mlxf_fail, mlxf_check, mlxf_report, mlxf_install_error_handler
 public :: mlxf_guard_thread
 private
 
-! the message of the last error MLX or the library reported; process-global like MLX's own state
-character(len=:), allocatable :: last_message
+! fragments of MLX's messages that give an error a class of its own (MLX 0.32.4's allocators, and mlx-c 0.8.0's
+! closures, which raise it when a Fortran callback returned a failure); any other message of MLX's is of class mlx
+integer, parameter :: NFRAGMENTS = 3
+
+character(len=32), parameter :: FRAGMENTS(NFRAGMENTS) = [character(len=32) :: '[metal::malloc]', &
+    &'[malloc] Unable to allocate', 'returned a non-zero value']
+
+integer, parameter :: FRAGMENT_CLASSES(NFRAGMENTS) = [MLX_ERROR_CLASSES%memory, MLX_ERROR_CLASSES%memory, &
+    &MLX_ERROR_CLASSES%callback]
+
+! the last error MLX or the library reported: its message and its class
+type :: last_error_record
+    character(len=:), allocatable :: message
+    integer                       :: err_class = MLX_ERROR_CLASSES%none
+end type last_error_record
+
+! process-global like MLX's own state
+type(last_error_record) :: last
 
 contains
 
@@ -26,10 +42,16 @@ contains
         msg = last_or_empty()
     end function mlx_last_error
 
+    ! the class (a member of MLX_ERROR_CLASSES) of the error mlx_last_error describes; MLX_ERROR_CLASSES%none if none
+    integer function mlx_last_error_class()
+        call mlxf_guard_thread('mlx_last_error_class')
+        mlx_last_error_class = last%err_class
+    end function mlx_last_error_class
+
     function last_or_empty() result(msg)
         character(len=:), allocatable :: msg
-        if( allocated(last_message) )then
-            msg = last_message
+        if( allocated(last%message) )then
+            msg = last%message
         else
             msg = ''
         endif
@@ -40,10 +62,18 @@ contains
         call mlxc_set_error_handler(c_funloc(record_mlx_error), c_null_ptr, c_null_funptr)
     end subroutine mlxf_install_error_handler
 
-    ! called by mlx-c from C++: records the message and returns, never stops
+    ! called by mlx-c from C++: records the message and its class and returns, never stops
     subroutine record_mlx_error( msg, data ) bind(c)
         type(c_ptr), value :: msg, data
-        last_message = c_string_copy(msg)
+        integer :: k
+        last%message = c_string_copy(msg)
+        last%err_class   = MLX_ERROR_CLASSES%mlx
+        do k = 1, NFRAGMENTS
+            if( index(last%message, trim(FRAGMENTS(k))) > 0 )then
+                last%err_class = FRAGMENT_CLASSES(k)
+                exit
+            endif
+        end do
     end subroutine record_mlx_error
 
     ! stops with the library's hard-error status: mlxf: <procedure>: <message>. One thread stops the process: when
@@ -69,11 +99,14 @@ contains
         call mlxf_fail(proc, last_or_empty())
     end subroutine mlxf_check
 
-    ! a failure the library finds itself in a checked procedure: recorded as the last error, then as mlxf_check
-    subroutine mlxf_report( proc, msg, status )
+    ! a failure the library finds itself in a checked procedure: recorded as the last error with its class (a member
+    ! of MLX_ERROR_CLASSES), then as mlxf_check
+    subroutine mlxf_report( proc, msg, err_class, status )
         character(len=*),  intent(in)  :: proc, msg
+        integer,           intent(in)  :: err_class
         integer, optional, intent(out) :: status
-        last_message = proc//': '//msg
+        last%message = proc//': '//msg
+        last%err_class   = err_class
         if( present(status) )then
             status = 1
             return

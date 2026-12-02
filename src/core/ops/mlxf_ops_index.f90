@@ -18,7 +18,7 @@ use mlxf_c_signatures,    only: mlxc_gather_op, mlxc_gather_single_op, mlxc_put_
 use mlxf_c_stream,        only: mlxc_stream_free
 use mlxf_c_types,         only: mlxc_array, mlxc_stream, mlxc_vector_array
 use mlxf_c_vector,        only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_defs,            only: mlxf_slice_spec, mlxf_index_spec, MLX_DTYPES
+use mlxf_defs,            only: mlxf_slice_spec, mlxf_index_spec, MLX_DTYPES, MLX_ERROR_CLASSES
 use mlxf_error,           only: mlxf_fail, mlxf_check, mlxf_report
 use mlxf_device,          only: mlxf_enter, mlxf_require_device, mlxf_default_stream
 use mlxf_array,           only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of, mlx_eval
@@ -40,7 +40,7 @@ interface mlx_check_indices
 end interface mlx_check_indices
 
 interface mlx_slice_update
-    module procedure slice_update_static, slice_update_dynamic
+    module procedure slice_update_static, slice_update_dynamic, slice_update_dim
 end interface mlx_slice_update
 
 interface mlx_gather
@@ -266,6 +266,24 @@ contains
         call mlxf_slice_update_op(r, mlxc_slice_update, [a, update], section(lower, upper, stride), 'mlx_slice_update')
     end function slice_update_static
 
+    ! a with update written into the section lower:upper of dimension dim, every other dimension whole: the full
+    ! form's section, so its result and its bounds check, bit for bit
+    function slice_update_dim( a, update, dim, lower, upper ) result(r)
+        type(mlx_array), intent(in) :: a, update
+        integer,         intent(in) :: dim, lower, upper
+        type(mlx_array)      :: r
+        integer, allocatable :: lo(:), hi(:)
+        integer              :: axis
+        call mlxf_enter('mlx_slice_update')
+        axis = axis_of(a%ndim(), dim, 'mlx_slice_update')
+        hi = a%shape()
+        allocate(lo(size(hi)))
+        lo = 1
+        lo(dim) = lower
+        hi(dim) = upper
+        r = slice_update_static(a, update, lo, hi)
+    end function slice_update_dim
+
     ! a with update written from the 1-based positions start (a rank-1 integer array of the graph, one per listed
     ! dimension); update's extents are the section's
     function slice_update_dynamic( a, update, start, dims ) result(r)
@@ -361,7 +379,8 @@ contains
         character(len=:), allocatable :: why
         call mlxf_enter('mlx_check_indices')
         call index_problem(indices, extent, 0, why, status)
-        if( status == 0 .and. len(why) > 0 ) call mlxf_report('mlx_check_indices', why, status)
+        if( status == 0 .and. len(why) > 0 ) call mlxf_report('mlx_check_indices', why, &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine check_indices_one
 
     ! whether every value of indices is a one-based start of a slab of size elements inside extent:
@@ -373,11 +392,12 @@ contains
         character(len=:), allocatable :: why
         call mlxf_enter('mlx_check_indices')
         if( size < 1 )then
-            call mlxf_report('mlx_check_indices', 'a slab size is below 1', status)
+            call mlxf_report('mlx_check_indices', 'a slab size is below 1', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         call index_problem(indices, extent, size, why, status)
-        if( status == 0 .and. len(why) > 0 ) call mlxf_report('mlx_check_indices', why, status)
+        if( status == 0 .and. len(why) > 0 ) call mlxf_report('mlx_check_indices', why, &
+            &MLX_ERROR_CLASSES%argument, status)
     end subroutine check_slabs_one
 
     ! the element check of each array of a list against its own extent (the index arrays of mlx_gather and the
@@ -391,14 +411,16 @@ contains
         call mlxf_enter('mlx_check_indices')
         status = 0
         if( size(extents) /= size(indices) )then
-            call mlxf_report('mlx_check_indices', 'one extent per index array is needed', status)
+            call mlxf_report('mlx_check_indices', 'one extent per index array is needed', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         do i = 1, size(indices)
             call index_problem(indices(i), extents(i), 0, why, status)
             if( status /= 0 ) return
             if( len(why) > 0 )then
-                call mlxf_report('mlx_check_indices', 'index array '//text(int(i, int64))//': '//why, status)
+                call mlxf_report('mlx_check_indices', 'index array '//text(int(i, int64))//': '//why, &
+                    &MLX_ERROR_CLASSES%argument, status)
                 return
             endif
         end do
@@ -414,18 +436,20 @@ contains
         call mlxf_enter('mlx_check_indices')
         status = 0
         if( size(extents) /= size(indices) .or. size(sizes) /= size(indices) )then
-            call mlxf_report('mlx_check_indices', 'one extent and one slab size per index array are needed', status)
+            call mlxf_report('mlx_check_indices', 'one extent and one slab size per index array are needed', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         if( any(sizes < 1) )then
-            call mlxf_report('mlx_check_indices', 'a slab size is below 1', status)
+            call mlxf_report('mlx_check_indices', 'a slab size is below 1', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         do i = 1, size(indices)
             call index_problem(indices(i), extents(i), sizes(i), why, status)
             if( status /= 0 ) return
             if( len(why) > 0 )then
-                call mlxf_report('mlx_check_indices', 'index array '//text(int(i, int64))//': '//why, status)
+                call mlxf_report('mlx_check_indices', 'index array '//text(int(i, int64))//': '//why, &
+                    &MLX_ERROR_CLASSES%argument, status)
                 return
             endif
         end do

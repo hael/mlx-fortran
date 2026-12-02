@@ -11,6 +11,8 @@ use mlxf_c_ops,    only: mlxc_contiguous
 use mlxf_c_stream, only: mlxc_stream_free
 use mlxf_c_types,  only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64, MLXC_FLOAT16, &
                          MLXC_BFLOAT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, MLXC_COMPLEX64, mlxc_stream
+use mlxf_defs,     only: MLX_ERROR_CLASSES
+use mlxf_registry, only: registry_evaluated
 use mlxf_libc,     only: c_memcpy
 use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report
 use mlxf_device,   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
@@ -149,11 +151,13 @@ contains
         h = mlxf_handle(a, PROC)
         n = product(yshape)
         if( mlxc_array_dtype(h) /= dtype )then
-            call mlxf_report(PROC, 'the Fortran array and the mlx_array differ in kind', status)
+            call mlxf_report(PROC, 'the Fortran array and the mlx_array differ in kind', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         if( int(mlxc_array_size(h), int64) /= n )then
-            call mlxf_report(PROC, 'the Fortran array and the mlx_array differ in size', status)
+            call mlxf_report(PROC, 'the Fortran array and the mlx_array differ in size', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         ! a destination of rank 1 takes any shape of its size; any other must have a's shape
@@ -165,7 +169,7 @@ contains
         endif
         if( .not. l_shape )then
             call mlxf_report(PROC, 'the Fortran array and the mlx_array differ in shape (only a rank-1 array of '//&
-                &'the same size takes any shape)', status)
+                &'the same size takes any shape)', MLX_ERROR_CLASSES%argument, status)
             return
         endif
         ierr = mlxc_array_eval(h)
@@ -173,7 +177,7 @@ contains
             row  = .false.
             ierr = mlxc_internal_array_is_row_contiguous(row, h)
         endif
-        call mlxf_check(ierr, PROC, status)
+        call registry_evaluated(ierr, PROC, status)
         if( ierr /= 0 .or. n == 0_int64 ) return
         hc = h
         if( .not. row )then
@@ -336,9 +340,11 @@ contains
         h = mlxf_handle(a, 'mlx_item')
         item_ready = .false.
         if( mlxc_array_dtype(h) /= dtype )then
-            call mlxf_report('mlx_item', 'the Fortran scalar and the mlx_array differ in kind', status)
+            call mlxf_report('mlx_item', 'the Fortran scalar and the mlx_array differ in kind', &
+                &MLX_ERROR_CLASSES%argument, status)
         else if( int(mlxc_array_size(h), int64) /= 1_int64 )then
-            call mlxf_report('mlx_item', 'the mlx_array does not have exactly one element', status)
+            call mlxf_report('mlx_item', 'the mlx_array does not have exactly one element', &
+                &MLX_ERROR_CLASSES%argument, status)
         else
             item_ready = .true.
         endif
@@ -352,7 +358,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0._real32
         if( .not. item_ready(a, MLXC_FLOAT32, status) ) return
-        call mlxf_check(mlxc_array_item_float32(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_float32(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_r32
 
     module subroutine item_r64( a, value, status )
@@ -362,7 +368,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0._real64
         if( .not. item_ready(a, MLXC_FLOAT64, status) ) return
-        call mlxf_check(mlxc_array_item_float64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_float64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_r64
 
     module subroutine item_c32( a, value, status )
@@ -372,7 +378,7 @@ contains
         call mlxf_enter('mlx_item')
         value = (0._real32, 0._real32)
         if( .not. item_ready(a, MLXC_COMPLEX64, status) ) return
-        call mlxf_check(mlxc_array_item_complex64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_complex64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_c32
 
     module subroutine item_i8( a, value, status )
@@ -382,7 +388,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0_int8
         if( .not. item_ready(a, MLXC_INT8, status) ) return
-        call mlxf_check(mlxc_array_item_int8(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_int8(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_i8
 
     module subroutine item_i16( a, value, status )
@@ -392,7 +398,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0_int16
         if( .not. item_ready(a, MLXC_INT16, status) ) return
-        call mlxf_check(mlxc_array_item_int16(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_int16(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_i16
 
     module subroutine item_i32( a, value, status )
@@ -402,7 +408,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0_int32
         if( .not. item_ready(a, MLXC_INT32, status) ) return
-        call mlxf_check(mlxc_array_item_int32(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_int32(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_i32
 
     module subroutine item_i64( a, value, status )
@@ -412,7 +418,7 @@ contains
         call mlxf_enter('mlx_item')
         value = 0_int64
         if( .not. item_ready(a, MLXC_INT64, status) ) return
-        call mlxf_check(mlxc_array_item_int64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_int64(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_i64
 
     module subroutine item_l( a, value, status )
@@ -422,7 +428,7 @@ contains
         call mlxf_enter('mlx_item')
         value = .false._c_bool
         if( .not. item_ready(a, MLXC_BOOL, status) ) return
-        call mlxf_check(mlxc_array_item_bool(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
+        call registry_evaluated(mlxc_array_item_bool(value, mlxf_handle(a, 'mlx_item')), 'mlx_item', status)
     end subroutine item_l
 
     ! the Fortran shape an allocatable of rank yrank receives from a; false (status set) when a's kind is not
@@ -435,12 +441,14 @@ contains
         integer, optional,    intent(out) :: status
         alloc_check = .false.
         if( mlxc_array_dtype(mlxf_handle(a, 'mlx_to_alloc')) /= dtype )then
-            call mlxf_report('mlx_to_alloc', 'the Fortran array and the mlx_array differ in kind', status)
+            call mlxf_report('mlx_to_alloc', 'the Fortran array and the mlx_array differ in kind', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         s = a%shape()
         if( size(s) /= yrank )then
-            call mlxf_report('mlx_to_alloc', 'the allocatable and the mlx_array differ in rank', status)
+            call mlxf_report('mlx_to_alloc', 'the allocatable and the mlx_array differ in rank', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         alloc_check = .true.
@@ -486,11 +494,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_FLOAT32, status)
@@ -553,11 +561,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_FLOAT64, status)
@@ -620,11 +628,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_COMPLEX64, status)
@@ -687,11 +695,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_INT32, status)
@@ -754,11 +762,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_INT8, status)
@@ -821,11 +829,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_INT16, status)
@@ -888,11 +896,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_INT64, status)
@@ -955,11 +963,11 @@ contains
                 allocate(t7(s(1), s(2), s(3), s(4), s(5), s(6), s(7)), stat=ast)
                 if( ast == 0 .and. nonempty ) p = c_loc(t7)
             rank default
-                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', status)
+                call mlxf_report('mlx_to_alloc', 'the allocatable has a rank outside 1 to 7', MLX_ERROR_CLASSES%argument, status)
                 return
         end select
         if( ast /= 0 )then
-            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', status)
+            call mlxf_report('mlx_to_alloc', 'the destination could not be allocated', MLX_ERROR_CLASSES%memory, status)
             return
         endif
         call copy_out(a, p, int(s, int64), MLXC_BOOL, status)

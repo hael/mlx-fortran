@@ -5,8 +5,8 @@
 #
 # Installs the configured build BUILD (default build/) into a scratch prefix whose path holds spaces, builds the
 # consumer project CONSUMER (default test/consumer/) against it with only -Dmlxf_DIR= and runs its programs (the
-# consumer and the examples of README.md and doc/quickstart.md), compiles CONSUMER/mlxf_api_names.f90, which
-# imports every public name of mlxf (scripts/list_public_api.py --check holds it to src/core/mlxf.f90), runs the
+# consumer and the examples of README.md, doc/quickstart.md and doc/how2s/how2time.md), compiles
+# CONSUMER/mlxf_api_names.f90, which imports every public name of mlxf (scripts/list_public_api.py --check holds it to src/core/mlxf.f90), runs the
 # installed lifetime checker (self-test, the consumer programs, a planted leak, its path resolved before mlx-c's
 # package can rewrite the prefix), then
 # checks that only mlxf.mod was installed and no producer path or flag leaked (mlx-c's own prefix is not one, also
@@ -78,7 +78,7 @@ if ! grep -q '^SKIP' "$WORK/consumer.log"; then
     fi
 fi
 # from the scratch directory: mlxf_example_user_safety writes (and removes) its files in the current directory
-for example in mlxf_example_differences mlxf_example_errors mlxf_example_user_safety; do
+for example in mlxf_example_differences mlxf_example_errors mlxf_example_user_safety mlxf_example_timing; do
     (cd "$WORK" && "${run_env[@]}" "$WORK/consumer build/$example" "${GPU_ARGS[@]+"${GPU_ARGS[@]}"}")
 done
 # the installed lifetime checker, run outside the repository on the installed files alone (-I: no script

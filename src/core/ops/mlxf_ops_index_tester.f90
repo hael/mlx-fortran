@@ -10,7 +10,7 @@ use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, 
                            mlx_searchsorted, mlx_unique, mlx_slice, mlx_slice_update, mlx_slice_update_add, &
                            mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, mlx_check_indices, &
                            mlx_last_error, mlx_zeros
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_ops_index_tests
@@ -28,12 +28,14 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_take_and_gather
             call test_scatter
             call test_along_dim
             call test_section_updates
             call test_search_and_unique
             call test_index_check
+            call test_slice_update_one_dim
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_ops_index_tests
@@ -458,5 +460,81 @@ contains
             call expect(res(4), [5], [3._real32, 3._real32, 2._real32, 0._real32, 0._real32], 'mlx_unique counts zero in an unused slot')
         endif
     end subroutine test_search_and_unique
+
+    ! the one-dimension form of mlx_slice_update against the full form, bit for bit: ranks 1 to 4, every dimension,
+    ! the bounds at both ends
+    subroutine test_slice_update_one_dim
+        integer,      parameter   :: EXT(4) = [5, 4, 3, 2]
+        type(mlx_array)           :: a, u, r1, r2
+        real(real32), allocatable :: x(:), w(:), y1(:), y2(:)
+        integer,      allocatable :: lo(:), hi(:), us(:)
+        integer                   :: rk, d, e, c, k
+        integer                   :: cl(4), ch(4)
+        logical                   :: same
+        write(*,'(a)') 'test_slice_update_one_dim'
+        do rk = 1, 4
+            x = [(real(k, real32) * 0.5_real32, k = 1, product(EXT(1:rk)))]
+            a = reshape(mlx_from(x), EXT(1:rk))
+            do d = 1, rk
+                e  = EXT(d)
+                cl = [1, 1, e, 2]
+                ch = [e, 1, e, e]
+                same = .true.
+                do c = 1, size(cl)
+                    lo = [(1, k = 1, rk)]
+                    hi = EXT(1:rk)
+                    lo(d) = cl(c)
+                    hi(d) = ch(c)
+                    us = hi - lo + 1
+                    w = [(-real(k, real32), k = 1, product(us))]
+                    u = reshape(mlx_from(w), us)
+                    r1 = mlx_slice_update(a, u, d, cl(c), ch(c))
+                    r2 = mlx_slice_update(a, u, lo, hi)
+                    allocate(y1(size(x)), y2(size(x)))
+                    call mlx_to(y1, r1)
+                    call mlx_to(y2, r2)
+                    if( any(transfer(y1, 1_int32, size(y1)) /= transfer(y2, 1_int32, size(y2))) ) same = .false.
+                    if( r1%ndim() /= rk ) same = .false.
+                    deallocate(y1, y2)
+                end do
+                call assert_true(same, 'mlx_slice_update(a, u, dim, lower, upper) is the full form bit for bit, '//&
+                    &'rank '//char(48+rk)//', dimension '//char(48+d))
+            end do
+        end do
+    end subroutine test_slice_update_one_dim
+
+    ! the examples of the reference for sections written and indexed reads and writes, each followed by the
+    ! assertions that hold it
+    subroutine test_examples
+        type(mlx_array) :: a, r
+        real(real32)    :: x(3, 4), z(3, 2), w(3, 4), g(3, 1, 2), u(3, 1, 2), s(3, 4)
+        integer         :: i
+        write(*,'(a)') 'test_examples'
+        x = reshape([(real(i, real32), i = 1, 12)], [3, 4])
+        z = -1._real32
+        u = 10._real32
+        !@example mlx_slice_update
+        ! x with columns 2 to 3 replaced: w is x with w(:, 2:3) = z; x is (3, 4), z is (3, 2)
+        a = mlx_from(x)
+        r = mlx_slice_update(a, mlx_from(z), 2, 2, 3)
+        call mlx_to(w, r)
+        !@endexample
+        call assert_true(all(bits_equal(w(:, [1, 4]), x(:, [1, 4]))) .and. all(bits_equal(w(:, 2:3), z)), 'the example of mlx_slice_update')
+        !@example mlx_gather
+        ! slabs a(:, k:k) at one-based k = 4 and 2 along dimension 2, the indices' shape last: g(:, 1, p) is
+        ! x(:, k(p)), of shape (3, 1, 2)
+        r = mlx_gather(a, mlx_from([4, 2]), 2, [3, 1])
+        call mlx_to(g, r)
+        !@endexample
+        call assert_true(all(bits_equal(g(:, 1, 1), x(:, 4))) .and. all(bits_equal(g(:, 1, 2), x(:, 2))), 'the example of mlx_gather')
+        !@example mlx_scatter_add
+        ! updates(:, 1, p) added to a(:, k(p)) along dimension 2; a repeated position accumulates: s is x with
+        ! s(:, 4) = x(:, 4) + u(:, 1, 1) + u(:, 1, 2), u of shape (3, 1, 2)
+        r = mlx_scatter_add(a, mlx_from([4, 4]), mlx_from(u), 2)
+        call mlx_to(s, r)
+        !@endexample
+        call assert_true(all(bits_equal(s(:, 1:3), x(:, 1:3))) .and. all(bits_equal(s(:, 4), x(:, 4) + 20._real32)), &
+            &'the example of mlx_scatter_add')
+    end subroutine test_examples
 
 end module mlxf_ops_index_tester

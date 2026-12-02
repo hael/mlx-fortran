@@ -130,6 +130,13 @@ endif
 ```
 
 The same program shows a refused copy reported through `status` and `mlx_last_error()`, and the named owner
-of a view. Every fenced Fortran block of this page, the README and `CONTRIBUTING.md` is a verbatim run of a
+of a view.
+
+Aids when something goes wrong or is slow: `mlx_last_error_class()` says what kind of failure the last error was (a
+member of `MLX_ERROR_CLASSES`); `mlx_print(a)` writes an array's values as Fortran sees them, for every dtype;
+`mlx_built_since_eval()` counts the arrays built since the last evaluation, and `mlx_set_build_limit(n)` turns a
+loop that forgot to evaluate into a stop that says so; `mlx_slice(a, dim, lower, upper)` takes a section of one
+dimension; the [API reference](api_reference.md) shows a tested example for the names where Fortran and MLX differ
+most; and [how2time](how2s/how2time.md) shows how to time a computation that runs later than it is written. Every fenced Fortran block of this page, the README and `CONTRIBUTING.md` is a verbatim run of a
 program the consumer check compiles and runs, and every row above has its evidence (`scripts/check_rules.py`,
 rule `docex`).

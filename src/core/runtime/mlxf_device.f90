@@ -13,6 +13,7 @@ use mlxf_c_device, only: mlxc_device_new, mlxc_device_new_type, mlxc_device_free
 use mlxf_c_metal,  only: mlxc_metal_is_available, mlxc_metal_start_capture, mlxc_metal_stop_capture
 use mlxf_c_cuda,   only: mlxc_cuda_is_available
 use mlxf_c_stream, only: mlxc_stream_new, mlxc_get_default_stream, mlxc_stream_free, mlxc_synchronize
+use mlxf_defs,     only: MLX_ERROR_CLASSES
 use mlxf_libc,     only: c_string_copy
 use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_install_error_handler, mlxf_guard_thread
 implicit none
@@ -237,7 +238,8 @@ contains
         if( known_device )then
             if( present(status) ) status = 0
         else
-            call mlxf_report(proc, 'an unknown device type (MLX_DEVICES%cpu or %gpu)', status)
+            call mlxf_report(proc, 'an unknown device type (MLX_DEVICES%cpu or %gpu)', &
+                &MLX_ERROR_CLASSES%argument, status)
         endif
     end function known_device
 

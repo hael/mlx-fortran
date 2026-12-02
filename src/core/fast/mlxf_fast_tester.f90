@@ -3,7 +3,8 @@ module mlxf_fast_tester
 use, intrinsic :: iso_fortran_env, only: real32, int32
 use mlxf,            only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_function, mlx_compile, mlx_from, &
                            mlx_to, mlx_item, mlx_eval, mlx_live_count, mlx_last_error, mlx_set_default_device, &
-                           mlx_default_device, mlx_cuda_is_available, MLX_DEVICES, MLX_DTYPES, transpose
+                           MLX_ERROR_CLASSES, mlx_last_error_class, mlx_default_device, mlx_cuda_is_available, &
+                           MLX_DEVICES, MLX_DTYPES, transpose
 use mlxf_test_utils, only: test_devices, device_name, assert_true, assert_int, bits_equal, cpu_only_mlx, &
                            metal_check_runs
 implicit none
@@ -608,6 +609,8 @@ contains
             call assert_true(st /= 0, 'a source that does not compile fails the evaluation with a status')
             message = mlx_last_error()
             call assert_true(index(message, 'no_such_buffer') > 0, 'the compiler''s message names the undeclared identifier')
+            call assert_int(MLX_ERROR_CLASSES%mlx, mlx_last_error_class(), 'a failure MLX reports alone is of '//&
+                &'class mlx')
         endif
         spec = column_spec(shape(x))
         spec%threadgroup = [1024, 1024, 1]

@@ -2,6 +2,7 @@
 submodule(mlxf_array) mlxf_array_closure
 use mlxf_c_array,  only: mlxc_array_new, mlxc_array_free
 use mlxf_c_vector, only: mlxc_vector_array_size, mlxc_vector_array_get, mlxc_vector_array_set_data
+use mlxf_defs,     only: MLX_ERROR_CLASSES
 use mlxf_error,    only: mlxf_check, mlxf_report
 implicit none
 
@@ -47,7 +48,8 @@ contains
         if( status /= 0 ) return
         do i = 1, size(arrays)
             if( .not. mlx_is_live(arrays(i)) )then
-                call mlxf_report('closure vector export', 'callback returned an empty or stale array', status=status)
+                call mlxf_report('closure vector export', 'callback returned an empty or stale array', &
+                    &MLX_ERROR_CLASSES%callback, status=status)
                 return
             endif
             hs(i) = mlxf_handle(arrays(i), 'closure vector export')

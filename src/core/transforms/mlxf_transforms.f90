@@ -17,6 +17,7 @@ use mlxf_c_ops,        only: mlxc_depends
 use mlxf_c_transforms, only: mlxc_value_and_grad, mlxc_vjp, mlxc_jvp, mlxc_custom_vjp, mlxc_custom_function, &
                              mlxc_checkpoint
 use mlxf_c_vector,     only: mlxc_vector_array_new, mlxc_vector_array_free
+use mlxf_defs,         only: MLX_ERROR_CLASSES
 use mlxf_array,        only: mlx_array, mlxf_vector_import, mlxf_vector_export
 use mlxf_compile,      only: mlx_function, mlxf_function_handle, mlxf_function_adopt
 use mlxf_device,       only: mlxf_require_device
@@ -145,7 +146,7 @@ contains
         if( st == 0 ) st = cleanup
         if( st == 0 )then
             if( size(sorted) /= size(self%order) ) call mlxf_report('mlx_grad_function apply', &
-                &'MLX returned another number of gradients than argnums names', status=st)
+                &'MLX returned another number of gradients than argnums names', MLX_ERROR_CLASSES%mlx, status=st)
         endif
         if( st == 0 ) allocate(grads(size(sorted)), stat=st)
         if( st == 0 )then
@@ -405,9 +406,11 @@ contains
             call state%callback(p, c, o, products, st)
             if( st == 0 )then
                 if( .not. allocated(products) )then
-                    call mlxf_report('custom vjp callback', 'callback did not allocate its products', status=st)
+                    call mlxf_report('custom vjp callback', 'callback did not allocate its products', &
+                        &MLX_ERROR_CLASSES%callback, status=st)
                 else if( size(products) /= size(p) )then
-                    call mlxf_report('custom vjp callback', 'callback did not return one product per input', status=st)
+                    call mlxf_report('custom vjp callback', 'callback did not return one product per input', &
+                        &MLX_ERROR_CLASSES%callback, status=st)
                 else
                     call mlxf_vector_export(res, products, st)
                 endif
@@ -441,7 +444,8 @@ contains
                 if( allocated(products) )then
                     call mlxf_vector_export(res, products, st)
                 else
-                    call mlxf_report('custom jvp callback', 'callback did not allocate its products', status=st)
+                    call mlxf_report('custom jvp callback', 'callback did not allocate its products', &
+                        &MLX_ERROR_CLASSES%callback, status=st)
                 endif
             endif
         endif
@@ -455,7 +459,8 @@ contains
         integer                    :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
-        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', status=st)
+        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &
+            &MLX_ERROR_CLASSES%memory, status=st)
     end subroutine delete_vjp_payload
 
     subroutine delete_jvp_payload( payload ) bind(c)
@@ -464,7 +469,8 @@ contains
         integer                    :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
-        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', status=st)
+        if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &
+            &MLX_ERROR_CLASSES%memory, status=st)
     end subroutine delete_jvp_payload
 
 end module mlxf_transforms

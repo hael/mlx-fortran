@@ -3,9 +3,9 @@
 module mlxf_test_utils
 use, intrinsic :: iso_c_binding,   only: c_int
 use, intrinsic :: iso_fortran_env, only: output_unit, int32, int64, real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
 use mlxf,             only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_to, reshape, mlx_device_count, &
-                            mlx_default_device, mlx_metal_is_available, mlx_cuda_is_available
+                            mlx_default_device, mlx_metal_is_available, mlx_cuda_is_available, mlx_last_error
 use mlxf_test_defs,   only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, CUDA_EXPECTED, expected_failure
 use mlxf_test_reduce, only: nan_maxval
 use mlxf_test_random, only: set_fixed_seed, seeded_random
@@ -18,12 +18,15 @@ public :: tests_run, tests_failed
 public :: bits_equal, test_devices, device_name, gpu_present, cpu_only_mlx, gpu_check_runs
 public :: gpu_only_skip, cpu_matmul_shape_exact, metal_check_runs
 public :: judge_error, find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, digest_bits
+public :: checked_error, comparison_report
 public :: wait_for_go_file, expected_question
 
 integer,      parameter :: MSGLEN      = 512
 ! a part process polls for its go file this often (microseconds), and gives up after this many seconds
 integer,      parameter :: GO_POLL_US  = 10000
 real(real64), parameter :: GO_WAIT_MAX = 3600._real64
+! the neighbours each way along dimension 1 that the record of the worst element keeps
+integer,      parameter :: WINDOW      = 2
 
 type :: test_suite_result
     character(len=MSGLEN) :: name      = ''
@@ -41,6 +44,19 @@ type :: test_failure
     integer               :: question = 0
 end type test_failure
 
+! the comparison with the largest error since the last assertion: the result's shape, the subscripts of its worst
+! element, and the values, references and bounds of the window along dimension 1 (subscripts lo to hi)
+type :: comparison_record
+    logical                   :: held = .false.
+    real(real64)              :: err  = 0._real64
+    integer,      allocatable :: shp(:), at(:)
+    integer                   :: lo   = 0
+    integer                   :: hi   = 0
+    real(real64)              :: got(2*WINDOW+1)   = 0._real64
+    real(real64)              :: ref(2*WINDOW+1)   = 0._real64
+    real(real64)              :: bound(2*WINDOW+1) = 0._real64
+end type comparison_record
+
 interface bits_equal
     module procedure bits_equal_r32, bits_equal_r64, bits_equal_c32
 end interface bits_equal
@@ -56,11 +72,12 @@ interface shaped_error
     module procedure shaped_error0, shaped_error1, shaped_error2, shaped_error3, shaped_error4, shaped_error5
 end interface shaped_error
 
-integer :: tests_run    = 0
-integer :: tests_failed = 0
-integer :: active_suite = 0
+integer                 :: tests_run    = 0
+integer                 :: tests_failed = 0
+integer                 :: active_suite = 0
 type(test_suite_result), allocatable :: suites(:)
 type(test_failure),      allocatable :: failures(:)
+type(comparison_record) :: worst
 
 interface
     integer(c_int) function usleep( useconds ) bind(c, name='usleep')
@@ -337,20 +354,41 @@ contains
 
     ! the largest error of a float32 or float64 result against ref, in array element order, relative to
     ! max(1, bound); huge when r has another shape than want, another dtype or cannot be read, or when ref or
-    ! bound is not finite; +infinity when the result holds a NaN or an infinity (nan_maxval)
+    ! bound is not finite, and then one line says why; +infinity when the result holds a NaN or an infinity
     function flat_error( r, want, ref, bound ) result(err)
         type(mlx_array), intent(in) :: r
         integer,         intent(in) :: want(:)
         real(real64),    intent(in) :: ref(:), bound(:)
+        real(real64)                  :: err
+        character(len=:), allocatable :: cause
+        err = checked_error(r, want, ref, bound, cause)
+        if( len(cause) > 0 ) write(output_unit,'(A)') '    comparison refused: '//cause
+    end function flat_error
+
+    ! flat_error's measure and the cause of a refusal (empty when the values were compared); a comparison whose
+    ! error exceeds the record's since the last assertion becomes the record
+    function checked_error( r, want, ref, bound, cause ) result(err)
+        type(mlx_array),               intent(in)  :: r
+        integer,                       intent(in)  :: want(:)
+        real(real64),                  intent(in)  :: ref(:), bound(:)
+        character(len=:), allocatable, intent(out) :: cause
         real(real64)              :: err
         real(real32), allocatable :: got32(:)
-        real(real64), allocatable :: got(:)
+        real(real64), allocatable :: got(:), e(:)
         integer,      allocatable :: sh(:)
-        integer                   :: st
-        err = huge(1._real64)
+        integer                   :: st, k
+        err   = huge(1._real64)
+        cause = ''
         sh = r%shape()
-        if( size(sh) /= size(want) ) return
-        if( any(sh /= want) ) return
+        if( size(sh) /= size(want) )then
+            cause = 'the result has rank '//int_text(size(sh))//' and shape '//subscript_text(sh)//&
+                &', the reference rank '//int_text(size(want))//' and shape '//subscript_text(want)
+            return
+        endif
+        if( any(sh /= want) )then
+            cause = 'the result has shape '//subscript_text(sh)//' and the reference shape '//subscript_text(want)
+            return
+        endif
         allocate(got(size(ref)))
         if( r%kind() == MLX_DTYPES%float64 )then
             call mlx_to(got, r, status=st)
@@ -359,14 +397,139 @@ contains
             call mlx_to(got32, r, status=st)
             got = real(got32, real64)
         else
+            cause = 'the result is '//dtype_text(r%kind())//'; only float32 and float64 are compared'
             return
         endif
-        if( st /= 0 ) return
-        if( .not. all(ieee_is_finite(ref)) ) return
-        if( .not. all(ieee_is_finite(bound)) ) return
+        if( st /= 0 )then
+            cause = 'reading the result returned status '//int_text(st)//': '//mlx_last_error()
+            return
+        endif
+        if( .not. all(ieee_is_finite(ref)) )then
+            k = findloc(ieee_is_finite(ref), .false., 1)
+            cause = 'the reference is '//real_text(ref(k))//' at '//subscript_text(subscripts(k, want))
+            return
+        endif
+        if( .not. all(ieee_is_finite(bound)) )then
+            k = findloc(ieee_is_finite(bound), .false., 1)
+            cause = 'the bound is '//real_text(bound(k))//' at '//subscript_text(subscripts(k, want))
+            return
+        endif
         err = 0._real64
-        if( size(ref) > 0 ) err = nan_maxval(abs(got-ref)/max(1._real64, bound))
-    end function flat_error
+        if( size(ref) == 0 ) return
+        e   = abs(got-ref)/max(1._real64, bound)
+        err = nan_maxval(e)
+        if( worst%held )then
+            if( .not. (err > worst%err) ) return
+        endif
+        k = findloc(ieee_is_nan(e), .true., 1)
+        if( k == 0 ) k = maxloc(e, 1)
+        call keep_worst(err, k, want, [got, ref, bound])
+    end function checked_error
+
+    ! the record of a comparison whose largest error is err, at element k in array element order of shape shp;
+    ! values holds the result, the reference and the bound one after the other
+    subroutine keep_worst( err, k, shp, values )
+        real(real64), intent(in) :: err
+        integer,      intent(in) :: k, shp(:)
+        real(real64), intent(in) :: values(:)
+        integer :: first, n, m
+        m = size(values) / 3
+        worst%held = .true.
+        worst%err  = err
+        worst%shp  = shp
+        worst%at   = subscripts(k, shp)
+        worst%lo   = 1
+        worst%hi   = 1
+        first      = k
+        if( size(shp) > 0 )then
+            worst%lo = max(1, worst%at(1) - WINDOW)
+            worst%hi = min(shp(1), worst%at(1) + WINDOW)
+            first    = k - (worst%at(1) - worst%lo)
+        endif
+        n = worst%hi - worst%lo + 1
+        worst%got(:n)   = values(first:first+n-1)
+        worst%ref(:n)   = values(m+first:m+first+n-1)
+        worst%bound(:n) = values(2*m+first:2*m+first+n-1)
+    end subroutine keep_worst
+
+    ! the record of the worst element since the last assertion, its lines separated by newlines; empty when none
+    function comparison_report() result(text)
+        character(len=:), allocatable :: text
+        integer,          allocatable :: at(:)
+        integer                       :: i, j
+        character(len=1)              :: mark
+        text = ''
+        if( .not. worst%held ) return
+        text = '    worst element '//subscript_text(worst%at)//' of a result of shape '//subscript_text(worst%shp)//&
+            &': error '//real_text(worst%err)//' relative to max(1, bound); along dimension 1:'
+        at = worst%at
+        do i = worst%lo, worst%hi
+            j    = i - worst%lo + 1
+            mark = '>'
+            if( size(at) > 0 )then
+                at(1) = i
+                if( i /= worst%at(1) ) mark = ' '
+            endif
+            text = text//new_line('a')//'    '//mark//' '//subscript_text(at)//' value '//real_text(worst%got(j))//&
+                &', reference '//real_text(worst%ref(j))//', bound '//real_text(worst%bound(j))
+        end do
+    end function comparison_report
+
+    ! the Fortran subscripts of element k, in array element order, of an array of shape shp
+    pure function subscripts( k, shp ) result(at)
+        integer, intent(in) :: k, shp(:)
+        integer :: at(size(shp))
+        integer :: d, rest
+        rest = k - 1
+        do d = 1, size(shp)
+            at(d) = mod(rest, max(1, shp(d))) + 1
+            rest  = rest / max(1, shp(d))
+        end do
+    end function subscripts
+
+    ! (i, j, ...) of a list of integers, () of none
+    function subscript_text( v ) result(text)
+        integer, intent(in) :: v(:)
+        character(len=:), allocatable :: text
+        integer                       :: i
+        text = '('
+        do i = 1, size(v)
+            if( i > 1 ) text = text//', '
+            text = text//int_text(v(i))
+        end do
+        text = text//')'
+    end function subscript_text
+
+    function int_text( i ) result(text)
+        integer, intent(in) :: i
+        character(len=:), allocatable :: text
+        character(len=16)             :: buf
+        write(buf,'(I0)') i
+        text = trim(buf)
+    end function int_text
+
+    function real_text( x ) result(text)
+        real(real64), intent(in) :: x
+        character(len=:), allocatable :: text
+        character(len=32)             :: buf
+        write(buf,'(ES16.9)') x
+        text = trim(adjustl(buf))
+    end function real_text
+
+    ! the name of a code of MLX_DTYPES
+    function dtype_text( code ) result(text)
+        integer, intent(in) :: code
+        character(len=:), allocatable :: text
+        character(len=9), parameter   :: NAMES(14) = [character(len=9) :: 'bool', 'int32', 'int64', 'float32', &
+            &'float64', 'complex64', 'int8', 'int16', 'uint8', 'uint16', 'uint32', 'uint64', 'float16', 'bfloat16']
+        integer                       :: codes(14), k
+        codes = [MLX_DTYPES%bool, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%float32, MLX_DTYPES%float64, &
+            &MLX_DTYPES%complex64, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%uint8, MLX_DTYPES%uint16, &
+            &MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%float16, MLX_DTYPES%bfloat16]
+        k = findloc(codes, code, 1)
+        text = 'dtype '//int_text(code)
+        if( k > 0 ) text = trim(NAMES(k))
+    end function dtype_text
 
     function shaped_error0( r, ref, bound ) result(err)
         type(mlx_array), intent(in) :: r
@@ -527,7 +690,10 @@ contains
         if( failure%question > 0 )then
             if( .not. mlx_cuda_is_available() ) failure%question = 0
         endif
-        if( passed .and. failure%question == 0 ) return
+        if( passed .and. failure%question == 0 )then
+            worst%held = .false.
+            return
+        endif
         failure%message = trim(message)
         if( passed )then
             write(failure%message,'(A,I0,A)') trim(message)//': passes on CUDA, delete its line of CUDA_EXPECTED '// &
@@ -538,6 +704,7 @@ contains
             tests_failed = tests_failed + 1
             if( active_suite > 0 ) suites(active_suite)%failures = suites(active_suite)%failures + 1
             write(output_unit,'(A)') 'FAIL: '//trim(failure%message)
+            if( worst%held ) write(output_unit,'(A)') comparison_report()
         else
             write(output_unit,'(A,I0,A)') 'EXPECTED ON CUDA: '//trim(failure%message)//' (MLX exception ', &
                 &failure%question, ')'
@@ -548,6 +715,7 @@ contains
             allocate(failures(1))
             failures(1) = failure
         endif
+        worst%held = .false.
     end subroutine record_assertion
 
     ! the question that owns the failure a ledger expects of this suite's assertion, 0 when it lists none. A

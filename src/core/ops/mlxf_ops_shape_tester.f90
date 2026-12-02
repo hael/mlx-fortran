@@ -8,8 +8,9 @@ use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, 
                            mlx_unflatten, mlx_broadcast_to, mlx_broadcast_arrays, mlx_tile, mlx_repeat, mlx_pad, &
                            mlx_flip, mlx_movedim, mlx_swapdims, mlx_concatenate, mlx_stack, mlx_unstack, mlx_split, &
                            mlx_atleast_1d, mlx_atleast_2d, mlx_atleast_3d, mlx_diag, mlx_diagonal, mlx_trace, mlx_tril, &
-                           mlx_triu, mlx_diff, mlx_as_strided, mlx_number_of_elements
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name
+                           mlx_triu, mlx_diff, mlx_as_strided, mlx_number_of_elements, mlx_slice, mlx_permute, &
+                           mlx_take, mlx_take_along_dim
+use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_ops_shape_tests
@@ -27,12 +28,14 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
+            call test_examples
             call test_rank_changes
             call test_repetition
             call test_reordering
             call test_lists
             call test_diagonals
             call test_strided_and_counts
+            call test_slice_one_dim
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_ops_shape_tests
@@ -436,5 +439,151 @@ contains
         r = mlx_number_of_elements(a, dtype=MLX_DTYPES%int32)
         call assert_int(MLX_DTYPES%int32, r%kind(), 'mlx_number_of_elements(dtype) gives the dtype asked for')
     end subroutine test_strided_and_counts
+
+    ! the one-dimension form of mlx_slice against the full form, bit for bit: ranks 1 to 4, every dimension, strides
+    ! 1, 2 and -1, the bounds at both ends
+    subroutine test_slice_one_dim
+        integer,      parameter   :: EXT(4) = [5, 4, 3, 2]
+        type(mlx_array)           :: a, r1, r2
+        real(real32), allocatable :: x(:)
+        integer,      allocatable :: lo(:), hi(:), st(:)
+        integer                   :: rk, d, e, c, k
+        integer                   :: cl(7), ch(7), cs(7)
+        logical                   :: same
+        write(*,'(a)') 'test_slice_one_dim'
+        do rk = 1, 4
+            x = [(real(k, real32) * 0.5_real32, k = 1, product(EXT(1:rk)))]
+            a = reshape(mlx_from(x), EXT(1:rk))
+            do d = 1, rk
+                e  = EXT(d)
+                cl = [1, 1, e, 1, 2, e, e]
+                ch = [e, 1, e, e, e, 1, 2]
+                cs = [1, 1, 1, 2, 2, -1, -1]
+                same = .true.
+                do c = 1, size(cl)
+                    r1 = mlx_slice(a, d, cl(c), ch(c), stride=cs(c))
+                    lo = [(1, k = 1, rk)]
+                    hi = EXT(1:rk)
+                    st = [(1, k = 1, rk)]
+                    lo(d) = cl(c)
+                    hi(d) = ch(c)
+                    st(d) = cs(c)
+                    r2 = mlx_slice(a, lo, hi, stride=st)
+                    if( .not. same_bits(r1, r2) ) same = .false.
+                end do
+                call assert_true(same, 'mlx_slice(a, dim, lower, upper, stride) is the full form bit for bit, rank '//&
+                    &char(48+rk)//', dimension '//char(48+d))
+            end do
+        end do
+    end subroutine test_slice_one_dim
+
+    ! whether two float32 arrays have the same shape and the same bits
+    logical function same_bits( r1, r2 )
+        type(mlx_array), intent(in) :: r1, r2
+        real(real32), allocatable :: y1(:), y2(:)
+        integer,      allocatable :: s1(:), s2(:)
+        s1 = r1%shape()
+        s2 = r2%shape()
+        same_bits = size(s1) == size(s2)
+        if( .not. same_bits ) return
+        same_bits = all(s1 == s2)
+        if( .not. same_bits ) return
+        allocate(y1(product(s1)), y2(product(s2)))
+        call mlx_to(y1, r1)
+        call mlx_to(y2, r2)
+        same_bits = all(transfer(y1, 1_int32, size(y1)) == transfer(y2, 1_int32, size(y2)))
+    end function same_bits
+
+    ! the examples of the reference for the shapes and sections, each followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array)              :: a, b, r
+        type(mlx_array), allocatable :: parts(:)
+        real(real32)                 :: x(3, 4), y(2, 3, 4), rows(2, 4), cols(3, 2), x43(4, 3), xt(4, 3), &
+                                        p(4, 2, 3), wide(3, 8), stacked(3, 4, 2), left(3, 2), right(3, 2), &
+                                        m(3, 3), low(3, 3), d(3), taken(3, 2), along(1, 4)
+        integer :: i, j
+        write(*,'(a)') 'test_examples'
+        x = reshape([(real(i, real32), i = 1, 12)], [3, 4])
+        y = reshape([(real(i, real32), i = 1, 24)], [2, 3, 4])
+        m = reshape([(real(i, real32), i = 1, 9)], [3, 3])
+        !@example mlx_slice
+        ! a section of one dimension, and the full form with a stride; x is real(real32) :: x(3, 4)
+        a = mlx_from(x)
+        r = mlx_slice(a, 1, 2, 3)
+        call mlx_to(rows, r)
+        ! rows is x(2:3, :), of shape (2, 4)
+        r = mlx_slice(a, [1, 4], [3, 1], stride=[1, -2])
+        call mlx_to(cols, r)
+        ! cols is x(:, 4:1:-2), of shape (3, 2)
+        !@endexample
+        call assert_true(all(bits_equal(rows, x(2:3, :))) .and. all(bits_equal(cols, x(:, 4:1:-2))), 'the example of mlx_slice')
+        !@example reshape
+        ! the elements in array element order, as Fortran's reshape takes them
+        r = reshape(a, [4, 3])
+        call mlx_to(x43, r)
+        ! x43 is reshape(x, [4, 3])
+        !@endexample
+        call assert_true(all(bits_equal(x43, reshape(x, [4, 3]))), 'the example of reshape')
+        !@example transpose
+        ! dimensions 1 and 2 exchanged, without a copy
+        r = transpose(a)
+        call mlx_to(xt, r)
+        ! xt is transpose(x)
+        !@endexample
+        call assert_true(all(bits_equal(xt, transpose(x))), 'the example of transpose')
+        !@example mlx_permute
+        ! dimension i of the result is dimension order(i) of the array: r(k, i, j) is y(i, j, k)
+        b = mlx_from(y)
+        r = mlx_permute(b, [3, 1, 2])
+        call mlx_to(p, r)
+        ! p has the shape (4, 2, 3)
+        !@endexample
+        call assert_true(all(bits_equal(p, reshape(y, [4, 2, 3], order=[2, 3, 1]))), 'the example of mlx_permute')
+        !@example mlx_concatenate
+        ! two (3, 4) arrays side by side along dimension 2: [x, x] of shape (3, 8)
+        r = mlx_concatenate([a, a], 2)
+        call mlx_to(wide, r)
+        !@endexample
+        call assert_true(all(bits_equal(wide(:, 1:4), x)) .and. all(bits_equal(wide(:, 5:8), x)), 'the example of mlx_concatenate')
+        !@example mlx_stack
+        ! a new last dimension by default: stacked(:, :, k) is the k-th array, of shape (3, 4, 2)
+        r = mlx_stack([a, a])
+        call mlx_to(stacked, r)
+        !@endexample
+        call assert_true(all(bits_equal(stacked(:, :, 1), x)) .and. all(bits_equal(stacked(:, :, 2), x)), 'the example of mlx_stack')
+        !@example mlx_split
+        ! two equal parts along the last dimension by default: x(:, 1:2) and x(:, 3:4)
+        call mlx_split(a, 2, parts)
+        call mlx_to(left, parts(1))
+        call mlx_to(right, parts(2))
+        !@endexample
+        call assert_true(all(bits_equal(left, x(:, 1:2))) .and. all(bits_equal(right, x(:, 3:4))), 'the example of mlx_split')
+        !@example mlx_tril
+        ! the lower triangle of a matrix, its diagonal included: low(i, j) is m(i, j) for j <= i, else 0
+        b = mlx_from(m)
+        r = mlx_tril(b)
+        call mlx_to(low, r)
+        !@endexample
+        call assert_true(all(bits_equal(low, reshape([((merge(m(i, j), 0._real32, j <= i), i = 1, 3), j = 1, 3)], [3, 3]))), &
+            &'the example of mlx_tril')
+        !@example mlx_diag
+        ! the diagonal of a matrix: d(i) is m(i, i)
+        r = mlx_diag(b)
+        call mlx_to(d, r)
+        !@endexample
+        call assert_true(all(bits_equal(d, [(m(i, i), i = 1, 3)])), 'the example of mlx_diag')
+        !@example mlx_take
+        ! whole slices at one-based indices along dimension 2: taken is x(:, [3, 1])
+        r = mlx_take(a, mlx_from([3, 1]), 2)
+        call mlx_to(taken, r)
+        !@endexample
+        call assert_true(all(bits_equal(taken(:, 1), x(:, 3))) .and. all(bits_equal(taken(:, 2), x(:, 1))), 'the example of mlx_take')
+        !@example mlx_take_along_dim
+        ! one element of each column at a one-based row index: along(1, j) is x(k(j), j) for k = [3, 1, 2, 3]
+        r = mlx_take_along_dim(a, mlx_from(reshape([3, 1, 2, 3], [1, 4])), 1)
+        call mlx_to(along, r)
+        !@endexample
+        call assert_true(all(bits_equal(along(1, :), [x(3, 1), x(1, 2), x(2, 3), x(3, 4)])), 'the example of mlx_take_along_dim')
+    end subroutine test_examples
 
 end module mlxf_ops_shape_tester

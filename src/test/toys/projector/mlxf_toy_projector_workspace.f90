@@ -414,10 +414,10 @@ contains
         e = self%m + 5
         l = self%m / 2 + 2
         c = window_coefficients()
-        hx  = reshape(mlx_slice(hkd, [1, 1], [1, npts]), [1, npts, 1])
-        hy  = reshape(mlx_slice(hkd, [2, 1], [2, npts]), [1, npts, 1])
-        r1  = reshape(mlx_slice(rt, [1, 1, 1], [1, 3, tn]), [3, 1, tn])
-        r2  = reshape(mlx_slice(rt, [2, 1, 1], [2, 3, tn]), [3, 1, tn])
+        hx  = reshape(mlx_slice(hkd, 1, 1, 1), [1, npts, 1])
+        hy  = reshape(mlx_slice(hkd, 1, 2, 2), [1, npts, 1])
+        r1  = reshape(mlx_slice(rt, 1, 1, 1), [3, 1, tn])
+        r2  = reshape(mlx_slice(rt, 1, 2, 2), [3, 1, tn])
         ! the rotated padded coordinates (axis, point, direction) and the stencils' first taps
         loc = hx * r1 + hy * r2
         b   = mlx_sign(loc) * floor(abs(loc) + 0.5_real32)
@@ -434,16 +434,16 @@ contains
         wr  = merge(wr, mlx_zeros_like(wr), abs(x) <= KBWINSZ)
         wn  = wr / sum(wr, dim=1, keepdims=.true.)
         ! the 27 weights, axis 1 fastest, and their positions in the cube (1-based, array element order)
-        wx  = reshape(mlx_slice(wn, [1, 1, 1, 1], [3, 1, npts, tn]), [3, 1, 1, npts, tn])
-        wy  = reshape(mlx_slice(wn, [1, 2, 1, 1], [3, 2, npts, tn]), [1, 3, 1, npts, tn])
-        wz  = reshape(mlx_slice(wn, [1, 3, 1, 1], [3, 3, npts, tn]), [1, 1, 3, npts, tn])
+        wx  = reshape(mlx_slice(wn, 2, 1, 1), [3, 1, 1, npts, tn])
+        wy  = reshape(mlx_slice(wn, 2, 2, 2), [1, 3, 1, npts, tn])
+        wz  = reshape(mlx_slice(wn, 2, 3, 3), [1, 1, 3, npts, tn])
         w27 = reshape(wx * wy * wz, [27, npts, tn])
         tap = mlx_astype(i0, MLX_DTYPES%int32) + mlx_from([int(l + 1, int32)])
-        ix  = reshape(mlx_slice(tap, [1, 1, 1], [1, npts, tn]), [1, 1, 1, npts, tn]) + &
+        ix  = reshape(mlx_slice(tap, 1, 1, 1), [1, 1, 1, npts, tn]) + &
               &mlx_from(reshape([0_int32, 1_int32, 2_int32], [3, 1, 1, 1, 1]))
-        iy  = reshape(mlx_slice(tap, [2, 1, 1], [2, npts, tn]), [1, 1, 1, npts, tn]) + &
+        iy  = reshape(mlx_slice(tap, 1, 2, 2), [1, 1, 1, npts, tn]) + &
               &mlx_from(reshape([-1_int32, 0_int32, 1_int32], [1, 3, 1, 1, 1]))
-        iz  = reshape(mlx_slice(tap, [3, 1, 1], [3, npts, tn]), [1, 1, 1, npts, tn]) + &
+        iz  = reshape(mlx_slice(tap, 1, 3, 3), [1, 1, 1, npts, tn]) + &
               &mlx_from(reshape([-1_int32, 0_int32, 1_int32], [1, 1, 3, 1, 1]))
         pos = reshape(ix + (iy + iz * mlx_from([int(e, int32)])) * mlx_from([int(e, int32)]), [27, npts, tn])
         g   = mlx_take(self%cube, pos)

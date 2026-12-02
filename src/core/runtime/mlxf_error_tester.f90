@@ -3,7 +3,7 @@ module mlxf_error_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32
 use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, mlx_clear_cache, mlx_active_memory, &
                            mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
-                           mlx_device_info_size, MLX_DEVICES
+                           mlx_device_info_size, MLX_DEVICES, MLX_ERROR_CLASSES, mlx_last_error_class
 use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, metal_check_runs
 implicit none
 private
@@ -20,6 +20,7 @@ contains
     subroutine run_all_error_tests
         write(*,'(A)') '**** running all error tests ****'
         call test_checked_status
+        call test_examples
         call test_recovery
     end subroutine run_all_error_tests
 
@@ -34,7 +35,7 @@ contains
         integer, allocatable      :: devs(:)
         real(real32), allocatable :: x(:), y(:)
         type(mlx_array)           :: a
-        integer                   :: st
+        integer                   :: st, k
         write(*,'(A)') 'test_checked_status'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -44,6 +45,14 @@ contains
         call mlx_to(y, a, status=st)
         call assert_true(st /= 0, 'copying 6 elements into 5 returns a non-zero status')
         call assert_true(index(mlx_last_error(), 'differ in size') > 0, 'the message says the sizes differ')
+        call assert_int(MLX_ERROR_CLASSES%argument, mlx_last_error_class(), 'a refused operand is of class argument')
+        deallocate(y)
+        allocate(y(6))
+        call mlx_to(y, a, status=st)
+        call assert_int(0, st, 'the copy of 6 elements into 6 succeeds')
+        k = mlx_last_error_class()
+        call assert_true(index(mlx_last_error(), 'differ in size') > 0 .and. k == MLX_ERROR_CLASSES%argument, &
+            &'a success keeps the last failure''s message and class')
     end subroutine test_checked_status
 
     ! the recovery gate of the fast gate: the failing evaluation is refused before its output is allocated, and
@@ -109,6 +118,8 @@ contains
             write(*,'(A)') '    '//device_name(devs(i))//': '//msg
             call assert_true(index(msg, 'allocate') > 0 .and. index(msg, 'maximum') > 0, &
                 &device_name(devs(i))//': the message names the allocation and the maximum')
+            call assert_int(MLX_ERROR_CLASSES%memory, mlx_last_error_class(), device_name(devs(i))//': and its '//&
+                &'class is memory')
             deallocate(xb)
             allocate(xb(1, nok))
             xb = 2.0_real32
@@ -132,5 +143,39 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine recovery_gate
+
+    ! the examples of the reference for the class of an error, each followed by the assertions that hold it
+    subroutine test_examples
+        integer, allocatable          :: devs(:)
+        type(mlx_array)               :: a
+        real(real32)                  :: y(5)
+        character(len=:), allocatable :: what
+        integer                       :: st, k
+        write(*,'(A)') 'test_examples'
+        call test_devices(devs)
+        if( size(devs) == 0 ) return
+        a = mlx_from([1._real32, 2._real32, 3._real32, 4._real32, 5._real32, 6._real32])
+        !@example mlx_last_error_class
+        ! a refused copy (six elements into five) returns a status; the class says what kind of failure it was
+        call mlx_to(y, a, status=st)
+        if( st /= 0 ) k = mlx_last_error_class()
+        ! k is MLX_ERROR_CLASSES%argument, and mlx_last_error() holds the message
+        !@endexample
+        call assert_true(st /= 0 .and. k == MLX_ERROR_CLASSES%argument, 'the example of mlx_last_error_class')
+        !@example MLX_ERROR_CLASSES
+        ! a program's reaction to the kind of the last failure
+        select case( mlx_last_error_class() )
+            case( MLX_ERROR_CLASSES%memory )
+                what = 'make the batch smaller'
+            case( MLX_ERROR_CLASSES%argument )
+                what = 'fix the call'
+            case( MLX_ERROR_CLASSES%file )
+                what = 'check the path'
+            case default
+                what = 'report it'
+        end select
+        !@endexample
+        call assert_true(what == 'fix the call', 'the example of MLX_ERROR_CLASSES')
+    end subroutine test_examples
 
 end module mlxf_error_tester

@@ -26,6 +26,17 @@ evaluating exhausts Metal's resource limit while it is built (measured on the M5
 evaluate). The limit depends on the machine, MLX and the graph, so no count is safe: a loop evaluates at its own
 batch boundary. The opposite mistake, evaluating every small step, pays the device's wait every step.
 
+**Counting what has been built.** `mlx_built_since_eval()` says how many arrays the program has made since its
+last evaluation: each operator's result, and each scalar operand, which is an array too, so one step of the loop
+above adds 4. A program can print it at a batch boundary to see how large its graphs grow. The loop above stopped
+after 997,996 arrays (step 249,500), on the GPU and on the CPU device alike: that is what this machine reached
+with MLX 0.32.4, not a number to aim at. The count is of what was built, not of what is still waiting: the
+library sees its handles, not MLX's graph, so evaluating one array resets it though another graph may wait.
+`mlx_set_build_limit(n)` turns a forgotten evaluation into a clear stop: the operator that builds array n + 1
+stops with a message that names the count, the limit and the remedy. No limit is set unless the program asks, and
+the library never evaluates by itself: an automatic evaluation would put a wait where the program has none,
+break the tracing of a compiled function, and change what every timing measures.
+
 ## Unified memory: what crosses, and what it costs
 
 On Apple silicon an MLX array's buffer is ordinary memory that the CPU can read. The library offers three

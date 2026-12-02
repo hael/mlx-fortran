@@ -8,6 +8,14 @@ need a GPU or the user aids. One run, `mlxf_safeguards`, on the M5 Ultra. It is 
 user aids ([`mlxf_user_aids.md`](mlxf_user_aids.md)) are read and committed, which themselves wait for K9 Part C:
 one project per machine. Until then this file is the whole of it: no run folder, no row in the roadmap, no entry in
 the history (section 4).
+Prepared on 2026-12-02, after the user aids' run (`mlxf_user_aids`, delivered that day): the run folder is written.
+The base it will start from differs from the premises below in ways Phase 0 reads again and no decision rests on:
+the guard groups have 40 members (not 35: the base had 37 before the user aids, which added three), so decision
+8's guard makes 41; the base holds rules `errclass` (every `mlxf_report` names a class), `apiex` (an example of
+the reference is a marked region of a tester) and the wider `prints`; the catch-up with SIMPLE and the other
+site's commits (`3325ce1`, `2b9175f`) changed test code, tolerances and policies, no file of the library. The
+file table's rows that said "1 to 4" and "1 to 5" name every phase now: the run's fence reads the numbers it
+finds, and would have taken the two ends only. No decision changed.
 
 Base: the commit that holds the user aids' result, the dell's result and this plan; Phase 0 records its hash. The
 premises below were checked at `bcd64a2`. JAX was read at `64c594abe8` (v0.12.2, `~/src/jax`) for ideas only: no
@@ -344,9 +352,9 @@ Exit: acceptance 6; every gate of section 5; the report.
 | `test/consumer/mlxf_example_differences.f90`, `doc/quickstart.md` | row D17's pointer; row D22, the guidance rows | 3, 4 |
 | `doc/how2s/how2time.md`, `test/consumer/mlxf_example_timing.f90` | the trace count | 5 |
 | `.github/ISSUE_TEMPLATE/bug.md` | the template (new) | 5 |
-| `doc/policies/binding_contract_policy.md` | sections 6, 7, 10, 13, 14 and 17 | 1 to 4 |
+| `doc/policies/binding_contract_policy.md` | sections 6, 7, 10, 13, 14 and 17 | 1, 2, 3, 4 |
 | `doc/algorithms/03_devices_and_threads.md` | the version check | 1 |
-| `doc/api_reference.md`, `doc/code_base_map.md` | regenerated | 1 to 5 |
+| `doc/api_reference.md`, `doc/code_base_map.md` | regenerated | 1, 2, 3, 4, 5 |
 | `README.md`, `doc/release_notes/0.1.0.md` | a line for each addition | 5 |
 | `doc/implementation_notes/completed/mlxf_safeguards_report.md` | the report (new) | 5 |
 

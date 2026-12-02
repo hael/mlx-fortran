@@ -1508,7 +1508,7 @@ contains
         np = SEL_NPART
         part  = mlx_argpartition(b%tneg, k, dim=1)
         if( repair )then
-            pk    = mlx_slice(part, [k, 1], [k, np])
+            pk    = mlx_slice(part, 1, k, k)
             vk    = mlx_take_along_dim(b%tabd, pk, dim=1)
             gt    = mlx_astype(b%tabd > vk, MLX_DTYPES%float32)
             eq    = mlx_astype(b%tabd == vk, MLX_DTYPES%float32)
@@ -1516,9 +1516,9 @@ contains
             ceq   = mlx_cumsum(eq, dim=1)
             keep  = (gt > 0.5_real32) .or. ((eq > 0.5_real32) .and. (ceq <= (real(k, real32) - g)))
             score = merge(b%tneg, b%high, keep)
-            qk    = mlx_slice(mlx_argpartition(score, k, dim=1), [1, 1], [k, np])
+            qk    = mlx_slice(mlx_argpartition(score, k, dim=1), 1, 1, k)
         else
-            qk = mlx_slice(part, [1, 1], [k, np])
+            qk = mlx_slice(part, 1, 1, k)
         endif
         v     = mlx_take_along_dim(b%tabd, qk, dim=1)
         rank  = sum(mlx_astype((reshape(v, [k, 1, np]) > reshape(v, [1, k, np])) .or. ((reshape(v, [k, 1, np]) == &
@@ -1828,7 +1828,7 @@ contains
         dump   = mlx_full([WAIT_BT * WAIT_RT], n + 1)
         list   = mlx_put_along_dim(mlx_full([n + 1], 1), merge(pos, dump, mask .and. (pos <= real(n, real32))), &
             &b%pairs, dim=1)
-        list   = mlx_slice(list, [1], [n])
+        list   = mlx_slice(list, 1, 1, n)
         first  = sum(mlx_take(rows, list, dim=1), dim=2)
         second = sum(mlx_take(rows, list + mlx_full([1], WAIT_BT * WAIT_RT), dim=1), dim=2)
         total   = first + second

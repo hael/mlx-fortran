@@ -39,6 +39,7 @@ contains
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             live0 = mlx_live_count()
+            call test_examples
             call test_keys
             call test_seed
             call test_shapes
@@ -690,5 +691,18 @@ contains
         m%var = raw(2)-raw(1)**2
         m%fourth = raw(4)-4._real64*raw(1)*raw(3)+6._real64*raw(1)**2*raw(2)-3._real64*raw(1)**4
     end function truncated_moments
+
+    ! the example of the reference for mlx_random_categorical, followed by the assertions that hold it
+    subroutine test_examples
+        type(mlx_array) :: r
+        integer(int32)  :: draws(4)
+        write(*,'(a)') 'test_examples'
+        !@example mlx_random_categorical
+        ! four draws from unnormalised log-probabilities (0, 0, 50): category 3, one-based, all but surely
+        r = mlx_random_categorical(mlx_from([0._real32, 0._real32, 50._real32]), num_samples=4)
+        call mlx_to(draws, r)
+        !@endexample
+        call assert_true(all(draws == 3), 'the example of mlx_random_categorical')
+    end subroutine test_examples
 
 end module mlxf_random_tester

@@ -2,7 +2,8 @@
 module mlxf_compile_tester
 use, intrinsic :: iso_fortran_env, only: real32, int32
 use mlxf,            only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_to, mlx_eval, mlx_live_count, &
-                           mlx_last_error, mlx_set_default_device, mlx_default_device
+                           mlx_last_error, mlx_set_default_device, mlx_default_device, MLX_ERROR_CLASSES, &
+                           mlx_last_error_class
 use mlxf_test_utils, only: test_devices, device_name, assert_true, assert_int, bits_equal
 implicit none
 private
@@ -127,6 +128,7 @@ contains
         call assert_true(.not. allocated(outputs), 'failed callback publishes no outputs')
         message = mlx_last_error()
         call assert_true(len(message) > 0, 'callback failure leaves an error message')
+        call assert_int(MLX_ERROR_CLASSES%callback, mlx_last_error_class(), 'a failing callback is of class callback')
         g = mlx_compile(f, shapeless=.true.)
         call g%apply([a], outputs, status=st)
         call assert_true(st /= 0, 'failure during compiled tracing returns a status')
@@ -136,6 +138,7 @@ contains
         call f%new(no_outputs)
         call f%apply([a], outputs, status=st)
         call assert_true(st /= 0, 'unallocated callback output returns a status')
+        call assert_int(MLX_ERROR_CLASSES%callback, mlx_last_error_class(), 'and is of class callback')
         call f%new(elementwise)
         g = mlx_compile(f, shapeless=.true.)
         call g%apply([a], outputs, status=st)

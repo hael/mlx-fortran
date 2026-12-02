@@ -10,6 +10,7 @@ use mlxf_c_export, only: mlxc_export_function, mlxc_function_exporter_new, mlxc_
                          mlxc_function_exporter_apply, mlxc_imported_function_new, mlxc_imported_function_free, &
                          mlxc_imported_function_apply
 use mlxf_c_vector, only: mlxc_vector_array_new, mlxc_vector_array_free
+use mlxf_defs,     only: MLX_ERROR_CLASSES
 use mlxf_array,    only: mlx_array, mlxf_vector_import, mlxf_vector_export
 use mlxf_compile,  only: mlx_function, mlxf_function_handle
 use mlxf_device,   only: mlxf_require_device
@@ -137,7 +138,8 @@ contains
         if( .not. registry_is_live(exporter_key(self%h), self%serial) ) &
             &call mlxf_fail('mlx_function_exporter apply', 'stale mlx_function_exporter')
         if( self%state%failed )then
-            call mlxf_report('mlx_function_exporter apply', 'an earlier application failed: make a new exporter', status)
+            call mlxf_report('mlx_function_exporter apply', 'an earlier application failed: make a new exporter', &
+                &MLX_ERROR_CLASSES%argument, status)
             return
         endif
         vin = mlxc_vector_array_new()
