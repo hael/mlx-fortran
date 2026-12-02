@@ -1517,17 +1517,18 @@ real(real64), parameter :: POLAR_CONT_TERM_ERR(3, 3) = reshape([5.01e-8_real64, 
 real(real64), parameter :: POLAR_CONT_DEV_FACTOR = 4._real64
 
 ! the measures of the device route's sections and evaluations against the oracle (the same measures), frozen on
-! seed 1 from the larger of the two devices (zero until frozen)
+! seed 1 from the largest of the devices: the GPU and the CPU device of Apple silicon and of x86-64, where MLX's
+! sums add one element at a time and not in lanes (zero until frozen)
 real(real64), parameter :: POLAR_CONT_DEV_SECT_ERR(2) = [4.95e-7_real64, 5.69e-7_real64]
 
-real(real64), parameter :: POLAR_CONT_DEV_TERM_ERR(3, 3) = reshape([7.81e-8_real64, 1.65e-7_real64, 1.19e-7_real64, &
-    1.58e-7_real64, 2.07e-7_real64, 1.77e-7_real64, 1.96e-7_real64, 3.60e-7_real64, 2.52e-7_real64], [3, 3])
+real(real64), parameter :: POLAR_CONT_DEV_TERM_ERR(3, 3) = reshape([3.83e-7_real64, 1.77e-7_real64, 3.31e-7_real64, &
+    1.58e-7_real64, 2.09e-7_real64, 2.58e-7_real64, 2.09e-7_real64, 3.60e-7_real64, 4.14e-7_real64], [3, 3])
 
 ! the same on the middle fixture (zero until frozen)
-real(real64), parameter :: POLAR_CONT_DEV_N64_SECT_ERR(2) = [2.21e-6_real64, 2.10e-6_real64]
+real(real64), parameter :: POLAR_CONT_DEV_N64_SECT_ERR(2) = [2.22e-6_real64, 2.10e-6_real64]
 
-real(real64), parameter :: POLAR_CONT_DEV_N64_TERM_ERR(3, 3) = reshape([2.30e-7_real64, 2.62e-7_real64, 2.34e-7_real64, &
-    4.23e-7_real64, 2.69e-7_real64, 2.28e-7_real64, 1.40e-6_real64, 6.39e-7_real64, 3.46e-7_real64], [3, 3])
+real(real64), parameter :: POLAR_CONT_DEV_N64_TERM_ERR(3, 3) = reshape([9.52e-7_real64, 1.18e-6_real64, 1.60e-6_real64, &
+    4.26e-7_real64, 2.69e-7_real64, 1.78e-6_real64, 1.40e-6_real64, 6.65e-7_real64, 1.32e-6_real64], [3, 3])
 
 ! the recovery of planted poses by the host route's solves, judged against the oracle's reference solve from the
 ! planted pose on every seed: the ceilings (shift in pixels, rotation in cells, tilts in rad; guessed), the bound of

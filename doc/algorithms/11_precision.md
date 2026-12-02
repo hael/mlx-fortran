@@ -106,6 +106,13 @@ A tree adds partial sums of similar size, so its rounding grows with the logarit
 the length; that is why the tree and MLX's `sum` land near 8.5e-9 where the serial loop lands at 2.4e-7, and why
 the fused kernels of pages 6 and 8 reduce by trees.
 
+MLX's CPU `sum` also depends on the processor: on Apple silicon it adds a float32 sum in eight lanes, on x86-64 one
+element at a time. The shift objective of the polar continuous solve ([page 14](14_polar_continuous_solve.md)), a sum
+of 80 terms on the small fixture, is within 7.8e-8 of the oracle on a Mac's two devices and within 3.8e-7 on the CPU
+device of an x86-64 Linux build; on the middle fixture, 1,728 terms, within 2.3e-7 and 9.6e-7. A tolerance frozen
+on a Mac alone therefore does not hold on Linux: the device route's frozen values are the largest over the GPU and
+both CPU devices.
+
 **Compensation** carries each addition's rounding error into the next. Its cost depends on what bounds the kernel:
 
 - free where the kernel is bound by other work: 2.8 % in the polar tail, inside the equivalence band, so the

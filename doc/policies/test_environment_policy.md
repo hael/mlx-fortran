@@ -217,8 +217,9 @@ repeatability alone, in a batch of 64 and on teams of one and four. The evaluati
 (`POLAR_CONT_*`) and judged on seeds 2 and 3 at twice. `unit_kernels suite=pftc_shsrch_grad_n64` is named-only: the
 middle fixture (box 64, 72 samples a half ring, shells 2 to 25).
 The device route has `polarft_cont_device` and `pftc_shsrch_grad_device`, on both devices: the sections and the three
-evaluations' terms of seeds 1 to 3 against the oracle (frozen on seed 1, judged at four times those values on seeds 2
-and 3), recovery of planted poses against the oracle's reference solve within the host's ceilings, and bit
+evaluations' terms of seeds 1 to 3 against the oracle (frozen on seed 1 as the largest over the GPU and the CPU
+device of Apple silicon and of x86-64, whose sums MLX orders differently, and judged at four times those values on
+seeds 2 and 3), recovery of planted poses against the oracle's reference solve within the host's ceilings, and bit
 repeatability of a round (twice, an entry alone in a round, a round in tiles) and of a batch of 64 on teams of one and
 four, against one alone; for each solve and form one round of twice its tile and three entries has each entry the bits it
 has alone, whatever the tile. `polarft_cont_fused` and `pftc_shsrch_grad_fused` hold the shift evaluation's kernel and

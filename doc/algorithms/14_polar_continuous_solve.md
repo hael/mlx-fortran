@@ -126,7 +126,9 @@ within a few 1e-7 on the middle fixture), the solves to the oracle's own solve f
 1e-3 cells, 1e-4 rad, the objective within 1e-6 of its minimum), and the batch for its bits: a solve gives the same
 bits in a round of 64, alone, on a team of one or four, in any invocation and at any tile; a round that crosses the
 edge of a tile twice gives each entry the bits it has alone. The device's terms on three seeds are held at four times
-the first seed's frozen values.
+the first seed's frozen values, the largest over the GPU and the CPU device of Apple silicon and of x86-64: MLX's CPU
+sum is serial on x86-64 ([page 11](11_precision.md)), which leaves the middle fixture's shift terms within 1.6e-6
+there, against 2.7e-7 on a Mac's two devices.
 
 SIMPLE's interpolated objective is not the in-frame model: at its own minimum the two differ by 1.6e-6 to 5.3e-4 in
 the objective, 8 to 2,600 times the float32 error, and the minimisers by up to 3e-2 px. The oracle's solves are
