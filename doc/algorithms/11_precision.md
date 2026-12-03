@@ -69,9 +69,12 @@ path, therefore uses 32 partials, at no measurable cost (a batch of 1,500 took 0
 1.234e-7 / 3.509e-7 / 5.244e-7 at P = 1 against 1.317e-7 / 3.510e-7 / 4.565e-7 at P = 8, Euclidean), so it sends
 one partial. The two pose solves stop on relative reductions of 3e-5, SIMPLE's choice for them: near its engine's
 default of 1e-6 the float32 objectives moved the acceptance ratio by up to 0.42 against a double reference, and at
-3e-5 by a few hundredths. The host route sums as SIMPLE's CPU code does: float32 partials over blocks of 64 pixels,
-each block added in double, the centre pixel in double; its errors are of the device forms' size (the Euclidean
-objective at most 2.7e-7 on the small fixture).
+3e-5 by a few hundredths. The host route keeps SIMPLE's precision and block size: float32 partials over blocks of
+64 pixels, each block added in double, the centre pixel in double. Its Euclidean partials retain a float32
+rounding correction, whereas SIMPLE uses an OpenMP SIMD reduction. On the M2 the toy's uncompensated serial
+blocks put the calibration objective just above its frozen bound; compensation brings it from 2.737e-7 to
+2.121e-7 in Debug and 1.504e-7 in Release against the unchanged 2.718e-7 bound. The per-pixel products and final
+double accumulation are unchanged.
 
 ## Recipe 2: constants in double on the host, rounded once
 

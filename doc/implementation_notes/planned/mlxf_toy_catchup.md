@@ -17,6 +17,62 @@ Depends on: K9 Part C committed (validated: yes, `f9843fb`); for Phase 16 alone,
 SIMPLE's `612a93509` (validated: no). The [hybrid batch](mlxf_hybrid_workflow_batch.md), Part B, launches after
 this plan's Part B is read and committed (its decisions 29 to 37).
 
+## M2 host calibration follow-up (2026-12-02)
+
+Base `bf8eb83`; the maintainer asks to fix the Cartesian host calibration failure without changing tolerances.
+The existing safetensors work and the owner's staged files are outside this follow-up. This record extends
+Phase 12; it does not reopen its calibration ruling or the deferred gather change.
+
+1. Keep every calibration, ceiling, seed, oracle and existing fixture unchanged. Keep `CART_POSE_BLOCK = 64`,
+   float32 per-pixel products and block sums, and double accumulation between blocks and at the centre pixel.
+2. Compensate all 23 Euclidean host block sums in float32, resetting the correction at each block boundary.
+   This replaces the toy's serial uncompensated sums. SIMPLE's pinned `euclid_pose_pass` uses an OpenMP SIMD
+   reduction: the toy's compensation is an explicitly declared difference, not a claim of identical arithmetic.
+   The shared host implementation changes on every platform; the graph, Metal and CUDA forms do not change.
+3. Add a closed-form regression: a zero model gives objective one even when one observed pixel's squared
+   amplitude is `2**24` and subsequent unit contributions would be lost by serial float32 additions. Judge
+   it with the existing `CARTFT_OBJ_ERR`. Show it fails with the old summation and passes with the correction.
+4. Exit: the existing three-seed Cartesian and pose-optimizer checks, the named box-64 checks, and the full
+   fast gate pass in Debug and Release on the M2 with Metal required; zero compiler warnings and static gate
+   clean. Stop on any changed tolerance or lost team-repeatability guarantee. Timings remain non-gating.
+
+Evidence before editing, under `/tmp/mlxf_cartft_m2_fix_20261202`: the seed-1 host Euclidean objective is
+`2.737370300e-7` in Debug against the frozen `2.718100659e-7` (Release `2.737370301e-7`). Particle 3, pose 3
+has objective `2372.5041599469000`, oracle `2372.5048268912351`, and scale `2436.4417747692892`.
+Adding exactly the same float32 pixel residual powers in double for diagnosis gives `2372.5043837770440`:
+serial block rounding contributes `-0.0002238301442`, about one third of the discrepancy. This diagnostic is
+not the proposed implementation. An isolated phase-table precision correction does not fix it (`2.756639942e-7`)
+and is not retained. The compensated float32 probe passes all 411 checks, seed-1 objective `2.120741740e-7`.
+FFTW 3.3.11 had already reproduced the original failure unchanged; no FFTW version change is needed.
+
+| Phase | Files | Purpose |
+| --- | --- | --- |
+| Fix and regression | `src/test/toys/cartft/mlxf_toy_cartft_calc.f90`, `mlxf_toy_cartft_calc_tester.f90` beside it | Compensated Euclidean host blocks; exact zero-model regression in the existing suite |
+| Record and validate | this note, `scripts/toy_mirror.txt`, `doc/policies/toy_example_policy.md`, `doc/algorithms/08_pose_refinement.md`, `doc/algorithms/11_precision.md`, `doc/history/2026-12.md` | State the arithmetic difference and measured validation without changing accuracy requirements |
+
+**Validation complete:** Debug and Release rebuilt with `MLXF_WERROR=ON`, `MLXF_REQUIRE_GPU=ON`, no warnings,
+MLX 0.32.4 and installed FFTW 3.3.10 on the M2 Ultra. Both full fast gates exit 0, 13 of 13 entries
+(97.99 s Debug, 46.73 s Release); Debug reports the existing non-gating 60 s budget warning. In each build
+`unit_kernels` passes 7,810 assertions, `cartft_calc` 414 and `cartft_pose_opt` 606, including CPU device,
+Metal graph and fused forms, host seeds 1–3, and team-repeatability checks. Static gate and both formatters pass.
+The closed-form regression fails with the original block sum (exit 1, alongside the old calibration failure)
+and passes with compensation in both builds. No fixture or tolerance file was edited.
+
+| Host Euclidean objective error | Before, Debug | After, Debug | Before, Release | After, Release |
+| --- | --- | --- | --- | --- |
+| Seed 1, fixed bound 2.718100659e-7 | 2.737370300e-7 | 2.120741740e-7 | 2.737370301e-7 | 1.504113180e-7 |
+| Seed 2, fixed factor 2 | 2.819864603e-7 | 8.658497286e-8 | 2.146266900e-7 | 8.589151282e-8 |
+| Seed 3, fixed factor 2 | 2.816265426e-7 | 2.039584733e-7 | 2.051720368e-7 | 1.456097654e-7 |
+
+The named `cartft_calc_n64` suite passes all 182 assertions in each build on CPU and Metal, including the fused
+form and the partial-count sweep. The rebuilt normal `build` fast gate also exits 0, 13 of 13 in 47.13 s.
+Off-state Debug and Release builds pass with warnings as errors; their polar, neighbourhood, reconstructor and
+strategy tables match the main executable byte for byte. The full pre-existing staged diff, `metrics.tsv` and
+`pose_errors.tsv` retain their initial hashes. The original Cartesian fixture and all numerical definitions also
+retain their hashes; the tester gains only the new closed-form check and its call.
+Evidence and isolated negative probes are under `/tmp/mlxf_cartft_m2_fix_20261202`.
+No M5 or CUDA run is claimed for this follow-up; the correction is in the common host code, with no platform branch.
+
 ## 1. Why
 
 The mirror ledger says the toys were read from SIMPLE `28c753993` (2026-11-26; the continuous solve's modules from

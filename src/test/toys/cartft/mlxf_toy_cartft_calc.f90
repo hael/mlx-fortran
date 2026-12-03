@@ -1076,7 +1076,7 @@ contains
         real(real64),       intent(out) :: s(:)
         complex(real32)   :: ph(2 * self%box + 2)
         real(real64)      :: rows(3, 2), dc
-        real(real32)      :: qs(NSUM_EUCLID), s32(NSUM_EUCLID)
+        real(real32)      :: qs(NSUM_EUCLID), s32(NSUM_EUCLID), correction(NSUM_EUCLID), next(NSUM_EUCLID)
         type(pixel_terms) :: px
         integer           :: ip, h, k, kfrom, kto, shell, nblk, nh
         nh    = self%box / 2 + 1
@@ -1093,8 +1093,9 @@ contains
             call cc_sums(self, ids, rows, ph, s)
             return
         endif
-        s32  = 0._real32
-        nblk = 0
+        s32        = 0._real32
+        correction = 0._real32
+        nblk       = 0
         do k = -kto, kto
             do h = merge(0, 1, k > 0), kto
                 shell = self%shells(h, k)
@@ -1107,13 +1108,18 @@ contains
                 qs(7:21) = px%hes
                 qs(22) = px%fw * px%m2
                 qs(23) = px%fw * px%xmr
-                s32  = s32 + qs
+                ! Retain each block's lost low bits in float32; reassociation would erase the correction.
+                qs         = qs - correction
+                next       = s32 + qs
+                correction = (next - s32) - qs
+                s32        = next
                 nblk = nblk + 1
                 s(NSUM_MAX + shell - kfrom + 1) = s(NSUM_MAX + shell - kfrom + 1) + 2._real64 * real(px%r2, real64)
                 if( nblk == CART_POSE_BLOCK )then
                     s(1:NSUM_EUCLID) = s(1:NSUM_EUCLID) + 2._real64 * real(s32, real64)
-                    s32  = 0._real32
-                    nblk = 0
+                    s32        = 0._real32
+                    correction = 0._real32
+                    nblk       = 0
                 endif
             end do
         end do

@@ -53,6 +53,7 @@ contains
         call test_host_lifecycle()
         if( fftw_available() )then
             write(*,'(a)') '  on the host backend'
+            call test_host_small_residual_terms()
             call test_terms(OBJFUN_EUCLID, ELEM_SEED_CALIBRATION, FORM_HOST)
             call test_terms(OBJFUN_CC, ELEM_SEED_CALIBRATION, FORM_HOST)
             do j = 1, size(ELEM_SEEDS_JUDGED)
@@ -236,6 +237,35 @@ contains
         call assert_true(.not. calc%ref_exists(1, .true.), 'kill leaves no host calculator')
         call prob%kill()
     end subroutine test_host_lifecycle
+
+    ! With a zero model the residual and observation powers agree: the objective is one. Unit powers following
+    ! a power of 2**24 vanish in an uncompensated float32 block, although their combined contribution is resolvable.
+    subroutine test_host_small_residual_terms
+        type(cartft_calc) :: calc
+        complex(real32)   :: obs(-8:8, -8:8)
+        real(real32)      :: vol(16, 16, 16), ctf(-8:8, -8:8), sigma2(0:7, 2)
+        real(real64)      :: rot(3, 3), f, g(5), h(5, 5)
+        write(*,'(a)') 'test_host_small_residual_terms'
+        vol    = 0._real32
+        ctf    = 1._real32
+        sigma2 = 1._real32
+        obs    = (1._real32, 0._real32)
+        obs(1, -7) = (4096._real32, 0._real32)
+        obs(-1, 7) = obs(1, -7)
+        rot = oracle_pose_euler(0._real64, 0._real64, 0._real64)
+        call calc%new(1, 16, 1, params=parameters(l_mlx=.false.))
+        call calc%set_ref(1, .true., vol)
+        call calc%set_sigma2(0, sigma2)
+        call calc%set_ptcl(1, obs, ctf, 1, [1, 7])
+        call assert_true(len(calc%message()) == 0 .and. calc%ptcl_is_valid(1), &
+            &'the host small-residual-terms fixture is valid')
+        call calc%pose_normal_terms(1, .true., 1, rot, [0._real64, 0._real64], f, g, h)
+        call assert_true(abs(f - 1._real64) <= CARTFT_OBJ_ERR, &
+            &'the host retains small residual powers after a large term within the frozen objective bound')
+        call assert_true(all(bits_equal(g, 0._real64)) .and. all(bits_equal(h, 0._real64)), &
+            &'a zero model has zero gradient and normal matrix')
+        call calc%kill()
+    end subroutine test_host_small_residual_terms
 
     ! the host's terms of the small fixture's batch do not depend on the team: NTEAM threads against one, bit for bit
     subroutine test_host_teams( objfun )

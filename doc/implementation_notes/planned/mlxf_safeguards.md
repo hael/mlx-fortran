@@ -901,3 +901,42 @@ changed, and no build or gate was run again for it.
 and a bug report now carries the build and runtime descriptions and the last error. The final sources pass every
 gate of section 5, the release gate included, on the GPU and on the CPU-only MLX, and every result of the base is
 unchanged but where this plan said it would change.
+
+### Interactive M2 portability correction, 2026-12-02
+
+Base `bf8eb83`; Hans reported the fast gate failing after the pull. The baseline has the previously recorded
+Cartesian host calibration failure and two new `golden` assertions, one per device: a rewritten safetensors file
+differs from the M5's golden bytes. Two independent M2 writes put `weights` at offsets [0,24] and `bias` at
+[24,40]; the committed file puts `bias` at [0,16] and `weights` at [16,40]. Names, dtypes, shapes, metadata and
+each named tensor's payload bytes agree exactly. MLX 0.32.4's `save_safetensors` walks an `unordered_map` for
+both offsets and payloads (`mlx/io/safetensors.cpp`, lines 240 to 258). Repeatability on one installation did
+not establish a portable byte order.
+
+1. **Contract:** apply decision 12 to this new evidence. Keep reading the unchanged golden files. Check a new
+   safetensors write through the same exact named-array and metadata checks as the golden read; a valid tensor
+   storage permutation may pass, a changed value or metadata may not. `.npy` and GGUF keep their byte checks.
+   No library arithmetic, numerical tolerance, pinned golden file or public interface changes.
+2. **Implementation:** share the existing golden-content checks between the committed-file read and the new
+   safetensors write in `src/core/io/mlxf_io_tester.f90`. Keep cleanup and live-handle checks. The other edits
+   are this living record and `doc/history/2026-12.md`; preserve the owner's staged history and TSV files.
+3. **Validation:** reproduce the old failure, then build Debug and Release with warnings as errors, run the
+   golden suite and full fast gate on CPU and Metal, and run the formatters and static gate. In isolated copies
+   of the writer, plant one wrong tensor value and one wrong metadata value; each must make the new checks fail
+   with a nonzero exit. The existing Cartesian calibration failure remains separately reported and unchanged.
+
+Progress: baseline `unit_io suite=golden device=all` fails 2 of 143 assertions; independent decoding confirms
+the named contents agree. The shared content checker is implemented. Debug and Release build with warnings as
+errors and no warnings; `golden` passes 161 assertions and `unit_io` passes 1,475 on both devices in each build.
+The full fast gate passes 12 of 13 entries in both (99.33 s Debug, 46.69 s Release); its sole failure is still
+the Cartesian host calibration, 7,806 of 7,807 assertions in `unit_kernels`. The working `build` executable was
+also rebuilt, and its complete `unit_io device=all` passes 1,475 assertions and leaves no files.
+
+Two isolated Debug writer variants preserve the expected values but change either the saved bias's first
+element from 7 to 8 or the saved `contents` metadata from `golden` to `broken`. Each exits 1 with exactly the
+two intended failures, one per device. Both formatters and the static gate pass. Hashes confirm all pinned
+golden files, numerical definitions, both TSV files and the owner's complete staged diff are unchanged.
+Evidence, the independent byte comparison, build logs, gate logs and both negative controls are under
+`/tmp/mlxf_m2_latest_20261202`. The numerical calibration issue is not closed by this I/O correction.
+
+Subsequently, the [catch-up plan's M2 follow-up](mlxf_toy_catchup.md#m2-host-calibration-follow-up-2026-12-02)
+corrects that host summation without changing tolerances: both complete fast gates now pass 13 of 13.

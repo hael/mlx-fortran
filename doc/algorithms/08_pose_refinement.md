@@ -110,11 +110,14 @@ Against the double-precision pose oracle, which evaluates the B-spline gather, t
 derivatives directly and solves with its own damped solver.
 
 - **The terms.** Frozen on the calibration seed over both devices, both objectives and the host route: objective
-  2.72e-7 (the host's Euclidean sums, SIMPLE's float32 blocks of 64 pixels), gradient 1.26e-7, matrix 1.00e-6, scale
+  2.72e-7 (originally measured with the host's uncompensated float32 blocks of 64 pixels), gradient 1.26e-7, matrix 1.00e-6, scale
   8.67e-7, each measured against its natural scale (the objective before
   cancellation, the diagonal of the matrix); judged on two further seeds at twice those numbers. The fused form's
   terms are judged at four times: compiled into one loop, its per-pixel float32 rounding differs from that of MLX's
   separate element-wise operations, and reached 2.06 times the graph's numbers on one seed.
+  The host Euclidean blocks now use float32 compensation; on the M2 the seed-1 objective error is 2.121e-7
+  in Debug and 1.504e-7 in Release, within that unchanged bound. SIMPLE's SIMD block reduction and the toy's
+  compensated serial reduction share the precision and block size, but their addition order differs.
 - **The prediction**, a pixel of the model, by two measures: a local one over the pixels whose gathered magnitude is
   at least 1 % of the largest (4.68e-6) and a global one relative to the largest (4.54e-7). Both are needed: at the
   rim of the band, where the reference is a thousandth of its peak, a per-pixel measure divides the float32

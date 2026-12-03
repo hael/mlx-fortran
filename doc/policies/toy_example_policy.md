@@ -220,9 +220,11 @@ transcription. SIMPLE's precedent is its block kernel and `USE_OPENMP_OFFLOAD` (
      no wrap and no conjugate; `pose_normal_terms` is the evaluation of one particle at one pose in SIMPLE's loop
      over the half plane of the slot's band (the rows and the shift's phase tables in double precision rounded
      once, the 27-voxel gather with its derivatives and each pixel's products in single precision, the 23 or 27
-     sums as SIMPLE's float32 partials per 64 pixels added in double with the centre pixel in double, the
+     sums as float32 partials per SIMPLE's 64 pixels added in double with the centre pixel in double, the
      correlation in SIMPLE's residual form, SIMPLE's finalisers), and `pose_normal_terms_batch` runs one entry per
-     iteration of the team's loop. On the host each slot is evaluated on its own band and objective (the batch's common
+     iteration of the team's loop. The Euclidean host partials use float32 compensation to retain small terms;
+     this differs from SIMPLE's OpenMP SIMD reduction and is recorded in the mirror ledger. On the host each slot
+     is evaluated on its own band and objective (the batch's common
      band is the device's need); the forms, the tiles and the kernel's launch are the MLX backend's and are
      refused. Without FFTW a calculator on the host backend is refused with the message that names the install.
      Its optimizer `cartft_pose_opt` is host code with no device state and no switch of its own: on a calculator

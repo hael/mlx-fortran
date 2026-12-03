@@ -1,9 +1,9 @@
 !@descr: arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes, the golden files
 ! A saved file is read here as bytes: its NumPy header is parsed in Fortran and its data compared with the bytes
 ! of the host array, so nothing of MLX judges what MLX wrote. Files are written in the working directory and
-! deleted. The golden files (test/golden/mlx-<version>/<name>.hex, the bytes in hexadecimal, 32 a line) are files
-! this library wrote at each pinned MLX: every directory present is read back through the public loaders and held
-! to the values written out below, and the files of the MLX running are written again and held to their bytes.
+! deleted. Golden files (test/golden/mlx-<version>/<name>.hex, 32 bytes a line) are kept for every pinned MLX.
+! Every set is read through the public loaders against the values below. New .npy and GGUF writes keep their
+! bytes; safetensors writes keep exact named contents, since the tensor storage order can differ across builds.
 module mlxf_io_tester
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int16_t, c_null_char
@@ -912,6 +912,19 @@ contains
     ! one golden array file read back: its arrays' Fortran shapes, dtypes and every value, as each was defined
     subroutine read_golden_array( version, name )
         character(len=*), intent(in) :: version, name
+        integer                       :: st
+        character(len=:), allocatable :: what, file
+        what = 'MLX '//version//' '//name
+        file = 'mlxf_golden_'//name
+        call golden_from_hex(golden_dir(version)//'/'//name//'.hex', file, st)
+        call assert_int(0, st, what//': the hexadecimal text gives back the file')
+        if( st == 0 ) call check_golden_array(file, name, what)
+        call remove(file)
+    end subroutine read_golden_array
+
+    ! the exact named contents of a committed or newly written golden array file
+    subroutine check_golden_array( file, name, what )
+        character(len=*), intent(in) :: file, name, what
         type(mlx_array)               :: a
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:), meta(:, :)
@@ -920,14 +933,9 @@ contains
         integer(int64)                :: i64(2, 3)
         logical(c_bool)               :: flags(5)
         integer                       :: st
-        character(len=:), allocatable :: what
-        what = 'MLX '//version//' '//name
-        call golden_from_hex(golden_dir(version)//'/'//name//'.hex', 'mlxf_golden_'//name, st)
-        call assert_int(0, st, what//': the hexadecimal text gives back the file')
-        if( st /= 0 ) return
         select case( name )
             case('f32_rank3.npy', 'c64_rank1.npy', 'i64_rank2.npy', 'bool_rank1.npy')
-                a = mlx_load('mlxf_golden_'//name, status=st)
+                a = mlx_load(file, status=st)
                 call assert_int(0, st, what//' is read by mlx_load')
                 if( st /= 0 ) return
                 select case( name )
@@ -955,7 +963,7 @@ contains
                         call assert_true(logical(all(flags .eqv. golden_flags())), what//': true, false, false, true, true')
                 end select
             case('two_arrays.safetensors')
-                call mlx_load_safetensors('mlxf_golden_'//name, names, arrays, metadata=meta, status=st)
+                call mlx_load_safetensors(file, names, arrays, metadata=meta, status=st)
                 call assert_int(0, st, what//' is read by mlx_load_safetensors')
                 if( st /= 0 ) return
                 call check_two_arrays(what, names, arrays)
@@ -963,13 +971,12 @@ contains
                 if( all(shape(meta) == [2, 2]) ) call assert_true(meta(1, 1) == 'contents' .and. meta(2, 1) == 'golden' &
                     &.and. meta(1, 2) == 'writer' .and. meta(2, 2) == 'mlx-fortran', what//': contents golden, writer mlx-fortran')
             case('two_arrays.gguf')
-                call mlx_load_gguf('mlxf_golden_'//name, names, arrays, status=st)
+                call mlx_load_gguf(file, names, arrays, status=st)
                 call assert_int(0, st, what//' is read by mlx_load_gguf')
                 if( st /= 0 ) return
                 call check_two_arrays(what, names, arrays)
         end select
-        call remove('mlxf_golden_'//name)
-    end subroutine read_golden_array
+    end subroutine check_golden_array
 
     ! the two named arrays of the safetensors and GGUF files, which come back sorted by name
     subroutine check_two_arrays( what, names, arrays )
@@ -990,11 +997,20 @@ contains
         call assert_true(all(bits_equal(w, golden_weights())), what//': the values of weights')
     end subroutine check_two_arrays
 
-    ! one golden array file written again on the default device and held to the bytes of its golden file
+    ! one golden array file written again: exact bytes for .npy and GGUF, exact named contents for safetensors,
+    ! whose tensor offsets and storage order follow an unordered map in the writer
     subroutine rewrite_golden_array( version, name )
         character(len=*), intent(in) :: version, name
         integer(int8), allocatable :: want(:), got(:)
         integer                    :: st
+        if( name == 'two_arrays.safetensors' )then
+            call save_golden_array(name, 'mlxf_golden_new_'//name, st)
+            call assert_int(0, st, 'MLX '//version//' '//name//' is written again')
+            if( st == 0 ) call check_golden_array('mlxf_golden_new_'//name, name, &
+                &'MLX '//version//' '//name//': written again')
+            call remove('mlxf_golden_new_'//name)
+            return
+        endif
         call read_hex(golden_dir(version)//'/'//name//'.hex', want, st)
         if( st == 0 ) call save_golden_array(name, 'mlxf_golden_new_'//name, st)
         if( st == 0 ) call read_bytes('mlxf_golden_new_'//name, got, st)

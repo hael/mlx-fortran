@@ -393,8 +393,10 @@ mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%message additio
 # pose_normal_terms was read at the header's commit. The correlation is its residual form: 1 - cc is half the
 # power of m - x, m and x the model and the observation at unit norm, their scales rounded once to float32, the
 # sums corrected for that rounding as SIMPLE does and finalised by its residual finaliser. On the host route the
-# sums of both objectives are SIMPLE's float32 partials per CART_POSE_BLOCK pixels, each block added in double, the
-# centre pixel in double; the correlation gathers each pixel twice (the model's power, then the sums), where SIMPLE
+# sums of both objectives are float32 partials per SIMPLE's CART_POSE_BLOCK pixels, each block added in double.
+# The Euclidean host partials use float32 compensation: the toy's serial additions lost small residual powers;
+# SIMPLE's euclid_pose_pass uses an OpenMP SIMD reduction instead. The centre pixel stays in double.
+# The correlation gathers each pixel twice (the model's power, then the sums), where SIMPLE
 # keeps the pass's values, so that the team's loop allocates nothing. The device forms (graph and fused kernel)
 # take the same objective in two passes: the observation's scale is the entry's ninth row, the model's power and
 # scale are made on the device and returned as the last two sums, the centre is a pixel of multiplicity one, and
