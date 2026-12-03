@@ -1,14 +1,16 @@
 # Policies
 
-The living descriptions of how mlx-fortran is built, tested and bound to MLX. A plan says which policy
-it changes and updates it in the same phase; when a plan and a policy disagree, the policy is the truth.
-Where each house rule came from (SIMPLE, XEMA, or new here) is `doc/architecture_principles.md`.
+These pages define how mlx-fortran is built, tested, and bound to MLX. If a plan conflicts with
+a policy, follow the policy. Update a policy in the same change that alters it.
+The [architecture principles](../architecture_principles.md) explain
+where the rules came from. For build commands, start with the
+[developer setup guide](../how2s/how2set_up_dev.md).
 
-| policy | what it rules |
+| Policy | What it covers |
 | --- | --- |
-| [backend_consistency_policy.md](backend_consistency_policy.md) | the shared Mac/NVIDIA implementation strategy, permitted kernel and platform differences, numerical consistency and validation |
-| `compile_time_policy.md` | one target, no per-file flags, lean imports, the one re-export module |
-| `test_environment_policy.md` | what a test is, the fast gate, devices, testers |
-| `toy_example_policy.md` | how test-only code that stands for SIMPLE code mirrors SIMPLE's classes, names, data and layering |
-| `binding_contract_policy.md` | layers, memory order, indices, lifetime and its unsupported uses, data movement, kinds, errors, devices, threading, precision |
-| `api_compatibility_policy.md` | what a release promises programs, what follows MLX, release numbers, how a removal is announced |
+| [Binding contract](binding_contract_policy.md) | Array layout, indices, lifetime, transfers, errors, precision, and operation behavior. |
+| [API compatibility](api_compatibility_policy.md) | What releases promise to callers and how breaking changes are announced. |
+| [Backend consistency](backend_consistency_policy.md) | The shared Metal and CUDA implementation, permitted differences, and validation on both backends. |
+| [Compile time](compile_time_policy.md) | Build targets, compiler flags, module files, and imports. |
+| [Test environment](test_environment_policy.md) | Test design, the fast gate, device selection, and expected failures. |
+| [Toy examples](toy_example_policy.md) | How the scientific examples follow SIMPLE's interfaces, data, and ownership. |

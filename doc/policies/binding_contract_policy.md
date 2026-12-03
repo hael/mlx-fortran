@@ -1,151 +1,159 @@
-# Binding Contract Policy
+# Binding contract policy
 
-How mlx-fortran binds MLX's C API (mlx-c) and what it promises its users: memory order, indices,
-lifetime, data movement, kinds, errors, devices, threading, precision, evaluation, memory and growth. It
-takes over from decisions 6 to 18, 29, 30 and 39 of the design plan
-(`doc/implementation_notes/completed/mlxf_design.md`), which keep their history; from now on this policy is the
-truth. How to add a wrapper is the skill `.github/skills/mlxf-binding/SKILL.md`; how the Fortran is
-written, the skill `mlxf-modern-fortran`.
+This is the contract for programs that use `mlxf`. It describes how Fortran arrays
+map to MLX, when work runs, which objects own storage, and how failures reach the
+caller. Start with the [quickstart](../quickstart.md) for examples or use the
+[API reference](../api_reference.md) to look up a procedure.
+
+For binding changes, see the [binding skill](../../.github/skills/mlxf-binding/SKILL.md)
+and the [original design decisions](../implementation_notes/completed/mlxf_design.md).
 
 ## 1. Layers
 
-| layer | what | who sees it |
-| --- | --- | --- |
-| `build/gen/mlxf_c_types`, `mlxf_c_<header>` | generated at build time from the mlx-c headers linked (`scripts/gen_mlxc_bindings.py`): every handle type `mlxc_<x>` (`bind(c)`, one `type(c_ptr) :: ctx`), the value structs, the enumerators `MLXC_<X>`, the `bind(c)` interfaces `mlxc_<x>` bound to `mlx_<x>` (`_mlx_<x>` become `mlxc_internal_<x>`) | the library only |
-| `src/defs/mlxf_defs` | the constants and vocabularies more than one module uses (`MLXF_HARD_ERROR_STATUS`, `MLX_DEVICES`, `MLX_DTYPES`) | the library; users through `mlxf` |
-| `src/core/<capability>/mlxf_*` | the hand-written layer, in capability folders of one library target: `runtime/` (`mlxf_libc`, `mlxf_error`, `mlxf_registry`, `mlxf_device`, `mlxf_memory`, `mlxf_version`), `array/` (the module `mlxf_array`: the type, its generics and the interfaces of its procedures; the submodules `mlxf_array_lifetime`, `_transfer`, `_borrow`, `_evaluation`, `_elementwise` implement them), and later one folder per capability (the operations, FFTs, ...) | the library; their `mlxf_` helpers are for the library's own modules |
-| `mlxf` | the user module: re-exports the public `mlx_*` names, the intrinsic-name generics and the constants | users |
+Use `use mlxf` in application code. The package installs `mlxf.mod`, which exposes
+the public `mlx_*` names, intrinsic generics, and constants. It keeps the C handles,
+registry, and generated interfaces private to the library.
 
-- The types are one module because the headers' types refer to each other in a cycle (`stream.h` uses
-  `vector.h`'s `mlx_vector_stream`, `vector.h` uses `stream.h`'s `mlx_stream`); the interfaces are one module
-  per header. The generator skips variadic functions, the float16 and bfloat16 entry points and the
-  functions taking `mlx_io_vtable`, and exits with 2 on a C type its one mapping table does not map. The
-  build fails unless its generated and skipped names equal the independent list of
-  `scripts/list_mlxc_prototypes.py`.
-- `mlxf.f90` re-exports no `mlxc_` name (`check_rules.py`, rule `reexport`).
-- **Only `mlxf.mod` is installed**, with the library. No other module file reaches a consumer, so a consumer
-  cannot name a handle, the registry or a generated interface, and cannot free an object behind the reference
-  count; gfortran writes into `mlxf.mod` what a consumer of its public names needs (checked: a consumer's
-  `use mlxf` compiles and links, `use mlxf_array` and `use mlxf_c_array` do not compile).
-- **One type, one ownership implementation.** `mlx_array` and the procedures that touch its components are
-  one module family: the parent module declares the type and the interfaces, its submodules implement them,
-  and a helper one submodule needs stays local to it. A stateless operation is a module procedure; a set of
-  codes is a constant vocabulary, never an object.
-- **One helper per C signature class.** An operation is a call of the helper of its C signature with the
-  generated procedure as a procedure argument, whose abstract interface is `bind(c)` with the generated
-  intents: `mlxf_unary(r, f, a, proc)` for `int f(mlx_array* res, const mlx_array a, const mlx_stream s)`,
-  `mlxf_binary(r, f, a, b, proc)` for the two-operand class. A new class gets one new helper.
-- **At most five dummy arguments** per procedure (rule `arity`), in `src/` and `test/`. A procedure that needs
-  more takes a spec type: a derived type holding the inputs, constructed and validated once, passed whole.
-  Exempt: the generated interfaces and `bind(c)` procedures whose signature C fixes.
-- **List arguments are arrays of handles**, `type(mlx_array), intent(in) :: arrays(:)`, never lists of
-  optional arguments (`mlx_eval`, `mlx_async_eval`; later `mlx_concatenate`, `mlx_stack`). The caller fills the
-  array element by element or writes a constructor of variables (section 4).
-- **The public API grows by demonstrated need.** A procedure is wrapped by hand when a pipeline step uses
-  it, a test of such a step needs its sibling, or the parity ledger `scripts/mlxc_parity.txt` lists its mlx-c
-  function as pending (parity with mlx-c is a goal: MLX's documented API is the need); the generated layer's
-  breadth is no other reason.
+| Layer | Responsibility |
+| --- | --- |
+| `build/gen/` | Generate `mlxc_*` types and interfaces from the mlx-c headers selected for the build. |
+| `src/defs/` | Define shared constants such as `MLXF_HARD_ERROR_STATUS`, `MLX_DEVICES`, and `MLX_DTYPES`. |
+| `src/core/` | Implement Fortran ownership, data movement, error handling, and operation wrappers. |
+| `src/core/mlxf.f90` | Re-export the public Fortran API. |
+
+### Generating the C interfaces
+
+The generated handle types are `bind(c)) records that contain one `type(c_ptr) :: ctx`.
+Value structs and `MLXC_*` enumerators also come from the headers. The types share
+one module because the C headers refer to each other's types. Interfaces are
+grouped by header. A C name beginning with `_mlx_` gets the prefix `mlxc_internal_`.
+
+The generator skips variadic functions, float16 and bfloat16 entry points, and
+functions that take `mlx_io_vtable`. An unmapped C type makes it exit with status 2.
+The build compares the generated and skipped names with the independent prototype
+list in `scripts/list_mlxc_prototypes.py`. The static gate checks that `mlxf` exposes no
+`mlxc_` name.
+
+### Writing a wrapper
+
+- Keep `mlx_array` and its ownership procedures in one module family. The parent
+  declares the type and interfaces. Submodules contain the implementations and
+  their local helpers. Use module procedures for stateless operations and constants
+  for named codes.
+- Reuse the helper for the C signature. For example, `mlxf_unary(r, f, a, proc)`
+  accepts the generated procedure `f` for a one-input operation on a stream.
+  Add a helper when a new signature class needs one.
+- Use at most five dummy arguments. Pass additional inputs in a spec type that
+  can be validated once. The arity rule exempts interfaces fixed by C and mirrored
+  procedures covered by the [toy policy](toy_example_policy.md#7-names-arity-and-drivers).
+- Pass lists as arrays of handles. Build the list element by element or use a
+  constructor of variables, such as `[a, b]`.
+- Add public wrappers when a pipeline, a related test, or an entry in
+  `scripts/mlxc_parity.txt` establishes the need.
 
 ## 2. Memory order, indices and positions
 
-- A Fortran array of shape (n1, ..., nr) is the MLX array of shape [nr, ..., n1] over the same bytes:
-  `mlx_from` of a (3,5) array gives MLX shape [5,3], and `a%shape()` returns [3,5]. Fortran dimension d is
-  MLX axis r - d. `reshape` has Fortran's column-major semantics; broadcasting aligns leading Fortran
-  dimensions (to broadcast along dimension 3 an operand has shape (1, 1, n)); an operation along dimension 1
-  runs along MLX's last, contiguous axis; `matmul(a, b)` has Fortran semantics on dimensions 1 and 2, is
-  batched over dimensions 3 to r and calls `mlx_matmul(b, a)`; `transpose(a)` swaps dimensions 1 and 2 without
-  a copy; `mlx_permute(a, order)`: dimension i of the result is dimension `order(i)` of `a`.
-- MLX's row-major order of the reversed shape is Fortran's array element order. A function that flattens when
-  MLX is given no axis (`mlx_sort`, `mlx_argsort`, `mlx_partition`, `mlx_topk`, the scans, `mlx_repeat`,
-  `mlx_concatenate`, `mlx_flatten`) therefore acts on the elements in array element order and returns a rank-1
-  array; `maxloc(a)` and `minloc(a)` turn MLX's position in that order into Fortran subscripts.
-- A matrix argument is the Fortran matrix in dimensions 1 and 2, which MLX sees transposed. The wrappers
-  translate so that "lower", "upper" and a diagonal's number mean what they mean in Fortran: diagonal k > 0
-  holds the elements (i, i + k), above the main diagonal. `mlx_tril(a, k)` calls MLX's `triu` with -k and
-  `mlx_triu` its `tril`; `mlx_diag` and `mlx_eye` pass -k; `mlx_tri` adds one transpose node (a view) to MLX's
-  triangle. `mlx_diagonal` and `mlx_trace` take the two dimensions by number (1 and 2 by default).
-- Index values and positions are 1-based in arguments (`mlx_take_along_dim`, `mlx_scatter_add`, slice
-  bounds, `kth` of `mlx_partition` and `mlx_argpartition`, the cut positions of `mlx_split`) and results
-  (`minloc`, `maxloc`, `mlx_argsort`, `mlx_argpartition`); the wrapper shifts them inside the graph and casts
-  index results to int32. `mlx_as_strided`'s `offset` is a count of elements skipped, not a position, and its
-  strides are in elements per Fortran dimension. Slices are `mlx_slice(a, lower, upper[, stride])` with inclusive bounds from 1.
-- A user never writes a C-order shape or a 0-based axis. The one exception is the source of a custom Metal
-  kernel, which indexes MLX's row-major, 0-based layout (section 12 says how a Fortran array reads there).
+A Fortran array of shape `(n1, ..., nr)` has MLX shape `[nr, ..., n1]` over the
+same bytes. For example, MLX sees a Fortran `(3, 5)` array as `[5, 3]`, and
+`a%shape()` returns `[3, 5]`. Fortran dimension `d` becomes MLX axis `r - d`.
+Dimension 1 is contiguous.
+
+- Broadcasting aligns leading Fortran dimensions. To broadcast a vector along
+  dimension 3, give it shape `(1, 1, n)`. Reshape and flattening follow Fortran
+  array element order. With no axis, operations such as sorting and scanning
+  return a rank-1 array in that order.
+- Matrix operations use dimensions 1 and 2. Later dimensions are batches.
+  The wrapper reverses the operands of `matmul` to account for the transposed
+  view in MLX. `transpose` swaps dimensions 1 and 2 without a copy.
+  For `mlx_permute(a, order)`, result dimension `i` comes from `order(i)`.
+- Lower and upper triangles have their Fortran meaning. Positive diagonal
+  `k` contains `(i, i+k)`. The wrappers swap MLX's upper and lower calls and
+  negate the diagonal offset where required. `mlx_tri` adds a transpose view.
+  `mlx_diagonal` and `mlx_trace` default to dimensions 1 and 2.
+
+### Positions start at one
+
+Slice bounds, indices, partition positions, and split positions are one-based.
+Slice endpoints are inclusive. The wrappers shift index values inside the
+graph and return indices as int32. `minloc` and `maxloc` translate a flattened
+MLX position back to Fortran subscripts. See section 10 for bounds checking.
+
+The `mlx_as_strided` offset counts skipped elements, and its strides count
+elements per Fortran dimension. In custom kernel source, use MLX's zero-based,
+row-major layout. The source receives the reversed shape (section 12).
 
 ## 3. Lifetime
 
-- `mlx_array` holds a private handle and a serial. The registry (`mlxf_registry`) maps each live MLX object
-  (its `ctx` address) to its serial and a Fortran-side reference count. A new array is registered with count
-  1; the type-bound defined assignment (`impure elemental`, left side `intent(inout)`) shares the object and
-  adds one; the `impure elemental` `final` and `kill` subtract one, and the last release frees the MLX
-  object. Every public entry first enters (below, section 7), then validates its operands (ctx and serial,
-  `mlxf_handle`, a check that does not enter) before calling mlx-c. `mlx_view` and
-  `mlx_to` ask whether an array is row-contiguous through mlx-c's internal `_mlx_array_is_row_contiguous` (no
-  public entry exists in mlx-c 0.8.0); an mlx-c without it changes the prototype list, and the build names it.
-- A declared, never-assigned `mlx_array` is empty: `kill` and `final` skip it, every operation stops on it.
-  Assigning an empty `mlx_array` is not an operation: the left side releases its object and becomes empty,
-  as an allocatable component becomes unallocated when a derived type is assigned from one whose component
-  is unallocated. A derived type holding empty handles may therefore be assigned over one holding live
-  handles, with no leak and no stop (the bare assignment is asserted in `unit_array`,
-  `test_sections_and_empty`).
-  `mlx_is_live(a)` says whether `a` holds a live object; `mlx_live_count()` is the number of live objects, so
-  a caller can assert that a loop leaks nothing.
-- **A copy made without the defined assignment** shares the object without a count. When the counted owners
-  release it, it leaves the registry: the copy's next use stops ("stale mlx_array: copied without defined
-  assignment ..."), its finalization frees nothing and counts a stale release. The serial makes an address
-  MLX reuses for a new object detectable. Such a copy therefore never frees twice and never reaches MLX after
-  its object is gone.
-- **Supported**: assignment and self-assignment (`a = a`, `b = (a)`), function results in expressions and as
-  actual arguments, `intent(out)` dummies, array constructors **of variables** (`call f([a, b])`), arrays of
-  handles assigned **element by element or from a variable** (`v(i) = exp(a)`, `w = a`), derived types with
-  **plain** handle components copied by intrinsic assignment (`p2 = p1`), handles leaving scope.
-- **Unsupported** (gfortran 16.2 and earlier; reproducers in `doc/compiler_issues/`):
-  1. an allocatable handle component copied by the intrinsic assignment of its derived type (the defined
-     assignment is skipped: a bitwise copy, diagnosed as above);
-  2. `allocate(source=)` and `mold=` on handle types, and array intrinsics (`pack`, `reshape`, `spread`,
-     `transpose`, `merge`, `cshift`, `eoshift`, ...) on arrays of handles (bitwise copies, diagnosed);
-  3. a function reference inside an array constructor of handles, `[mlx_from(x), exp(a)]`: the result is
-     never finalized, so its object leaks (`check_rules.py`, rule `ctorcall`, checks the repository's code);
-  4. a whole-array assignment of a function result to an array of handles, `v = exp(a)`: never finalized,
-     a leak; assign a variable, or element by element;
-  5. intrinsic self-assignment of a derived type holding handles, `w = w`: the components are released
-     before they are copied, so the owner ends stale (diagnosed at its next use);
-  6. an overlapping section assignment of an array of handles, `v(2:3) = v(1:2)`: the compiler copies the
-     right side into a temporary without the defined assignment, and the first element's assignment frees
-     the object the second then names, so it stops as stale (no double free). Assign element by element in a
-     safe order, or through a second array. It stays unsupported by owner ruling (2026-11-22): making it work
-     would need a second assignment path that retains every element before releasing any, for a form a user
-     avoids by assigning element by element.
-  The registry cannot see leaks 3 and 4: `mlx_live_count()` grows. In this repository's code two rules of
-  `check_rules.py` keep use 3 out: `ctorcall` (a library function, `mlx_*` or `mlxf_*`, referenced inside a
-  constructor) and `ctorexpr` (an element that refers to a handle and is not a bare designator: `[a*2.0, b]`,
-  `[-a, b]`, `[(a), b]`, `[exp(a), b]`).
-- **The consumer lifetime checker.** The package installs `<prefix>/share/mlxf/check_consumer.py` (Python 3.7,
-  standard library) with `mlxf_consumer_checks.py`, the analysis the repository's two rules share (one
-  implementation). `check_consumer.py FILE...` reports each unsafe form with its file, line and safe spelling
-  and exits 1; `--rules` prints what it checks and what it cannot see; `--self-test` runs its planted fixtures.
-  `mlxf_check_lifetime(<target>)`, defined by the package config, runs it on a target's Fortran sources before
-  the target builds, and a finding fails the build (without a Python 3.7 it warns and checks nothing). Coverage:
+Assignment of an `mlx_array` shares the underlying object. Defined assignment
+retains it. `kill` and finalization release it, and the last release frees it.
+The registry pairs each C address with a serial number and reference count.
+After the thread check, operations validate the address and serial before
+calling mlx-c. The serial also detects reuse of an old address. `mlx_view` and
+`mlx_to` use mlx-c 0.8.0's internal `_mlx_array_is_row_contiguous` query.
 
-  | unsupported form | rule | detected |
-  | --- | --- | --- |
-  | 3: a function result in a constructor, `[a, mlx_from(x)]`, a renamed import `[a, f(x)]` | `ctorcall` | yes, for names imported from `mlxf` |
-  | 3: an expression of handles in a constructor, `[a*2.0, b]`, `[exp(a), b]`, `[e(a), b]` | `ctorexpr` | yes, for handles the file declares, each name by its scope |
-  | 4: a function result assigned to a whole array or a section of handles, `v = exp(a)` | `wholefunc` | yes, for arrays declared in scope |
-  | 1: an allocatable handle component in a type without a defined assignment | `alloccomp` | yes, at the type's definition |
-  | 2: `allocate(source=)` and `mold=` of a handle; array intrinsics on arrays of handles | `allocsrc`, `arrayintr` | yes, for names declared in scope |
-  | 5: intrinsic self-assignment `w = w` of a type holding handles | `selfassign` | yes, for types the file defines |
-  | 6: an overlapping section assignment `v(2:3) = v(1:2)` | `overlap` | yes, same array on both sides |
-  | a borrowed view of an expression, `call mlx_view(exp(a), p)` | `viewexpr` | yes |
-  | handles, types or functions of another file; aliasing (pointers, associate, dummies); macros and inactive preprocessor branches (read as written); fixed form; OpenMP private copies | | not detected |
+A declared and unassigned handle is empty. You can assign it, kill it, or let
+it go out of scope. Assigning it over a live handle releases the old object.
+Using an empty handle as an operand stops. Use `mlx_is_live(a)` to check one
+handle and `mlx_live_count()` to check the number of live objects.
 
-  A clean result covers only these forms in the files given; it is no proof that a program leaks nothing, and
-  `mlx_live_count()` at run time remains the check of record. Its fixtures cover each rule's unsafe and safe
-  form, renamed imports, a whole `use mlxf`, scopes and the preprocessor's limit; `check_tree.sh` runs them and
-  the consumer programs, and `check_install.sh` runs the installed copy outside the repository on a planted leak,
-  directly and through `mlxf_check_lifetime`.
-- **The assignment pattern** for a derived type with allocatable handle components: a type-bound defined
-  assignment that copies them element by element.
+### Supported copies
+
+Plain handle assignment, including `a = a`, is supported. So are function
+results in expressions or as arguments, `intent(out)` dummies, constructors
+of variables such as `[a, b]`, assignment from a variable to a handle array,
+element-by-element assignment, and assignment between derived types with
+plain handle components. Handles can leave scope normally.
+
+### Unsupported copies
+
+GNU Fortran 16.2 and earlier can bypass defined assignment or finalization
+in the following forms. A bitwise copy that outlives its counted owners is
+stale. Its next use stops before reaching MLX, and its finalization cannot
+free the object twice. In cases 3 and 4, the missing finalization leaks a
+reference. The symptom is a growing `mlx_live_count()`.
+
+| Case | Avoid | Use instead |
+| --- | --- | --- |
+| 1 | Intrinsic assignment of a derived type with an allocatable handle component. | Define assignment for the containing type and copy each handle explicitly. |
+| 2 | `allocate(source=)`, `mold=`, and array intrinsics such as `pack`, `reshape`, or `merge` on handles. | Allocate the destination and fill it with defined assignment. Apply array operations to the data inside a handle. |
+| 3 | Function results or expressions in a handle constructor, such as `[mlx_from(x), exp(a)]` or `[a*2.0, b]`. | Assign the results to named variables first. |
+| 4 | Assignment of a function result to a whole array or section of handles. | Assign from a named variable or element by element. |
+| 5 | Intrinsic self-assignment of a derived type containing handles. | Avoid the self-assignment. It can release components before copying them. |
+| 6 | Overlapping handle sections, such as `v(2:3) = v(1:2)`. | Copy in a safe element order or use a second array. |
+
+See the [compiler reproducers](../compiler_issues/README.md). The repository
+checks constructors with the `ctorcall` and `ctorexpr` rules.
+
+### Checking a consumer
+
+The package installs `<prefix>/share/mlxf/check_consumer.py` and its analysis
+module. Run `check_consumer.py FILE...` to report unsafe forms with their
+locations and suggested replacements. A finding exits with status 1.
+`--rules` describes the analysis and `--self-test` runs its fixtures.
+
+In a CMake consumer, `mlxf_check_lifetime(<target>)` runs the checker before
+compilation. If Python 3.7 or newer is unavailable, it warns and skips the check.
+
+| unsupported form | rule | detected |
+| --- | --- | --- |
+| 3: a function result in a constructor, `[a, mlx_from(x)]`, a renamed import `[a, f(x)]` | `ctorcall` | yes, for names imported from `mlxf` |
+| 3: an expression of handles in a constructor, `[a*2.0, b]`, `[exp(a), b]`, `[e(a), b]` | `ctorexpr` | yes, for handles the file declares, each name by its scope |
+| 4: a function result assigned to a whole array or a section of handles, `v = exp(a)` | `wholefunc` | yes, for arrays declared in scope |
+| 1: an allocatable handle component in a type without a defined assignment | `alloccomp` | yes, at the type's definition |
+| 2: `allocate(source=)` and `mold=` of a handle; array intrinsics on arrays of handles | `allocsrc`, `arrayintr` | yes, for names declared in scope |
+| 5: intrinsic self-assignment `w = w` of a type holding handles | `selfassign` | yes, for types the file defines |
+| 6: an overlapping section assignment `v(2:3) = v(1:2)` | `overlap` | yes, same array on both sides |
+| a borrowed view of an expression, `call mlx_view(exp(a), p)` | `viewexpr` | yes |
+| handles, types or functions of another file; aliasing (pointers, associate, dummies); macros and inactive preprocessor branches (read as written); fixed form; OpenMP private copies | | not detected |
+
+The checker works on the source files it receives. Use `mlx_live_count()`
+at runtime to check a loop for leaks. `check_tree.sh` exercises the checker
+with safe forms and deliberate violations. `check_install.sh` checks the
+installed copy both directly and through `mlxf_check_lifetime`.
+
+### Assignment with allocatable handle components
+
+Define type-bound assignment and use defined assignment for each handle.
 
   ```fortran
   type :: holder
@@ -180,240 +188,294 @@ written, the skill `mlxf-modern-fortran`.
   end subroutine holder_assign
   ```
 
-- The gates: `unit_array`'s leak gate (10,000 iterations of every supported form per device: active memory,
-  live count and stale releases equal before and after), `unit_core`'s diagnosis gate (both bypasses, per
-  device). No gate test pins a compiler defect: a compiler that fixes one must not fail the build.
+The `unit_array` leak gate runs 10,000 iterations of each supported form
+per device and compares active memory, live objects, and stale releases.
+`unit_core` checks the stale-handle diagnosis. A compiler fix that
+produces a conforming result should also pass.
 
 ## 4. Data in and out
 
-- **Copies are the default.** `mlx_from(x)` copies a Fortran array of any rank (assumed rank, `contiguous`:
-  a strided actual is copied in by the compiler) of kind `real32`, `real64`, `complex(real32)`, `int32`,
-  `int64` or `logical(c_bool)` into a new MLX array; a zero-size array becomes an empty MLX array without
-  taking an address. An array of unknown size stops (`guard_from_unknown_size`): an empty array constructor such
-  as `[integer(int32) ::]`, which GNU Fortran 16.2 passes to the assumed-rank dummy with extent -1 (compiler
-  issue 6), and an assumed-size actual, whose last extent is -1 by the standard (gfortran warns of it at compile
-  time); the two cannot be told apart, so neither is guessed empty. Pass a named array, `x(0)` for an empty one. `mlx_to(y, a)` evaluates `a` and copies it into an existing array of `a`'s kind and
-  shape, or into a rank-1 array of its size, which receives the elements in Fortran order (a strided view, a
-  transpose, is made contiguous first). Any other shape of the same size returns a status: it would
-  reinterpret the data, as a (3,5) array filled from the (5,3) transpose does. `mlx_to_alloc(y, a)`
-  (allocatable `y` of rank 1 to 7, the rank of `a`) allocates to `a`'s shape and copies.
-- **Writable initialisation.** `a = mlx_alloc(shape, mold, view[, status, zero_copy])` gives an array whose
-  storage the caller fills through the Fortran pointer `view`: page-aligned host memory, rounded up to whole
-  16 KiB pages, handed to MLX without a copy when Metal accepts it (`zero_copy` says whether it did), else
-  copied once, after which `view` points at MLX's copy. Writes through `view` are allowed only until `a` is
-  first passed to any library procedure; from then on the storage is read-only, because a lazy graph may read
-  it at any later evaluation. A shape whose size in bytes does not fit `c_size_t` is refused before anything
-  is allocated. MLX's deleter frees the buffer, at once when MLX copies it; it runs with a small ownership
-  record, so a failed call frees the buffer only when the deleter has not, never twice and never leaked.
-- **Read-only borrowing.** `mlx_view(a, p[, status])` evaluates `a` and points `p` at its storage when `a` is
-  row-contiguous (Fortran order) and of `p`'s kind and rank; a strided view returns a status. `p` is valid
-  until the next statement that assigns to, kills or ends the scope of `a` (including `a = f(a)`, after
-  which MLX may reuse the buffer) and is never written through. A view survives unrelated evaluations (MLX
-  donates only buffers no live array references). After any refused `mlx_view` or `mlx_alloc` the pointer is
-  disassociated, a pointer of rank above 7 included.
-  The owner is a named variable: a view of an expression, `call mlx_view(exp(a), p)`, dangles when the
-  statement ends, because the expression's result is finalized there (the library cannot detect it).
-  `w = exp(a)`, then `call mlx_view(w, p)`, keeps `p` valid while `w` is unchanged.
-- **On a discrete GPU (a CUDA card)** every rule above holds and only the cost changes. MLX keeps a GPU array in
-  the card's memory; the first host access (`mlx_view`, `mlx_to`, `mlx_to_alloc`) moves the buffer, with a copy,
-  into memory both sides reach (managed where the card has concurrent managed access, else pinned host memory), and
-  `mlx_from` and `mlx_alloc` cross the bus the other way (`mlx_alloc`'s buffer is copied: `zero_copy` false). So a
-  view is correct and costs a transfer, where on Apple silicon it costs nothing. What each costs per byte is
-  measured at work (the CUDA plan's E2, `bench_user_costs`), not here; nothing of it has run on a GPU yet.
+| Need | Procedure | What happens |
+| --- | --- | --- |
+| Import a Fortran value or array | `mlx_from(x)` | Copies the value. A strided actual can incur a compiler copy first. A zero-size array needs no source address. |
+| Copy into an existing array | `mlx_to(y, a)` | Evaluates `a` and copies to `y` with the same kind and shape. A rank-1 buffer of the same size receives elements in Fortran order. |
+| Allocate the destination | `mlx_to_alloc(y, a)` | Copies into a new allocation with the same kind, rank, and shape. Supports ranks 1 to 7. The destination changes only on success. |
+| Read one element | `mlx_item(a, value[, status])` | Evaluates a size-one array of any rank and copies its value to a scalar of the same kind. |
+| Borrow storage for reading | `mlx_view(a, p[, status])` | Evaluates `a` and associates `p` if the storage is contiguous in Fortran order and the kind and rank match. |
+| Fill new storage directly | `mlx_alloc(shape, mold, view[, status, zero_copy])` | Returns an array and a temporary writable pointer into its storage. |
+
+`mlx_from` accepts assumed-rank arrays. For an empty input, pass a named
+zero-size array, for example `x` declared as `real(real32) :: x(0)`.
+Some GNU Fortran versions pass an empty array constructor to an assumed-rank
+dummy with an unknown extent. The library
+refuses unknown extents, including those of assumed-size actual arguments.
+
+`mlx_to` makes a strided input contiguous before copying. A same-size destination
+with a different shape is allowed only for the rank-1 form. This prevents an
+accidental reinterpretation when, for example, copying a transposed matrix.
+
+### Pointer lifetime
+
+Borrow from a named owner. For example, assign `w = exp(a)` and then call
+`mlx_view(w, p)`. Borrowing directly from `exp(a)` would leave the pointer
+dangling at the end of the statement.
+
+A view is read-only. It expires when the owner is assigned, killed, or leaves
+scope. It survives unrelated evaluations. A refused view or allocation
+disassociates the pointer, including for a pointer above rank 7.
+
+The pointer from `mlx_alloc` is writable until the array is first passed to a
+library procedure. After that, a lazy graph may read the storage at any later
+evaluation. The allocation uses page-aligned host memory in whole 16 KiB pages.
+`zero_copy` reports whether MLX accepted the buffer directly. If MLX copies it,
+the returned pointer refers to the copy. The library checks that the byte
+count fits `c_size_t` and coordinates cleanup with MLX's deleter.
+
+### Transfers on CUDA
+
+The lifetime rules are the same on a discrete GPU. Host access to a buffer
+resident in GPU memory can transfer it to managed or pinned host memory.
+`mlx_from` and the copying form of `mlx_alloc` move data in the other direction.
+For CUDA, expect `zero_copy=.false.` from `mlx_alloc`. A pointer view can therefore
+avoid a Fortran-side copy and still incur a device transfer.
 
 ## 5. Kinds and scalars
 
-- real32 is float32, real64 float64 (CPU device only), complex(real32) complex64, int8, int16, int32, int64,
-  logical(c_bool) bool: these eight kinds move through `mlx_from`, `mlx_to`, `mlx_to_alloc`, `mlx_view`,
-  `mlx_alloc` and `mlx_item`. `a%kind()` returns one of `MLX_DTYPES%bool`, `%int8`, `%int16`, `%int32`,
-  `%int64`, `%float32`, `%float64`, `%complex64`, or a dtype that exists on the device only: `%uint8`,
-  `%uint16`, `%uint32`, `%uint64`, `%float16`, `%bfloat16`. Fortran has no standard kind for those six:
-  `mlx_astype` converts to and from them, operations take and return them, and a transfer of one is refused
-  ("differ in kind") until it is converted.
-- `call mlx_item(a, value[, status])` evaluates an array of one element (rank 0, or any rank of size 1) and
-  returns the element in a scalar of `a`'s kind. It is a checked procedure: another kind or another size is
-  refused through `status`, and nothing is converted. The vocabularies (`MLX_DEVICES`, `MLX_DTYPES`) and `MLXF_HARD_ERROR_STATUS` are declared in
-  `mlxf_defs` and reach users through `mlxf`. complex(real64) has no specific. Nothing converts silently except the scalar rule below.
-- On the CPU device MLX computes some float64 operations in float32 (at MLX v0.32.4: `exp`, `sin`, `cos`,
-  `erf`, `mlx_erfinv`, `mlx_sigmoid`, `mlx_logaddexp`, `mlx_logsumexp`, `mlx_logcumsumexp`, `mlx_softmax`, every
-  FFT, and the fused layers of section 15, whose float64 results have float32 accuracy); tests hold them to
-  float32 tolerances. MLX 0.32.5 fixes CPU float64 `exp`, `sin` and `cos`
-  ([PR 4789](https://github.com/ml-explore/mlx/pull/4789)); this does not establish float64 accuracy for the
-  other operations. An output dtype describes storage, not the precision of intermediate computation or
-  accumulation. Check each operation's contract and the tested dependency version.
-- On the GPU, MLX v0.32.4's float32 `expm1` loses accuracy as its argument grows: an error relative to
-  `max(1, |expm1(x)|)` of about 20 float32 epsilons at x = 0.5 and 168 at x = 10, against below 1 on the CPU
-  (`scripts/probes/expm1_gpu_probe.c`). MLX 0.32.5 fixes this in
-  [PR 4780](https://github.com/ml-explore/mlx/pull/4780), verified on the M2 Ultra. On 0.32.4 `mlx_expm1` is
-  kept; where a GPU result near 1e-5 relative is not good enough, compute it on the CPU device. CPU float64 `sqrt` meets the float64 bound
-  `1e-12 * max(1, abs(sqrt(x)))` against a double-precision reference. A float64 operation built on the
-  GPU stops (Metal has no float64): a guard of `object_contracts`.
-- **Scalar operands are weak**: a Fortran scalar takes the array's kind when the array is real or complex
-  (float16 and bfloat16 included: the scalar is made in the half kind, rounded through float32, so `h + 1.0`
-  stays half precision); a real scalar with a complex64 array becomes complex64; an integer or boolean array with a real scalar gives
-  float32. A real64 literal never makes a float64 graph. Arithmetic (`**` included), comparisons, `max`, `min`,
-  `atan2`, `modulo`, `mlx_logaddexp`, `mlx_floor_divide` and `mlx_clip`'s bounds accept real32 and real64
-  scalars on either side, in the intrinsic's argument order. **The operators `+ - * / **` and the six
-  comparisons also accept a default-integer scalar on either side**: with an integer array (int8 to int64, uint8
-  to uint64) the scalar is made in the array's kind exactly, never through real32, so `k + 1` keeps int32 and
-  `k == 16777217` compares an int64 exactly; `/` is true division to float32, as for two integer arrays; a value
-  the kind cannot hold (int8 with 300, an unsigned kind with a negative value, uint8 with 256) stops with
-  `error stop 86` instead of wrapping (guards `guard_scalar_int8`, `guard_scalar_unsigned`, `guard_scalar_uint8`);
-  a negative integer exponent follows MLX. With a real or complex array the integer scalar is weak, as a real one
-  (`h + 1` stays float16); with a boolean array it is int32 and MLX promotes the booleans to int32. Other integer
-  kinds of scalar are not accepted (convert them, or use an array). The tests (`unit_array`,
-  `test_integer_scalars`; `unit_ops`, `test_integer_comparisons`) hold the frozen matrix of the user-hardening
-  plan's C9. The bitwise functions (`iand`, `ior`, `ieor` on
-  either side; `shiftl`, `mlx_right_shift` as the shift) accept a default integer scalar, which takes the
-  array's integer kind.
-  A real32 scalar widened for a float64 array retains its original real32 rounding; a real64 scalar is
-  rounded to the array kind. Integer and boolean arrays combined with real scalars produce float32.
+### Transfer kinds
+
+| Fortran kind | MLX dtype |
+| --- | --- |
+| `real(real32)`, `real(real64)` | float32, float64 (CPU device only) |
+| `complex(real32)` | complex64 |
+| `integer(int8)`, `integer(int16)`, `integer(int32)`, `integer(int64)` | int8, int16, int32, int64 |
+| `logical(c_bool)` | bool |
+
+The table covers `mlx_from`, `mlx_to`, `mlx_to_alloc`, `mlx_view`, `mlx_alloc`,
+and `mlx_item`. `a%kind()` returns a member of `MLX_DTYPES`. MLX also supports
+uint8 through uint64, float16, and bfloat16 in graphs. Convert those dtypes with
+`mlx_astype` before transferring to Fortran. `complex(real64)` has no transfer specific.
+
+### Scalar operands
+
+Real32 and real64 scalars are supported by the arithmetic and comparison
+operators, `max`, `min`, `atan2`, `modulo`, `mlx_logaddexp`,
+`mlx_floor_divide`, and the bounds of `mlx_clip`. Use the Fortran argument
+order. With a real or complex array, the scalar takes the array's dtype.
+Float16 and bfloat16 scalars round through float32. Widening a real32 scalar
+for a float64 array preserves the scalar's original rounding. A real scalar
+with an integer or boolean array produces float32.
+
+The arithmetic and comparison operators also accept default-integer
+scalars. With an integer array the scalar is converted directly to its
+signed or unsigned dtype, so `k == 16777217` is exact for an int64 `k`.
+A scalar outside the dtype's range stops with error 86. Integer division
+still returns float32, and negative integer exponents follow MLX.
+For a real or complex array, an integer scalar also takes the array's dtype.
+For a boolean array it promotes the operation to int32. Other integer scalar
+kinds require an explicit conversion or an array operand.
+
+`iand`, `ior`, and `ieor` accept a default-integer scalar on either side.
+`shiftl` and `mlx_right_shift` accept one as the shift count. The scalar
+takes the array's integer dtype.
+
+### Storage dtype and calculation precision
+
+Some MLX 0.32.4 operations use float32 arithmetic even on float64 input.
+On the CPU this includes `exp`, `sin`, `cos`, `erf`, `mlx_erfinv`,
+`mlx_sigmoid`, `mlx_logaddexp`, `mlx_logsumexp`, `mlx_logcumsumexp`,
+`mlx_softmax`, FFTs, and the fused layers in section 15. The tests use
+float32 bounds for these operations. CPU float64 `sqrt` meets the bound
+`1e-12 * max(1, abs(sqrt(x)))` against a double-precision reference.
+The CPU float64 fixes for `exp`, `sin`, and `cos` landed in MLX 0.32.5.
+[Upstream PR 4789](https://github.com/ml-explore/mlx/pull/4789)
+
+In MLX 0.32.4, GPU float32 `mlx_expm1` loses accuracy as its argument grows.
+The error divided by `max(1, abs(expm1(x)))` was about 20 float32 epsilons
+at 0.5 and 168 at 10, compared with less than one on the CPU. Use the CPU
+if that GPU error exceeds your accuracy budget. The fix in MLX 0.32.5
+was verified on M2 Ultra. [Upstream PR 4780](https://github.com/ml-explore/mlx/pull/4780)
+
+Building a float64 operation on the GPU stops. Use the CPU device for float64
+and check the operation's precision at your MLX version.
 
 ## 6. Errors
 
-- The library installs an mlx-c error handler that records MLX's message and returns. Operators and
-  functions stop with `mlxf: <procedure>: <message>` on any error (an error MLX reports while building a graph
-  is a program error). Every stop is `error stop MLXF_HARD_ERROR_STATUS` (86).
-- **The MLX a process runs on is the MLX the library was built against.** The configure reads MLX's version from
-  the three macros of the `mlx/version.h` beside mlx-c's headers; `mlxf_build_description()` names it after
-  mlx-c's. The first entry of a process (section 7) compares it, as text, with the version MLX reports
-  (`mlx_runtime_version()`) and on a difference stops with `mlxf: <procedure>: built against MLX <b>, running on
-  MLX <r>; rebuild mlx-fortran against the MLX in use`. The generated layer was made from the build's headers
-  and what this contract states of MLX was measured at that version; a Homebrew upgrade or another `MLXC_ROOT`
-  under an installed library replaces both silently. The check costs one call of mlx-c a process (guard
-  `guard_runtime_version` of `object_contracts`). mlx-c's own version is not compared: mlx-c offers no call that
-  returns it.
-- **Checked procedures** take an optional `integer, intent(out) :: status` and leave the message in
-  `mlx_last_error()`: `mlx_eval`, `mlx_async_eval`, `mlx_synchronize`, `mlx_to`, `mlx_to_alloc`, `mlx_view`,
-  `mlx_alloc`, `mlx_set_default_device`, `mlx_set_memory_limit`, `mlx_device_info_size`, `mlx_device_info_string`,
-  the `apply` of `mlx_function`, of `mlx_custom_kernel` (and its `new` given `status`), of `mlx_grad_function`, of
-  `mlx_function_exporter` and of `mlx_imported_function`, `mlx_export_function`, the binding `new` of the last
-  two, the file procedures of section 17, `mlx_buffer_size`, `mlx_set_wired_limit`, the Metal capture, and the
-  distributed procedures of section 18. Without `status` they stop. A failure the
-  library finds itself is reported the same way (`mlxf_report`). **`mlx_to_alloc` changes its destination only
-  on success:** it checks the kind and the rank before touching it, fills a new allocation (made with
-  `stat=`), and moves it into the destination when the copy succeeds. On any failure that returns a status
-  the destination keeps its allocation and its values (or stays unallocated); a destination that cannot be
-  allocated gives the message "the destination could not be allocated". The old and the new allocation exist
-  together during the copy.
-- **The class of an error.** `mlx_last_error_class()` returns the class of the error `mlx_last_error()`
-  describes, a member of `MLX_ERROR_CLASSES`; the status keeps its value (0 on success, nonzero otherwise). The
-  classes: `%none` (0, no error yet), `%mlx` (1, MLX reported it and the library knows no more), `%argument` (2,
-  an operand, a shape, a kind, an index, or an empty or stale handle the library refused), `%memory` (3, an
-  allocation that failed or exceeds a device limit), `%unsupported` (4, what the device or this build of MLX
-  cannot do: float64 on the GPU, a kernel on the CPU device, a dtype a file format lacks), `%file` (5, a file that
-  cannot be read, written or replaced) and `%callback` (6, a Fortran callback returned a failure). A failure the
-  library finds itself names its class where it is found. MLX's own messages carry no class, so the library reads
-  it from the message: those of MLX 0.32.4's allocators (`[metal::malloc]`, `[malloc] Unable to allocate`) are
-  `%memory`, mlx-c 0.8.0's "... returned a non-zero value", which follows every failed callback, is `%callback`,
-  and every other message of MLX's is `%mlx`. CUDA's other memory failures are not recognized and stay `%mlx`.
-  Like the message, the class is replaced by the next error and kept through later successes; a stop has none,
-  as the process ends.
-- **Recovery.** After a failed evaluation the library and MLX stay usable: an evaluation that needs one
-  buffer beyond the device's `max_buffer_length` returns a status whose message names the allocation, and the
-  same graph at a batch that fits evaluates (1 GiB in the fast gate; half the failing batch in the sub-suite
-  `recovery_half` of `unit_core`, run by name). Over-subscribing unified memory does not fail, it pages: size work
-  from `mlx_peak_memory()` and a budget, not by catching failures. A CUDA card's memory is its own, apart from the
-  host's: MLX's limit there defaults to 95 % of it and is soft, and several part processes share the card's memory
-  (`scripts/run_parts.sh` guards it on a CUDA host).
-- A procedure C++ calls (the error handler, a deleter, a closure trampoline) never stops; it records and
-  returns. That holds for the trampoline's own work too: importing its inputs (mlx-c, the registry, an
-  allocation) and exporting its outputs report a status.
-- A device type other than `MLX_DEVICES%cpu` or `%gpu` is refused before it reaches mlx-c, which indexes a
-  table with it; likewise a dtype outside `MLX_DTYPES` (`mlx_astype`, `mlx_bitcast`, `mlx_zeros`,
-  `mlx_arange`), which stops (guards `guard_dtype_*` of `object_contracts`). The device information is -1 (or empty) with status 0 when the device or the key is absent;
-  a failure inside MLX is an error, never that value alone.
+### Stops and checked calls
+
+The library installs an mlx-c handler that saves the message and returns.
+An unchecked failure stops with `mlxf: <procedure>: <message>` and exit
+status `MLXF_HARD_ERROR_STATUS` (86). Every C++ callback entry, including
+a deleter or closure trampoline, reports errors by returning. This also
+applies to temporary allocations and handle imports and exports in a
+trampoline.
+
+Checked calls take an optional default-integer `status`. A return value
+of zero means success. A nonzero value leaves a message in `mlx_last_error()`.
+Omitting `status` requests a stop on failure. Use the API reference to find
+the checked forms, including evaluation, transfers, file I/O, distributed
+operations, and the `apply` methods for closures and custom kernels.
+
+`mlx_to_alloc` validates the kind and rank, allocates and fills a temporary,
+then moves it into the destination. If the call returns a failure status,
+the original destination retains its allocation and contents. Allow space
+for both allocations during the copy.
+
+### Error classes
+
+`mlx_last_error_class()` classifies the same error as `mlx_last_error()`.
+The next error replaces both values. A successful call leaves them unchanged.
+
+| Member of `MLX_ERROR_CLASSES` | Value | Meaning |
+| --- | --- | --- |
+| `%none` | 0 | No error recorded. |
+| `%mlx` | 1 | MLX reported an error without a more specific classification. |
+| `%argument` | 2 | The library refused an operand, shape, kind, index, or handle. |
+| `%memory` | 3 | Allocation failed or would exceed a device limit. |
+| `%unsupported` | 4 | The device, MLX build, or file format lacks the requested capability. |
+| `%file` | 5 | A file could not be read, written, or replaced. |
+| `%callback` | 6 | A Fortran callback returned failure. |
+
+MLX's messages carry no separate class. In MLX 0.32.4, the library recognizes
+`[metal::malloc]` and `[malloc] Unable to allocate` as memory errors. It
+recognizes mlx-c 0.8.0's `returned a non-zero value` as a callback error.
+Other MLX messages, including unrecognized CUDA allocator errors, use `%mlx`.
+
+The library rejects a device outside `MLX_DEVICES` or a dtype outside
+`MLX_DTYPES` before passing it to mlx-c. An absent device or information key
+returns -1 or an empty string with status zero. A failed MLX query returns
+an error status.
+
+### Build and runtime version
+
+On the first entry, the library compares `mlx_runtime_version()` with the
+version from the MLX headers used to build it. A text mismatch stops and asks
+you to rebuild against the MLX in use. `mlxf_build_description()` reports the
+header version. This detects changes such as a Homebrew upgrade that replaces
+the shared library after build time. mlx-c has no corresponding runtime
+version query for itself.
+
+### Recovering after evaluation fails
+
+Pass `status` to evaluation when the caller can handle a failure. After a
+buffer exceeds Metal's maximum length, smaller work can still run in the
+same process. The fast gate exercises this with a 1 GiB recovery evaluation,
+and `unit_core suite=recovery_half` uses half the maximum buffer length.
+
+Size batches using measured peak memory and a budget. Oversubscribed unified
+memory can page instead of reporting an allocation error. A CUDA card has a
+separate memory budget that is shared by processes, and MLX's default limit
+of 95 percent is soft.
 
 ## 7. Devices, threads, precision
 
-- **Platforms.** macOS on Apple silicon (the CPU and the Metal GPU) and Linux on x86-64 with a CPU-only MLX
-  (`scripts/build_mlx_deps.sh`; every Linux build is the third session below). The contract is the same on both;
-  what differs is the device set. On both MLX compiles the CPU kernels of compiled graphs (section 11) with `g++`
-  at run time when one answers on `PATH` (on a Mac, the Command Line Tools'; else they run uncompiled) and caches
-  them under `TMPDIR`. MLX's CUDA backend (`scripts/build_mlx_deps.sh --cuda`, Linux) is told apart and its
-  sessions are below; nothing of it has run on a GPU yet (the roadmap's rank 5, `mlxf_cuda.md`, Part C).
-- A GPU is present when `mlx_device_count(MLX_DEVICES%gpu) > 0`; `mlx_metal_is_available()` and
-  `mlx_cuda_is_available()` say whether MLX was built with its Metal or its CUDA backend (at most one). The
-  sessions follow: Metal or CUDA with a GPU (both devices; on CUDA the count is `cudaGetDeviceCount`'s, so
-  `CUDA_VISIBLE_DEVICES` applies); either without one (Metal: headless, sandboxed, virtual; CUDA: no device, or
-  none visible; without NVIDIA's driver library a CUDA build does not load at all), where MLX cannot allocate on
-  either device and the first operation that would allocate stops saying so, naming the backend; and a CPU-only
-  MLX (`MLX_BUILD_METAL=OFF` without CUDA, and every Linux build but `--cuda`), which has no GPU and allocates on
-  the CPU device (heap memory; no maximum buffer length, no Metal kernels). The default device is
-  MLX's (the GPU when present); `mlx_set_default_device(MLX_DEVICES%cpu)` or `(MLX_DEVICES%gpu)` changes it. Operations take no stream argument;
-  a stream of one's own is made the default of its device (section 16).
-  One choice of stream is the library's own: the factorisations, inverses, determinants, eigenvalues and
-  solvers of section 10 and the multivariate normal draw of section 13, which MLX implements on the CPU only,
-  always run on the CPU's default stream, and so does what is read from a file (section 17).
-- **One submitting thread.** Graphs are built and evaluated from one thread. Every public procedure opens
-  with the entry (`mlxf_enter`: the one-thread guard, then initialisation on the first call: the error handler
-  and the comparison of MLX's version of section 6), before it looks
-  at an operand, so the guard runs on every path: an empty list of arrays, `mlx_live_count` and
-  `mlx_last_error` included (`check_rules.py`, rule `entry`). With OpenMP the guard refuses any call inside a
-  parallel region (any level, a team of one included).
-- The defined assignment, `kill` and finalization touch shared state only through a live handle: with a
-  live handle on either side they refuse a region; between empty handles they run anywhere, so a derived
-  type holding empty handles may be copied inside an OpenMP loop. A live handle copied into a region
-  (`firstprivate`, a bitwise copy) and released or assigned there stops. These are guards of
-  `object_contracts`. gfortran 16.2 finalizes no OpenMP private copy (checked for a `firstprivate` scalar and
-  a `firstprivate` allocatable array of handles): the copies are dropped without a release and the original
-  keeps its count; a compiler that finalizes them stops at the finalizer's guard instead of updating the
-  registry from several threads. The caller's OpenMP code may work on data the library copied out.
-- **Precision.** For the pinned MLX 0.32.4, full float32 matrix multiplication is selected by
-  `MLX_ENABLE_TF32=0` (CTest sets it); MLX's default lets GPUs with matrix
-  units multiply float32 at reduced precision. The library never changes it (mlx-c has no setter);
-  `mlxf_runtime_description()` reports MLX's version, the default device, the GPU architecture and the
-  variable. This is not a guarantee about every primitive's intermediate precision. MLX 0.32.5 adds
-  runtime configuration overrides through C++/Python; the environment string alone cannot report the
-  effective setting if a process uses them. mlx-c 0.8.0 exposes neither an override nor its effective value.
+### Selecting a device
+
+mlx-fortran supports Metal on Apple silicon, CUDA on Linux, and CPU-only MLX.
+`mlx_metal_is_available()` and `mlx_cuda_is_available()` report which GPU backend
+was compiled in. Check `mlx_device_count(MLX_DEVICES%gpu) > 0` to learn whether
+the process can see a GPU. On CUDA the count follows `CUDA_VISIBLE_DEVICES`.
+
+A Metal or CUDA build with zero visible GPUs cannot allocate arrays, including
+on the CPU device. A CPU-only build uses heap memory and can run without a GPU.
+CUDA builds need the NVIDIA driver library to run. CPU graph kernels can be
+compiled at runtime with `g++` on `PATH` and cached under `TMPDIR`.
+
+MLX normally defaults to the GPU when one is present. Call
+`mlx_set_default_device(MLX_DEVICES%cpu)` or pass `MLX_DEVICES%gpu` to select the
+device. Operations use the default stream of that device. See section 16 for
+giving a device a different default stream. CPU-only operations such as
+factorizations, solvers, multivariate normal draws, and file loads use the CPU
+default stream even when the default device is the GPU.
+
+### The submitting thread
+
+Build and evaluate graphs from one thread outside any OpenMP parallel region,
+including a region with a team of one. The public entry check runs before
+operand validation and covers inquiries and empty evaluation lists. On the
+first call it also installs the error handler and checks the MLX version.
+
+Assignment, `kill`, and finalization use the same thread guard when they touch
+a live handle. Empty handles can be copied or released inside a parallel
+region. A live `firstprivate` handle is a bitwise copy and must stay out of
+library calls and release paths there. GNU Fortran 16.2 drops such private
+copies without finalizing them. If a compiler does finalize one, the thread
+guard stops it before it changes the registry. OpenMP workers may use data
+that was copied out of MLX before entering the region.
+
+### Floating-point precision
+
+For MLX 0.32.4, set `MLX_ENABLE_TF32=0` before launch to request full float32
+matrix multiplication. This is the CTest setting. MLX's default permits reduced
+precision on GPUs with matrix units. The setting concerns matrix products.
+Other primitives have their own intermediate precision, described in section 5.
+
+`mlxf_runtime_description()` reports the MLX version, default device, GPU
+architecture, and environment variable. MLX 0.32.5 adds C++ and Python runtime
+overrides whose effective value is unavailable through mlx-c 0.8.0.
 
 ## 8. Evaluation and memory
 
-- **A graph keeps everything it has not evaluated.** Every intermediate and every scalar operand (a buffer of
-  its own) stays alive until the graph is evaluated: `a = a*0.999 + 0.001` repeated 300000 times without an
-  evaluation stops while it is built (`[metal::malloc] Resource limit (499000) exceeded`, measured on an M5
-  Ultra; 100000 steps evaluate). The limit depends on the machine, MLX and the graph, so no count is safe: a loop
-  evaluates at its own batch boundary (`call mlx_eval(a)` every n steps). Operators never evaluate on their own.
-- **How much has been built.** `mlx_built_since_eval()` (int64) is the number of arrays the library has made
-  since the last call that submitted an evaluation and succeeded: `mlx_eval`, `mlx_async_eval`, `mlx_to`,
-  `mlx_to_alloc`, `mlx_view`, `mlx_item`, `mlx_buffer_size` and the saves of section 17. Every operator result
-  counts, and so does every scalar operand, which is an array of its own: one step of `a = a*0.999 + 0.001` adds
-  4. It counts what was built, not what is still pending: the library sees handles, not MLX's graph, so an
-  evaluation of one array starts the count again though another graph waits, and arrays already released
-  still count. The loop above stopped at 997,996 arrays built (step 249,500, on the GPU and on the CPU device
-  alike, measured on an M5 Ultra with MLX 0.32.4): what this machine reached, not a safe count.
-- **A limit, if wanted.** `call mlx_set_build_limit(n[, previous])` makes the operator that builds array n+1
-  stop with `mlxf: <procedure>: <count> arrays built since the last evaluation (limit <n>); evaluate at a batch
-  boundary with mlx_eval`, so that a loop that forgot its evaluation stops with that message instead of inside
-  Metal. `n` of 0 or below is no limit, the default; `previous` returns the limit replaced. Only arrays made
-  without a status stop: the checked procedures and the trampolines of callbacks count but never stop on it. A
-  callback's own operators do stop, as any program error there does, so a limit leaves room for a trace. With no
-  limit the counter costs one integer addition and one comparison an array, and nothing else changes; the library
-  never evaluates on its own.
-- `mlx_eval(a | arrays)` evaluates; `mlx_async_eval(a | arrays)` queues and returns; `mlx_synchronize()`
-  waits for the work queued on every device; `mlx_to`, `mlx_to_alloc` and `mlx_view` evaluate. The overlap
-  pattern, from one thread: queue block n+1 with `mlx_async_eval`, copy out block n, let the CPU consume it.
-- Memory controls: `mlx_active_memory()`, `mlx_peak_memory()`, `mlx_reset_peak_memory()`,
-  `mlx_cache_memory()`, `mlx_clear_cache()`, `mlx_memory_limit()`, `mlx_set_memory_limit(bytes[, previous, status])`,
-  `mlx_set_cache_limit(bytes[, previous])`, `mlx_set_wired_limit(bytes[, previous, status])` (the bytes the GPU
-  may keep wired; 0, the default, holds none; a limit above what the system allows is refused with a status);
-  `a%nbytes()` (int64) and `a%itemsize()` are the bytes of an array's elements and of one of them, and
-  `mlx_buffer_size(arrays[, status])` the bytes of the buffers the arrays hold, after evaluating them; device facts through `mlx_device_info_size` and
-  `mlx_device_info_string` (`max_buffer_length`, `memory_size`, `architecture`, ...; a CUDA card reports
-  `total_memory`, `free_memory`, `architecture` as `sm_XY`, `uuid`, `pci_bus_id` and no `memory_size` or
-  `max_buffer_length`). On CUDA `mlx_set_wired_limit` has no effect (MLX 0.32.4 returns 0).
-  The evaluation memory limit is a guideline, not a hard process-memory cap. Cache limits govern reusable
-  buffers and wired limits govern residency; neither budgets all application allocations or other processes.
-  See the [upstream memory contract](https://github.com/ml-explore/mlx/blob/v0.32.5/mlx/memory.h).
+### Evaluation boundaries
 
-## 9. Coming with later phases (the contract they keep)
+Operations build a lazy graph. The graph keeps the intermediates and scalar
+operands it still needs. In a loop that repeatedly replaces an array with
+an expression of itself, evaluate at a batch boundary to bound graph growth.
+The number of steps that fit depends on the machine, MLX version, and graph.
 
-- **Custom kernels** (`mlx_custom_kernel`, a Metal and a CUDA source in one spec) are delivered: section 12. They
-  are configured through a spec type and kept for a measured bottleneck that ordinary or compiled operations
-  cannot handle.
+- `mlx_eval(a)` or `mlx_eval(arrays)` evaluates the requested arrays.
+- `mlx_async_eval` queues the requested work and returns. From the submitting
+  thread, you can queue block n+1, copy out block n, then let the CPU use it.
+- `mlx_synchronize()` waits on the current default stream of each available
+  device type. Pass a stream handle to wait on a different stream (section 16).
+- A transfer or view that needs the contents evaluates the array first.
 
+### Counting graph construction
+
+`mlx_built_since_eval()` returns an int64 count of arrays created since the
+last successful submission by `mlx_eval`, `mlx_async_eval`, `mlx_to`,
+`mlx_to_alloc`, `mlx_view`, `mlx_item`, `mlx_buffer_size`, or an array save.
+An operator result counts, as does each scalar operand. For example,
+`a = a*0.999 + 0.001` adds four. Released arrays still count and submitting
+work on one graph restarts the count even if another graph is pending.
+
+Call `mlx_set_build_limit(n[, previous])` to stop before an unchecked
+operation builds array n+1. Use zero or less for the default unlimited
+setting. Checked procedures and callback trampolines count their arrays
+without stopping on the limit. Unchecked operators inside a callback can
+still stop, so leave room for tracing. This control never submits an
+evaluation.
+
+### Measuring and limiting memory
+
+| Need | Calls |
+| --- | --- |
+| Observe allocator usage | `mlx_active_memory`, `mlx_peak_memory`, `mlx_reset_peak_memory`, `mlx_cache_memory`. |
+| Change allocator limits | `mlx_memory_limit`, `mlx_set_memory_limit`, `mlx_set_cache_limit`, `mlx_clear_cache`. |
+| Control Metal residency | `mlx_set_wired_limit`. The default is zero. A request above the system limit is refused through `status`. On CUDA MLX 0.32.4 returns zero and leaves residency alone. |
+| Measure an array | `a%nbytes()` reports element bytes and `a%itemsize()` gives bytes per element. `mlx_buffer_size(arrays[, status])` evaluates the arrays and measures their underlying buffers. |
+| Query the device | `mlx_device_info_size` and `mlx_device_info_string`. Metal reports `max_buffer_length`, `memory_size`, and `architecture`. CUDA reports `total_memory`, `free_memory`, `architecture` as `sm_XY`, `uuid`, and `pci_bus_id`. |
+
+The evaluation memory limit guides the MLX allocator. Cache limits govern
+reusable buffers and wired limits govern residency. Budget application
+allocations and other processes separately.
+[Upstream memory contract](https://github.com/ml-explore/mlx/blob/v0.32.5/mlx/memory.h)
+
+## 9. When to use a custom kernel
+
+Start with ordinary operations or a compiled graph. Add a custom kernel for
+a measured bottleneck. Use one spec with the two backend sources and retain
+the graph form for comparison and for the CPU. See section 12 and the
+[backend consistency policy](backend_consistency_policy.md).
 
 ## 10. Operations, matrices and Fourier transforms
+
+See [index checks](#slicing-and-validating-indices) for external or computed
+indices, [reductions](#reductions-and-scans) for accumulation behavior,
+[matrix products](#matrix-products) for batched products, and
+[Fourier transforms](#fourier-transforms) for normalization and layout.
+Use the API reference for a particular signature.
+
+### Basic arithmetic and array shape
 
 - Elementwise arithmetic includes division and unary minus. **`/` is MLX's true division, not Fortran's:** two
   integer arrays divide to float32 (7 / 2 is 3.5), where Fortran truncates; `mlx_floor_divide(a,b)` keeps the
@@ -430,69 +492,77 @@ written, the skill `mlxf-modern-fortran`.
   dimensions 1 and 2 while preserving batch dimensions. `mlx_permute(a,order)` requires a permutation
   of 1 through rank. `mlx_concatenate(arrays[,dim])` takes a nonempty array of handles; without `dim` it
   joins the arrays' elements, each in array element order, into a rank-1 array.
-- `mlx_slice(a,lower,upper[,stride])` takes one bound per dimension, inclusive and in range 1 through
-  extent; stride defaults to one and may be negative but never zero. Oppositely ordered bounds give
-  an empty slice. Along an extent of zero no bound is valid, so such a dimension is used whole (it is already empty);
-  no bound outside 1 through extent is admitted to make an empty slice, which the bounds check would lose. `mlx_take_along_dim(a,indices,dim)` takes integer one-based indices of compatible
-  rank and shape and shifts them inside the graph. It does not check index values for the Fortran
-  range: index 0 becomes MLX index -1 and wraps to the last element of the selected dimension.
-  Callers needing strict bounds must validate indices before constructing the graph. MLX explicitly
-  [leaves out-of-bounds indexing undefined](https://ml-explore.github.io/mlx/build/html/usage/indexing.html):
-  neither a returned value nor a status can be relied on. Indices from outside the program are checked
-  before they reach any index-taking operation, with the explicit check below.
-- **`call mlx_check_indices(indices, extent, status)`** and **`call mlx_check_indices(indices, extent, size,
-  status)`** check an integer array of one-based values (any integer kind, signed or unsigned, any shape)
-  against a caller-supplied extent: every value `1 <= i <= extent` (elements), or every slab start
-  `1 <= i <= extent - size + 1` for slabs of `size` elements (after `1 <= size <= extent` is checked).
-  `call mlx_check_indices(indices(:), extents(:), status)` and `(indices(:), extents(:), sizes(:), status)`
-  check a list of index arrays, each against its own extent (and slab size), and name the first that fails.
-  `status` is required: 0 when every value passes, an empty array of indices included; 1 otherwise, with the
-  reason and the offending smallest or largest value in `mlx_last_error()` (index 0, which the operations wrap,
-  is refused here; a nonempty array into an extent of 0, a negative extent, a slab larger than the extent and a
-  non-integer array are refused). It reduces the indices to their smallest and largest value in their own kind
-  and evaluates both once, a wait for the device: run it on untrusted input before the indices reach a graph,
-  never inside a compiled or traced callback (`mlx_function`, a transform), and reuse the indices it accepted
-  unchanged. Extents are default integers. Nothing else changes: the operations below stay unchecked and lazy,
-  with no added evaluation, and there is no global switch. The recipes (`s = a%shape()`):
 
-  | operation | check |
-  | --- | --- |
-  | `mlx_take(a,idx,dim)`, `mlx_take_along_dim`, `mlx_put_along_dim`, `mlx_scatter_add(a,idx,u,dim)` element form | `mlx_check_indices(idx, s(dim), status)` |
-  | `mlx_take(a,idx)` (positions in array element order) | `mlx_check_indices(idx, int(a%size()), status)`, for an `a` of at most `huge(1)` elements |
-  | `mlx_gather(a,idx,dim,slice_sizes)`, `mlx_scatter*(a,idx,u,dim)` | `mlx_check_indices(idx, s(dim), slice_sizes(dim), status)` (for a scatter, the slab's extent along `dim`, 1 for `mlx_scatter`'s `updates`) |
-  | `mlx_gather(a,list,dims,slice_sizes)`, `mlx_scatter*(a,list,u,dims)` | `mlx_check_indices(list, s(dims), slice_sizes(dims), status)` |
-  | `mlx_slice(a,start,dims,slice_sizes)`, `mlx_slice_update(a,u,start,dims)` (dynamic) | the starts per listed dimension: check the host values before `mlx_from`, or each start against `s(dims(k))` and `slice_sizes(dims(k))` |
-  | `mlx_gather_mm(a,b,lhs_indices,rhs_indices)` | each list against its operand's number of matrices, `product(s(3:))` |
-  | `mlx_segmented_mm(a,b,segments)` | both bounds of every segment against the inner extent `k` (a last bound below the first is an empty segment, allowed) |
-  | `mlx_cross_entropy(logits,targets)` | `targets` against the number of classes, `size(logits, 1)` |
+### Slicing and validating indices
 
-  `mlx_as_strided` keeps its separate unsafe contract (an offset and strides over the buffer, below): no index
-  check covers it. The tests (`unit_ops`, `test_index_check`, per device): the exact accept/reject matrix of
-  the user-hardening plan's C3 (first and last valid value, 0, negative, extent + 1, the largest int32, int64
-  2^40 and its smallest value, uint8 255, uint32 4e9, uint64 2^63, int8 and int16 kinds, duplicates, a (2, 2)
-  array, empty lists and an extent of 0, a negative extent, float32 and boolean arrays, slabs ending at the
-  boundary and one past it, a slab of the whole extent, the largest default-integer extent without overflow,
-  lists of dimensions with the failing one named), a refused index (100000000, which crashes the CPU's
-  `mlx_take`) kept from the operation, accepted indices reused, and `mlx_take` still unchecked and lazy.
-- **`call mlx_clamp_indices(indices, extent, clamped, in_range[, size])`** is the check for indices computed in a
-  graph, where `mlx_check_indices` cannot run. `clamped` holds the indices limited to 1 through
-  `extent - size + 1` (`size` is 1 by default), in their own integer kind and shape; `in_range` is a rank-0 boolean
-  array, true when no element was changed (an empty array included), so index 0 is out of range here too. It
-  builds a graph and evaluates nothing: it may be used inside a compiled or traced callback, and `in_range` is
-  read whenever the program evaluates (an output of the function, or `mlx_item` after the result). The bounds are
-  integer scalars of the indices' kind; a narrow kind whose largest value is below the last start (int8 under an
-  extent of 1000) is limited from below only. A non-integer array, an extent below 1, a size below 1 or above the
-  extent, and an empty or stale array stop, as an operator does (guards `guard_clamp_*` of `object_contracts`). Both
-  results are `intent(out)`, so `indices` may not also be passed as `clamped`. Each recipe of the table above has
-  its form inside a graph with the same extent and size: `call mlx_clamp_indices(idx, s(dim), k, ok)` before
-  `mlx_take(a, k, dim)`, `call mlx_clamp_indices(idx, s(dim), k, ok, slice_sizes(dim))` before a gather. The
-  operations themselves keep no mode, no fill and no list form; a fill is `merge` with the comparison. The tests
-  (`unit_ops`, `test_clamp_indices`, `test_clamp_lazy`, `test_clamp_compiled`, per device): the eight integer kinds
-  at ranks 0 to 3, slab sizes 1 and 3, indices below, inside and above the range, against the host's clip and
-  verdict; the recipe written with `mlx_clip` and two comparisons; the count of operations built since the last
-  evaluation growing across the call and the live count back when the results are released; a compiled function
-  whose take of indices far outside reads the edge elements and returns the verdict false. The derivative through
-  a take of clamped indices is held by the comparison of `mlxf_test_grad` in both modes (`unit_transforms`).
+`mlx_slice(a, lower, upper[, stride])` takes an inclusive lower and upper bound
+per dimension. Bounds run from 1 through the extent. Stride defaults to 1 and
+can be negative, but cannot be zero. Bounds ordered opposite to the stride
+give an empty slice. A dimension whose extent is zero is used whole.
+
+Index-taking operations such as `mlx_take_along_dim` build a lazy graph.
+They check rank and shape, but leave index values unchecked. For example,
+Fortran index 0 can become MLX index -1 and select the last element.
+Out-of-bounds behavior is undefined. Check external inputs before building
+the graph. [Upstream indexing rules](https://ml-explore.github.io/mlx/build/html/usage/indexing.html)
+
+### Checking indices before building a graph
+
+`call mlx_check_indices(indices, extent, status)` checks for values from 1 to
+`extent`. Use `call mlx_check_indices(indices, extent, size, status)` to check
+slab starts from 1 to `extent - size + 1`, where `1 <= size <= extent`. List
+forms take arrays of index handles, extents, and optional slab sizes, and
+identify the first failing array. Indices can be any signed or unsigned
+integer dtype and any shape. Extents are default integers.
+
+The check evaluates the minimum and maximum in the array's own dtype, so it
+waits for the device. Use it outside traced or compiled callbacks, then reuse
+the accepted indices unchanged. Required `status` is 0 on success or 1 on
+failure. An empty index array passes when the extent and slab parameters
+are valid. A negative extent, an invalid slab size, a non-integer array, or
+a value outside the range is refused. `mlx_last_error()` gives the reason
+and the offending extremum when relevant.
+
+Use `s = a%shape()` in these recipes.
+
+| operation | check |
+| --- | --- |
+| `mlx_take(a,idx,dim)`, `mlx_take_along_dim`, `mlx_put_along_dim`, `mlx_scatter_add(a,idx,u,dim)` element form | `mlx_check_indices(idx, s(dim), status)` |
+| `mlx_take(a,idx)` (positions in array element order) | `mlx_check_indices(idx, int(a%size()), status)`, for an `a` of at most `huge(1)` elements |
+| `mlx_gather(a,idx,dim,slice_sizes)`, `mlx_scatter*(a,idx,u,dim)` | `mlx_check_indices(idx, s(dim), slice_sizes(dim), status)` (for a scatter, the slab's extent along `dim`, 1 for `mlx_scatter`'s `updates`) |
+| `mlx_gather(a,list,dims,slice_sizes)`, `mlx_scatter*(a,list,u,dims)` | `mlx_check_indices(list, s(dims), slice_sizes(dims), status)` |
+| `mlx_slice(a,start,dims,slice_sizes)`, `mlx_slice_update(a,u,start,dims)` (dynamic) | the starts per listed dimension: check the host values before `mlx_from`, or each start against `s(dims(k))` and `slice_sizes(dims(k))` |
+| `mlx_gather_mm(a,b,lhs_indices,rhs_indices)` | each list against its operand's number of matrices, `product(s(3:))` |
+| `mlx_segmented_mm(a,b,segments)` | both bounds of every segment against the inner extent `k` (a last bound below the first is an empty segment, allowed) |
+| `mlx_cross_entropy(logits,targets)` | `targets` against the number of classes, `size(logits, 1)` |
+
+These checks cover index arrays. The caller is still responsible for offsets
+and strides passed to `mlx_as_strided`.
+
+### Clamping indices inside a graph
+
+Use `call mlx_clamp_indices(indices, extent, clamped, in_range[, size])` when
+indices are computed in the graph. The call builds two outputs without
+evaluating. `clamped` keeps the integer dtype and shape of `indices`, with
+values limited to 1 through `extent - size + 1`. The default `size` is 1.
+`in_range` is a rank-0 boolean array. It is true when no element needed
+clamping, including on an empty index array.
+
+Pass the same extents and sizes as in the previous table. For example,
+clamp `idx` against `s(dim)` before `mlx_take(a, k, dim)`, where `k` is the
+clamped result. Return the verdict from a compiled function or read it after
+evaluation. Use `merge` with a comparison if out-of-range positions need a
+fill value. The bounds use the indices' dtype. If the upper bound exceeds
+that dtype's range, the lower bound is sufficient.
+
+An invalid extent or slab size, non-integer array, or empty or stale handle
+stops. Both results are `intent(out)`, so use a separate variable for
+`clamped`. The `unit_ops` index suites cover both checks, including integer
+limits, lazy graph construction, and a compiled gather. `unit_transforms`
+checks the derivative through a take of clamped indices.
+
+### Gather, scatter, and dynamic slices
+
 - `mlx_take(a,indices,dim)` gathers whole slices: the indices' Fortran shape takes the place of dimension
   `dim`, `r(.., i1, .., ik, ..) = a(.., indices(i1, .., ik), ..)`. Its indices are one-based, shifted in
   the graph and unchecked, as `mlx_take_along_dim`'s (0 wraps to the last slice). Gathering a slab per index
@@ -528,6 +598,9 @@ written, the skill `mlxf-modern-fortran`.
   the rank stops as every dimension argument does. The update form has no stride (five arguments), and the
   combining updates have no such form. There is no "from the end" and no section type: `size(a, dim)` is at hand,
   and a negative position would contradict positions from 1.
+
+### Lookup and reinterpretation
+
 - `mlx_searchsorted(sorted,values[,side])` returns, with the values' shape, the one-based int32 positions
   from 1 to n + 1 at which each value would be inserted into the ascending rank-1 `sorted`; `side` is
   `'left'` (the default, before equal elements) or `'right'`.
@@ -541,36 +614,45 @@ written, the skill `mlxf-modern-fortran`.
   dimension scales by their ratio: a float32 `(2n, ...)` array whose pairs along dimension 1 are (real,
   imaginary) reads as complex64 `(n, ...)`, and back. A contiguous input is reinterpreted in place; MLX
   copies a strided one first.
-- **Reductions** take one dimension, a list or neither: `sum`, `product`, `maxval`, `minval`, `all`, `any`,
-  `count`, `mlx_mean`, `mlx_median`, `mlx_logsumexp` are `f(a[,dim][,keepdims])` and `f(a,dims[,keepdims])`;
-  `mlx_var` and `mlx_std` add `ddof` (the divisor is the count less `ddof`, 0 by default). Without `dim` or
-  `dims` every dimension is reduced and the result is rank 0. The reduced dimensions are removed, or kept with
-  extent 1 under `keepdims=.true.`. `all`, `any` and `count` treat a nonzero element as true; `count` is
-  int32, `all` and `any` boolean. **`mlx_mean`, `mlx_var` and `mlx_std` of an integer or boolean array convert it
-  to float32 before the arithmetic** and return float32: MLX 0.32.4 sums such input in its own kind, so a large
-  total wrapped with status 0 (a 1024×1024 int32 array of 4096 had mean 0; `doc/collaboration/apple_questions.md`,
-  question 33). The conversion is float32's: an int32, int64 or uint64 value beyond 2^24 is rounded once, so the
-  statistics have float32's precision, not integer exactness; `sum` and `product` keep the integer kind and its
-  wrapping. The tests (`unit_ops`, `test_integer_statistics`): exact fixtures (the image of 4096, two values 2e9,
-  signed cancellation, a constant of each of the nine integer and boolean kinds) within one float32 epsilon of
-  max(1, |answer|) in every form, and int32 and int64 fixtures in [-2e9, 2e9] against the float32 family's oracle
-  and frozen tolerances on the data scaled by 1e-9. `maxval` and `minval` of a zero extent stop (MLX refuses the
-  reduction) in MLX; the library returns Fortran's identities instead, in the operand's kind and the reduction's
-  shape (dimensions removed, or kept with extent 1): `-huge` and `huge` for reals, `-huge-1` and `huge` for
-  integers, 0 and the largest value for the unsigned kinds, minus and plus the largest finite value of float16 and
-  bfloat16, false and true for booleans (a complex array, which has no order, is refused as before); a reduction
-  over nonzero extents of an empty array keeps MLX's empty result. **`mlx_mean` of a floating or complex array
-  is scaled**: `s*mean(x/s)`, `s` the largest magnitude of the reduced elements (of their real and imaginary
-  parts), with its gradient stopped, so no partial sum overflows where the mean is representable (two float32
-  values 2e38 have the mean 2e38; MLX alone gave infinity); where `s` is zero or not finite the plain mean stands
-  (0, infinity, NaN as IEEE arithmetic gives them), and the mean of an empty extent is NaN. The tests
-  (`unit_ops`, `test_mean_range`, `test_empty_extrema`): two equal values within 8 epsilons (float32 2e38,
-  float64 1e308), 1024 values of mixed magnitudes and signs within (n+2) epsilons of the mean of the magnitudes,
-  signed cancellation, complex parts at 2e38, zeros, NaN and infinities, every form; the identities of the
-  thirteen ordered kinds in every form, exactly. Optional arguments are passed by
-  keyword (`sum(a, keepdims=.true.)`). `mlx_logsumexp` uses MLX's stable reduction; the first test
-  of its `(a,dim)` form keeps the bound `1e-5 * max(1, abs(logsumexp(x)))`, in log units, including CPU
-  float64 (the exponential uses float32 precision).
+
+### Reductions and scans
+
+`sum`, `product`, `maxval`, `minval`, `all`, `any`, `count`, `mlx_mean`,
+`mlx_median`, and `mlx_logsumexp` accept one dimension, a list, or neither.
+With no dimension argument they reduce all dimensions to a scalar.
+Use `keepdims=.true.` to keep reduced dimensions at extent 1.
+`mlx_var` and `mlx_std` divide by the count minus `ddof`, which defaults to zero.
+`all`, `any`, and `count` treat nonzero values as true. `count` returns int32.
+`all` and `any` return boolean arrays.
+
+`mlx_mean`, `mlx_var`, and `mlx_std` convert integer and boolean input to
+float32 before computing the statistic. This prevents the integer sum from
+wrapping, as it can in MLX 0.32.4. Values beyond float32's exact range may
+round. Integer `sum` and `product` retain the input's integer dtype and
+its overflow behavior.
+
+For a floating-point or complex input, `mlx_mean` scales by the largest
+magnitude in the reduction, computes the scaled mean, then restores the scale.
+For complex input the scale uses the real and imaginary parts. The gradient
+through the scale is stopped. With a zero or non-finite scale, the plain
+mean applies. An empty extent gives NaN. `mlx_logsumexp` uses MLX's stable
+reduction. The initial dimension-form test uses `1e-5 * max(1, abs(reference))`
+in log units, including for CPU float64 input.
+
+For a reduced extent of zero, `maxval` and `minval` return the following
+identities in the operand's dtype and reduction shape.
+
+| Dtype | `maxval` | `minval` |
+| --- | --- | --- |
+| Real | Largest finite negative value | Largest finite positive value |
+| Signed integer | `-huge-1` | `huge` |
+| Unsigned integer | 0 | Largest representable value |
+| Boolean | false | true |
+
+Complex values have no order and are refused. Reducing only nonempty extents
+of an empty array preserves the empty result. The `unit_ops` tests cover
+the integer statistics, scaled means, and empty identities.
+
 - `minloc(a,dim[,keepdims])` and `maxloc(a,dim[,keepdims])` return one-based int32 positions, choosing the
   first equal extremum; for a zero-size array they return zeros, as Fortran's do, where MLX's argmin and
   argmax refuse the array. `minloc(a)` and `maxloc(a)` return the subscripts of the first extremum in array
@@ -582,6 +664,9 @@ written, the skill `mlxf-modern-fortran`.
   MLX's optional result dtype is not offered.
 - `mlx_softmax(a[,dim][,precise])` and `mlx_softmax(a,dims[,precise])`: along dimension 1 when no dimension is
   given, jointly over a list.
+
+### Sorting and shape operations
+
 - **Sorting**: `mlx_sort(a[,dim])`, `mlx_argsort(a[,dim])`, `mlx_partition(a,kth[,dim])`,
   `mlx_argpartition(a,kth[,dim])`, `mlx_topk(a,k[,dim])`. `kth` is the one-based sorted position put in
   place (below 1 stops, as a cut position of `mlx_split` below 1 does); positions returned are one-based int32. `mlx_topk` returns the k largest values (MLX returns no
@@ -623,6 +708,9 @@ written, the skill `mlxf-modern-fortran`.
   `mlx_linspace(start,stop[,num,endpoint,dtype])` takes real64 bounds, 50 points and float32 by default and
   includes `stop` unless `endpoint=.false.`. `mlx_bartlett(m)`, `mlx_blackman(m)`, `mlx_hamming(m)` and
   `mlx_hanning(m)` are float32 windows of m points.
+
+### Elementwise functions and predicates
+
 - **Elementwise functions** keep the intrinsic's name where the value semantics agree, with an array result
   whose kind follows MLX's rules: `abs`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`, `log`, `log10`, `erf`,
   `asin`, `acos`, `atan`, `asinh`, `acosh`, `atanh`, `atan2(y,x)`, `modulo(a,p)`, `min(a,b)`, `iand`, `ior`,
@@ -641,6 +729,9 @@ written, the skill `mlxf-modern-fortran`.
   `mlx_isneginf`; `mlx_isclose(a,b[,rtol,atol,equal_nan])` is `|a-b| <= atol + rtol*|b|` with NumPy's
   defaults rtol = 1e-5, atol = 1e-8 and NaNs unequal; `mlx_allclose` (same arguments) and
   `mlx_array_equal(a,b[,equal_nan])` (same shape and values, any dtypes) return rank-0 boolean arrays.
+
+### Defaults and array creation
+
 - **Dimension 1 by default.** A function whose MLX default is the last axis (a softmax, `mlx_diff`, the norms
   and `rope` of `fast`, attention) acts on Fortran dimension 1, the contiguous one, when no dimension is given.
 - `mlx_zeros(shape[,dtype])` and `mlx_ones(shape[,dtype])` default to float32.
@@ -649,6 +740,9 @@ written, the skill `mlxf-modern-fortran`.
   `mlx_zeros_like(a[,dtype])`, `mlx_ones_like(a[,dtype])` and `mlx_full_like(a,vals[,dtype])` take `a`'s shape
   and, by default, its kind. A float64 fill keeps a real32 value's rounding. `mlx_arange(start,stop[,step,dtype])` takes real64
   scalar bounds, defaults to unit step and float32, and excludes `stop`; negative steps are supported.
+
+### Matrix products
+
 - `matmul(a,b)` multiplies Fortran dimensions 1 and 2 and broadcasts dimensions 3 and above. Complex
   multiplication does not conjugate either operand; use `conjg` explicitly when needed. **MLX multiplies
   floating-point and complex matrices only:** operands whose promoted kind is an integer kind (two integer
@@ -720,6 +814,9 @@ written, the skill `mlxf-modern-fortran`.
     evaluation. The other products support float64 on the CPU. The
     tests (`linalg_products`) judge an element by its error relative to `max(1,` the same product of the
     magnitudes`)` against real64 loops, at 4 epsilons of the result kind.
+
+### Factorizations and solvers
+
 - **Matrices: factorisations, inverses, determinants, eigenvalues and solvers.** A Fortran matrix is
   dimensions 1 and 2, further dimensions a batch, and MLX sees its transpose. What that costs, per function:
   - nothing: `mlx_inv(a)`, `mlx_pinv(a)` ((n, m) for an (m, n) matrix), `mlx_det(a)`,
@@ -755,28 +852,45 @@ written, the skill `mlxf-modern-fortran`.
     orthogonal and the error of eigenvalues and singular values against a constructed spectrum are held to
     10 n epsilons of the result kind (n the larger extent); shapes, triangles, the permutation and the order
     are exact; a determinant is judged against real64 Gaussian elimination at 4 epsilons.
-- **Norms.** `norm2(a[,dim][,keepdims])` and `norm2(a,dims[,keepdims])` are the Euclidean norm, as Fortran's
-  (of magnitudes for complex arrays): of every element without `dim`, over at most two listed dimensions (the
-  Frobenius norm of the matrices they span). `mlx_norm(a,ord[,dim][,keepdims])` and
-  `mlx_norm(a,ord,dims[,keepdims])` take a real64 order: over one dimension the vector norm (the sum of
-  `|a|**ord` to the power `1/ord`; the largest or smallest magnitude for plus or minus infinity; the count of
-  nonzeros for 0), over two the matrix norm of the matrices whose rows run along `dims(1)` and columns along
-  `dims(2)` (the largest column sum for 1, the smallest for -1, the row sums for plus and minus infinity, the
-  largest and smallest singular value for 2 and -2). Without `dim` a rank-1 array is a vector and a rank-2
-  array a matrix over dimensions (1, 2); a higher rank stops. **`norm2` of a floating or complex array is
-  scaled**: `s*sqrt(sum((a/s)**2))`, `s` the largest magnitude of the reduced elements (of the real and imaginary
-  parts for a complex array, so that the scale itself cannot overflow), its gradient stopped, each squared term
-  at most 1 (2): two float32 values 1e20 or 1e-30 now have a finite, nonzero norm, where MLX's norm, which squares
-  before it sums, gave infinity and 0 (float64 likewise at 1e200 and 1e-200; question 34). Where `s` is zero or
-  not finite MLX's norm stands: 0 for zeros and empty reductions, +infinity for an infinity, NaN for a NaN. The
-  derivative is `a/norm2(a)` away from zero; at zero it is not finite, as for MLX's norm. Integer arrays and
-  `mlx_norm` of every order keep MLX's computation. The tests (`unit_linalg`, `test_norm2_range`; `unit_transforms`,
-  `test_scaled_gradients`): two equal values within 8 epsilons in every form, 1024 values of mixed magnitudes
-  (1e-30 to 1e37) and signs within (n+2) epsilons of a real64 reference, relative, complex parts at 1e30,
-  float16 values whose squares float16 cannot hold, zeros, empty reductions, NaN and infinity; the gradients of
-  `norm2` (also at 1e20 and 1e200) and of `mlx_mean` within `mlx_value_and_grad`'s frozen tolerance. `mlx_norm_matrix(a,ord[,dims][,keepdims])` takes
-  `'fro'` or `'nuc'` (the sum of the singular values) over `dims`, dimensions 1 and 2 by default. The norms of
-  singular values (2, -2, `'nuc'`) run on the CPU's default stream, the others on the default device.
+
+### Norms
+
+`norm2(a[, dim][, keepdims])` and `norm2(a, dims[, keepdims])` compute the
+Euclidean norm of the magnitudes. With no dimensions they reduce the
+whole array. With two dimensions they give the Frobenius norm over
+the matrices spanned by those dimensions.
+
+For floating-point and complex arrays, `norm2` divides by the largest
+magnitude in the reduction before squaring, then restores the scale
+after taking the square root. For complex inputs the scale is the largest
+magnitude of the real or imaginary components. The gradient through the
+scale is stopped. This avoids overflow or underflow from squaring values
+such as 1e20 or 1e-30 in float32 when the norm itself is representable.
+For zero or non-finite scales, MLX's result applies. Zero and empty
+reductions give zero, an infinity gives positive infinity, and a NaN
+gives NaN. The derivative is `a/norm2(a)` away from zero and non-finite
+at zero. Integer input uses MLX's computation.
+
+`mlx_norm` takes a real64 order, with the same dimension and `keepdims`
+forms. With no dimensions, rank 1 means a vector and rank 2 a matrix
+over dimensions 1 and 2. A higher rank requires explicit dimensions.
+For matrix norms, the first listed dimension runs along rows and the
+second along columns.
+
+| Form | Order | Result |
+| --- | --- | --- |
+| Vector | General order `p` | The sum of `abs(a)**p`, raised to `1/p`. |
+| Vector | 0, +infinity, -infinity | Nonzero count, largest magnitude, or smallest magnitude. |
+| Matrix | 1, -1, +infinity, -infinity | Largest or smallest column sum, or largest or smallest row sum, respectively, of magnitudes. |
+| Matrix | 2, -2 | Largest or smallest singular value. |
+| `mlx_norm_matrix` | `'fro'`, `'nuc'` | Frobenius norm or sum of singular values. Defaults to dimensions 1 and 2. |
+
+`mlx_norm` uses MLX's arithmetic. Norms based on singular values run
+on the CPU default stream. The other norms run on the default device.
+The range and derivative checks are in `unit_linalg` and `unit_transforms`.
+
+### Convolutions
+
 - **Convolutions.** MLX's channels-last layouts read in Fortran order: the input is (C, W[, H[, D]], N), the
   kernels (C/groups, kW[, kH[, kD]], C_out), the result (C_out, W'[, H'[, D']], N).
   `mlx_conv1d`, `mlx_conv2d`, `mlx_conv3d`, `mlx_conv_general`, `mlx_conv_transpose1d`, `mlx_conv_transpose2d`
@@ -802,6 +916,9 @@ written, the skill `mlxf-modern-fortran`.
     otherwise either silently compute in float32 or reject the dtype during evaluation, depending on the
     options. The tests (`conv`) judge float32 results against direct real64 sums, relative to `max(1,` the sum
     of magnitudes`)`, at 4 float32 epsilons on both devices.
+
+### Fourier transforms
+
 - `mlx_fft`, `mlx_ifft`, `mlx_rfft`, `mlx_irfft` take `(a,dim[,n,norm])`; `mlx_fft2` and `mlx_ifft2`
   take `(a,dims[,n,norm])` with two dimensions and, when supplied, two lengths paired with those
   dimensions. Explicit lengths truncate or zero-pad; omitted lengths use the input extents except
@@ -845,7 +962,6 @@ written, the skill `mlxf-modern-fortran`.
   spectrum carries the rounding of the whole transform. The frozen tolerances are 4 float32 epsilons, and
   4.18 and 4.02 for `mlx_irfftn` and `mlx_irfft2`.
 
-
 ## 11. Fortran callbacks and graph compilation
 
 `f = mlx_function(callback)` (or `call f%new(callback)`) owns an mlx-c closure. Its callback is a
@@ -859,192 +975,222 @@ subroutine callback(inputs, outputs, status)
 end subroutine callback
 ```
 
-- On success, allocate `outputs`, assign its elements individually and set `status=0`. On failure,
-  return a nonzero status; outputs are discarded. A zero status with unallocated outputs or an empty/stale
-  output handle is converted to a failure. An allocated zero-length output list is distinct from an
-  unallocated list. Validate callback inputs before building a graph and use `status=` on checked calls;
-  callbacks must return errors rather than stop. The wrapper cannot intercept a user callback's `stop`
-  or a programming error in an unchecked graph-building operation.
-- `call f%apply(inputs,outputs[,status])` applies the closure. It replaces the caller's allocatable output
-  list, returns checked errors and publishes no outputs on failure. Without `status`, failure stops only
-  after the C call has returned. The callback and its captured host state must remain valid while any
-  function copy can call it; a module procedure is the normal choice. A callback may apply another
-  function with `status=` and propagate that status; the apply entry and C trampoline are recursive,
-  including during compiled tracing.
-- `g = mlx_compile(f[,shapeless])` builds a compiled closure. `shapeless` defaults to false; true permits
-  the same traced graph to serve different extents at the same rank/dtype. The callback must express
-  shape-independent graph operations for that use. Choose the device before tracing and use a separately
-  created function for each device. Compilation does not promise numerical equality across arbitrary
-  shape changes or fused floating-point expressions.
-- `f%trace_count()` counts callback invocations shared by copies and compiled derivatives of `f`.
-  Uncompiled applies also increment it. Taking the count difference around compiled calls measures tracing;
-  the two-tile test observes one trace per device. This is object state, not a global counter.
-- Function assignment retains the registered closure; `kill` is idempotent and finalization releases it.
-  The compiled closure keeps the callback payload alive after the original function is killed. The
-  existing registry also tracks closures, so `mlx_live_count()` includes both arrays and functions.
-  Assignment between empty functions, empty `kill` and empty finalization touch no shared state and
-  are safe inside an OpenMP region; they do not initialize the runtime. A live handle on either side
-  of assignment, or on release, still invokes the one-thread guard.
-  The unsupported bitwise-copy and temporary-result forms of section 3 also apply to function handles.
-- A checked subroutine avoids a GNU Fortran 16.2 use-after-free when an allocatable array function result
-  of a finalizable type is consumed as an actual argument: the compiler frees the result before invoking
-  its finalizer. `doc/compiler_issues/gfortran_finalize_allocatable_array_result.f90` reproduces that
-  independently of MLX and includes the passing explicit-output control. The owner approved this callback
-  interface on 2026-11-22.
-  Gradients, vector-Jacobian and Jacobian-vector products are section 14; `vmap` is not wrapped (mlx-c 0.8.0
-  exposes it only as `detail_`).
+### Returning outputs and errors
+
+On success, allocate `outputs`, assign its elements individually and set `status=0`. On failure,
+return a nonzero status; outputs are discarded. A zero status with unallocated outputs or an empty/stale
+output handle is converted to a failure. An allocated zero-length output list is distinct from an
+unallocated list. Validate callback inputs before building a graph and use `status=` on checked calls;
+callbacks must return errors rather than stop. The wrapper cannot intercept a user callback's `stop`
+or a programming error in an unchecked graph-building operation.
+
+### Applying a closure
+
+`call f%apply(inputs,outputs[,status])` applies the closure. It replaces the caller's allocatable output
+list, returns checked errors and publishes no outputs on failure. Without `status`, failure stops only
+after the C call has returned. The callback and its captured host state must remain valid while any
+function copy can call it; a module procedure is the normal choice. A callback may apply another
+function with `status=` and propagate that status; the apply entry and C trampoline are recursive,
+including during compiled tracing.
+
+### Tracing a compiled closure
+
+`g = mlx_compile(f[,shapeless])` builds a compiled closure. `shapeless` defaults to false; true permits
+the same traced graph to serve different extents at the same rank/dtype. The callback must express
+shape-independent graph operations for that use. Choose the device before tracing and use a separately
+created function for each device. Compilation does not promise numerical equality across arbitrary
+shape changes or fused floating-point expressions.
+
+### Counting callbacks
+
+`f%trace_count()` counts callback invocations shared by copies and compiled derivatives of `f`.
+Uncompiled applies also increment it. Taking the count difference around compiled calls measures tracing;
+the two-tile test observes one trace per device. This is object state, not a global counter.
+
+### Ownership and compiler restrictions
+
+Function assignment retains the registered closure; `kill` is idempotent and finalization releases it.
+The compiled closure keeps the callback payload alive after the original function is killed. The
+existing registry also tracks closures, so `mlx_live_count()` includes both arrays and functions.
+Assignment between empty functions, empty `kill` and empty finalization touch no shared state and
+are safe inside an OpenMP region; they do not initialize the runtime. A live handle on either side
+of assignment, or on release, still invokes the one-thread guard.
+The unsupported bitwise-copy and temporary-result forms of section 3 also apply to function handles.
+
+The checked subroutine also avoids a GNU Fortran 16.2 bug. When a
+finalizable allocatable array function result is used as an argument, the
+compiler can free the result before calling its finalizer.
+[Compiler reproducer](../compiler_issues/gfortran_finalize_allocatable_array_result.f90)
+
+See section 14 for derivatives. mlx-c 0.8.0 exposes `vmap` only through
+its detail interface, so the public Fortran wrapper does not include it.
 
 ## 12. Custom kernels: Metal and CUDA sources
 
-`k = mlx_custom_kernel(spec)` (or `call k%new(spec[, status])`) builds a kernel from the record
-`mlx_custom_kernel_spec`, and `call k%apply(inputs, outputs[, status])` adds one application of it to the graph. A
-kernel is for a measured bottleneck that ordinary or compiled operations cannot handle. It runs on the GPU only, so
-the graph form of the same computation stays as the CPU path and as the reference. One spec holds a source per
-backend, and the kernel takes the one of the backend MLX was built with, read once when it is built: `cuda_source`
-on a CUDA build, else `source` (Metal's, also on a CPU-only MLX, which refuses it at `apply`). A kernel that gains
-a CUDA source changes nothing else: not its spec's other components, not its caller.
+Create a kernel with `k = mlx_custom_kernel(spec)` or
+`call k%new(spec[, status])`. The spec has type `mlx_custom_kernel_spec`.
+`call k%apply(inputs, outputs[, status])` adds an application to the graph.
 
-- **The spec** is a record of plain components, filled by assignment:
+The constructor selects `cuda_source` on CUDA and `source` on Metal.
+A CPU-only build selects the Metal source but refuses the application.
+Keep a graph version of the calculation for the CPU and for checking
+the kernel. Use the same spec and call interface on both GPU backends.
 
-  | component | meaning | default |
-  | --- | --- | --- |
-  | `name` | the kernel's name (MLX builds the function's name from it) | required |
-  | `source` | the body of the Metal function; MLX writes its signature | required on a Metal or CPU-only MLX |
-  | `cuda_source` | the body of the CUDA function; MLX writes its signature | required on a CUDA build |
-  | `header` | declarations placed before the function (helper functions), by both backends: a CUDA build compiles them with NVRTC, where a plain function is device code; a header only Metal compiles needs a CUDA header of its own, added when a kernel needs one | none |
-  | `input_names(:)`, `output_names(:)` | the names the buffers take in the source, in the order of `inputs` and `outputs` | no input; at least one output |
-  | `grid(3)`, `threadgroup(3)` | the threads launched and their grouping, as (x, y, z); they are not array shapes and are not reversed. Metal launches exactly the grid; CUDA launches `ceil(grid/threadgroup)` whole blocks of `min(threadgroup, grid)` threads, so a CUDA source guards its index | `[1, 1, 1]` each |
-  | `shared_memory` | the dynamic shared memory of a CUDA launch, in bytes (MLX raises the function's limit above 48,000 B); Metal sizes `threadgroup` memory in the source | 0 |
-  | `output_shapes(:)` | the outputs' Fortran shapes, one after another | required |
-  | `output_ranks(:)` | how many extents of `output_shapes` each output takes (0 for a rank-0 output) | the outputs share the extents equally |
-  | `output_dtypes(:)` | one `MLX_DTYPES` member per output | float32 |
-  | `template_dtype_names(:)` with `template_dtypes(:)`, `template_int_names(:)` with `template_ints(:)`, `template_bool_names(:)` with `template_bools(:)` | template parameters of the Metal function: a type name, an `int` or a `bool` per name | none |
-  | `init_value` | when set, every output is filled with it before the kernel runs | not set: the outputs start undefined |
-  | `ensure_row_contiguous` | MLX copies a strided input (a transpose, a section) first, so the source sees the array's elements in array element order | `.true.` |
-  | `atomic_outputs` | Metal's: the outputs are `atomic<T>` buffers, for threads that add to the same element (a CUDA source calls `atomicAdd` on a plain output) | `.false.` |
-  | `verbose` | MLX prints the source it generates at each application | `.false.` |
+### Kernel specification
 
-  `new` validates the spec once and stops on an invalid one (no name, no output, shapes that do not match the
-  outputs, a dtype outside `MLX_DTYPES`, a grid or threadgroup below 1, a negative `shared_memory`, a template name
-  without its value). A spec without the source of the backend MLX was built with is refused: with `status` a
-  status and a message, the kernel left empty, so that the caller runs its graph form; without it a stop. The launch configuration belongs to the kernel object: another grid or output shape is another
-  kernel, built from the edited spec. That is cheap, because MLX compiles a generated source once per process:
-  on the M5 Ultra the first evaluation of a new source took 60 ms, and building, applying and evaluating a
-  second kernel object with the same source and another grid took 0.2 ms.
-- **What MLX generates.** For an input named `a` the source gets `const device T* a` with T the input's dtype
-  (`float`, `int`, `complex64_t` with members `real` and `imag`, ...); also `a_shape`, `a_strides` and `a_ndim`
-  when the source names them. An input of fewer than 8 elements is passed in Metal's `constant` address space,
-  and a rank-0 input as a reference: `scale`, not `scale[0]`. An output named `out` is `device T* out`, or
-  `device atomic<T>* out` under `atomic_outputs`, rank 0 included (`out[0]`). The Metal attributes the source
-  names (`thread_position_in_grid`, `threads_per_grid`, `threads_per_simdgroup`, ...) become arguments, and
-  MLX's kernel utilities (`elem_to_loc`, ...) are in scope.
-- **What MLX generates on CUDA** (`mlx/backend/cuda/custom_kernel.cpp`, MLX 0.32.4). The function is
-  `__global__ void custom_kernel_<name><template values>(...)` in namespace `mlx::core::cu`, with
-  `cooperative_groups` as `cg` and MLX's device utilities in scope. An input named `a` is `const T* a`
-  (complex64 is `mlx::core::cu::complex64_t`, `cuda::std::complex<float>`, with methods `real()` and `imag()`), a
-  rank-0 input too (`scale[0]`); `a_shape` and `a_strides` are fixed arrays of ten (`Shape`, `Strides`; pass
-  `a_shape.data()` to `elem_to_loc`) and `a_ndim` an `int`, when the source names them. An output named `out` is
-  `T* out`. Template parameters become `constexpr int` and `constexpr bool` locals and `using` aliases. A thread's
-  index is `blockIdx.x * blockDim.x + threadIdx.x` (y and z alike); since whole blocks run, the source compares it
-  with the extent before it reads or writes. MLX compiles the source with NVRTC at the first evaluation, once per
-  source, for the GPU's architecture. `scripts/check_cuda_sources.sh` wraps and compiles the tree's CUDA sources
-  the same way on a machine without a GPU.
-- **The source sees MLX's layout: row-major, 0-based, the shape reversed.** A Fortran array `a(n1, n2)` is
-  MLX's `[n2, n1]`: in the source `a_shape[0]` is n2, `a_shape[1]` is n1, and element `a(i, j)` is
-  `a[(j-1)*n1 + (i-1)]`. In general element (i1, ..., ir) is at `(i1-1) + n1*((i2-1) + n2*(...))`, its
-  position in Fortran's array element order less one, and `a_shape[k]` is the extent of dimension r - k. One
-  thread per element, `elem = thread_position_in_grid.x` with `grid = [size, 1, 1]`, therefore visits the
-  array in array element order; the first subscript is `elem % a_shape[r-1] + 1`. With `grid = [n1, n2, 1]`,
-  `thread_position_in_grid.x` is i - 1 and `.y` is j - 1. Index values that a Fortran program passes in an
-  array are whatever it stored: the tests pass 1-based bins and the source subtracts 1. A worked example, the
-  kernel that adds to each element of a rank-2 array the number of its column:
+Fill the spec components by assignment.
 
-  ```fortran
-  spec%name = 'add_column'
-  spec%input_names = ['inp']
-  spec%output_names = ['out']
-  spec%source = 'uint elem = thread_position_in_grid.x;'//new_line('a')// &
-                'out[elem] = inp[elem] + float(elem / inp_shape[1] + 1);'
-  spec%cuda_source = 'int elem = blockIdx.x * blockDim.x + threadIdx.x;'//new_line('a')// &
-                     'if (elem >= inp_shape[0] * inp_shape[1]) return;'//new_line('a')// &
-                     'out[elem] = inp[elem] + float(elem / inp_shape[1] + 1);'
-  spec%grid = [size(x), 1, 1]
-  spec%threadgroup = [64, 1, 1]
-  spec%output_shapes = shape(x)
-  k = mlx_custom_kernel(spec)
-  call k%apply([a], outputs)          ! outputs(1) has x's shape and holds x(i, j) + j
-  ```
+| component | meaning | default |
+| --- | --- | --- |
+| `name` | the kernel's name (MLX builds the function's name from it) | required |
+| `source` | the body of the Metal function; MLX writes its signature | required on a Metal or CPU-only MLX |
+| `cuda_source` | the body of the CUDA function; MLX writes its signature | required on a CUDA build |
+| `header` | declarations placed before the function (helper functions), by both backends: a CUDA build compiles them with NVRTC, where a plain function is device code; a header only Metal compiles needs a CUDA header of its own, added when a kernel needs one | none |
+| `input_names(:)`, `output_names(:)` | the names the buffers take in the source, in the order of `inputs` and `outputs` | no input; at least one output |
+| `grid(3)`, `threadgroup(3)` | the threads launched and their grouping, as (x, y, z); they are not array shapes and are not reversed. Metal launches exactly the grid; CUDA launches `ceil(grid/threadgroup)` whole blocks of `min(threadgroup, grid)` threads, so a CUDA source guards its index | `[1, 1, 1]` each |
+| `shared_memory` | the dynamic shared memory of a CUDA launch, in bytes (MLX raises the function's limit above 48,000 B); Metal sizes `threadgroup` memory in the source | 0 |
+| `output_shapes(:)` | the outputs' Fortran shapes, one after another | required |
+| `output_ranks(:)` | how many extents of `output_shapes` each output takes (0 for a rank-0 output) | the outputs share the extents equally |
+| `output_dtypes(:)` | one `MLX_DTYPES` member per output | float32 |
+| `template_dtype_names(:)` with `template_dtypes(:)`, `template_int_names(:)` with `template_ints(:)`, `template_bool_names(:)` with `template_bools(:)` | template parameters of the Metal function: a type name, an `int` or a `bool` per name | none |
+| `init_value` | when set, every output is filled with it before the kernel runs | not set: the outputs start undefined |
+| `ensure_row_contiguous` | MLX copies a strided input (a transpose, a section) first, so the source sees the array's elements in array element order | `.true.` |
+| `atomic_outputs` | Metal's: the outputs are `atomic<T>` buffers, for threads that add to the same element (a CUDA source calls `atomicAdd` on a plain output) | `.false.` |
+| `verbose` | MLX prints the source it generates at each application | `.false.` |
 
-  With `ensure_row_contiguous = .false.` a strided input reaches the source as its buffer, in storage order:
-  the source then goes through `elem_to_loc(elem, a_shape, a_strides, a_ndim)` (on CUDA
-  `elem_to_loc(int64_t(elem), a_shape.data(), a_strides.data(), a_ndim)`).
-- **Errors.** `apply` is a checked procedure. It returns a status, with `outputs` unallocated and MLX usable,
-  when the default device is the CPU ("[metal_kernel] Only supports the GPU"; on a CPU-only MLX "[metal_kernel]
-  No Metal back-end"; on CUDA "[custom_kernel] Only supports the GPU"), when the number of inputs is
-  not the number of input names, when an input is empty or stale ("mlx_custom_kernel apply: an input array is
-  empty or stale"), and when an output is float64 (MLX has no float64 on the GPU). The source
-  is compiled at the first evaluation of a result, so a source that does not compile fails `mlx_eval`, `mlx_to`
-  or `mlx_view` with a status; `mlx_last_error()` then holds the compiler's message (Metal's, or NVRTC's) with the
-  source line. On Metal a threadgroup above the device's limit (1,024 threads on the M5 Ultra, checked before the
-  grid clips it) fails the evaluation too; CUDA clips the block to the grid and checks no limit. On CUDA, MLX
-  0.32.4 names the function of a negative integer template argument with a `-`, which does not compile (question
-  39 of the Apple questions): such a value goes in as an input or a shifted constant there. An empty or stale
-  kernel stops in `apply`, as an empty array stops an operation.
-- **Lifetime.** A kernel is a counted handle like `mlx_function`: assignment shares it, `kill` is idempotent,
-  finalization releases it, and it counts as one object in `mlx_live_count()`. A graph keeps what it needs of
-  an applied kernel, so the kernel object may be killed before its outputs are evaluated. Empty kernels may be
-  copied and killed anywhere; a live one only from the submitting thread. The unsupported forms of section 3
-  apply.
-- **In a compiled function.** A callback may build and apply a kernel and use the result in further
-  operations; `mlx_compile` then traces the kernel as one node. `apply` takes `status=`, which the callback
-  returns; building a kernel from an invalid spec stops, as an operator does on a program error, so a callback
-  builds only from a spec known to be valid. The grid and the output shapes are those of the trace: a
-  compiled function that holds a kernel is for the shapes it was traced with; MLX refuses to compile one
-  shapeless ("CustomKernel cannot infer output shapes", returned through the status; MLX 0.32.4).
-- **Math mode.** Kernels built through mlx-c run in MLX's default safe mode (question 21 of the Apple
-  questions): a compensated sum is honoured; `metal::precise::exp` is within one unit of the correctly
-  rounded value and plain `exp` 62 units from it (measured with MLX 0.32.4). A source that needs accuracy
-  calls the `precise` functions.
-- The gates: `unit_fast` (exact results on the GPU for the layout, a two-dimensional grid, two inputs and two
-  outputs, templates and a header, a strided input with and without the copy, atomic int32 outputs with
-  colliding updates, complex64 and rank-0 inputs, a kernel without inputs, a kernel inside a compiled
-  function; the refusals above through `status`, the threadgroup's on Metal only, with a named skip on CUDA; the
-  refusal on the CPU device), and two guards of `object_contracts` (a spec without outputs, an empty kernel
-  applied). Every test kernel carries both sources, the CUDA ones with their index guards. The named-only
-  sub-suite `kernel_sources` checks that, and that a spec without its backend's source is refused through
-  `status`; with `records=<dir>` it writes the records `scripts/check_cuda_sources.sh` compiles (NVRTC, MLX's
-  wrapping and options, `sm_100a` and `sm_120a`: compiled, not run). The CUDA path has not run on a GPU yet (the
-  CUDA plan's Part C). Not tested in `unit_fast`: the other stops of `new`, a stale kernel, an output above rank 2
-  (rank 3 worked in a probe with MLX 0.32.4), a template dtype other than float32.
-- **Measured by the toys** (MLX 0.32.4, M5 Ultra). A complex64 output of rank 2 (`complex64_t`, written by
-  members) holds its values bit for bit; the toy projector's fused gather writes its bank so (`unit_kernels`,
-  suite `projector`). A float32 output under `atomic_outputs` adds colliding `atomic_fetch_add_explicit` updates
-  correctly (one million additions of 0.1 to one element within 3.5e-6 of the exact sum) but not in a repeatable
-  order: an insertion of 2.84e8 such deposits gives different bits in up to 49 % of its 2.3e6 elements from run to
-  run (`bench_insert_probe`). A `threadgroup` array declared in the body, with `threadgroup_barrier`, builds and
-  gives correct results, though MLX's documentation does not name it (question 26 of the Apple questions).
-- **Measured by the kernel-forms benchmark** (`mlxf_test_exec test=bench_kernel_forms`, MLX 0.32.4, mlx-c 0.8.0, M5
-  Ultra, 2026-11-26). Suite `probe`: a `threadgroup` array with a barrier after each level gives exact group sums
-  for groups of 32 to 1,024 threads and wrong ones from 256 threads up without the barriers; `simd_sum`,
-  `simd_min`, `simd_prefix_inclusive_sum`, `simd_shuffle` and the attributes `thread_index_in_simdgroup`,
-  `simdgroup_index_in_threadgroup` and `threads_per_simdgroup` (32) are exact; a fixed tree is bit-repeatable
-  over runs and processes; arrays up to 32,768 B build and 65,536 B is refused at evaluation with status 1 and the
-  device's limit in the message (the process continues). Suite `sizes`: sizes read from an int32 input of fewer
-  than 8 elements (in `constant` space) instead of template integers give the same results bit for bit and the
-  same time per launch; a new value costs about 42 ms when it is a template (a new Metal source) and 2.6 to 3.1
-  ms when it is an input (a new object of one source), so sizes that change per call belong in an input and
-  templates in constants of a run.
+`new` validates the spec once and stops on an invalid one (no name, no output, shapes that do not match the
+outputs, a dtype outside `MLX_DTYPES`, a grid or threadgroup below 1, a negative `shared_memory`, a template name
+without its value). A spec without the source of the backend MLX was built with is refused: with `status` a
+status and a message, the kernel left empty, so that the caller runs its graph form; without it a stop. The launch configuration belongs to the kernel object: another grid or output shape is another
+kernel, built from the edited spec. That is cheap, because MLX compiles a generated source once per process:
+on the M5 Ultra the first evaluation of a new source took 60 ms, and building, applying and evaluating a
+second kernel object with the same source and another grid took 0.2 ms.
+
+### Metal arguments
+
+For an input named `a` the source gets `const device T* a` with T the input's dtype
+(`float`, `int`, `complex64_t` with members `real` and `imag`, ...); also `a_shape`, `a_strides` and `a_ndim`
+when the source names them. An input of fewer than 8 elements is passed in Metal's `constant` address space,
+and a rank-0 input as a reference: `scale`, not `scale[0]`. An output named `out` is `device T* out`, or
+`device atomic<T>* out` under `atomic_outputs`, rank 0 included (`out[0]`). The Metal attributes the source
+names (`thread_position_in_grid`, `threads_per_grid`, `threads_per_simdgroup`, ...) become arguments, and
+MLX's kernel utilities (`elem_to_loc`, ...) are in scope.
+
+### CUDA arguments
+
+MLX 0.32.4 generates a function of the form
+`__global__ void custom_kernel_<name><template values>(...)` in namespace `mlx::core::cu`, with
+`cooperative_groups` as `cg` and MLX's device utilities in scope. An input named `a` is `const T* a`
+(complex64 is `mlx::core::cu::complex64_t`, `cuda::std::complex<float>`, with methods `real()` and `imag()`), a
+rank-0 input too (`scale[0]`); `a_shape` and `a_strides` are fixed arrays of ten (`Shape`, `Strides`; pass
+`a_shape.data()` to `elem_to_loc`) and `a_ndim` an `int`, when the source names them. An output named `out` is
+`T* out`. Template parameters become `constexpr int` and `constexpr bool` locals and `using` aliases. A thread's
+index is `blockIdx.x * blockDim.x + threadIdx.x` (y and z alike); since whole blocks run, the source compares it
+with the extent before it reads or writes. MLX compiles the source with NVRTC at the first evaluation, once per
+source, for the GPU's architecture. `scripts/check_cuda_sources.sh` wraps and compiles the tree's CUDA sources
+the same way on a machine without a GPU.
+
+### Indexing the buffers
+
+Use MLX's row-major, zero-based layout. A Fortran array `a(n1, n2)` is
+MLX's `[n2, n1]`: in the source `a_shape[0]` is n2, `a_shape[1]` is n1, and element `a(i, j)` is
+`a[(j-1)*n1 + (i-1)]`. In general element (i1, ..., ir) is at `(i1-1) + n1*((i2-1) + n2*(...))`, its
+position in Fortran's array element order less one, and `a_shape[k]` is the extent of dimension r - k. One
+thread per element, `elem = thread_position_in_grid.x` with `grid = [size, 1, 1]`, therefore visits the
+array in array element order; the first subscript is `elem % a_shape[r-1] + 1`. With `grid = [n1, n2, 1]`,
+`thread_position_in_grid.x` is i - 1 and `.y` is j - 1. Index values that a Fortran program passes in an
+array are whatever it stored: the tests pass 1-based bins and the source subtracts 1. A worked example, the
+kernel that adds to each element of a rank-2 array the number of its column:
+
+```fortran
+spec%name = 'add_column'
+spec%input_names = ['inp']
+spec%output_names = ['out']
+spec%source = 'uint elem = thread_position_in_grid.x;'//new_line('a')// &
+              'out[elem] = inp[elem] + float(elem / inp_shape[1] + 1);'
+spec%cuda_source = 'int elem = blockIdx.x * blockDim.x + threadIdx.x;'//new_line('a')// &
+                   'if (elem >= inp_shape[0] * inp_shape[1]) return;'//new_line('a')// &
+                   'out[elem] = inp[elem] + float(elem / inp_shape[1] + 1);'
+spec%grid = [size(x), 1, 1]
+spec%threadgroup = [64, 1, 1]
+spec%output_shapes = shape(x)
+k = mlx_custom_kernel(spec)
+call k%apply([a], outputs)          ! outputs(1) has x's shape and holds x(i, j) + j
+```
+
+With `ensure_row_contiguous = .false.` a strided input reaches the source as its buffer, in storage order:
+the source then goes through `elem_to_loc(elem, a_shape, a_strides, a_ndim)` (on CUDA
+`elem_to_loc(int64_t(elem), a_shape.data(), a_strides.data(), a_ndim)`).
+
+### Errors at application or evaluation
+
+`apply` is a checked procedure. It returns a status, with `outputs` unallocated and MLX usable,
+when the default device is the CPU ("[metal_kernel] Only supports the GPU"; on a CPU-only MLX "[metal_kernel]
+No Metal back-end"; on CUDA "[custom_kernel] Only supports the GPU"), when the number of inputs is
+not the number of input names, when an input is empty or stale ("mlx_custom_kernel apply: an input array is
+empty or stale"), and when an output is float64 (MLX has no float64 on the GPU). The source
+is compiled at the first evaluation of a result, so a source that does not compile fails `mlx_eval`, `mlx_to`
+or `mlx_view` with a status; `mlx_last_error()` then holds the compiler's message (Metal's, or NVRTC's) with the
+source line. On Metal a threadgroup above the device's limit (1,024 threads on the M5 Ultra, checked before the
+grid clips it) fails the evaluation too. CUDA clips the block to the grid without that check.
+
+MLX 0.32.4 on CUDA cannot compile a negative integer template argument
+because the generated kernel name contains a minus sign. Pass the value
+as an input or use a shifted constant.
+[CUDA exception 40](test_environment_policy.md#cuda-exception-40)
+
+An empty or stale kernel stops in `apply`, as an empty array stops an operation.
+
+### Kernel lifetime
+
+A kernel is a counted handle like `mlx_function`: assignment shares it, `kill` is idempotent,
+finalization releases it, and it counts as one object in `mlx_live_count()`. A graph keeps what it needs of
+an applied kernel, so the kernel object may be killed before its outputs are evaluated. Empty kernels may be
+copied and killed anywhere; a live one only from the submitting thread. The unsupported forms of section 3
+apply.
+
+### Kernels in compiled graphs
+
+A callback may build and apply a kernel and use the result in further
+operations; `mlx_compile` then traces the kernel as one node. `apply` takes `status=`, which the callback
+returns; building a kernel from an invalid spec stops, as an operator does on a program error, so a callback
+builds only from a spec known to be valid. The grid and the output shapes are those of the trace: a
+compiled function that holds a kernel is for the shapes it was traced with; MLX refuses to compile one
+shapeless ("CustomKernel cannot infer output shapes", returned through the status; MLX 0.32.4).
+
+### Math mode and validation
+
+mlx-c uses MLX's default safe math mode. In Metal tests with MLX 0.32.4,
+that mode preserves compensated sums. `metal::precise::exp` was within
+one rounding unit of the correctly rounded result, compared with 62 for
+plain `exp` in the same probe. Use the precise functions where the
+calculation requires that accuracy.
+
+`unit_fast` exercises kernel signatures, launch layouts, strided inputs,
+atomics, compilation, and checked failures. Keep both backend sources and
+guard the CUDA thread index. The named `kernel_sources` suite can write
+records for `scripts/check_cuda_sources.sh` to compile with NVRTC for
+`sm_100a` and `sm_120a`. It checks compilation. GPU execution is covered
+in the [Blackwell report](../implementation_notes/completed/mlxf_cuda_blackwell_report.md).
+
+A fixed reduction tree can give repeatable results. Colliding floating-point
+atomic updates can change addition order between runs. Synchronize work
+using threadgroup memory before any thread reads values produced by another.
+The [kernel forms page](../algorithms/10_kernel_forms.md) records the
+threadgroup, SIMD, and template-cost probes. Prefer input values for
+sizes that vary between calls, since changing a template value can
+trigger another compilation.
 
 ## 13. Random numbers
 
-MLX's generator is counter-based (Threefry): a sample is a function of a key, of the sample's shape and of MLX's
-version, and nothing else. A key is a uint32 array of two elements. Every sampler takes an optional `key`; given
-one, it is deterministic: for one MLX the sample is the same in every build of the library and on either device.
-Another MLX may draw other samples from the same key; the golden values of the generator (the eight words of the
-key of 42 and the two keys of its split, held exactly by `unit_random` on both devices) make such a change at a
-pin move fail a test instead of changing a simulation. Without one it takes MLX's global key, which
-`call mlx_random_seed(seed)` sets and which every draw without a key advances; MLX keeps one global key per
-thread, and the library has one submitting thread.
+MLX uses the counter-based Threefry generator. A key is a uint32 array of two
+elements. Each sampler takes an optional `key`. With a fixed MLX version,
+device, key, and shape, the draw is deterministic. Some distributions differ
+by a few rounding units across devices. A dependency upgrade can change the
+sequence, so the tests check the golden keys and their split exactly.
+
+Without an explicit key, a draw advances MLX's key for the submitting thread.
+Use `call mlx_random_seed(seed)` to reset it.
 
 - **Keys.** `mlx_random_key(seed)` is the key of a seed, a default or a 64-bit integer: a default integer is
   extended to 64 bits with its sign, and MLX reads the 64 bits as an unsigned integer, element 1 of the key being
@@ -1103,13 +1249,11 @@ thread, and the library has one submitting thread.
 - **Devices.** With one key the CPU and the GPU gave the same sample to the last bit for the uniform, the normal
   and the Laplace distribution, and to one or two units in the last place for the Gumbel and the truncated
   normal; the library promises determinism per device, not identity between devices.
-- The tests (`unit_random`): the mean and the variance of a large sample of every sampler (2^20 values; 2^19 a
-  row with array parameters, 2^18 vectors of the multivariate normal) against the distribution's own, each within 5 standard errors of its estimator (`sqrt(var/n)` and `sqrt((m4 - var**2)/n)`, m4 the fourth
-  central moment), on both devices and on keys of three seeds; the means and covariances of the multivariate
-  normal and the frequencies of the categories likewise; exactly: the two words of a key, the shapes, the dtypes,
-  the bytes of a repeated draw, the categories of logits with one overwhelming entry in each layout, a
-  permutation holding 1 to n once, slices permuted whole, the draws of every sampler without a key repeated after the same seed. The tests do not
-  compare with Python. Not tested: complex64 samples of the normal, which MLX accepts.
+`unit_random` checks the keys, shapes, dtypes, repeated draws, categories,
+and permutations exactly. It compares sample moments and category frequencies
+with their theoretical values across three seeds on both devices. Moment
+checks use five standard errors. The normal sampler's complex64 case is
+outside that test coverage.
 
 ## 14. Function transforms, functions in files, compilation controls
 
@@ -1117,87 +1261,110 @@ A transform takes an `mlx_function` (section 11) and differentiates the graph it
 rules of section 11 hold unchanged. **Positions among a function's inputs are one-based.** A derivative has the
 Fortran shape of what it is a derivative with respect to.
 
-- **Values and gradients.** `g = mlx_value_and_grad(f[, argnums])` (or `call g%new(f[, argnums])`) is a
-  `type(mlx_grad_function)`, a counted handle like `mlx_function`. `call g%apply(inputs, values, grads[, status])`
-  returns every output of `f` in `values` and, in `grads`, the gradients of the **first** output, which must be a
-  scalar (rank 0), with respect to the inputs at the positions `argnums` (the first input by default), **in the
-  order of `argnums`** (MLX returns them in the order of the inputs; the wrapper puts them back). The other
-  outputs are carried along without a gradient. A position below 1 stops when the function is made (the guard
-  `guard_grad_argnums`); a position beyond the inputs, a repeated one, a first output that is not a scalar and a
-  failing callback are found at the application and return through `status`, with both lists unallocated and MLX
-  usable.
-- **Products.** `call mlx_vjp(f, primals, cotangents, outputs, vjps)`: the outputs of `f` on `primals` and the
-  products of the transposed Jacobian with the cotangents (one per output, of its shape): one array per input.
-  `call mlx_jvp(f, primals, tangents, outputs, jvps)`: the products of the Jacobian with the tangents (one per
-  input): one array per output. These two take no `status` (five dummies): a failure, the callback's included,
-  stops, after the C call has returned. MLX pairs the cotangents with the outputs that are not results of
-  `mlx_stop_gradient`, in order. Both may be called from inside a callback, for a derivative of a derivative.
-- **Gradients through `merge`.** The branch `merge` does not take still enters the gradient, as its slope times a
-  zero cotangent, so where that slope is not finite the gradient is NaN although the value is finite: the gradient
-  of `sum(merge(log(x), 0., x > 0.))` at an element x = 0 is NaN (and 0 at x = -1), with MLX 0.32.4 on the CPU and
-  the GPU. Masking the argument as well, `sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.))`, keeps the branch
-  not taken finite, and the gradient there is 0. `unit_transforms` (`test_merge_gradient`, per device) holds both.
-- **Custom rules.** `g = mlx_custom_vjp(f, vjp)` is `f` with its vector-Jacobian product replaced by the checked
-  subroutine `vjp(primals, cotangents, outputs, vjps, status)`, which allocates and fills `vjps`, one array per
-  input. `g = mlx_custom_function(f[, vjp][, jvp])` also takes
-  `jvp(primals, tangents, argnums, jvps, status)`, where `argnums` are the one-based positions of the inputs the
-  tangents belong to and `jvps` has one array per output; an absent rule stays MLX's own. The values of `g` are
-  `f`'s. A vjp rule that does not return one array per input is refused with a status; a jvp rule must not
-  return more arrays than `f` has outputs, which MLX 0.32.4 does not check, and a function given a rule or a
-  checkpoint must return at least one output (question 29 of the Apple questions). A custom jvp does not spare
-  `f`'s own operations their Jacobian-vector products: MLX still differentiates the graph under it, so what MLX
-  cannot differentiate forward still fails; a custom vjp does spare them. A rule may be anything, the true derivative or not: the tests use rules that are not, so that their use
-  shows. The custom `vmap` of mlx-c is not offered. `g = mlx_checkpoint(f)` is `f` with the intermediate arrays
-  of its gradient recomputed when the gradient is taken instead of kept. The three return an `mlx_function`,
-  which shares `f`'s callback and its trace count, as a compiled function does, and may be built and applied
-  inside a callback. **Inside a callback only `apply(..., status=)` is a checked call:** `mlx_value_and_grad`,
-  `mlx_vjp`, `mlx_jvp`, `mlx_custom_vjp`, `mlx_custom_function` and `mlx_checkpoint` stop on a failure, as an
-  operator does, and there the stop is under MLX's C++ frames (section 11).
-- **Operations.** `mlx_stop_gradient(a)` holds `a` constant in every derivative. `call mlx_depends(inputs,
-  dependencies, outputs)` returns the inputs as arrays whose evaluation also evaluates the dependencies; an
-  empty list of inputs stops.
-- **Functions in files.** `call mlx_export_function(file, f, inputs[, shapeless, status])` writes the graph `f`
-  builds on the example `inputs`, in MLX's own format (`.mlxfn` by convention); `shapeless` lets the graph serve
-  other extents of the same ranks and dtypes. `e = mlx_function_exporter(file, f[, shapeless])` (or
-  `call e%new(file, f[, shapeless, status])`) writes one trace per `call e%apply(inputs[, status])`, for
-  several signatures in one file; each trace is on disk when its `apply` returns. Opening an exporter
-  truncates the file, a second trace of a signature already written is refused, and after a failed application
-  every copy of the exporter refuses another (MLX 0.32.4 would read the failed trace's entry unchecked: question
-  29), so a failed export leaves an incomplete file: write to a new name and rename.
-  `g = mlx_imported_function(file)` (or `call g%new(file[, status])`) reads a file, and
-  `call g%apply(inputs, outputs[, status])` applies it; inputs that match no trace return a status. The file
-  holds MLX's shapes, the Fortran shapes reversed, and a function read back takes and returns the same Fortran
-  shapes. The keyword-argument forms of mlx-c are not offered (Fortran has no keyword dictionaries). An exported
-  function is the graph, not the callback: the Fortran procedure is not needed to apply it, and an import in
-  another program needs only the file. The file records the device of each operation (read in MLX 0.32.4's
-  `export.cpp`, not tested across devices): a function exported with the GPU as the default device runs on the
-  GPU where it is imported. MLX 0.32.4 does not serialize custom rules or checkpoints (read, not tested), so a
-  function from `mlx_custom_vjp`, `mlx_custom_function` or `mlx_checkpoint` is not exported.
-- **Compilation controls** are process-wide: `call mlx_disable_compile()` makes every function compiled from
-  then on run its callback at each call (it stays so after compilation is enabled again; a function compiled
-  before is not affected), `call mlx_enable_compile()` restores MLX's default, and
-  `call mlx_set_compile_mode(mode)` takes a member of `MLX_COMPILE_MODES` (`%disabled`, `%no_simplify`,
-  `%no_fuse`, `%enabled`); another value stops (the guard `guard_compile_mode`). `%no_simplify` and `%no_fuse`
-  each switch one stage off and leave the other on; MLX reads them at a function's first trace.
+### Values and gradients
+
+`g = mlx_value_and_grad(f[, argnums])` (or `call g%new(f[, argnums])`) is a
+`type(mlx_grad_function)`, a counted handle like `mlx_function`. `call g%apply(inputs, values, grads[, status])`
+returns every output of `f` in `values` and, in `grads`, the gradients of the **first** output, which must be a
+scalar (rank 0), with respect to the inputs at the positions `argnums` (the first input by default), **in the
+order of `argnums`** (MLX returns them in the order of the inputs; the wrapper puts them back). The other
+outputs are carried along without a gradient. A position below 1 stops when the function is made (the guard
+`guard_grad_argnums`); a position beyond the inputs, a repeated one, a first output that is not a scalar and a
+failing callback are found at the application and return through `status`, with both lists unallocated and MLX
+usable.
+
+### Jacobian products
+
+`call mlx_vjp(f, primals, cotangents, outputs, vjps)`: the outputs of `f` on `primals` and the
+products of the transposed Jacobian with the cotangents (one per output, of its shape): one array per input.
+`call mlx_jvp(f, primals, tangents, outputs, jvps)`: the products of the Jacobian with the tangents (one per
+input): one array per output. These two take no `status` (five dummies): a failure, the callback's included,
+stops, after the C call has returned. MLX pairs the cotangents with the outputs that are not results of
+`mlx_stop_gradient`, in order. Both may be called from inside a callback, for a derivative of a derivative.
+
+### Gradients through merge
+
+The branch `merge` does not take still enters the gradient, as its slope times a
+zero cotangent, so where that slope is not finite the gradient is NaN although the value is finite: the gradient
+of `sum(merge(log(x), 0., x > 0.))` at an element x = 0 is NaN (and 0 at x = -1), with MLX 0.32.4 on the CPU and
+the GPU. Masking the argument as well, `sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.))`, keeps the branch
+not taken finite, and the gradient there is 0. `unit_transforms` (`test_merge_gradient`, per device) holds both.
+
+### Custom derivative rules and checkpoints
+
+`g = mlx_custom_vjp(f, vjp)` replaces the vector-Jacobian product of
+`f`. The checked callback `vjp(primals, cotangents, outputs, vjps, status)`
+allocates and fills one `vjps` entry per input. A different count returns an
+error status.
+
+`g = mlx_custom_function(f[, vjp][, jvp])` can also replace the Jacobian-vector
+product. Its checked callback is `jvp(primals, tangents, argnums, jvps, status)`.
+`argnums` gives the one-based input positions for the tangents. Return one
+`jvps` entry per output. MLX 0.32.4 fails to validate an oversized result
+list. An omitted rule uses MLX's derivative. A custom JVP still requires
+MLX to differentiate the underlying graph in forward mode. A custom VJP
+supplies the reverse derivative itself.
+
+A function with a custom rule or checkpoint must return at least one output.
+`g = mlx_checkpoint(f)` recomputes intermediates during differentiation.
+These wrappers preserve the values of `f` and share its callback and trace
+count. A callback can build and apply these wrappers, but only
+`apply(..., status=)` provides a checked exit. Errors in the unchecked
+constructors and in `mlx_vjp` or `mlx_jvp` can stop under C++ frames.
+Custom `vmap` rules are outside the Fortran interface.
+
+`mlx_stop_gradient(a)` holds `a` constant in derivatives.
+`call mlx_depends(inputs, dependencies, outputs)` returns the inputs as
+arrays that evaluate the dependencies as well. An empty input list stops.
+
+### Exporting and importing functions
+
+Use `call mlx_export_function(file, f, inputs[, shapeless, status])` to
+save the graph traced from the example inputs. By convention the file
+ends in `.mlxfn`. A shapeless trace can serve different extents with
+the same ranks and dtypes.
+
+For several signatures in one file, use
+`e = mlx_function_exporter(file, f[, shapeless])` or
+`call e%new(file, f[, shapeless, status])`. Opening the exporter
+truncates the file. Each `call e%apply(inputs[, status])` writes a trace
+before returning. A duplicate signature is refused. After an application
+fails, every copy of the exporter refuses further writes. Export to a
+new path and rename it after all traces succeed.
+
+Use `g = mlx_imported_function(file)` or `call g%new(file[, status])`
+to open the file. `call g%apply(inputs, outputs[, status])` returns an
+error when no signature matches. Callers pass the same Fortran shapes
+as before export. The file describes the graph and can be used in
+another process without the original Fortran callback.
+
+MLX 0.32.4 records each operation's device in the file. The tests cover
+imports on the same device. This version does not serialize custom
+derivative rules or checkpoints. Export graphs without those wrappers.
+The Fortran interface takes positional array lists rather than mlx-c's
+keyword dictionaries.
+
+### Compilation controls
+
+Compilation controls affect the process. `call mlx_disable_compile()` makes every function compiled from
+then on run its callback at each call (it stays so after compilation is enabled again; a function compiled
+before is not affected), `call mlx_enable_compile()` restores MLX's default, and
+`call mlx_set_compile_mode(mode)` takes a member of `MLX_COMPILE_MODES` (`%disabled`, `%no_simplify`,
+`%no_fuse`, `%enabled`); another value stops (the guard `guard_compile_mode`). `%no_simplify` and `%no_fuse`
+each switch one stage off and leave the other on; MLX reads them at a function's first trace.
+
 - **Lifetime.** `mlx_grad_function`, `mlx_function_exporter` and `mlx_imported_function` are counted handles:
   assignment shares, `kill` is idempotent, finalization releases, each is one object in `mlx_live_count()`, an
   empty one may be copied and killed anywhere and a live one only from the submitting thread; the unsupported
   forms of section 3 apply. A gradient function keeps what it needs of `f`, which may be killed first.
 - **Devices and kinds.** A transform runs where the callback's operations run. float64 derivatives exist on the
   CPU device; a derivative through an operation MLX computes in float32 there (section 5) has float32 accuracy.
-- The tests (`unit_transforms`): `mlx_value_and_grad`, `mlx_vjp` and `mlx_jvp` of a polynomial, of `exp(a x)` and
-  of `matmul(a, matmul(b, v))` against closed-form derivatives written out in real64, by the largest error
-  relative to `max(1,` a sum of magnitudes that bounds the derivative, or the derivative's own magnitude`)`, at 4
-  epsilons of the result kind on both devices (float64
-  on the CPU device for the polynomial and the chain); exactly: the order and positions of gradients, every
-  output in `values`, custom rules that are not the derivative and that show the lists and positions they
-  receive, a custom rule built inside a callback, a checkpoint by its second run of the callback,
-  `mlx_stop_gradient`, `mlx_depends`, a derivative of a derivative, the gradient function's lifecycle, the
-  failures through `status`, and the active memory and the live handles after 300 rounds of every transform; in the sub-suite `export`, a function written, read back and applied, bit for bit on exact
-  arithmetic, one trace and two, shapeless and not, the refusals through `status` (a missing file, a directory
-  that does not exist, a shape without a trace, a failing callback, an exporter after a failed trace), and the
-  compilation controls by how often the callback runs. Not tested: that `mlx_depends` evaluates its
-  dependencies, the three tracing modes against each other, an export on one device imported on the other.
+`unit_transforms` checks derivatives against closed-form double-precision
+references and checks argument order, custom rules, lifetime, and failure
+paths. Its `export` suite checks round trips for fixed-shape and shapeless
+functions, failures through `status`, and how compilation settings affect
+tracing. The `mlx_depends` coverage checks its outputs, without checking
+whether the dependencies themselves execute.
 
 ## 15. Fused layers
 
@@ -1238,22 +1405,17 @@ dimension 1 and, where there is a sequence, positions along dimension 2**; the f
   mask serves every head and batch and a (lk, lq, heads) one every batch. A mask with `causal` stops (the guard
   `guard_attention_mask`). The keys and the values may have fewer heads than the queries, a divisor of their
   number (MLX's grouped form; not tested). mlx-c's `sinks` argument is not offered.
-- **Not offered:** `mlx_fast_gated_delta_update` (the plan's decision 17): MLX's header gives its seven arrays
-  no shapes (its Python docstring gives some, which disagree with the code: question 30); they come in five
-  layouts with time along MLX's second axis, which is not this section's dimension 2, a recurrence over time
-  and two results. That was judged more than a paragraph here.
+The binding does not expose `mlx_fast_gated_delta_update`. Its recurrent
+state and array layouts need a separate Fortran contract.
+
 - **Devices and kinds.** Each runs on both devices (`force_fused` excepted). With float64 operands on the CPU
   device the results are float64 with float32 accuracy (measured with MLX 0.32.4: 1.2 to 2 float32 epsilons for
   the normalisations and the rotary embedding, 1e-8 for the attention; section 5); the cross entropy is float32.
   An optional array that is given must be live: an empty one stops (the guard `guard_optional_empty`).
-- The tests (`fast_layers` of `unit_fast`): each layer against real64 loops over Fortran subscripts on seeded
-  operands, by the largest error relative to `max(1, |reference|)`, at 4 float32 epsilons on both devices and
-  for float64 operands on the CPU: the normalisations with and without weight and bias and with both values of
-  eps; the cross entropy with int32 and int64 classes, the first and the last included; the rotary embedding in
-  every option, with an integer offset, an array of offsets per batch and a rank-0 one, given frequencies with
-  and without an array of offsets, one position, and ranks 3 to 5; the attention with the default, a given and a
-  negative scale, causal, with a boolean mask for every head and one per head and with a real mask, and MLX's
-  fused kernel demanded on the GPU for 64 features.
+The `fast_layers` suite compares the layers with double-precision Fortran
+references at four float32 epsilons, relative to `max(1, abs(reference))`.
+It exercises the optional parameters and requests the fused attention
+kernel on the GPU at 64 features.
 
 ## 16. Streams, device availability and Metal capture
 
@@ -1280,97 +1442,108 @@ dimension 1 and, where there is a sequence, positions along dimension 2**; the f
 
 ## 17. Arrays in files, and the text of a graph
 
-- **On disk the bytes are MLX's.** A Fortran (m, n) array is, to a NumPy reader, the C-order (n, m) array over
-  the same bytes: element (i, j) of the Fortran array is element [j-1, i-1] there, as in ordinary C
-  interoperability. Read back through this library it is (m, n) again.
-- `call mlx_save(file, a[, status])` writes `a`, evaluated, in NumPy's `.npy` format 1.0; `.npy` is added to a
-  name that does not end with it. `a = mlx_load(file[, status])` reads one, the name given whole. The header
-  holds the shape reversed and `'fortran_order': False`; a view that is column-contiguous (a transpose) is
-  written without a copy with `'fortran_order': True` under its own reversed shape, which NumPy and `mlx_load`
-  read as the same array, and where the order means nothing (ranks 0 and 1, and any array with at most one
-  extent above 1) MLX also writes `True`.
-- **A load is lazy.** `mlx_load`, `mlx_load_safetensors` and `mlx_load_gguf` read the header and return arrays
-  whose data are read when they are evaluated: the file must stay as it is until then (`call mlx_eval(a)` before
-  it is rewritten or deleted).
-- `call mlx_save_safetensors(file, names, arrays[, metadata, status])` writes arrays under names (a character
-  array; trailing blanks are not written) with optional metadata, pairs of strings `metadata(1, i)` and
-  `metadata(2, i)`. A name given twice is refused before anything is written (MLX would keep one of the two
-  arrays without a word). `call mlx_load_safetensors(file, names, arrays[, metadata, status])` returns the arrays
-  and their names **sorted by name** (MLX keeps them in a hash table) and the metadata sorted by the first string.
-  `call mlx_save_gguf(file, names, arrays[, status])` and `call mlx_load_gguf(file, names, arrays[, status])` do
-  the same for GGUF, without metadata (typed maps with no Fortran counterpart). A save adds `.safetensors` or
-  `.gguf` to a name that does not end with it, as MLX does.
-- **A save replaces its file only by a complete write.** The three saves first check what they can (live arrays,
-  names, metadata, the kinds of the format, below), then evaluate the arrays, then settle the destination's name
-  (the suffix added) and refuse a destination a rename could not replace as it is: a symbolic link ("save to the
-  file it names"), anything but a regular file, a file with other hard links, another user's file; and a save
-  into a directory the program cannot write fails, even over a writable file, since the sibling lives there. They then
-  create a hidden sibling, `.<name>.mlxf<pid>-<k>.tmp<suffix>` in the destination's directory (the first free k of
-  100), have MLX write it, give it the old file's permission bits (a new file has those of any file the program
-  creates) and rename it over the destination. Any failure removes the sibling and leaves the destination byte for
-  byte as it was, or absent if it was; the destination itself is never removed. The promise covers a save that
-  returns: nothing is flushed with fsync, so a crash or a power loss is not covered, and may leave the sibling.
-  Ownership, extended attributes and ACLs of the old file are not carried over (another user's file is refused for
-  that reason; the group is the directory's, as for any new file). `mlx_function_exporter` and
-  `mlx_export_function` write in place and keep their own warning (section 14).
-- **Kinds** (MLX 0.32.4). `.npy` takes every dtype, float64 on the CPU device. safetensors takes every dtype but
-  float64; GGUF takes int8, int16, int32, float16 and float32. The library refuses another kind with a status
-  before anything is written ("nothing was written"): MLX 0.32.4 itself refuses it only after opening the file,
-  which emptied a file of that name (question 31; a 99-byte safetensors file was left with 0 bytes, an 80-byte GGUF
-  file with 24).
-- **Devices.** MLX reads files on the CPU only (a load built on the GPU's stream fails its evaluation), so what
-  is read is built on the CPU's default stream whatever the default device, and is used from there by
-  operations on either device (unified memory, no copy; on a CUDA card a transfer MLX manages).
-- **Errors.** Every procedure here is checked: a file that is missing, that cannot be written or that holds
-  something else, an empty array, names that do not pair with the arrays or a name given twice return a status,
-  with the lists unallocated or the array empty, and MLX usable.
-- `call mlx_print_graph(arrays[, file, status])` writes the graph that computes the arrays as text, one line an
-  operation, to a file or to the standard output; `call mlx_export_to_dot(file, arrays[, status])` writes it in
-  Graphviz's dot language. Both show MLX's shapes, the Fortran shapes reversed.
-- The tests of replacement (`unit_io`, `test_replacement`, per device): the checkpoint's bytes unchanged after a
-  refused kind, names and metadata, a failed evaluation (one buffer beyond the GPU's maximum), a failed write and
-  a failed rename (the transaction's steps, `mlxf_save_begin` and `mlxf_save_end` of `mlxf_io`, driven one by one
-  by the tester: not part of `mlxf`), and with every temporary name taken; no destination after a failed save to a
-  new name; no temporary file left; a replacement writes the bytes of a save to a fresh name and keeps the mode
-  640; a new file's mode is that of a file the program creates; `.npy` added once to a name with spaces; a symbolic
-  link, a second hard link and a directory refused. Not tested: another user's file (it needs a second account).
-- The tests (`unit_io`): each of the eight transfer kinds at ranks 0 to 4 saved, the file read as bytes with its
-  header parsed in Fortran (kind, reversed shape, data equal to the host array's bytes in array element order),
-  loaded with its kind and Fortran shape, and written again to the same bytes; a host matrix's own bytes under
-  its reversed shape; a transposed view; safetensors and GGUF round trips with kinds, shapes and values, and
-  metadata found in the file's own text; eight names given in no order, each back with its own array; twenty
-  round trips through the three formats that leave the active memory where it was; the refusals; the sizes; the
-  two graph texts. No Python is involved.
-- **Files of earlier pins stay readable (the golden set).** `test/golden/mlx-<version>/` holds nine files this
-  library wrote at each pinned MLX, with the CPU as the default device, kept as text (`<name>.hex`, the bytes in
-  hexadecimal, 32 a line): four `.npy` files (float32 of shape (2, 3, 4) holding 1 to 24, complex64, int64 beyond
-  32 bits, booleans), a safetensors file with two arrays and two pairs of metadata, a GGUF file with the same two
-  arrays, and three function files of section 14 (one at fixed shapes, the same shapeless, one exporter of two
-  signatures). The sub-suites `golden` and `golden_functions` of `unit_io` read every directory present, on both
-  devices, through the public loaders, and hold each array's Fortran shape, dtype and every value, and each
-  function's two outputs on literal inputs bit for bit, to the values written out in the testers. The six array
-  files are also written again at the MLX running and held to the bytes of its directory: MLX 0.32.4 writes them
-  the same in every process and on either device. A function file is not (it holds addresses of the process that
-  wrote it), so it is held by what it computes. A pin move adds its directory with `mlxf_test_exec
-  golden=test/golden` and removes none; the suite fails until the directory of the MLX running exists. A file is
-  at most 16 KiB and a set at most 64 KiB.
-- **An array as text.** `call mlx_print(a[, name, unit, limit, status])` evaluates `a` and writes to `unit` (the
-  standard output by default) a header, `[name: ]<dtype> (<Fortran shape>)`, and the values as Fortran sees them:
-  rank 0 and 1 one value a line, rank 2 as rows and columns (row i is `a(i, :)`), a higher rank as its matrices
-  `(:, :, k, ...)` in array element order, each under its own label. Values are right-aligned to the widest one
-  shown and separated by one blank. At most `limit` rows, columns and matrices are written (8 by default), from
-  the first, with a line saying what was left out (`... the first 8 of 10 rows, the first 8 of 9 columns`). Every
-  dtype prints exactly: float32, float16 and bfloat16 with 9 significant digits (`ES16.8`), float64 with 17,
-  complex64 as `(re, im)`, integers in full (uint64 up to 2**64 - 1, made from int64's bits in the graph, as are
-  uint8 to uint32 from a wider signed kind and the 16-bit floats from float32), booleans as `T` and `F`; an array
-  of no element writes its header alone. It is a checked procedure: an empty or stale array, a limit below 1
-  (class argument), a unit that is not open or a failed write (class file) return a status, and an evaluation
-  that fails returns its own. It is the one procedure of the library that writes to a unit of the caller's (rule
-  `prints` lists it). The tests (`unit_io`, sub-suite `print`): the fourteen dtypes (float64 on the CPU device) at
-  ranks 0 to 4 on both devices, written to a scratch unit and compared character for character with the tester's
-  own formatting of the host values, one layout written out literally, uint64 2**63 and 2**64 - 1, an array of no
-  element, a transposed view, an array beyond the limit in each dimension under the default limit and a limit of 3,
-  and the refusals.
+### Array layout on disk
+
+A Fortran array of shape `(m, n)` has shape `(n, m)` in a NumPy reader.
+Fortran element `(i, j)` is NumPy element `[j-1, i-1]`.
+Loading through `mlxf` restores the Fortran shape.
+
+`call mlx_save(file, a[, status])` evaluates the array and writes NumPy
+format 1.0. It adds `.npy` when needed. Pass the full name to
+`a = mlx_load(file[, status])`. The header stores the reversed shape
+and normally uses `'fortran_order': False`. MLX can write a column-contiguous
+view without copying by using `True` under its reversed shape. It can
+also use `True` when the order is immaterial.
+
+### Lazy reads
+
+`mlx_load`, `mlx_load_safetensors`, and `mlx_load_gguf` read the header
+first. They read the data during evaluation. Evaluate the arrays before
+rewriting or deleting the file. The loaders build their work on the CPU
+default stream, and either device can use the result. A CUDA GPU can
+require a transfer.
+
+### Named array formats
+
+`call mlx_save_safetensors(file, names, arrays[, metadata, status])`
+writes named tensors and optional string pairs in `metadata(:, i)`.
+Trailing blanks in names are trimmed. Duplicate names are refused before
+the write. The corresponding load returns tensors sorted by name and
+metadata sorted by key. `mlx_save_gguf` and `mlx_load_gguf` use the same
+named-array interface without metadata. The saves add their format
+suffix when needed.
+
+| Format | Dtypes accepted with MLX 0.32.4 |
+| --- | --- |
+| NumPy | All, with float64 on the CPU. |
+| safetensors | All except float64. |
+| GGUF | int8, int16, int32, float16, and float32. |
+
+The library rejects an unsupported dtype before writing. Pass `status`
+to recover from invalid names, missing files, failures to write, and
+other checked errors. A failed load leaves its array empty or its lists
+unallocated.
+
+### Replacing a checkpoint
+
+The array saves validate the request and evaluate the arrays before
+replacing the destination. The destination must be a regular file
+owned by the caller, with a single link, or a new file in a writable
+directory. For a symbolic link, save to the target path.
+
+The writer creates a temporary sibling in the destination directory,
+writes the complete file, preserves the previous permission bits if
+replacing a file, then renames the sibling over the destination. A
+reported failure leaves the previous file intact and removes the
+temporary file. File metadata such as extended attributes and ACLs
+is outside the replacement guarantee. The save does not call
+`fsync`, so this is a guarantee about returned failures. A crash or
+power loss can leave a temporary sibling. For function exports, which
+write in place, see section 14.
+
+`unit_io` checks format and round-trip behavior, exact named contents,
+and replacement failures including write and rename errors.
+
+### Compatibility with older files
+
+Each `test/golden/mlx-<version>/` directory contains six array files and three
+function files as hexadecimal text, 32 bytes per line. The `golden` and
+`golden_functions` suites read every directory through the public loaders.
+They check exact Fortran shapes, dtypes, and values, and both outputs of
+each saved function on known inputs.
+
+The suite also writes the array fixtures using the current MLX. NumPy and
+GGUF writes must match the recorded bytes. For safetensors the suite
+checks exact names, shapes, dtypes, tensor bytes, and metadata. The writer
+can store tensors in a different order. Function files are judged by their
+outputs since their serialized bytes can vary by process.
+
+At a dependency pin change, add the set with
+`mlxf_test_exec golden=test/golden` and keep the earlier sets.
+A run fails if the current MLX has no golden directory. A file is limited
+to 16 KiB and a set to 64 KiB.
+
+### Printing arrays and graphs
+
+`call mlx_print(a[, name, unit, limit, status])` evaluates the array
+and prints `[name: ]<dtype> (<Fortran shape>)`. The default unit is
+standard output. Ranks 0 and 1 use one value per line. Rank 2 prints
+rows and columns, and higher ranks print labelled matrices in
+Fortran element order. `limit` defaults to eight and limits the
+displayed rows, columns, and matrices. An array with no elements
+prints only its header.
+
+Float16, bfloat16, and float32 print with nine significant digits and
+float64 with 17. Complex values print as pairs, integers in full
+including the uint64 range, and booleans as `T` or `F`. Values are
+right-aligned and separated by one blank. Invalid handles and limits
+below one return argument errors through `status`. A closed unit or
+failed write returns a file error. Evaluation failures keep their
+own error class.
+
+Use `mlx_print_graph(arrays[, file, status])` for one line of text per
+operation and `mlx_export_to_dot(file, arrays[, status])` for Graphviz.
+Both show the reversed shape used by MLX.
 
 ## 18. Distributed computing
 

@@ -1,72 +1,64 @@
-# Compile-Time Policy
+# Compile time policy
 
-mlx-fortran inherits SIMPLE's compile-time policy (SIMPLE repository,
-`doc/policies/compile_time_policy.md`, where the evidence for every rule is recorded) and XEMA's flag and
-module-directory policy (`doc/architecture_principles.md`, section 6). The library is small, so only the
-rules that apply to it are kept here; they cost nothing at run time and keep the build of a consumer such as
-SIMPLE fast.
+Keep the Fortran build small and predictable for developers and for projects that embed the library.
+The rules come from SIMPLE and XEMA. Their rationale is recorded in the
+[architecture principles](../architecture_principles.md#6-building).
 
 ## Rules
 
-- **One library target.** All library sources under `src/` compile into `mlxf`; no further targets for
-  subsets of the sources (with CMake's Make generator a dependent target waits for the whole target it
-  depends on). The test executable `mlxf_test_exec` is the one other target; it compiles the test-only
-  sources (`src/test/`, `*_tester.f90`), which the library never contains.
-- **Per-target module directories.** `mlxf_add_library` gives the library its own module directory under
-  `build/modules/`, reachable only through its build interface; the test executable has its own. No global
-  module directory: nothing imports a module it does not link, and installing the library never installs a
-  test module.
-- **Flags on one interface target, never in the cache.** Every compile option is on `mlxf_build_flags`
-  (`cmake/CompilerConfig.cmake`); nothing is written into `CMAKE_Fortran_FLAGS*` with `FORCE`, so a user or
-  an embedding project keeps its own flags.
-- **No per-file compile options** for library sources. Warnings are fixed in the code; the tree builds with
-  zero warnings in Debug and Release; `MLXF_WERROR` turns them into errors for the CI. A warning is turned off
-  only where the compiler is wrong about standard code the tree writes everywhere, in `mlxf_build_flags`, with
-  the reason beside it: `-Wno-maybe-uninitialized` in every build, and `-Wno-uninitialized` for GNU Fortran
-  before 14.3 alone (`doc/compiler_issues`, issue 7), which later compilers keep.
-- **Release is `-O3`.** The Fortran side is glue around MLX; a new global optimisation flag needs a
-  run-time benchmark that shows a gain.
-- **Lean imports.** Import with `use ..., only:` and only what the module itself needs; an import used
-  by one procedure goes into that procedure. Every module-level import is a build-order edge for every
-  module that imports this one.
-- **One re-export module.** `mlxf` is the library's public face and re-exports the public entities of
-  the `mlxf_*` modules for users. No other module re-exports, and no library module imports `mlxf`;
-  test code in `src/test/` uses it as a user would.
-- **Heavy components are allocatable.** A large derived type held inside another is an `allocatable`
-  component, allocated right before its constructor and deallocated in `kill`.
-- **Generated sources stay generated.** The `bind(c)` layer is produced at build time from the mlx-c
-  headers that are linked (from Phase 1 of the design plan); it is never edited or committed.
-- **Bounded job counts.** The compile scripts use the available processors or
-  `CMAKE_BUILD_PARALLEL_LEVEL` (`--jobs N` overrides).
+### Targets, flags, and module files
+
+- Build the library sources into one CMake target, `mlxf`. Put the test-only sources under
+  `src/test/` and the colocated `*_tester.f90` files in `mlxf_test_exec`. Splitting the library into
+  smaller targets can make CMake's Make generator wait for an entire target before starting work
+  that needs only one of its modules.
+- Give each Fortran target its own directory under `build/modules/`. Use the library's build
+  interface to make its modules available to targets that link it. Install only `mlxf.mod`.
+- Put compile options on the `mlxf_build_flags` interface target in
+  [CompilerConfig.cmake](../../cmake/CompilerConfig.cmake). Keep options off individual library
+  sources and leave the caller in control of the cached `CMAKE_Fortran_FLAGS*` values.
+- Build Debug and Release without warnings. Use `MLXF_WERROR` to enforce this in CI. Fix warnings
+  in the source. Reserve warning suppressions for compiler diagnostics that
+  misidentify valid patterns used across the project. Explain each exception
+  beside its flag. For example, GNU Fortran
+  before 14.3 misdiagnoses assignments to allocatable components, so it alone has
+  `-Wno-uninitialized`. The flags file also explains the general
+  `-Wno-maybe-uninitialized` exception.
+- Use `-O3` for Release. Require a runtime benchmark before adding a global optimization flag.
+- Generate the `bind(c)` layer from the mlx-c headers selected for the build. Change the generator
+  or its inputs when the interfaces need to change. Keep the generated files out of version control.
+- The compile scripts use the available processors by default. Set `CMAKE_BUILD_PARALLEL_LEVEL`
+  for a different default or pass `--jobs N` to override it for one build.
+
+### Imports and implementation
+
+- Use explicit `use ..., only:` imports. If a single procedure needs a name, import it there.
+  Keep module-level dependencies focused so a change to an imported module affects as little of
+  the build as possible.
+- Re-export the public Fortran API through `mlxf`. Library code imports the module that defines
+  each name. Test code uses `mlxf` when exercising the public API.
+- Put a large derived type held inside another type in an `allocatable` component. Allocate it
+  just before initializing it and deallocate it in `kill`.
+- Keep library modules and submodules to 1,000 lines. Move implementation bodies into submodules
+  grouped by concern before the parent exceeds the limit. The `size` check in
+  `scripts/check_rules.py` records exceptions in `SIZE_LEDGER`.
 
 ## Measuring
 
-Claim a compile-time gain only from a like-for-like comparison of two clean builds on one machine
-(same compiler, build type, test setting and job count), as SIMPLE's policy describes.
+Compare two clean builds on the same machine before claiming a compile-time improvement.
+Use the same compiler, build type, test setting, and job count.
 
 ## The module map of the library
 
-The library's modules, in the order the build needs them; a submodule follows its module and is no build-order
-edge for anything else, so editing an implementation recompiles only its own file. `doc/code_base_map.md` has every
-file with its description (`scripts/generate_codeoverview.py`).
+| Layer | Location and role |
+| --- | --- |
+| Generated C bindings | `build/gen/` contains the C types, one interface module per header, and the C signature classes. |
+| Definitions | `src/defs/mlxf_defs.f90` holds the shared constants and vocabulary. |
+| Runtime | `src/core/runtime/` owns errors, the handle registry, streams, devices, memory, and version reporting. |
+| Arrays | `src/core/array/` owns the handle type, evaluation, transfers, and shared call helpers. |
+| Operations | `src/core/ops/` contains the elementwise, shape, indexing, creation, sorting, and reduction wrappers. Other capability folders hold the specialized operation families. |
+| User API | `src/core/mlxf.f90` re-exports the public names. |
 
-- **Generated** (`build/gen/`): `mlxf_c_types`, one `mlxf_c_<header>` per mlx-c header, and `mlxf_c_signatures`,
-  the C signature classes of `scripts/mlxc_signatures.txt` as abstract interfaces.
-- **Definitions** (`src/defs/`): `mlxf_defs`.
-- **Runtime** (`src/core/runtime/`): `mlxf_libc`, `mlxf_error`, `mlxf_registry`, `mlxf_device`, `mlxf_stream`,
-  `mlxf_memory`, `mlxf_version`.
-- **The type** (`src/core/array/`): `mlxf_array` (the type, its lifetime, evaluation, operators and closure
-  vectors; submodules `_lifetime`, `_evaluation`, `_elementwise`, `_closure`), then `mlxf_transfer` (the data
-  movement generics; submodules `mlxf_transfer_copy`, `mlxf_transfer_borrow`) and `mlxf_calls` (the signature
-  helpers several families share; submodules `mlxf_calls_elementwise`, `_shaped`, `_checks`).
-- **Operations** (`src/core/ops/`): one module per concern, `mlxf_ops_elementwise`, `_math`, `_logic`, `_shape`
-  (its helpers in the submodule `mlxf_ops_shape_calls`), `_index`, `_reduce`, `_create`, `_sort`; `_logic` and
-  `_reduce` import `_elementwise`, `_reduce`, `_index` and `_sort` import `_shape`.
-- **Families** (`src/core/<family>/`): `mlxf_linalg`, `mlxf_linalg_matrix`, `mlxf_conv`, `mlxf_fft`,
-  `mlxf_compile`, `mlxf_export`, `mlxf_transforms`, `mlxf_random`, `mlxf_fast`, `mlxf_io`, `mlxf_distributed`; the
-  last four keep their signature helpers in a submodule `mlxf_<family>_calls`. A helper one family calls is
-  private to that family.
-- **The user module**: `mlxf`, which imports them all and is the only module installed.
-
-A library module or submodule file has at most 1,000 lines (`scripts/check_rules.py`, rule `size`, with
-`SIZE_LEDGER` for argued exceptions); a module that would grow past it moves bodies into submodules by concern.
+The parent module holds the interfaces that callers compile against. Its submodules hold
+implementation bodies, which lets callers reuse the same interface when a body changes.
+See the [generated code map](../code_base_map.md) for individual source files.
