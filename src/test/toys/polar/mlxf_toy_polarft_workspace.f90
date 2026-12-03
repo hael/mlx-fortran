@@ -212,13 +212,13 @@ type, extends(device_work) :: polarft_workspace
     logical                      :: l_prep_prof = .false.
     real(real64)                 :: prep_s(6)   = 0._real64
     type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
-    real(real32),            allocatable :: rows_host(:,:,:)
+    real(real32), allocatable    :: rows_host(:,:,:)
     type(mlx_array)              :: refs
     type(mlx_array)              :: refs_pow
     type(mlx_array)              :: refs_cross
     type(mlx_function)           :: pair_fn
     logical                      :: l_pair     = .false.
-    integer,                 allocatable :: list_refs(:)
+    integer,      allocatable    :: list_refs(:)
     type(mlx_array)              :: list_tiles
     integer                      :: pair_cap   = 0
     integer                      :: pair_grown = 0
@@ -236,9 +236,12 @@ type, extends(device_work) :: polarft_workspace
     type(mlx_array)              :: sections
     type(mlx_array)              :: memo_terms
     type(polarft_cont_device)    :: cont
+    ! the fused shift evaluation's kernels (without and with curvature), the shape each was built for, whether they
+    ! are built from a source MLX refuses (the fallback's test) and whether each failed to run
     type(mlx_custom_kernel), allocatable :: shift_kern(:)
-    integer                      :: shift_conf(3, 2) = 0
-    logical                      :: shift_refuse = .false.
+    integer :: shift_conf(3, 2) = 0
+    logical :: shift_refuse = .false.
+    logical :: shift_failed(2) = .false.
     character(len=:),        allocatable :: msg
   contains
     procedure :: new           => polarft_workspace_new

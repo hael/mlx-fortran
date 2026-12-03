@@ -77,6 +77,7 @@ type, extends(device_work) :: cartft_workspace
     type(mlx_custom_kernel)       :: cut_kern
     integer                       :: cut_conf(4) = 0
     logical                       :: cut_refuse  = .false.
+    logical                       :: cut_failed  = .false.
     character(len=:), allocatable :: msg
   contains
     procedure :: new_refs
@@ -355,20 +356,24 @@ contains
         end do
     end subroutine gather_batch
 
-    ! whether the polar cut's kernel is built from a source MLX refuses (the fallback's test); the kernel held is dropped
+    ! whether the polar cut's kernel is built from a source MLX refuses (the fallback's test); the kernel held and its
+    ! failure are dropped
     subroutine set_cut_refusal( self, refuse )
         class(cartft_workspace), intent(inout) :: self
         logical,                 intent(in)    :: refuse
         if( refuse .neqv. self%cut_refuse )then
             call self%cut_kern%kill()
-            self%cut_conf = 0
+            self%cut_conf   = 0
+            self%cut_failed = .false.
         endif
         self%cut_refuse = refuse
     end subroutine set_cut_refusal
 
     ! the polar sections of the entries by the cut kernel in one launch: inp the frames' rows (15, tile), the samples'
     ! two coordinates (ns each), refs the entries' reference slots; sd the section and its two tilt derivatives (ns, tile)
-    ! on the device; a refusal (off the GPU, a source MLX refuses) leaves status nonzero with the reason in message
+    ! on the device; a refusal (off the GPU, a source MLX refuses) leaves status nonzero with the reason in message. A
+    ! kernel that failed to run is refused again for its shape without another build: MLX keeps no failed compilation,
+    ! and each new try compiles the source again (about a second through NVRTC)
     subroutine cut_fused( self, inp, refs, sd, status )
         class(cartft_workspace), intent(inout) :: self
         type(mlx_array),         intent(in)    :: inp(3)
@@ -410,7 +415,12 @@ contains
                 self%msg = 'cartft_calc: the fused cut could not be built'
                 return
             endif
-            self%cut_conf = conf
+            self%cut_conf   = conf
+            self%cut_failed = .false.
+        endif
+        if( self%cut_failed )then
+            self%msg = 'cartft_calc: the fused cut failed to run'
+            return
         endif
         do i = 1, tile
             b(i) = int(self%bank_pos(refs(i)), int32)
@@ -426,7 +436,7 @@ contains
         if( status == 0 ) call mlx_eval(outs, status=status)
         if( status /= 0 )then
             self%msg = 'cartft_calc: the fused cut failed to run'
-            self%cut_conf = 0
+            self%cut_failed = .true.
             return
         endif
         sd(1) = outs(1)

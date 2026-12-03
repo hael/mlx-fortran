@@ -204,7 +204,8 @@ contains
         ik = merge(2, 1, rnd%want_curv)
         if( rnd%refuse .neqv. self%shift_refuse )then
             if( allocated(self%shift_kern) ) deallocate(self%shift_kern)
-            self%shift_conf = 0
+            self%shift_conf   = 0
+            self%shift_failed = .false.
             self%shift_refuse = rnd%refuse
         endif
         conf = [np, nk, tn]
@@ -234,6 +235,13 @@ contains
                 return
             endif
             self%shift_conf(:, ik) = conf
+            self%shift_failed(ik)  = .false.
+        endif
+        ! a kernel that failed to run is refused again for its shape without another build: MLX keeps no failed
+        ! compilation, and each new try compiles the source again (about a second through NVRTC)
+        if( self%shift_failed(ik) )then
+            self%msg = 'polarft_calc: the fused shift evaluation failed to run'
+            return
         endif
         idx = tile_index(rnd, t0, tn)
         ins(1)  = self%cont%refs
@@ -251,7 +259,7 @@ contains
         if( status == 0 ) call mlx_eval(outs(1), status=status)
         if( status /= 0 )then
             self%msg = 'polarft_calc: the fused shift evaluation failed to run'
-            self%shift_conf(:, ik) = 0
+            self%shift_failed(ik) = .true.
             return
         endif
         allocate(tmp(ns, tn))
