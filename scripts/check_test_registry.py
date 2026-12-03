@@ -12,7 +12,10 @@ And the guard groups agree: every `expect_aborts <group>` entry of test/CMakeLis
 registry's GUARDS table, every group of the table has such an entry, and every member of the table has its
 case() branch in run_guard (and no branch lacks a member), and every member names the device its fixture
 needs (guard_member('<name>', '<group>', 'cpu'|'gpu')). And the benchmarks agree: every name of the registry's
-BENCHES table has its case() branch in run_bench, and no branch lacks a name.
+BENCHES table has its case() branch in run_bench, and no branch lacks a name. And the parts agree: an area that
+test/CMakeLists.txt runs as several entries (set(MLXF_TEST_PARTS_<area> <name> ...)) has the blocks
+if( in_part(part, '<name>') ) of those names in its case() branch, in that order, and every row of the branch is
+inside one of them; an area without the list has no such block.
 usage: scripts/check_test_registry.py [ROOT] [--verbose]
 exit status: 0 consistent, 1 a mismatch
 """
@@ -32,6 +35,9 @@ ENTRY_DEF_RE = re.compile(r"^\s*(?:module\s+)?subroutine\s+(run_all_\w+_tests)\b
 GUARD_RE = re.compile(r"guard_member\(\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*'(?:cpu|gpu)'\s*\)", re.IGNORECASE)
 GUARD_ANY_RE = re.compile(r"guard_member\(\s*'", re.IGNORECASE)
 CMAKE_GUARD_RE = re.compile(r"expect_aborts\s+(\w+)", re.IGNORECASE)
+CMAKE_PARTS_RE = re.compile(r"set\(\s*MLXF_TEST_PARTS_(\w+)\s+([^)]*)\)", re.IGNORECASE)
+PART_RE = re.compile(r"^\s*if\s*\(\s*in_part\s*\(\s*part\s*,\s*'(\w+)'\s*\)\s*\)\s*then\b", re.IGNORECASE)
+ENDIF_RE = re.compile(r"^\s*end\s*if\b", re.IGNORECASE)
 
 
 def code(path):
@@ -57,6 +63,7 @@ def main():
     m = TABLE_RE.search("".join(reg))
     table_areas = re.findall(r"'(\w+)'", m.group(1)) if m else []
     case_areas, rows, area, guard_cases, proc, bench_cases = [], [], None, [], None, []
+    blocks, part = {}, None
     for line in reg:
         p = re.match(r"^\s*(?:end\s+)?subroutine\s+(\w+)", line, re.IGNORECASE)
         if p:
@@ -65,12 +72,21 @@ def main():
         if c and proc == "run_area":
             area = c.group(1)
             case_areas.append(area)
+            part = None
+        b = PART_RE.match(line)
+        if b and proc == "run_area":
+            part = b.group(1)
+            blocks.setdefault(area, []).append(part)
+        elif part is not None and ENDIF_RE.match(line):
+            part = None
         elif c and proc == "run_guard":
             guard_cases.append(c.group(1))
         elif c and proc == "run_bench":
             bench_cases.append(c.group(1))
         for name, entry in ROW_RE.findall(line):
             rows.append((area, name, entry.lower()))
+            if proc == "run_area" and area in blocks and part is None:
+                problems.append("row %s/%s is outside the in_part blocks of its area" % (area, name))
     guards = GUARD_RE.findall("".join(reg))
     if len(guards) != len(GUARD_ANY_RE.findall("".join(reg))):
         problems.append("a GUARDS row is not guard_member('<name>', '<group>', 'cpu'|'gpu'): every member names "
@@ -92,6 +108,11 @@ def main():
         problems.append("benchmarks differ: registry BENCHES %s, run_bench case() %s" % (sorted(benches),
                                                                                        sorted(bench_cases)))
 
+    cmake_parts = {a: n.split() for a, n in CMAKE_PARTS_RE.findall(re.sub(r"#[^\n]*", "", cmake_text))}
+    for a in sorted(set(cmake_parts) | set(blocks)):
+        if blocks.get(a, []) != cmake_parts.get(a, []):
+            problems.append("parts of area %s differ: test/CMakeLists.txt MLXF_TEST_PARTS_%s %s, registry in_part "
+                            "blocks %s" % (a, a, cmake_parts.get(a, []), blocks.get(a, [])))
     if cmake_areas != table_areas:
         problems.append("areas differ: test/CMakeLists.txt %s, registry AREAS %s" % (cmake_areas, table_areas))
     if table_areas != case_areas:

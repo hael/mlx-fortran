@@ -115,6 +115,10 @@ character(len=*), parameter :: NAMED_ONLY(10) = [character(len=32) :: 'recovery_
     &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
     &'pftc_shsrch_grad_n64_device', 'reconstructor_pcg_teams', 'hybrid_cycle_checks']
 
+! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
+! names a part of one of them, and of no other area
+character(len=*), parameter :: SPLIT_AREAS(1) = [character(len=16) :: 'kernels']
+
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips)
 type :: guard_member
@@ -173,13 +177,18 @@ type(guard_member), parameter :: GUARDS(46) = [&
 
 contains
 
-    ! runs the sub-suites of one area, or only the one named by suite (empty: all but the named-only ones)
-    subroutine run_area( area, suite, found )
-        character(len=*), intent(in)  :: area, suite
+    ! runs the sub-suites of one area, or only the one named by suite (empty: all but the named-only ones); part
+    ! runs the part of that name of an area the fast gate splits (empty: the whole area)
+    subroutine run_area( area, suite, part, found )
+        character(len=*), intent(in)  :: area, suite, part
         logical,          intent(out) :: found
         logical :: ran
         found = .true.
         ran   = .false.
+        if( len_trim(part) > 0 .and. .not. any(SPLIT_AREAS == area) )then
+            found = .false.
+            return
+        endif
         select case( trim(area) )
             case('core')
                 call run_suite('version',       run_all_version_tests,       suite, ran)
@@ -236,68 +245,91 @@ contains
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
                 call run_suite('distributed_ring', run_all_distributed_ring_tests, suite, ran)
             case('kernels')
-                call run_suite('polarft_calc', run_all_polarft_calc_tests, suite, ran)
-                call run_suite('polar_shiftmap', run_all_polar_shiftmap_tests, suite, ran)
-                call run_suite('polar_shiftmap_accuracy', run_all_polar_shiftmap_accuracy_tests, suite, ran)
-                call run_suite('eul_prob_tab', run_all_eul_prob_tab_tests, suite, ran)
-                call run_suite('polarft_tail', run_all_polarft_tail_tests, suite, ran)
-                call run_suite('oracle_projection', run_all_oracle_projection_tests, suite, ran)
-                call run_suite('oracle_polar', run_all_oracle_polar_tests, suite, ran)
-                call run_suite('oracle_neigh', run_all_oracle_neigh_tests, suite, ran)
-                ! projector: above 0.5 s in Release: the oracle's explicit matrices and DFTs for every fixture, and
-                ! the GPU's first compilation of the fused gather
-                call run_suite('projector', run_all_projector_tests, suite, ran)
-                call run_suite('projector_chain', run_all_projector_chain_tests, suite, ran)
-                call run_suite('pcg_solver', run_all_pcg_solver_tests, suite, ran)
-                ! reconstructor_pcg: above 0.5 s in Release: the oracle's explicit matrices of 512 unknowns per seed,
-                ! the operator's 512 columns on each device, and the fixed solves of every iterate up to the stop
-                call run_suite('reconstructor_pcg', run_all_reconstructor_pcg_tests, suite, ran)
-                call run_suite('reconstructor_pcg_n32', run_all_reconstructor_pcg_n32_tests, suite, ran)
-                call run_suite('reconstructor_pcg_teams', run_all_reconstructor_pcg_teams_tests, suite, ran)
-                ! hybrid_cycle: above 0.5 s in Release: the tiny chain's two iterations on both routes beside their
-                ! plain compositions, the fixture made several times, and the packed accumulators' solves
-                call run_suite('hybrid_cycle', run_all_hybrid_cycle_tests, suite, ran)
-                call run_suite('hybrid_cycle_checks', run_all_hybrid_cycle_checks_tests, suite, ran)
-                call run_suite('seam', run_all_seam_tests, suite, ran)
-                call run_suite('polarft_host', run_all_polarft_host_tests, suite, ran)
-                call run_suite('eul_prob_tab_neigh', run_all_eul_prob_tab_neigh_tests, suite, ran)
-                call run_suite('oracle_pose', run_all_oracle_pose_tests, suite, ran)
-                call run_suite('cartft_calc', run_all_cartft_calc_tests, suite, ran)
-                call run_suite('cartft_calc_n64', run_all_cartft_calc_n64_tests, suite, ran)
-                ! cartft_pose_opt: above 0.5 s in Release: the oracle's references and its double-precision reference
-                ! solves (the recovery starts' selection, the noisy fixture's solves) for three seeds and two objectives
-                call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
-                call run_suite('oracle_gridding', run_all_oracle_gridding_tests, suite, ran)
-                call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
-                ! reconstructor_n16: above 0.5 s in Release: three seeds of 64 planes with their copies on each device and
-                ! form, the oracle's references, and the adjoint's explicit rows at n = 16
-                call run_suite('reconstructor_n16', run_all_reconstructor_n16_tests, suite, ran)
-                call run_suite('reconstructor_host', run_all_reconstructor_host_tests, suite, ran)
-                ! polarft_objfun: above 0.5 s in Release: the oracle's direct sums in double precision of every rotation
-                ! of 1,760 pairs for three seeds and two objectives
-                call run_suite('polarft_objfun', run_all_polarft_objfun_tests, suite, ran)
-                ! strategy3D: above 0.5 s in Release: the same oracle tables for gate D, and every reduction, peak
-                ! count and team of the classic strategies on three seeds and two objectives
-                call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
-                call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
-                call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
-                call run_suite('polarft_cont_device', run_all_polarft_cont_device_tests, suite, ran)
-                call run_suite('polarft_cont_fused', run_all_polarft_cont_fused_tests, suite, ran)
-                call run_suite('pftc_shsrch_grad', run_all_pftc_shsrch_grad_tests, suite, ran)
-                call run_suite('pftc_shsrch_grad_device', run_all_pftc_shsrch_grad_device_tests, suite, ran)
-                call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
-                call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
-                call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
+                ! the fast gate runs the area as three processes, part=table, recon and pose (test/CMakeLists.txt), one
+                ! a family of rows; each family keeps its rows' order. A process each, since on a CUDA card every
+                ! process compiles its custom kernels again (the three took about 39, 42 and 32 s there)
+                ! the polar table of the discrete search: scoring, shift maps, the table drivers and their neighbour
+                ! lists, the objectives and the classic strategies
+                if( in_part(part, 'table') )then
+                    call run_suite('polarft_calc', run_all_polarft_calc_tests, suite, ran)
+                    call run_suite('polar_shiftmap', run_all_polar_shiftmap_tests, suite, ran)
+                    call run_suite('polar_shiftmap_accuracy', run_all_polar_shiftmap_accuracy_tests, suite, ran)
+                    call run_suite('eul_prob_tab', run_all_eul_prob_tab_tests, suite, ran)
+                    call run_suite('polarft_tail', run_all_polarft_tail_tests, suite, ran)
+                    call run_suite('oracle_polar', run_all_oracle_polar_tests, suite, ran)
+                    call run_suite('oracle_neigh', run_all_oracle_neigh_tests, suite, ran)
+                    call run_suite('polarft_host', run_all_polarft_host_tests, suite, ran)
+                    call run_suite('eul_prob_tab_neigh', run_all_eul_prob_tab_neigh_tests, suite, ran)
+                    ! polarft_objfun: above 0.5 s in Release: the oracle's direct sums in double precision of every
+                    ! rotation of 1,760 pairs for three seeds and two objectives
+                    call run_suite('polarft_objfun', run_all_polarft_objfun_tests, suite, ran)
+                    ! strategy3D: above 0.5 s in Release: the same oracle tables for gate D, and every reduction, peak
+                    ! count and team of the classic strategies on three seeds and two objectives
+                    call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
+                endif
+                ! projection and reconstruction: the projector, the PCG engine and reconstructor, the gridding
+                ! reconstructor; and the seam, the toys' shared device state
+                if( in_part(part, 'recon') )then
+                    call run_suite('oracle_projection', run_all_oracle_projection_tests, suite, ran)
+                    ! projector: above 0.5 s in Release: the oracle's explicit matrices and DFTs for every fixture, and
+                    ! the GPU's first compilation of the fused gather
+                    call run_suite('projector', run_all_projector_tests, suite, ran)
+                    call run_suite('projector_chain', run_all_projector_chain_tests, suite, ran)
+                    call run_suite('pcg_solver', run_all_pcg_solver_tests, suite, ran)
+                    ! reconstructor_pcg: above 0.5 s in Release: the oracle's explicit matrices of 512 unknowns per
+                    ! seed, the operator's 512 columns on each device, and the fixed solves of every iterate up to the
+                    ! stop
+                    call run_suite('reconstructor_pcg', run_all_reconstructor_pcg_tests, suite, ran)
+                    call run_suite('reconstructor_pcg_n32', run_all_reconstructor_pcg_n32_tests, suite, ran)
+                    call run_suite('reconstructor_pcg_teams', run_all_reconstructor_pcg_teams_tests, suite, ran)
+                    ! hybrid_cycle: above 0.5 s in Release: the tiny chain's two iterations on both routes beside their
+                    ! plain compositions, the fixture made several times, and the packed accumulators' solves
+                    call run_suite('hybrid_cycle', run_all_hybrid_cycle_tests, suite, ran)
+                    call run_suite('hybrid_cycle_checks', run_all_hybrid_cycle_checks_tests, suite, ran)
+                    call run_suite('seam', run_all_seam_tests, suite, ran)
+                    call run_suite('oracle_gridding', run_all_oracle_gridding_tests, suite, ran)
+                    call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
+                    ! reconstructor_n16: above 0.5 s in Release: three seeds of 64 planes with their copies on each
+                    ! device and form, the oracle's references, and the adjoint's explicit rows at n = 16
+                    call run_suite('reconstructor_n16', run_all_reconstructor_n16_tests, suite, ran)
+                    call run_suite('reconstructor_host', run_all_reconstructor_host_tests, suite, ran)
+                endif
+                ! continuous pose refinement: the Cartesian calculator and pose optimizer, the polar continuous
+                ! calculator and its searches
+                if( in_part(part, 'pose') )then
+                    call run_suite('oracle_pose', run_all_oracle_pose_tests, suite, ran)
+                    call run_suite('cartft_calc', run_all_cartft_calc_tests, suite, ran)
+                    call run_suite('cartft_calc_n64', run_all_cartft_calc_n64_tests, suite, ran)
+                    ! cartft_pose_opt: above 0.5 s in Release: the oracle's references and its double-precision
+                    ! reference solves (the recovery starts' selection, the noisy fixture's solves) for three seeds and
+                    ! two objectives
+                    call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
+                    call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
+                    call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
+                    call run_suite('polarft_cont_device', run_all_polarft_cont_device_tests, suite, ran)
+                    call run_suite('polarft_cont_fused', run_all_polarft_cont_fused_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad', run_all_pftc_shsrch_grad_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad_device', run_all_pftc_shsrch_grad_device_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
+                endif
             case default
                 found = .false.
                 return
         end select
-        if( len_trim(suite) > 0 .and. .not. ran ) found = .false.
+        if( (len_trim(suite) > 0 .or. len_trim(part) > 0) .and. .not. ran ) found = .false.
     end subroutine run_area
+
+    ! whether the rows of the part named name run: all of them when no part is asked for (empty)
+    logical function in_part( part, name )
+        character(len=*), intent(in) :: part, name
+        in_part = len_trim(part) == 0 .or. trim(part) == name
+    end function in_part
 
     subroutine list_areas
         integer :: i
-        write(*,'(A)') 'mlxf_test_exec test=<name> [suite=<sub-suite>] [device=cpu|gpu|all]; tests:'
+        write(*,'(A)') 'mlxf_test_exec test=<name> [suite=<sub-suite>] [part=<name>] [device=cpu|gpu|all]; tests:'
         do i = 1, size(AREAS)
             write(*,'(A)') '    unit_'//trim(AREAS(i))
         end do

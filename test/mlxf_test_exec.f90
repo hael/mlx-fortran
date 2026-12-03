@@ -1,4 +1,4 @@
-!@descr: the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=, golden=
+!@descr: the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [part=] [device=] [records=], expect_abort(s), guard=, golden=
 ! Exits with status 1 when an assertion or a guard member fails, 2 on a usage error. expect_aborts <group> runs
 ! every member of a guard group in its own child process (guard=<member>) and accepts only the library's
 ! hard-error status; expect_abort <member> does the same for one member. golden=<dir> writes the golden files of
@@ -11,13 +11,14 @@ use mlxf_export_tester, only: write_golden_functions
 use mlxf_test_registry, only: run_area, list_areas, run_guard, guard_members, guard_need, run_bench
 use mlxf_test_utils,    only: report_summary, gpu_present, cpu_only_mlx
 implicit none
-character(len=256) :: arg, test, suite, guard, golden
+character(len=256) :: arg, test, suite, guard, golden, part
 integer            :: i
 logical            :: found, failed
 test  = ''
 suite = ''
 guard = ''
 golden = ''
+part   = ''
 if( command_argument_count() == 2 )then
     call get_command_argument(1, arg)
     if( trim(arg) == 'expect_aborts' .or. trim(arg) == 'expect_abort' )then
@@ -45,6 +46,8 @@ do i = 1, command_argument_count()
         guard = arg(7:)
     else if( index(arg, 'golden=') == 1 )then
         golden = arg(8:)
+    else if( index(arg, 'part=') == 1 .and. index(test, 'bench_') /= 1 )then
+        part = arg(6:)
     else if( index(arg, 'device=') /= 1 .and. index(arg, 'records=') /= 1 .and. index(test, 'bench_') /= 1 )then
         write(*,'(A)') 'mlxf_test_exec: unknown argument '//trim(arg)
         call list_areas
@@ -84,9 +87,9 @@ if( index(test, 'unit_') /= 1 )then
     call list_areas
     error stop 2
 endif
-call run_area(test(6:), suite, found)
+call run_area(test(6:), suite, part, found)
 if( .not. found )then
-    write(*,'(A)') 'mlxf_test_exec: no test '//trim(test)//' with suite "'//trim(suite)//'"'
+    write(*,'(A)') 'mlxf_test_exec: no test '//trim(test)//' with suite "'//trim(suite)//'" and part "'//trim(part)//'"'
     call list_areas
     error stop 2
 endif

@@ -220,10 +220,24 @@ endfunction()
 #   oracles, on both
 #   devices; its own process keeps the workspace's lifecycle checks (live count and active memory back to warm
 #   values) apart from other areas. Above 0.5 s in Release: the oracles' direct sums over every rotation and
-#   cell, and the GPU's first compilation of its kernels.
+#   cell, and the GPU's first compilation of its kernels. Three entries, one a family of the registry's rows
+#   (the owner's decision of 2026-12-01, budget 13 to 15): unit_kernels_table, the polar table of the discrete
+#   search; unit_kernels_recon, projection and reconstruction (and the toys' seam); unit_kernels_pose, continuous
+#   pose refinement. One process for the area took 94 s of the gate on a CUDA card, where NVRTC compiles each
+#   custom kernel in every process (about 1.3 s each) and MLX keeps no disk cache of them; each part still keeps
+#   its lifecycle checks apart from other areas. test=unit_kernels without part= runs them all.
 set(MLXF_TEST_AREAS core array ops linalg fft compile transforms fast random io distributed kernels)
+# the areas the gate runs as several processes, and their parts (the registry's in_part blocks, in order)
+set(MLXF_TEST_PARTS_kernels table recon pose)
 foreach(_area IN LISTS MLXF_TEST_AREAS)
-    mlxf_add_test(unit_${_area} fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area})
+    if(DEFINED MLXF_TEST_PARTS_${_area})
+        foreach(_part IN LISTS MLXF_TEST_PARTS_${_area})
+            mlxf_add_test(unit_${_area}_${_part} fast 600
+                COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area} part=${_part})
+        endforeach()
+    else()
+        mlxf_add_test(unit_${_area} fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area})
+    endif()
 endforeach()
 
 # ---- guard groups: stops that are the contract, each member in a child (expect_aborts) ----------------
@@ -242,7 +256,7 @@ endforeach()
 mlxf_add_test(object_contracts fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> expect_aborts object_contracts)
 
 # ---- the budget ----------------------------------------------------------------------------------
-set(MLXF_CTEST_BUDGET 13)
+set(MLXF_CTEST_BUDGET 15)
 get_property(_mlxf_tests DIRECTORY PROPERTY TESTS)
 list(LENGTH _mlxf_tests _mlxf_ntests)
 if(NOT _mlxf_ntests EQUAL MLXF_CTEST_BUDGET)

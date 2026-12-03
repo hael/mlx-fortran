@@ -15,6 +15,7 @@ in CMake).
 build/test/mlxf_test_exec test=list
 build/test/mlxf_test_exec test=unit_ops
 build/test/mlxf_test_exec test=unit_kernels suite=cartft_calc device=all
+build/test/mlxf_test_exec test=unit_kernels part=pose
 scripts/run_fast_gate.sh build
 ```
 
@@ -42,8 +43,9 @@ CTest sets `OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4`,
 load its compiled CPU kernels even when `/tmp` is mounted `noexec`. Each CTest entry
 has its own working directory.
 
-The budget is **13 CTest entries**. There are 12 `unit_<area>` suites and one
-`object_contracts` guard group. Add assertions to an existing area when possible.
+The budget is **15 CTest entries**. There are 11 `unit_<area>` suites, the `kernels`
+area split into three parts, and one `object_contracts` guard group. Add assertions to
+an existing area when possible.
 CMake checks the process count against `MLXF_CTEST_BUDGET`. Any increase needs a
 maintainer decision or a plan that names the new entry, recorded in project history.
 The [CTest registrations](../../test/CMakeLists.txt) explain what each process isolates.
@@ -208,6 +210,20 @@ area needs an entry in `AREAS`, a dispatch branch, and an entry in
 `MLXF_TEST_AREAS` in `test/CMakeLists.txt`. Both a new area and a new guard
 group need a justified budget increase. `scripts/check_test_registry.py`
 checks the registration.
+
+The `kernels` area runs as three CTest entries, one per family of rows, because a CUDA
+build compiles every custom kernel again in each process. Register a `kernels` sub-suite
+in the `in_part` block of its family:
+
+| Part | CTest entry | Family |
+| --- | --- | --- |
+| `table` | `unit_kernels_table` | The polar table of the discrete search. |
+| `recon` | `unit_kernels_recon` | Projection, reconstruction, the toys' seam and the hybrid chain. |
+| `pose` | `unit_kernels_pose` | Continuous pose refinement. |
+
+`MLXF_TEST_PARTS_kernels` in `test/CMakeLists.txt` lists the parts, and
+`scripts/check_test_registry.py` checks that the blocks match it. Run one part with
+`part=<name>`; `test=unit_kernels` without `part=` runs the whole area.
 
 Fast checks are self-contained. They need no network, user files, or particular
 machine load or core count. By default they run in one thread in the area's

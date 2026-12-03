@@ -14,7 +14,7 @@ were adopted and why. What is checked is checked by a script, so a change that b
   build and install (a failed gate installs nothing); `./recompile.sh` rebuilds incrementally. Pass
   CMake's options as arguments, `./compile_clean.sh -DMLXF_WERROR=ON -DFORTLS=OFF`, to build as the CI does. Zero
   warnings in both.
-- The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`, thirteen
+- The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`, fifteen
   entries under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
 - `scripts/check_install.sh BUILD` installs a build and compiles and runs the consumer and the examples of
   `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project.
