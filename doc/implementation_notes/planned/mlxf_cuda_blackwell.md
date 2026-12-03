@@ -727,12 +727,56 @@ recommended, open to his read.
      CPU seconds and CPU-over-GPU ratios of these three workflows are taken again once on a base that holds Part
      B. Nothing else waits: `match`, `insert`, the polar continuous workflows, the cost of a byte across the bus,
      the parts sharing one card and every comparison of two GPU forms do not meet the planner. The connected
-     hybrid chain stays a later visit's.
+     hybrid chain is decision 28.
+
+28. **The connected chain on the card, and the two ceilings read there** (added 2026-12-03 in the M5 session;
+    Hans: "I am not sure we should be optimizing based on the old M2. What about the Blackwell? That is more
+    important than the M2", then "Yes, amend"; [the hybrid plan](mlxf_hybrid_workflow_batch.md)'s decision 38
+    puts this host in the M2's place for its bars). Section 4 called the chain's run on the card "the next
+    visit's first item"; Part B built the chain and it is on `main`. **It has never run on a card.**
+    - *When.* After decision 27's items (a) to (f), which are its correctness (the version check, the fused pose
+      kernel's CUDA source, both gates), and before decision 21's (c): it is the first of the visit's timings,
+      because the M5 session waits for its tables to say what the hybrid batch's Part C builds. The order is the
+      controller's and open to Hans's read.
+    - *The command,* in a checkout whose `HEAD` holds this decision and has no uncommitted change to a tracked
+      file (the kit builds its final executable from an export of `HEAD` and refuses otherwise: run it before the
+      visit's first edit, or after Hans has committed on `cuda-blackwell-2`):
+      `scripts/hybrid_phase3/run_half.sh out=$HOME/mlxf_evidence/cuda_blackwell/<date>/hybrid_phase3 nthr=8
+      nparts=6`. That is decision 17's setting: the parts' phase as six parts of eight threads, the chain as one
+      process of 48 and of 8 (`one=8`, the allocation the M5's table shares). The standalone `pcg` bracket runs at
+      one process of 48 here, not decision 17's 8: it is read as a bracket (base against final, estimate against
+      measure), not as a reference setting.
+    - *What it does first.* It builds two Release executables from exports, the base `871e045` and `HEAD`, against
+      the checkout's `.deps/install-cuda`, then runs `unit_kernels suite=hybrid_cycle` and `bench_workflow
+      suite=hybrid mode=agree size=small` before anything is timed. These are the chain's first checks on CUDA: a
+      failure is classified as this plan classifies one (a float32 floor, a kernel form, a defect), goes into the
+      report's findings for the M5, and ends the item; no tolerance moves at the visit.
+    - *The forms.* The chain takes the forms the standalone workflows take: the fused gather and the fused pose
+      evaluation where their sources build, the graph forms otherwise, the matching's dense table with its tail
+      kernel. Every record names them in its `route` lines; the report quotes those lines, since a pass in a graph
+      form and one in a fused form are not the same measurement.
+    - *The card's memory.* On the M5 a part of the hybrid parts' phase at `bench` held 25 GB, of it MLX's cache
+      17.5 GB. `scripts/run_parts.sh` refuses a split the card cannot hold and records it `not_run` with its
+      reason. Where six parts are refused, the parts' phase is run again at the largest of 4, 3, 2 and 1 parts
+      the guard lets through (`scripts/hybrid_phase3/step_parts.sh` with that `nparts=`), and the report says
+      which; no size is made smaller.
+    - *What comes back.* `PHASE3_TABLES.txt` from `out`, whole, beside the visit's report. The report gives from
+      it: the connected pass on the CPU route and with the card at one process of 48 and of 8, at 2 and 5 PCG
+      iterations; the hybrid pass's stages ranked; the two ceilings `tables.sh` prints (the PCG's assembly and
+      the reference preparation); the parts' phase; the three standalone workflows under estimated and measured
+      plans. Nothing is ruled at the visit: the hybrid plan's decision 38 reads the ceilings in the M5 session.
+    - *Time box.* The M5 took 87 minutes for the matrix and six more for the profile; four hours here (*guessed*).
+      At the box the step in flight ends, `tables.sh` is run on what there is, and the report names the steps not
+      run.
+    - *Not tested.* The kit's Linux lines (the machine and the card's state, `sha256sum`, the CUDA prefix) were
+      written on the M5 and their commands tried on a Linux host without a card; `nvidia-smi`'s lines have not
+      run anywhere. A line of the kit that fails on the host is repaired there in the kit, and the repair is in
+      the report's list "To check on a Mac".
 
 Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
 5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; each item of
-decision 27 run with its result, or named as not reached; the report, opening with its findings for the M5 and
-holding its list "To check on a Mac".
+decision 27 run with its result, or named as not reached; decision 28's tables brought back, or the step it
+stopped at; the report, opening with its findings for the M5 and holding its list "To check on a Mac".
 
 File table, added for the second visit: `scripts/cuda_session.sh` (the threads a part, decision 19's steps);
 `scripts/run_parts.sh` and `scripts/run_workflow.sh` (what decision 22's checks on the card ask for);
@@ -740,7 +784,8 @@ File table, added for the second visit: `scripts/cuda_session.sh` (the threads a
 ledger entry when MLX is fixed; a line added only with a new numbered question and Hans's word);
 `src/test/toys/cartft/` and
 `src/test/toys/projector/` (the CUDA sources and diagnostics of decision 21 (a) and (b), as the existing row for
-`src/test/toys/` allows); `benchmarks/<label>_<MonDD_YY>.md` (decision 24);
+`src/test/toys/` allows); `scripts/hybrid_phase3/` and `scripts/hybrid_phase0/timed.sh` (a line of the kit that
+fails on the host, decision 28); `benchmarks/<label>_<MonDD_YY>.md` (decision 24);
 `doc/implementation_notes/completed/mlxf_cuda_blackwell_report_2.md` (new).
 
 ## Appendix: the two geometry files

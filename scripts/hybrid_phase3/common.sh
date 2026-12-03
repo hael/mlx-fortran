@@ -1,6 +1,7 @@
 # common.sh: sourced by this directory's scripts with their own arguments, which are the machine's setting:
 #   out=<dir>    the directory for the sources, builds, executables and records (outside the repository), required
-#   nthr=<n>     threads per part, required (8 on the M2, 10 on the M5);   nparts=<n>   parts, default 3
+#   nthr=<n>     threads per part, required (10 on the M5, 8 on the M2 and on a Linux host with hyperthreads)
+#   nparts=<n>   parts, default 3 (6 on the Blackwell host, whose setting is six of eight)
 #   one=<n>      the chain's second process size, default 8 (the common allocation of both machines)
 # The chain and pcg run as one process of nparts x nthr threads (run_workflow.sh does that itself) and the chain
 # also as one process of `one`; reproject, pose and the chain's parts' phase as nparts of nthr.

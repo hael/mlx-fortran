@@ -10,9 +10,13 @@ FINAL_COMMIT=$(git -C "$R" rev-parse HEAD)
 # checkout must have nothing uncommitted, or the export would not be what is checked out
 [ "$FINAL_COMMIT" != "$BASE_COMMIT" ] || { echo "build_exes: refused: HEAD is the base commit; commit the chain first" >&2; exit 2; }
 [ -z "$(git -C "$R" status --porcelain --untracked-files=no)" ] || { echo "build_exes: refused: the checkout has uncommitted changes" >&2; exit 2; }
-# an export has no .deps: the checkout's own mlx-c, when it has one, is named to CMake
+# an export has no .deps: the checkout's own mlx-c, when it has one, is named to CMake (the Metal prefix, or on a
+# host with a card the CUDA one)
 DEPS=()
-if [ -d "$R/.deps/install" ]; then DEPS=("-DMLXC_ROOT=$R/.deps/install"); fi
+if [ -d "$R/.deps/install" ]; then DEPS=("-DMLXC_ROOT=$R/.deps/install")
+elif [ -d "$R/.deps/install-cuda" ]; then DEPS=("-DMLXC_ROOT=$R/.deps/install-cuda"); fi
+# SHA-256 of a file: macOS has shasum, a Linux host may have sha256sum alone
+if command -v sha256sum > /dev/null 2>&1; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
 source "$R/scripts/mlxf_build_jobs.sh" || exit $?
 JOBS=$(mlxf_build_jobs "") || exit $?
 mkdir -p "$K/logs" "$K/base" "$K/final"
@@ -34,5 +38,5 @@ build final "$FINAL_COMMIT" "$F" || { echo "final build failed, rc=$? ($K/logs/b
     || { echo "the final executable's hybrid_cycle checks failed ($K/logs/check_hybrid_cycle.log)"; exit 1; }
 "$F" test=bench_workflow suite=hybrid mode=agree size=small nthr="$NT" > "$K/logs/check_agree_hybrid.log" 2>&1 \
     || { echo "the final executable's agreement of the chain failed ($K/logs/check_agree_hybrid.log)"; exit 1; }
-( cd "$K" && { echo "base $BASE_COMMIT"; echo "final $FINAL_COMMIT"; shasum -a 256 base/mlxf_test_exec_release \
+( cd "$K" && { echo "base $BASE_COMMIT"; echo "final $FINAL_COMMIT"; "${SHA[@]}" base/mlxf_test_exec_release \
     final/mlxf_test_exec_release; } > SHA256SUMS.exes )

@@ -5,10 +5,12 @@ Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part 
 rules); the M2's half of Phase 0 ran the same evening, and Hans ruled the hold that night ("As recommended": decisions 21 to 23 of section 3).
 **Part B (Phase 3) is done on the M5** (run `mlxf_hybrid_b`, 2026-12-02 21:51 to 2026-12-03 00:49, base `871e045`:
 [its report](../completed/mlxf_hybrid_workflow_batch_b_report.md), whose section "For the launch of Part C" ranks
-the connected pass's stages and gives decisions 24 to 28 as found; rebuilt at the read). On the M5 decision 18's
-ceilings are 1.047 for P1 and 1.034 for P2, both under the 1.05 bar; the M2's half of Phase 3
-(`scripts/hybrid_phase3/run_half.sh out=<dir> nthr=8`, from the commit that holds Part B) decides them, and with
-them what Part C builds. Phases 1, 2 and 4 have not started. Hans requested this next-batch
+the connected pass's stages and gives decisions 24 to 28 as found; rebuilt at the read; committed in the commit
+"Hybrid batch Part B"). On the M5 decision 18's ceilings are 1.047 for P1 and 1.034 for P2, both under the 1.05
+bar. **The second machine of the bars is the Blackwell host, not the M2** (decision 38, Hans, 2026-12-03): the
+chain's half of Phase 3 runs on the card at the Blackwell plan's second visit
+(`scripts/hybrid_phase3/run_half.sh out=<dir> nthr=8 nparts=6`), and its ceilings, with the M5's, say what Part C
+builds. Phases 1, 2 and 4 have not started. Hans requested this next-batch
 plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
 progress record.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
@@ -394,6 +396,40 @@ them differs from an earlier decision or from a phase's text, it stands.
     sums reduced in thread order, so its bytes depend on the team; the toy keeps its serial order as a declared
     difference (the catch-up's decision 5). P1 remains an order-preserving assembly whose bytes do not depend
     on the team, and Part C's report says what of it SIMPLE could take.
+38. **The second machine of the bars is the Blackwell host, not the M2** (Hans, 2026-12-03, after Part B's read:
+    "I am not sure we should be optimizing based on the old M2. What about the Blackwell? That is more important
+    than the M2"; then "Yes, amend"). Amends decisions 18 and 23 where they say "the machine where it is larger"
+    and "both machines", decision 15's trigger of Part C, and the phases' exits that name the M2.
+    - **Built.** An optimization phase is built when its ceiling on the connected hybrid pass at `bench` is at
+      least 1.05 on the M5 or on the Blackwell host. The ceiling is read from the chain's parts profile
+      (`scripts/hybrid_phase3/step_profile.sh`; `tables.sh` prints both ceilings), on the card at the second
+      visit of [the Blackwell plan](mlxf_cuda_blackwell.md) (its decision 28). The M2's ceiling builds nothing.
+    - **Kept.** A candidate is kept when the complete operation it serves takes at least 10 % less time, the gain
+      above twice that operation's A/A spread, on the machine whose ceiling called for the phase, and no stage of
+      the connected pass is slower beyond its spread on the other of the two. Both are measured in a bracket
+      (decision 23). The 1.30 for a second code path stands. *The controller's reading of "in the M2's place",
+      open to Hans's read:* decision 18 asked the gain of both machines; here the machine that did not call for
+      the phase must only not lose, since a host-side gain on an x86 host need not show on the M5, and the other
+      way round. Changes go into the common path and are validated on both backends
+      ([the backend policy](../../policies/backend_consistency_policy.md)); the bar authorizes no fork.
+    - **The M2.** It runs the gates: a second Apple GPU, compiler and FFTW installation, which found two defects
+      on 2026-12-02. Its half of Phase 3 is optional and judges nothing; where it is run its tables are kept.
+      Phase 1's team checks run at the M5's teams and at the Blackwell host's (2, 4, 8 and its one process).
+    - **Where the bars stand on 2026-12-03.** On the M5, P1 is 1.047 and P2 1.034 (Part B's report): neither is
+      called for there. Part C therefore waits for the card's profile. If both are under 1.05 there too, Phases 1
+      and 2 end with the Progress entry "measured out" and no source edit, and Part C is Phase 4 alone. A stage
+      the card's profile ranks above both (decision 15) is reported, as the host insertion is on the M5, and is
+      Hans's to propose.
+    - **Why.** CPU-only machines and the new Macs come first, NVIDIA second (Hans, 2026-11-28); the M2 is
+      neither, and the one thing its half could change is to lift P1 over the bar because its cores are slower
+      (`end_accum` 0.157 s against the M5's 0.106 with the GPU, Part A). On a card the GPU's stages are another
+      share of the pass, the host is x86 and bytes cross a bus: its ranking is not known, and it is the second
+      opinion production needs.
+    - **What the kit lacked.** Part B's `scripts/hybrid_phase3/` ran the chain, the parts' phase and the brackets
+      but not the parts profile the ceilings are read from (the run made the M5's with a tool of its own), and it
+      recorded the machine with macOS's commands. Added in the M5 session on 2026-12-03: `step_profile.sh` in the
+      half, the ceilings in `tables.sh`, Linux's machine and card state in `timed.sh` and `tables.sh`, the CUDA
+      prefix and `sha256sum` in `build_exes.sh`. Tested on the M5 (below, Progress); never run on a card.
 
 ## 4. Implementation phases and exits
 
@@ -1251,3 +1287,21 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
     preparation, 1.034) touches: on the M5 both are under the 1.05 bar, P1 narrowly, and the M2 decides it. Measured
     FFTW plans help the CPU `pcg` by 7 % and nothing else. The `reproject` CPU pass's two states are an effect of
     the process's environment and memory layout, not of the code.
+- **2026-12-03, Part B fetched, rebuilt and committed; decision 38 and the kit's additions** (M5 session). The
+  run ended `DONE` at 00:49 with no stop. Rebuilt from scratch at the read on `bf8eb83` and on the M2's `97d9eb5`
+  (the diff applies to both unchanged): Debug and Release with warnings as errors, 0 warnings, the fast gate 13 of
+  13 in each, `unit_kernels` 7,897 (7,900 on `97d9eb5`), the named-only suites, the agreement modes under both
+  plans, the refusals, the formatters, the off-state and install checks; against a CPU-only MLX the gate passes
+  and `mode=hybrid` is refused with exit 2 (the case the run could not do). Committed on Hans's "Commit it" (the
+  commit "Hybrid batch Part B"; [the history](../../history/2026-12.md) has the read in full).
+  Then Hans: the Blackwell matters more than the M2 (decision 38, "Yes, amend"). **The kit as Part B delivered it
+  could not have decided the ceilings on any second machine:** it had no parts profile (the run made the M5's with
+  a tool of its own under its scratch directory), which the read did not notice. Added here: `step_profile.sh`
+  (the chain at `bench`, one process of nparts x nthr, both modes, `profile=parts`, as the run's tool ran it), the
+  two ceilings in `tables.sh`, Linux's lines in `timed.sh`, `tables.sh` and `build_exes.sh`. **Tested on the M5**
+  with the Release executable of `97d9eb5` plus Part B placed in `out` by hand: both invocations return 0 and the
+  table gives the hybrid pass's ceilings as 1.048 (the PCG's assembly) and 1.033 (the reference preparation),
+  against the run's 1.047 and 1.034; the pass itself was 5.93 s against the run's 5.57 (the session was editing
+  beside it: a test of the kit, not a measurement). The Linux commands of the machine's lines were tried on
+  dell2, which has no card; `build_exes.sh` was not run again, and nothing of the kit has run on a card. The
+  static gate passes.
