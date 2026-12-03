@@ -88,11 +88,13 @@ contains
     ! the tiny fixture: made twice, the same bits; persistent identifiers 1..n, halves alternating (even first),
     ! every form finite, the Cartesian form's Nyquist lines zero, the CTF at the polar samples the CTF of the shell
     subroutine test_fixture
-        type(hybrid_fixture) :: a, b
+        ! one array, not two scalars: GNU Fortran 15.3 at -O3 reports two scalars' default initialization as a use
+        ! of uninitialized bounds once judge_fixture is inlined
+        type(hybrid_fixture) :: fx(2)
         write(*,'(a)') 'test_fixture'
-        call hybrid_fixture_make(HYBRID_TINY, a)
-        call hybrid_fixture_make(HYBRID_TINY, b)
-        call judge_fixture(a, b)
+        call hybrid_fixture_make(HYBRID_TINY, fx(1))
+        call hybrid_fixture_make(HYBRID_TINY, fx(2))
+        call judge_fixture(fx(1), fx(2))
     end subroutine test_fixture
 
     subroutine judge_fixture( a, b )
