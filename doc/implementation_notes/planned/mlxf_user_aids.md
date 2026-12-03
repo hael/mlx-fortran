@@ -230,7 +230,16 @@ of rule `prints` for `mlxf_print.f90`. Where a decision names an alternative, th
     backend's library in order and skips one without a device. This plan adds no reference to a backend's symbols
     outside the generated layer, so it closes nothing.
 26. (Hans, 2026-11-30: "Kernels are small, caching them on disk is probably not worth it") **No cache of compiled
-    kernels on disk.**
+    kernels on disk.** *Amendment for CUDA, proposed 2026-12-01 at work, not ruled:* on CUDA a kernel's size does
+    not set its cost. MLX compiles a custom kernel with NVRTC at its first evaluation in each process, and every
+    source opens with MLX's `device/utils.cuh` and `<cooperative_groups.h>`: on the RTX PRO 5000, 45 compiles of a
+    body that fails at its first line took 60 s, about 1.3 s each for the headers alone. `unit_kernels` compiles
+    about 24 kernels, some 30 s of its 94 s in the fast gate, and every part of a workflow that shares the card
+    compiles the same kernels again. MLX reads its disk cache for custom kernels but never writes it
+    (`use_disk_cache=false` in `CustomKernel::eval_gpu`, 0.32.4 and main of 2026-11-29), and the cache it writes
+    for its own kernels writes in place, keys without the GPU's architecture and throws on a bad entry. Proposed:
+    ask MLX for an opt-in write with ArrayFire's safeguards ([Apple question 48](../../collaboration/apple_questions.md));
+    no cache of our own and no patch of MLX. Metal as ruled: the evidence is CUDA's.
 
 **Defaults taken without a question:** the names of contract 2, of the guard, of the rules and of the markers; the
 file names; the window of decision 5 and the limit of decision 17; the order of the classes.

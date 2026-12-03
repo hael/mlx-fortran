@@ -152,6 +152,35 @@ own stream without knowing in advance how many there will be. Is there a support
 MLX's Threefry generator, and would MLX consider a `fold_in`? [`mlx/random.h`][random-header]. Meanwhile
 a program that needs one stream per index splits a key into as many keys as it needs and takes key i.
 
+## An MLX question on CUDA custom kernels
+
+### Question 48 Could custom CUDA kernels be written to the disk cache, safely for processes that start together?
+
+Status: open, not sent; found 2026-12-01 with MLX 0.32.4 and CUDA 13.0 on an RTX PRO 5000 Blackwell
+(`sm_120a`); MLX main checked at `6371f1ce7` (2026-11-29).
+`CustomKernel::eval_gpu` passes `use_disk_cache=false` to `get_jit_module`, so NVRTC compiles a custom
+kernel again in every process, although `JitModule` already looks for it in the cache. Each custom kernel's
+source opens with `mlx/backend/cuda/device/utils.cuh` and `<cooperative_groups.h>`, so a compile costs
+about 1.3 s whatever the kernel's size. Our workload runs many processes on one GPU (a cryo-EM refinement
+splits its particles into parts of about eight CPU threads each), and every part compiles the same kernels
+when it starts. Would you take an opt-in write for custom kernels (an environment variable, or a parameter
+of `cuda_kernel`)? Three properties would make the cache safe for processes that start together, for MLX's
+own kernels too:
+
+1. write to a temporary file in the cache directory and rename it into place, so that a reader never loads
+   a partial file;
+2. put the compute capability and the NVRTC version in the key or the file name, so that one directory
+   serves different GPUs and toolkits;
+3. remove an entry that cannot be read or that `cuModuleLoadData` rejects and compile again, rather than
+   throw, with a hash of the binary stored beside it to catch a truncated file.
+
+ArrayFire's CUDA backend does all three (`src/backend/cuda/compile_module.cpp`: a temporary file and
+`rename`, files named `KER<hash>_CU_<cc>_AF_<version>.bin`, an FNV-1a hash of the cubin checked on load).
+[Source: the `false` in `custom_kernel.cpp`][cuda-custom-kernel]; [the cache's read, write and load in
+`jit_module.cpp`][cuda-jit-module]. Meanwhile mlx-fortran keeps no cache of its own and does not patch MLX:
+a kernel compiles once per process, and a kernel that fails to run is held refused for its shape rather
+than compiled again at every evaluation.
+
 ## Questions for mlx-c
 
 ### Question 1 CMake package name.
@@ -219,6 +248,8 @@ Status: docstring defect confirmed.
 
 [export-header]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/export.cpp
 [random-header]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/random.h
+[cuda-custom-kernel]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/backend/cuda/custom_kernel.cpp
+[cuda-jit-module]: https://github.com/ml-explore/mlx/blob/v0.32.4/mlx/backend/cuda/jit_module.cpp
 [export-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/export.cpp#L793
 [rope-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/backend/metal/rope.cpp#L147
 [fft-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/backend/metal/kernels/fft/readwrite.h#L475
