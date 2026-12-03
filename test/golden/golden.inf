@@ -1,0 +1,1 @@
+!@descr: files this library wrote at each pinned MLX, as hexadecimal text, one directory a version; every build reads them back (unit_io, sub-suites golden and golden_functions)

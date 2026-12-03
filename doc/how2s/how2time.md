@@ -101,6 +101,34 @@ call mlx_eval(c)
 peak = mlx_peak_memory()
 ```
 
+## Count the traces of a compiled function
+
+A compiled function (`mlx_compile`) runs its Fortran callback to trace the graph the first time it is applied to
+a shape, and again for a new shape or dtype; a trace costs far more than an application. A loop that traces inside
+the clock times the tracing. `f%trace_count()` counts the callback's runs: read it before and after the timed loop,
+and a count that moved means the loop timed a trace (apply once more before the clock, or keep the shapes fixed):
+
+<!-- example: test/consumer/mlxf_example_timing.f90 -->
+```fortran
+! a compiled function traces its callback at its first application to a shape: apply it once untimed, and read its
+! count of traces before and after the timed loop; a count that moved means the loop timed a trace
+f = mlx_compile(mlx_function(exp_product))
+call f%apply([a], outputs)
+call mlx_eval(outputs)
+call mlx_synchronize()
+traces_before = f%trace_count()
+t0 = now()
+do k = 1, SAMPLES
+    call f%apply([a], outputs)
+    call mlx_eval(outputs)
+end do
+call mlx_synchronize()
+t_compiled = (now() - t0) / SAMPLES
+traces_after = f%trace_count()
+```
+
+The program prints both counts; they are equal when the loop timed applications only.
+
 ## The machine
 
 - **Precision of the matrix products.** On a GPU with matrix units MLX may multiply float32 at a reduced
@@ -117,5 +145,6 @@ peak = mlx_peak_memory()
 
 The machine (chip, memory, operating system), MLX's and mlx-fortran's versions, the device, `MLX_ENABLE_TF32`,
 the shapes and dtypes, the number of evaluations a sample and of samples, the median and the range, the time of
-the transfers apart, the peak memory, the machine's load, and how the program was built (Debug or Release, the
-compiler). The issue template for performance reports, `.github/ISSUE_TEMPLATE/performance.md`, asks for these.
+the transfers apart, the peak memory, the trace counts of a compiled function before and after its loop, the
+machine's load, and how the program was built (Debug or Release, the compiler). The issue template for performance
+reports, `.github/ISSUE_TEMPLATE/performance.md`, asks for these.

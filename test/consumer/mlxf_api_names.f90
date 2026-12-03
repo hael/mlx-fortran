@@ -32,23 +32,23 @@ use mlxf, only: mlxf_version_string, mlxf_build_description, mlx_runtime_version
                 mlx_blackman, mlx_hamming, mlx_hanning, mlx_gather, mlx_scatter, mlx_scatter_add, mlx_scatter_max, &
                 mlx_scatter_min, mlx_scatter_prod, mlx_put_along_dim, mlx_masked_scatter, mlx_searchsorted, mlx_unique, &
                 mlx_slice_update, mlx_slice_update_add, mlx_slice_update_max, mlx_slice_update_min, &
-                mlx_slice_update_prod, mlx_check_indices, matmul, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm, &
-                mlx_addmm, mlx_inner, mlx_outer, mlx_kron, mlx_vecdot, mlx_cross, mlx_tensordot, mlx_einsum, &
-                mlx_hadamard_transform, mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, mlx_slogdet, mlx_cholesky, &
-                mlx_cholesky_inv, mlx_qr, mlx_lu, mlx_lu_factor, mlx_svd, mlx_eigh, mlx_eigvalsh, mlx_eig, mlx_eigvals, &
-                mlx_solve, mlx_solve_triangular, mlx_norm, mlx_norm_matrix, norm2, mlx_conv1d, mlx_conv2d, mlx_conv3d, &
-                mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d, mlx_conv_transpose3d, mlx_conv_spec, &
-                mlx_fft, mlx_ifft, mlx_rfft, mlx_irfft, mlx_fft2, mlx_ifft2, mlx_fftn, mlx_ifftn, mlx_rfft2, &
-                mlx_irfft2, mlx_rfftn, mlx_irfftn, mlx_fftshift, mlx_ifftshift, mlx_fftfreq, mlx_rfftfreq, &
-                MLX_FFT_NORMS, mlx_function, mlx_compile, mlx_enable_compile, mlx_disable_compile, &
-                mlx_set_compile_mode, MLX_COMPILE_MODES, mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, &
-                mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, mlx_export_function, &
-                mlx_function_exporter, mlx_imported_function, mlx_custom_kernel, mlx_custom_kernel_spec, &
-                mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_rope_spec, mlx_scaled_dot_product_attention, &
-                mlx_attention_spec, mlx_cross_entropy, mlx_random_seed, mlx_random_key, mlx_random_split, &
-                mlx_random_bits, mlx_random_uniform, mlx_random_normal, mlx_random_laplace, mlx_random_gumbel, &
-                mlx_random_truncated_normal, mlx_random_randint, mlx_random_bernoulli, mlx_random_multivariate_normal, &
-                mlx_random_categorical, mlx_random_permutation
+                mlx_slice_update_prod, mlx_check_indices, mlx_clamp_indices, matmul, mlx_gather_mm, &
+                mlx_block_masked_mm, mlx_segmented_mm, mlx_addmm, mlx_inner, mlx_outer, mlx_kron, mlx_vecdot, &
+                mlx_cross, mlx_tensordot, mlx_einsum, mlx_hadamard_transform, mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, &
+                mlx_slogdet, mlx_cholesky, mlx_cholesky_inv, mlx_qr, mlx_lu, mlx_lu_factor, mlx_svd, mlx_eigh, &
+                mlx_eigvalsh, mlx_eig, mlx_eigvals, mlx_solve, mlx_solve_triangular, mlx_norm, mlx_norm_matrix, norm2, &
+                mlx_conv1d, mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d, &
+                mlx_conv_transpose3d, mlx_conv_spec, mlx_fft, mlx_ifft, mlx_rfft, mlx_irfft, mlx_fft2, mlx_ifft2, &
+                mlx_fftn, mlx_ifftn, mlx_rfft2, mlx_irfft2, mlx_rfftn, mlx_irfftn, mlx_fftshift, mlx_ifftshift, &
+                mlx_fftfreq, mlx_rfftfreq, MLX_FFT_NORMS, mlx_function, mlx_compile, mlx_enable_compile, &
+                mlx_disable_compile, mlx_set_compile_mode, MLX_COMPILE_MODES, mlx_grad_function, mlx_value_and_grad, &
+                mlx_vjp, mlx_jvp, mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, &
+                mlx_export_function, mlx_function_exporter, mlx_imported_function, mlx_custom_kernel, &
+                mlx_custom_kernel_spec, mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_rope_spec, &
+                mlx_scaled_dot_product_attention, mlx_attention_spec, mlx_cross_entropy, mlx_random_seed, &
+                mlx_random_key, mlx_random_split, mlx_random_bits, mlx_random_uniform, mlx_random_normal, &
+                mlx_random_laplace, mlx_random_gumbel, mlx_random_truncated_normal, mlx_random_randint, &
+                mlx_random_bernoulli, mlx_random_multivariate_normal, mlx_random_categorical, mlx_random_permutation
 implicit none
-print '(A,I0)', 'mlxf public names: ', 322
+print '(A,I0)', 'mlxf public names: ', 323
 end program mlxf_api_names

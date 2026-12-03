@@ -1,12 +1,7 @@
-!@descr: versions of mlx-fortran, of the mlx-c it was built against and of the MLX it runs on; the runtime description
+!@descr: versions of mlx-fortran, of the mlx-c and MLX it was built against and of the MLX it runs on; the runtime description
 module mlxf_version
-use mlxf_c_types,   only: mlxc_string
-use mlxf_c_string,  only: mlxc_string_new, mlxc_string_data, mlxc_string_free
-use mlxf_c_version, only: mlxc_version
-use mlxf_defs,      only: MLX_DEVICES
-use mlxf_libc,      only: c_string_copy
-use mlxf_error,     only: mlxf_check
-use mlxf_device,    only: mlxf_enter, mlx_device_count, mlx_default_device, mlx_device_info_string
+use mlxf_defs,   only: MLX_DEVICES
+use mlxf_device, only: mlxf_enter, mlxf_mlx_version, mlx_device_count, mlx_default_device, mlx_device_info_string
 implicit none
 
 public :: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf_runtime_description
@@ -22,22 +17,19 @@ contains
         v = BUILD_INFO_RELEASE
     end function mlxf_version_string
 
-    ! the release, build type and Fortran compiler, and the mlx-c the library was configured with
+    ! the release, build type and Fortran compiler, and the mlx-c and MLX the library was configured with
     pure function mlxf_build_description() result(d)
         character(len=:), allocatable :: d
         d = 'mlx-fortran '//BUILD_INFO_RELEASE//' ('//BUILD_INFO_BUILD_TYPE//', '//BUILD_INFO_FC//&
-            &', mlx-c '//BUILD_INFO_MLXC//')'
+            &', mlx-c '//BUILD_INFO_MLXC//', MLX '//BUILD_INFO_MLX//')'
     end function mlxf_build_description
 
-    ! the version of the MLX library loaded at run time
+    ! the version of the MLX library loaded at run time: the one the library was built against, since the first
+    ! entry stops on another
     function mlx_runtime_version() result(v)
         character(len=:), allocatable :: v
-        type(mlxc_string)             :: str
         call mlxf_enter('mlx_runtime_version')
-        str = mlxc_string_new()
-        call mlxf_check(mlxc_version(str), 'mlx_runtime_version')
-        v = c_string_copy(mlxc_string_data(str))
-        call mlxf_check(mlxc_string_free(str), 'mlx_runtime_version')
+        v = mlxf_mlx_version('mlx_runtime_version')
     end function mlx_runtime_version
 
     ! what decides MLX's arithmetic here: its version, the default device, the GPU's architecture and

@@ -1,7 +1,9 @@
-!@descr: arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes
+!@descr: arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes, the golden files
 ! A saved file is read here as bytes: its NumPy header is parsed in Fortran and its data compared with the bytes
 ! of the host array, so nothing of MLX judges what MLX wrote. Files are written in the working directory and
-! deleted.
+! deleted. The golden files (test/golden/mlx-<version>/<name>.hex, the bytes in hexadecimal, 32 a line) are files
+! this library wrote at each pinned MLX: every directory present is read back through the public loaders and held
+! to the values written out below, and the files of the MLX running are written again and held to their bytes.
 module mlxf_io_tester
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int16_t, c_null_char
@@ -11,18 +13,29 @@ use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_is_live,
                            MLX_DTYPES, reshape, transpose, mlx_save, mlx_load, mlx_save_safetensors, &
                            mlx_load_safetensors, mlx_save_gguf, mlx_load_gguf, mlx_print_graph, mlx_export_to_dot, &
                            mlx_buffer_size, mlx_zeros, mlx_device_info_size, MLX_ERROR_CLASSES, mlx_last_error_class, &
-                           mlx_built_since_eval
+                           mlx_built_since_eval, mlx_runtime_version
 use mlxf_io,         only: mlxf_save_begin, mlxf_save_end
 use mlxf_libc,       only: c_file_info, c_chmod, c_getpid, c_symlink, c_link, c_mkdir, c_rmdir
 use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal, metal_check_runs
 implicit none
 private
-public :: run_all_io_tests
+public :: run_all_io_tests, run_all_golden_tests, golden_prepare, write_golden_arrays, golden_versions, golden_dir
+public :: golden_to_hex, golden_from_hex, GOLDEN_FILES
 
 ! the extents of the round-trip fixtures by rank, 0 to 4 (no shape of rank 2 or more reads the same reversed),
 ! and their sizes
 integer, parameter :: EXTENTS(4) = [2, 3, 4, 2]
 integer, parameter :: NMAX       = 48
+
+! the golden set: its root and the MLX versions with a directory there (test/CMakeLists.txt), the nine files (the
+! array files here, the function files in mlxf_export_tester) and their bounds in bytes, a file and the set
+character(len=*), parameter :: GOLDEN_ROOT = MLXF_GOLDEN_DIR, GOLDEN_LIST = MLXF_GOLDEN_VERSIONS
+
+character(len=24), parameter :: GOLDEN_FILES(9) = [character(len=24) :: 'f32_rank3.npy', 'c64_rank1.npy', &
+    &'i64_rank2.npy', 'bool_rank1.npy', 'two_arrays.safetensors', 'two_arrays.gguf', 'fixed.mlxfn', 'shapeless.mlxfn', &
+    &'traces.mlxfn']
+
+integer, parameter :: GOLDEN_FILE_MAX = 16384, GOLDEN_SET_MAX = 65536, HEX_LINE = 32
 
 ! what a .npy file must hold: the bytes of its elements, its Fortran shape and NumPy's name of its kind
 type :: npy_expectation
@@ -813,5 +826,371 @@ contains
         open(newunit=unit, file=file, status='old', iostat=st)
         if( st == 0 ) close(unit, status='delete', iostat=st)
     end subroutine remove
+
+    ! the golden array files of every directory present, on each device: read back through the public loaders and
+    ! held to the definitions of their arrays; the files of the MLX running are written again and held to the bytes
+    ! of its directory, since MLX writes them the same in every process and on either device
+    subroutine run_all_golden_tests
+        character(len=32), allocatable :: versions(:)
+        integer,           allocatable :: devs(:)
+        integer                        :: i, j, k, original, live0
+        write(*,'(a)') '**** running all golden tests ****'
+        versions = golden_versions()
+        call assert_true(size(versions) > 0, 'the golden set has at least one directory')
+        call assert_true(any(versions == mlx_runtime_version()), 'the golden set has the directory of the MLX running, '//&
+            &mlx_runtime_version()//': a new pin writes its set with mlxf_test_exec golden=test/golden')
+        call test_golden_bounds(versions)
+        call test_devices(devs)
+        original = mlx_default_device()
+        do i = 1, size(devs)
+            call mlx_set_default_device(devs(i))
+            write(*,'(a)') '  on the '//device_name(devs(i))
+            live0 = mlx_live_count()
+            do j = 1, size(versions)
+                write(*,'(a)') '    MLX '//trim(versions(j))
+                do k = 1, 6
+                    call read_golden_array(trim(versions(j)), trim(GOLDEN_FILES(k)))
+                end do
+                if( trim(versions(j)) == mlx_runtime_version() )then
+                    do k = 1, 6
+                        call rewrite_golden_array(trim(versions(j)), trim(GOLDEN_FILES(k)))
+                    end do
+                endif
+            end do
+            call assert_int(live0, mlx_live_count(), 'the golden arrays leave no live handles')
+        end do
+        call mlx_set_default_device(original)
+    end subroutine run_all_golden_tests
+
+    ! the versions of MLX with a directory of golden files, from the blank-separated list the build globbed
+    function golden_versions() result(versions)
+        character(len=32), allocatable :: versions(:)
+        integer                        :: i, j, n
+        allocate(versions(0))
+        i = 1
+        do while( i <= len(GOLDEN_LIST) )
+            if( GOLDEN_LIST(i:i) == ' ' )then
+                i = i+1
+                cycle
+            endif
+            j = index(GOLDEN_LIST(i:), ' ')
+            n = len(GOLDEN_LIST)
+            if( j > 0 ) n = i+j-2
+            versions = [character(len=32) :: versions, GOLDEN_LIST(i:n)]
+            i = n+2
+        end do
+    end function golden_versions
+
+    ! the directory of the golden files of one MLX version
+    function golden_dir( version ) result(d)
+        character(len=*), intent(in) :: version
+        character(len=:), allocatable :: d
+        d = GOLDEN_ROOT//'/mlx-'//version
+    end function golden_dir
+
+    ! every directory's nine files are present and within the bounds: a file at most 16 KiB, the set at most 64 KiB
+    subroutine test_golden_bounds( versions )
+        character(len=*), intent(in) :: versions(:)
+        integer(int8), allocatable :: bytes(:)
+        integer                    :: j, k, total, st
+        write(*,'(a)') 'test_golden_bounds'
+        do j = 1, size(versions)
+            total = 0
+            do k = 1, size(GOLDEN_FILES)
+                call read_hex(golden_dir(trim(versions(j)))//'/'//trim(GOLDEN_FILES(k))//'.hex', bytes, st)
+                call assert_int(0, st, 'MLX '//trim(versions(j))//': '//trim(GOLDEN_FILES(k))//'.hex is present and '//&
+                    &'hexadecimal, 32 bytes a line')
+                if( st /= 0 ) cycle
+                call assert_true(size(bytes) > 0 .and. size(bytes) <= GOLDEN_FILE_MAX, 'MLX '//trim(versions(j))//': '//&
+                    &trim(GOLDEN_FILES(k))//' holds at most 16 KiB')
+                total = total+size(bytes)
+            end do
+            call assert_true(total <= GOLDEN_SET_MAX, 'MLX '//trim(versions(j))//': the nine files hold at most 64 KiB')
+        end do
+    end subroutine test_golden_bounds
+
+    ! one golden array file read back: its arrays' Fortran shapes, dtypes and every value, as each was defined
+    subroutine read_golden_array( version, name )
+        character(len=*), intent(in) :: version, name
+        type(mlx_array)               :: a
+        type(mlx_array),  allocatable :: arrays(:)
+        character(len=:), allocatable :: names(:), meta(:, :)
+        real(real32)                  :: f32(2, 3, 4)
+        complex(real32)               :: c64(3)
+        integer(int64)                :: i64(2, 3)
+        logical(c_bool)               :: flags(5)
+        integer                       :: st
+        character(len=:), allocatable :: what
+        what = 'MLX '//version//' '//name
+        call golden_from_hex(golden_dir(version)//'/'//name//'.hex', 'mlxf_golden_'//name, st)
+        call assert_int(0, st, what//': the hexadecimal text gives back the file')
+        if( st /= 0 ) return
+        select case( name )
+            case('f32_rank3.npy', 'c64_rank1.npy', 'i64_rank2.npy', 'bool_rank1.npy')
+                a = mlx_load('mlxf_golden_'//name, status=st)
+                call assert_int(0, st, what//' is read by mlx_load')
+                if( st /= 0 ) return
+                select case( name )
+                    case('f32_rank3.npy')
+                        call assert_true(a%kind() == MLX_DTYPES%float32, what//': float32')
+                        call assert_true(all(a%shape() == [2, 3, 4]), what//': of shape (2, 3, 4)')
+                        call mlx_to(f32, a)
+                        call assert_true(all(bits_equal(f32, reshape(golden_f32(), [2, 3, 4]))), &
+                            &what//': 1 to 24 in array element order')
+                    case('c64_rank1.npy')
+                        call assert_true(a%kind() == MLX_DTYPES%complex64, what//': complex64')
+                        call assert_true(all(a%shape() == [3]), what//': of shape (3)')
+                        call mlx_to(c64, a)
+                        call assert_true(all(bits_equal(real(c64), real(golden_c64()))) .and. &
+                            &all(bits_equal(aimag(c64), aimag(golden_c64()))), what//': its three values')
+                    case('i64_rank2.npy')
+                        call assert_true(a%kind() == MLX_DTYPES%int64, what//': int64')
+                        call assert_true(all(a%shape() == [2, 3]), what//': of shape (2, 3)')
+                        call mlx_to(i64, a)
+                        call assert_true(all(i64 == golden_i64()), what//': its six values, two beyond 32 bits')
+                    case('bool_rank1.npy')
+                        call assert_true(a%kind() == MLX_DTYPES%bool, what//': booleans')
+                        call assert_true(all(a%shape() == [5]), what//': of shape (5)')
+                        call mlx_to(flags, a)
+                        call assert_true(logical(all(flags .eqv. golden_flags())), what//': true, false, false, true, true')
+                end select
+            case('two_arrays.safetensors')
+                call mlx_load_safetensors('mlxf_golden_'//name, names, arrays, metadata=meta, status=st)
+                call assert_int(0, st, what//' is read by mlx_load_safetensors')
+                if( st /= 0 ) return
+                call check_two_arrays(what, names, arrays)
+                call assert_true(all(shape(meta) == [2, 2]), what//': two pairs of metadata')
+                if( all(shape(meta) == [2, 2]) ) call assert_true(meta(1, 1) == 'contents' .and. meta(2, 1) == 'golden' &
+                    &.and. meta(1, 2) == 'writer' .and. meta(2, 2) == 'mlx-fortran', what//': contents golden, writer mlx-fortran')
+            case('two_arrays.gguf')
+                call mlx_load_gguf('mlxf_golden_'//name, names, arrays, status=st)
+                call assert_int(0, st, what//' is read by mlx_load_gguf')
+                if( st /= 0 ) return
+                call check_two_arrays(what, names, arrays)
+        end select
+        call remove('mlxf_golden_'//name)
+    end subroutine read_golden_array
+
+    ! the two named arrays of the safetensors and GGUF files, which come back sorted by name
+    subroutine check_two_arrays( what, names, arrays )
+        character(len=*), intent(in) :: what, names(:)
+        type(mlx_array),  intent(in) :: arrays(:)
+        real(real32)   :: w(3, 2)
+        integer(int32) :: b(4)
+        call assert_true(size(arrays) == 2, what//': two arrays')
+        if( size(arrays) /= 2 ) return
+        call assert_true(names(1) == 'bias' .and. names(2) == 'weights', what//': named bias and weights')
+        call assert_true(arrays(1)%kind() == MLX_DTYPES%int32, what//': bias is int32')
+        call assert_true(all(arrays(1)%shape() == [4]), what//': bias is of shape (4)')
+        call assert_true(arrays(2)%kind() == MLX_DTYPES%float32, what//': weights is float32')
+        call assert_true(all(arrays(2)%shape() == [3, 2]), what//': weights is of shape (3, 2)')
+        call mlx_to(b, arrays(1))
+        call assert_true(all(b == golden_bias()), what//': the values of bias')
+        call mlx_to(w, arrays(2))
+        call assert_true(all(bits_equal(w, golden_weights())), what//': the values of weights')
+    end subroutine check_two_arrays
+
+    ! one golden array file written again on the default device and held to the bytes of its golden file
+    subroutine rewrite_golden_array( version, name )
+        character(len=*), intent(in) :: version, name
+        integer(int8), allocatable :: want(:), got(:)
+        integer                    :: st
+        call read_hex(golden_dir(version)//'/'//name//'.hex', want, st)
+        if( st == 0 ) call save_golden_array(name, 'mlxf_golden_new_'//name, st)
+        if( st == 0 ) call read_bytes('mlxf_golden_new_'//name, got, st)
+        call assert_int(0, st, 'MLX '//version//' '//name//' is written again')
+        if( st == 0 ) call assert_true(size(got) == size(want), 'MLX '//version//' '//name//': written again, its length')
+        if( st == 0 .and. size(got) == size(want) ) call assert_true(all(got == want), 'MLX '//version//' '//name//&
+            &': written again, its golden bytes')
+        call remove('mlxf_golden_new_'//name)
+    end subroutine rewrite_golden_array
+
+    ! the golden array file name written from its arrays' definitions to file
+    subroutine save_golden_array( name, file, status )
+        character(len=*), intent(in)  :: name, file
+        integer,          intent(out) :: status
+        character(len=16) :: pairs(2, 2)
+        type(mlx_array)   :: w, b
+        status = 1
+        select case( name )
+            case('f32_rank3.npy')
+                call mlx_save(file, mlx_from(reshape(golden_f32(), [2, 3, 4])), status=status)
+            case('c64_rank1.npy')
+                call mlx_save(file, mlx_from(golden_c64()), status=status)
+            case('i64_rank2.npy')
+                call mlx_save(file, mlx_from(golden_i64()), status=status)
+            case('bool_rank1.npy')
+                call mlx_save(file, mlx_from(golden_flags()), status=status)
+            case('two_arrays.safetensors', 'two_arrays.gguf')
+                w = mlx_from(golden_weights())
+                b = mlx_from(golden_bias())
+                if( name == 'two_arrays.gguf' )then
+                    call mlx_save_gguf(file, [character(len=8) :: 'weights', 'bias'], [w, b], status=status)
+                else
+                    pairs(:, 1) = [character(len=16) :: 'writer', 'mlx-fortran']
+                    pairs(:, 2) = [character(len=16) :: 'contents', 'golden']
+                    call mlx_save_safetensors(file, [character(len=8) :: 'weights', 'bias'], [w, b], metadata=pairs, &
+                        &status=status)
+                endif
+        end select
+    end subroutine save_golden_array
+
+    ! the golden directory of the MLX running under root, made with the CPU as the default device (a function file
+    ! records the device of each operation), with the description of the code map (<dir>/<dir>.inf): status 1 when
+    ! it exists already, since a set is written once
+    subroutine golden_prepare( root, dir, status )
+        character(len=*),              intent(in)  :: root
+        character(len=:), allocatable, intent(out) :: dir
+        integer,                       intent(out) :: status
+        integer :: unit
+        call mlx_set_default_device(MLX_DEVICES%cpu)
+        dir = root//'/mlx-'//mlx_runtime_version()
+        status = int(c_mkdir(dir//c_null_char, int(o'755', c_int16_t)))
+        if( status /= 0 ) return
+        open(newunit=unit, file=dir//'/mlx-'//mlx_runtime_version()//'.inf', status='new', action='write', &
+            &iostat=status)
+        if( status /= 0 ) return
+        write(unit, '(a)', iostat=status) '!@descr: the golden files this library wrote at MLX '//&
+            &mlx_runtime_version()//', as hexadecimal text: four .npy, a safetensors, a GGUF and three function files'
+        close(unit)
+    end subroutine golden_prepare
+
+    ! the six golden array files written into dir as hexadecimal text
+    subroutine write_golden_arrays( dir, status )
+        character(len=*), intent(in)  :: dir
+        integer,          intent(out) :: status
+        integer :: k
+        status = 0
+        do k = 1, 6
+            if( status == 0 ) call save_golden_array(trim(GOLDEN_FILES(k)), dir//'/'//trim(GOLDEN_FILES(k)), status)
+            if( status == 0 ) call golden_to_hex(dir//'/'//trim(GOLDEN_FILES(k)), status)
+        end do
+    end subroutine write_golden_arrays
+
+    ! the definitions of the golden arrays
+    pure function golden_f32() result(x)
+        real(real32) :: x(24)
+        integer      :: k
+        x = [(real(k, real32), k=1, 24)]
+    end function golden_f32
+
+    pure function golden_c64() result(z)
+        complex(real32) :: z(3)
+        z = [cmplx(1.5, -2., real32), cmplx(0., 0.25, real32), cmplx(-3., 4., real32)]
+    end function golden_c64
+
+    pure function golden_i64() result(k)
+        integer(int64) :: k(2, 3)
+        k = reshape([1_int64, -2_int64, 3_int64, 4294967296_int64, -5_int64, 1099511627777_int64], [2, 3])
+    end function golden_i64
+
+    pure function golden_flags() result(f)
+        logical(c_bool) :: f(5)
+        f = [logical(.true., c_bool), logical(.false., c_bool), logical(.false., c_bool), logical(.true., c_bool), &
+            &logical(.true., c_bool)]
+    end function golden_flags
+
+    pure function golden_weights() result(w)
+        real(real32) :: w(3, 2)
+        w = reshape([0.5_real32, -1._real32, 2.25_real32, 4._real32, -8.5_real32, 16._real32], [3, 2])
+    end function golden_weights
+
+    pure function golden_bias() result(b)
+        integer(int32) :: b(4)
+        b = [7_int32, -3_int32, 0_int32, 11_int32]
+    end function golden_bias
+
+    ! file's bytes written beside it as file.hex (lower-case hexadecimal, 32 bytes a line) and file deleted
+    subroutine golden_to_hex( file, status )
+        character(len=*), intent(in)  :: file
+        integer,          intent(out) :: status
+        character(len=*), parameter   :: DIGITS = '0123456789abcdef'
+        integer(int8),    allocatable :: bytes(:)
+        character(len=2*HEX_LINE)     :: line
+        integer                       :: unit, i, j, v
+        call read_bytes(file, bytes, status)
+        if( status /= 0 ) return
+        open(newunit=unit, file=file//'.hex', status='replace', action='write', iostat=status)
+        if( status /= 0 ) return
+        do i = 1, size(bytes), HEX_LINE
+            line = ''
+            do j = i, min(i+HEX_LINE-1, size(bytes))
+                v = iand(int(bytes(j)), 255)
+                line(2*(j-i)+1:2*(j-i)+2) = DIGITS(v/16+1:v/16+1)//DIGITS(mod(v, 16)+1:mod(v, 16)+1)
+            end do
+            write(unit, '(a)', iostat=status) trim(line)
+            if( status /= 0 ) exit
+        end do
+        close(unit)
+        if( status == 0 ) call remove(file)
+    end subroutine golden_to_hex
+
+    ! the file a golden .hex text holds, written to file
+    subroutine golden_from_hex( hex, file, status )
+        character(len=*), intent(in)  :: hex, file
+        integer,          intent(out) :: status
+        integer(int8), allocatable :: bytes(:)
+        integer                    :: unit
+        call read_hex(hex, bytes, status)
+        if( status /= 0 ) return
+        open(newunit=unit, file=file, access='stream', form='unformatted', status='replace', action='write', iostat=status)
+        if( status /= 0 ) return
+        write(unit, iostat=status) bytes
+        close(unit)
+    end subroutine golden_from_hex
+
+    ! the bytes of a golden .hex text: lines of at most 32 bytes in lower-case hexadecimal, every line but the last
+    ! full; status 1 for anything else
+    subroutine read_hex( hex, bytes, status )
+        character(len=*),           intent(in)  :: hex
+        integer(int8), allocatable, intent(out) :: bytes(:)
+        integer,                    intent(out) :: status
+        character(len=*), parameter :: DIGITS = '0123456789abcdef'
+        character(len=256)          :: line
+        integer(int8)               :: chunk(HEX_LINE)
+        integer                     :: unit, io, n, j, hi, lo
+        logical                     :: short
+        allocate(bytes(0))
+        status = 1
+        open(newunit=unit, file=hex, status='old', action='read', iostat=io)
+        if( io /= 0 ) return
+        short = .false.
+        do
+            read(unit, '(a)', iostat=io) line
+            if( io /= 0 ) exit
+            n = len_trim(line)
+            if( short .or. n == 0 .or. mod(n, 2) /= 0 .or. n > 2*HEX_LINE )then
+                close(unit)
+                return
+            endif
+            short = n < 2*HEX_LINE
+            do j = 1, n/2
+                hi = index(DIGITS, line(2*j-1:2*j-1))-1
+                lo = index(DIGITS, line(2*j:2*j))-1
+                if( hi < 0 .or. lo < 0 )then
+                    close(unit)
+                    return
+                endif
+                chunk(j) = int(16*hi+lo-merge(256, 0, 16*hi+lo > 127), int8)
+            end do
+            bytes = [bytes, chunk(1:n/2)]
+        end do
+        close(unit)
+        if( size(bytes) > 0 ) status = 0
+    end subroutine read_hex
+
+    ! the bytes of a file
+    subroutine read_bytes( file, bytes, status )
+        character(len=*),           intent(in)  :: file
+        integer(int8), allocatable, intent(out) :: bytes(:)
+        integer,                    intent(out) :: status
+        integer :: unit, n
+        open(newunit=unit, file=file, access='stream', form='unformatted', status='old', action='read', iostat=status)
+        if( status /= 0 ) return
+        inquire(unit=unit, size=n)
+        allocate(bytes(n))
+        read(unit, iostat=status) bytes
+        close(unit)
+    end subroutine read_bytes
 
 end module mlxf_io_tester

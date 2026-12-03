@@ -2,7 +2,9 @@
 ! A sampler is judged by the mean and the variance of a large sample against the distribution's own values, each
 ! within RANDOM_SIGMAS standard errors (the normal approximation of an estimator's error); the moments are
 ! computed here in real64 from the values brought to the host. Keys come from fixed seeds, so a run is repeatable.
-! Categories, permutations, shapes, dtypes and the bytes of a repeated draw are exact.
+! Categories, permutations, shapes, dtypes and the bytes of a repeated draw are exact. The generator has golden
+! values too: the bits of one key and the keys of its split at the pinned MLX, exact on every device, so that a new
+! MLX whose generator changed fails here instead of changing a simulation.
 module mlxf_random_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, output_unit
 use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_live_count, mlx_set_default_device, &
@@ -41,6 +43,7 @@ contains
             live0 = mlx_live_count()
             call test_examples
             call test_keys
+            call test_golden_generator
             call test_seed
             call test_shapes
             call test_dtypes(devs(i))
@@ -106,6 +109,28 @@ contains
         call mlx_to(u, r)
         call assert_true(count(bits_equal(u, v)) < 10, 'the two keys of a split give different samples')
     end subroutine test_keys
+
+    ! the golden values of the generator, Threefry-2x32 with 20 rounds as MLX 0.32.4 lays its words out: the eight
+    ! uint32 of mlx_random_bits([8], key=mlx_random_key(42)) and the two keys of that key's split, computed
+    ! independently of MLX from the algorithm's definition (the key of 42 is (0, 42); word i and word i + n/2 of n
+    ! are the two halves of the hash of the counters (i, i + n/2))
+    subroutine test_golden_generator
+        integer(int64), parameter :: BITS42(8) = [2954079971_int64, 2575172198_int64, 1139032965_int64, &
+            &1035738655_int64, 3276725750_int64, 1223413151_int64, 173471767_int64, 13772463_int64]
+        integer(int64), parameter :: FIRST42(2) = [2465931498_int64, 3679230171_int64], &
+            &SECOND42(2) = [255383827_int64, 267815257_int64]
+        type(mlx_array)           :: key, first, second
+        integer(int64)            :: words(8), half(2)
+        write(*,'(a)') 'test_golden_generator'
+        key = mlx_random_key(42)
+        call mlx_to(words, mlx_astype(mlx_random_bits([8], key=key), MLX_DTYPES%int64))
+        call assert_true(all(words == BITS42), 'the eight random words of the key of 42 are the golden ones')
+        call mlx_random_split(key, first, second)
+        call mlx_to(half, mlx_astype(first, MLX_DTYPES%int64))
+        call assert_true(all(half == FIRST42), 'the first key of the split of the key of 42 is the golden one')
+        call mlx_to(half, mlx_astype(second, MLX_DTYPES%int64))
+        call assert_true(all(half == SECOND42), 'the second key of the split of the key of 42 is the golden one')
+    end subroutine test_golden_generator
 
     ! the global key: seeding it repeats the draws that follow, and every draw advances it
     subroutine test_seed

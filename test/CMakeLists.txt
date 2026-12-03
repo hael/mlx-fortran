@@ -72,6 +72,22 @@ endif()
 # beside them, as SIMPLE holds a device body under USE_OPENMP_OFFLOAD. This executable always has MLX; the project
 # test/offstate compiles the same files without the definition and without the library.
 target_compile_definitions(mlxf_test_exec PRIVATE USE_MLX)
+# The golden files, test/golden/mlx-<version>/<name>.hex: files this library wrote at each pin, as text. The
+# sub-suites golden and golden_functions of unit_io read every directory present (MLXF_GOLDEN_VERSIONS, the versions
+# separated by blanks, globbed again at each build) under MLXF_GOLDEN_DIR; `mlxf_test_exec golden=<dir>` writes the
+# set of the MLX it runs on into <dir>/mlx-<version>.
+file(GLOB _mlxf_golden_dirs LIST_DIRECTORIES true CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/test/golden/mlx-*")
+set(_mlxf_golden_versions "")
+foreach(_mlxf_dir IN LISTS _mlxf_golden_dirs)
+    if(IS_DIRECTORY "${_mlxf_dir}")
+        get_filename_component(_mlxf_name "${_mlxf_dir}" NAME)
+        string(REGEX REPLACE "^mlx-" "" _mlxf_name "${_mlxf_name}")
+        list(APPEND _mlxf_golden_versions "${_mlxf_name}")
+    endif()
+endforeach()
+list(JOIN _mlxf_golden_versions " " _mlxf_golden_versions)
+target_compile_definitions(mlxf_test_exec PRIVATE "MLXF_GOLDEN_DIR=\"${PROJECT_SOURCE_DIR}/test/golden\""
+    "MLXF_GOLDEN_VERSIONS=\"${_mlxf_golden_versions}\"")
 # MLXF_ACCELERATE_CPU: on Apple, MLX's CPU device computes its products with Accelerate, whose bits do not depend on
 # the shape of the tile a product is computed in (measured); OpenBLAS elsewhere blocks by shape. Tests that promise
 # bit identity across tile shapes on the CPU device read it through cpu_matmul_shape_exact.

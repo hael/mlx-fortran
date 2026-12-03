@@ -1,6 +1,8 @@
 !@descr: two-device checks of gathers, scatters, section updates, searches and unique values against Fortran loops
 ! The fixture is a (2, 3, 4) array whose element (i, j, k) holds i + 10 j + 100 k, so that every result names the
-! elements it took. Indices and positions are 1-based in every call; shapes and values are exact.
+! elements it took. Indices and positions are 1-based in every call; shapes and values are exact. The clamp of
+! indices inside a graph is held to the host's clip and verdict for every integer kind, and inside a compiled
+! function to the edge elements it must read.
 module mlxf_ops_index_tester
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32
@@ -9,7 +11,8 @@ use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, 
                            mlx_scatter_max, mlx_scatter_min, mlx_scatter_prod, mlx_put_along_dim, mlx_masked_scatter, &
                            mlx_searchsorted, mlx_unique, mlx_slice, mlx_slice_update, mlx_slice_update_add, &
                            mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, mlx_check_indices, &
-                           mlx_last_error, mlx_zeros
+                           mlx_last_error, mlx_zeros, mlx_clamp_indices, mlx_clip, mlx_item, mlx_eval, mlx_live_count, &
+                           mlx_built_since_eval, mlx_function, mlx_compile, all
 use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
@@ -36,6 +39,9 @@ contains
             call test_search_and_unique
             call test_index_check
             call test_slice_update_one_dim
+            call test_clamp_indices
+            call test_clamp_lazy
+            call test_clamp_compiled
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_ops_index_tests
@@ -508,9 +514,23 @@ contains
     subroutine test_examples
         type(mlx_array) :: a, r
         real(real32)    :: x(3, 4), z(3, 2), w(3, 4), g(3, 1, 2), u(3, 1, 2), s(3, 4)
+        type(mlx_array) :: k, ok
+        real(real32)    :: v(5), t(3)
+        logical(c_bool) :: in_range
         integer         :: i
         write(*,'(a)') 'test_examples'
         x = reshape([(real(i, real32), i = 1, 12)], [3, 4])
+        v = [10._real32, 20._real32, 30._real32, 40._real32, 50._real32]
+        !@example mlx_clamp_indices
+        ! indices computed in a graph, limited to 1 through 5 before a take from v of 5 elements: an index outside
+        ! reads the edge element instead of memory outside v, and in_range says whether any index was changed
+        call mlx_clamp_indices(mlx_from([0, 3, 9]), 5, k, ok)
+        r = mlx_take(mlx_from(v), k)
+        call mlx_to(t, r)
+        call mlx_item(ok, in_range)
+        !@endexample
+        call assert_true(all(bits_equal(t, [10._real32, 30._real32, 50._real32])) .and. .not. logical(in_range), &
+            &'the example of mlx_clamp_indices')
         z = -1._real32
         u = 10._real32
         !@example mlx_slice_update
@@ -536,5 +556,192 @@ contains
         call assert_true(all(bits_equal(s(:, 1:3), x(:, 1:3))) .and. all(bits_equal(s(:, 4), x(:, 4) + 20._real32)), &
             &'the example of mlx_scatter_add')
     end subroutine test_examples
+
+    ! mlx_clamp_indices against the host's clip to 1 through extent - size + 1 and its verdict, for the eight
+    ! integer kinds, ranks 0 to 3, slab sizes 1 and 3 and indices below, inside and above the range; a narrow kind
+    ! whose largest value is below the last start keeps its values; the result equals the recipe written out with
+    ! mlx_clip and two comparisons
+    subroutine test_clamp_indices
+        integer,          parameter   :: KINDS(8) = [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, &
+            &MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64]
+        integer,          parameter   :: EXTENT = 10
+        character(len=6), parameter   :: NAMES(8) = [character(len=6) :: 'int8', 'int16', 'int32', 'int64', 'uint8', &
+            &'uint16', 'uint32', 'uint64']
+        integer(int64),   allocatable :: pool(:)
+        integer(int64)                :: h(8)
+        integer                       :: kk, sz, rank, upper, n, which
+        type(mlx_array)               :: idx, clamped, in_range, recipe
+        integer(int64)                :: got(8)
+        logical(c_bool)               :: flag, low_ok, high_ok
+        write(*,'(a)') 'test_clamp_indices'
+        do kk = 1, size(KINDS)
+            do sz = 1, 3, 2
+                upper = EXTENT-sz+1
+                if( kk <= 4 )then
+                    pool = [-5_int64, 0_int64, 1_int64, 4_int64, int(upper, int64), int(upper+1, int64), 100_int64]
+                else
+                    pool = [0_int64, 1_int64, 4_int64, int(upper, int64), int(upper+1, int64), 200_int64]
+                endif
+                ! rank 0: an index below, one inside and one above the range
+                do which = 1, 3
+                    select case( which )
+                        case(1)
+                            h(1) = pool(1)
+                        case(2)
+                            h(1) = 4_int64
+                        case default
+                            h(1) = int(upper+1, int64)
+                    end select
+                    call clamp_case(KINDS(kk), h(1:1), [integer ::], [EXTENT, sz], &
+                        &trim(NAMES(kk))//', rank 0, size '//char(48+sz))
+                end do
+                ! ranks 1 to 3: every value of the pool in turn, and indices all inside the range
+                do rank = 1, 3
+                    n = 2**rank
+                    if( rank == 1 ) n = size(pool)
+                    h(1:n) = [(pool(1+mod(3*which, size(pool))), which = 1, n)]
+                    call clamp_case(KINDS(kk), h(1:n), shape_of(rank, n), [EXTENT, sz], &
+                        &trim(NAMES(kk))//', rank '//char(48+rank)//', size '//char(48+sz)//', mixed')
+                    h(1:n) = [(int(1+mod(7*which, upper), int64), which = 1, n)]
+                    call clamp_case(KINDS(kk), h(1:n), shape_of(rank, n), [EXTENT, sz], &
+                        &trim(NAMES(kk))//', rank '//char(48+rank)//', size '//char(48+sz)//', inside')
+                end do
+            end do
+        end do
+        ! an int8 index cannot exceed 127: with an extent of 1000 it is only limited from below
+        call clamp_case(MLX_DTYPES%int8, [-5_int64, 1_int64, 127_int64], [3], [1000, 1], &
+            &'int8 under an extent of 1000')
+        ! the recipe written out: mlx_clip to the bounds, and the verdict of the two comparisons
+        idx = mlx_from([0, 3, 9, 12, -2])
+        call mlx_clamp_indices(idx, 10, clamped, in_range, size=3)
+        recipe = mlx_clip(idx, mlx_from(1), mlx_from(8))
+        call mlx_to(got(1:5), mlx_astype(clamped, MLX_DTYPES%int64))
+        call mlx_to(h(1:5), mlx_astype(recipe, MLX_DTYPES%int64))
+        call assert_true(all(got(1:5) == h(1:5)), 'mlx_clamp_indices equals mlx_clip(indices, 1, extent - size + 1)')
+        call mlx_item(all(idx >= 1), low_ok)
+        call mlx_item(all(idx <= 8), high_ok)
+        call mlx_item(in_range, flag)
+        call assert_true(logical(flag .eqv. (low_ok .and. high_ok)), 'its verdict equals all(indices >= 1) and all(indices <= extent - size + 1)')
+    end subroutine test_clamp_indices
+
+    ! the Fortran shape of a fixture of n elements at rank 1 to 3
+    pure function shape_of( rank, n ) result(shp)
+        integer, intent(in) :: rank, n
+        integer, allocatable :: shp(:)
+        select case( rank )
+            case(1)
+                shp = [n]
+            case(2)
+                shp = [2, n/2]
+            case default
+                shp = [2, 2, n/4]
+        end select
+    end function shape_of
+
+    ! one clamp held to the host: h, of Fortran shape shp (rank 0 when empty), as indices of MLX's kind dtype, with
+    ! bounds = (extent, slab size); the host's last start is extent - size + 1, at most the kind's largest value
+    subroutine clamp_case( dtype, h, shp, bounds, label )
+        integer,          intent(in) :: dtype, bounds(2)
+        integer(int64),   intent(in) :: h(:)
+        integer,          intent(in) :: shp(:)
+        character(len=*), intent(in) :: label
+        type(mlx_array)      :: idx, clamped, in_range, wide
+        integer(int64)       :: got(size(h)), want(size(h))
+        integer              :: kind_got, rank_got, ndim_flag
+        integer, allocatable :: shape_got(:)
+        logical(c_bool)      :: flag
+        logical              :: ok
+        integer(int64)       :: upper
+        upper = int(bounds(1)-bounds(2)+1, int64)
+        if( dtype == MLX_DTYPES%int8 ) upper = min(upper, int(huge(1_int8), int64))
+        if( dtype == MLX_DTYPES%int16 ) upper = min(upper, int(huge(1_int16), int64))
+        if( dtype == MLX_DTYPES%uint8 ) upper = min(upper, 255_int64)
+        if( dtype == MLX_DTYPES%uint16 ) upper = min(upper, 65535_int64)
+        idx = mlx_astype(reshape(mlx_from(h), shp), dtype)
+        call mlx_clamp_indices(idx, bounds(1), clamped, in_range, size=bounds(2))
+        kind_got = clamped%kind()
+        rank_got = clamped%ndim()
+        shape_got = clamped%shape()
+        ndim_flag = in_range%ndim()
+        wide = reshape(mlx_astype(clamped, MLX_DTYPES%int64), [product(shp)])
+        call mlx_to(got, wide)
+        call mlx_item(in_range, flag)
+        want = min(max(h, 1_int64), upper)
+        ok = kind_got == dtype .and. rank_got == size(shp) .and. ndim_flag == 0
+        if( ok ) ok = all(shape_got == shp)
+        if( ok ) ok = all(got == want)
+        if( ok ) ok = logical(flag) .eqv. all(h == want)
+        call assert_true(ok, 'mlx_clamp_indices, '//label//&
+            &': the kind, the shape, the host''s clip and its verdict')
+    end subroutine clamp_case
+
+    ! the clamp builds a graph and evaluates nothing: the count of operations built since the last evaluation
+    ! grows across it and is not reset, and its results are the only live handles it leaves
+    subroutine test_clamp_lazy
+        type(mlx_array) :: idx, clamped, in_range
+        integer(int64)  :: built0, built1
+        integer         :: live0
+        write(*,'(a)') 'test_clamp_lazy'
+        idx = mlx_from([0, 3, 12])
+        call mlx_eval(idx)
+        live0 = mlx_live_count()
+        built0 = mlx_built_since_eval()
+        call mlx_clamp_indices(idx, 10, clamped, in_range)
+        built1 = mlx_built_since_eval()
+        call assert_true(built1 > built0, 'mlx_clamp_indices builds operations and evaluates none: the count since '//&
+            &'the last evaluation grows across it')
+        call assert_int(live0+2, mlx_live_count(), 'it leaves its two results live and nothing else')
+        call clamped%kill()
+        call in_range%kill()
+        call assert_int(live0, mlx_live_count(), 'released, they leave the live count where it was')
+    end subroutine test_clamp_lazy
+
+    ! inside a compiled function, a take of clamped indices far outside the array reads the edge elements, and the
+    ! verdict, an output of the function, is false; for indices inside it is true and the take is plain
+    subroutine test_clamp_compiled
+        type(mlx_function)           :: f, g
+        type(mlx_array)              :: xa, ia
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32)                 :: x(5), t(4)
+        logical(c_bool)              :: flag
+        integer                      :: st
+        write(*,'(a)') 'test_clamp_compiled'
+        x = [10._real32, 20._real32, 30._real32, 40._real32, 50._real32]
+        xa = mlx_from(x)
+        f = mlx_function(clamped_take)
+        g = mlx_compile(f)
+        ia = mlx_from([-1000000, 3, 1000000, 0])
+        call g%apply([xa, ia], outputs, status=st)
+        call assert_int(0, st, 'a compiled function that clamps its indices applies')
+        if( st /= 0 ) return
+        call mlx_to(t, outputs(1))
+        call mlx_item(outputs(2), flag)
+        call assert_true(all(bits_equal(t, x([1, 3, 5, 1]))), 'a take of clamped indices far outside the array '//&
+            &'reads the edge elements, inside a compiled function')
+        call assert_true(.not. logical(flag), 'and the verdict, returned as an output, is false')
+        ia = mlx_from([5, 1, 2, 4])
+        call g%apply([xa, ia], outputs, status=st)
+        call assert_int(0, st, 'the compiled function applies to indices inside the array')
+        if( st /= 0 ) return
+        call mlx_to(t, outputs(1))
+        call mlx_item(outputs(2), flag)
+        call assert_true(all(bits_equal(t, x([5, 1, 2, 4]))) .and. logical(flag), 'and takes them as they are, with the '//&
+            &'verdict true')
+    end subroutine test_clamp_compiled
+
+    ! x(k) for indices k clamped to x's extent, and the verdict
+    subroutine clamped_take( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: k, ok
+        status = 1
+        if( size(inputs) /= 2 ) return
+        call mlx_clamp_indices(inputs(2), int(inputs(1)%size()), k, ok)
+        allocate(outputs(2))
+        outputs(1) = mlx_take(inputs(1), k)
+        outputs(2) = ok
+        status = 0
+    end subroutine clamped_take
 
 end module mlxf_ops_index_tester

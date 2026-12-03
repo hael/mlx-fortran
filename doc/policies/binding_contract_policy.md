@@ -274,6 +274,15 @@ written, the skill `mlxf-modern-fortran`.
 - The library installs an mlx-c error handler that records MLX's message and returns. Operators and
   functions stop with `mlxf: <procedure>: <message>` on any error (an error MLX reports while building a graph
   is a program error). Every stop is `error stop MLXF_HARD_ERROR_STATUS` (86).
+- **The MLX a process runs on is the MLX the library was built against.** The configure reads MLX's version from
+  the three macros of the `mlx/version.h` beside mlx-c's headers; `mlxf_build_description()` names it after
+  mlx-c's. The first entry of a process (section 7) compares it, as text, with the version MLX reports
+  (`mlx_runtime_version()`) and on a difference stops with `mlxf: <procedure>: built against MLX <b>, running on
+  MLX <r>; rebuild mlx-fortran against the MLX in use`. The generated layer was made from the build's headers
+  and what this contract states of MLX was measured at that version; a Homebrew upgrade or another `MLXC_ROOT`
+  under an installed library replaces both silently. The check costs one call of mlx-c a process (guard
+  `guard_runtime_version` of `object_contracts`). mlx-c's own version is not compared: mlx-c offers no call that
+  returns it.
 - **Checked procedures** take an optional `integer, intent(out) :: status` and leave the message in
   `mlx_last_error()`: `mlx_eval`, `mlx_async_eval`, `mlx_synchronize`, `mlx_to`, `mlx_to_alloc`, `mlx_view`,
   `mlx_alloc`, `mlx_set_default_device`, `mlx_set_memory_limit`, `mlx_device_info_size`, `mlx_device_info_string`,
@@ -337,7 +346,8 @@ written, the skill `mlxf-modern-fortran`.
   solvers of section 10 and the multivariate normal draw of section 13, which MLX implements on the CPU only,
   always run on the CPU's default stream, and so does what is read from a file (section 17).
 - **One submitting thread.** Graphs are built and evaluated from one thread. Every public procedure opens
-  with the entry (`mlxf_enter`: the one-thread guard, then initialisation on the first call), before it looks
+  with the entry (`mlxf_enter`: the one-thread guard, then initialisation on the first call: the error handler
+  and the comparison of MLX's version of section 6), before it looks
   at an operand, so the guard runs on every path: an empty list of arrays, `mlx_live_count` and
   `mlx_last_error` included (`check_rules.py`, rule `entry`). With OpenMP the guard refuses any call inside a
   parallel region (any level, a team of one included).
@@ -464,6 +474,25 @@ written, the skill `mlxf-modern-fortran`.
   boundary and one past it, a slab of the whole extent, the largest default-integer extent without overflow,
   lists of dimensions with the failing one named), a refused index (100000000, which crashes the CPU's
   `mlx_take`) kept from the operation, accepted indices reused, and `mlx_take` still unchecked and lazy.
+- **`call mlx_clamp_indices(indices, extent, clamped, in_range[, size])`** is the check for indices computed in a
+  graph, where `mlx_check_indices` cannot run. `clamped` holds the indices limited to 1 through
+  `extent - size + 1` (`size` is 1 by default), in their own integer kind and shape; `in_range` is a rank-0 boolean
+  array, true when no element was changed (an empty array included), so index 0 is out of range here too. It
+  builds a graph and evaluates nothing: it may be used inside a compiled or traced callback, and `in_range` is
+  read whenever the program evaluates (an output of the function, or `mlx_item` after the result). The bounds are
+  integer scalars of the indices' kind; a narrow kind whose largest value is below the last start (int8 under an
+  extent of 1000) is limited from below only. A non-integer array, an extent below 1, a size below 1 or above the
+  extent, and an empty or stale array stop, as an operator does (guards `guard_clamp_*` of `object_contracts`). Both
+  results are `intent(out)`, so `indices` may not also be passed as `clamped`. Each recipe of the table above has
+  its form inside a graph with the same extent and size: `call mlx_clamp_indices(idx, s(dim), k, ok)` before
+  `mlx_take(a, k, dim)`, `call mlx_clamp_indices(idx, s(dim), k, ok, slice_sizes(dim))` before a gather. The
+  operations themselves keep no mode, no fill and no list form; a fill is `merge` with the comparison. The tests
+  (`unit_ops`, `test_clamp_indices`, `test_clamp_lazy`, `test_clamp_compiled`, per device): the eight integer kinds
+  at ranks 0 to 3, slab sizes 1 and 3, indices below, inside and above the range, against the host's clip and
+  verdict; the recipe written with `mlx_clip` and two comparisons; the count of operations built since the last
+  evaluation growing across the call and the live count back when the results are released; a compiled function
+  whose take of indices far outside reads the edge elements and returns the verdict false. The derivative through
+  a take of clamped indices is held by the comparison of `mlxf_test_grad` in both modes (`unit_transforms`).
 - `mlx_take(a,indices,dim)` gathers whole slices: the indices' Fortran shape takes the place of dimension
   `dim`, `r(.., i1, .., ik, ..) = a(.., indices(i1, .., ik), ..)`. Its indices are one-based, shifted in
   the graph and unchecked, as `mlx_take_along_dim`'s (0 wraps to the last slice). Gathering a slab per index
@@ -1008,9 +1037,12 @@ a CUDA source changes nothing else: not its spec's other components, not its cal
 
 ## 13. Random numbers
 
-MLX's generator is counter-based (Threefry): a sample is a function of a key and of the sample's shape, and
-nothing else. A key is a uint32 array of two elements. Every sampler takes an optional `key`; given one, it is
-deterministic, on either device and in every build. Without one it takes MLX's global key, which
+MLX's generator is counter-based (Threefry): a sample is a function of a key, of the sample's shape and of MLX's
+version, and nothing else. A key is a uint32 array of two elements. Every sampler takes an optional `key`; given
+one, it is deterministic: for one MLX the sample is the same in every build of the library and on either device.
+Another MLX may draw other samples from the same key; the golden values of the generator (the eight words of the
+key of 42 and the two keys of its split, held exactly by `unit_random` on both devices) make such a change at a
+pin move fail a test instead of changing a simulation. Without one it takes MLX's global key, which
 `call mlx_random_seed(seed)` sets and which every draw without a key advances; MLX keeps one global key per
 thread, and the library has one submitting thread.
 
@@ -1100,6 +1132,11 @@ Fortran shape of what it is a derivative with respect to.
   input): one array per output. These two take no `status` (five dummies): a failure, the callback's included,
   stops, after the C call has returned. MLX pairs the cotangents with the outputs that are not results of
   `mlx_stop_gradient`, in order. Both may be called from inside a callback, for a derivative of a derivative.
+- **Gradients through `merge`.** The branch `merge` does not take still enters the gradient, as its slope times a
+  zero cotangent, so where that slope is not finite the gradient is NaN although the value is finite: the gradient
+  of `sum(merge(log(x), 0., x > 0.))` at an element x = 0 is NaN (and 0 at x = -1), with MLX 0.32.4 on the CPU and
+  the GPU. Masking the argument as well, `sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.))`, keeps the branch
+  not taken finite, and the gradient there is 0. `unit_transforms` (`test_merge_gradient`, per device) holds both.
 - **Custom rules.** `g = mlx_custom_vjp(f, vjp)` is `f` with its vector-Jacobian product replaced by the checked
   subroutine `vjp(primals, cotangents, outputs, vjps, status)`, which allocates and fills `vjps`, one array per
   input. `g = mlx_custom_function(f[, vjp][, jvp])` also takes
@@ -1304,6 +1341,19 @@ dimension 1 and, where there is a sequence, positions along dimension 2**; the f
   metadata found in the file's own text; eight names given in no order, each back with its own array; twenty
   round trips through the three formats that leave the active memory where it was; the refusals; the sizes; the
   two graph texts. No Python is involved.
+- **Files of earlier pins stay readable (the golden set).** `test/golden/mlx-<version>/` holds nine files this
+  library wrote at each pinned MLX, with the CPU as the default device, kept as text (`<name>.hex`, the bytes in
+  hexadecimal, 32 a line): four `.npy` files (float32 of shape (2, 3, 4) holding 1 to 24, complex64, int64 beyond
+  32 bits, booleans), a safetensors file with two arrays and two pairs of metadata, a GGUF file with the same two
+  arrays, and three function files of section 14 (one at fixed shapes, the same shapeless, one exporter of two
+  signatures). The sub-suites `golden` and `golden_functions` of `unit_io` read every directory present, on both
+  devices, through the public loaders, and hold each array's Fortran shape, dtype and every value, and each
+  function's two outputs on literal inputs bit for bit, to the values written out in the testers. The six array
+  files are also written again at the MLX running and held to the bytes of its directory: MLX 0.32.4 writes them
+  the same in every process and on either device. A function file is not (it holds addresses of the process that
+  wrote it), so it is held by what it computes. A pin move adds its directory with `mlxf_test_exec
+  golden=test/golden` and removes none; the suite fails until the directory of the MLX running exists. A file is
+  at most 16 KiB and a set at most 64 KiB.
 - **An array as text.** `call mlx_print(a[, name, unit, limit, status])` evaluates `a` and writes to `unit` (the
   standard output by default) a header, `[name: ]<dtype> (<Fortran shape>)`, and the values as Fortran sees them:
   rank 0 and 1 one value a line, rank 2 as rows and columns (row i is `a(i, :)`), a higher rank as its matrices

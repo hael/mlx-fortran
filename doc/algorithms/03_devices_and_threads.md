@@ -7,6 +7,12 @@ sharing.
 
 ## Devices
 
+- **The MLX a program runs on must be the one the library was built against.** The build records MLX's version,
+  and the library's first call in a process compares it with the version of the MLX actually loaded. If they
+  differ (a Homebrew upgrade under an installed library, or another `MLXC_ROOT`), the program stops there with
+  a message naming both versions and asking for a rebuild: the binding was generated from the build's headers
+  and its behaviour measured on that MLX. `mlxf_build_description()` names the version built against,
+  `mlx_runtime_version()` the one running.
 - The default device is MLX's: the GPU when one is present. `mlx_set_default_device` changes it. Nothing falls
   back silently from one device to the other.
 - **float64 exists on the CPU device only.** A float64 operation built on the GPU stops, because Metal has no

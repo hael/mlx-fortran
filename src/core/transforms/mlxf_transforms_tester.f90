@@ -4,9 +4,11 @@
 ! max(1, a sum of magnitudes that bounds it, or its own magnitude). Custom rules, positions among the inputs, the
 ! results' shapes and the refusals are exact. The derivatives through the wrappers that translate the Fortran view,
 ! and those of the three functions again, are held to central differences by the comparison of mlxf_test_grad.
+! The gradient through merge is held as MLX gives it: NaN where the branch not taken is not finite, finite when its
+! argument is masked too.
 module mlxf_transforms_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
 use mlxf,             only: mlx_array, mlx_function, mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, &
                             mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, mlx_stop_gradient, &
                             mlx_compile, mlx_from, mlx_to, mlx_live_count, mlx_last_error, mlx_set_default_device, &
@@ -15,7 +17,7 @@ use mlxf,             only: mlx_array, mlx_function, mlx_grad_function, mlx_valu
                             mlx_astype, MLX_DTYPES, mlx_slice, mlx_slice_update, mlx_take, mlx_take_along_dim, &
                             mlx_gather, mlx_scatter_add, transpose, mlx_permute, mlx_einsum, mlx_tensordot, &
                             mlx_concatenate, mlx_stack, mlx_split, mlx_tril, mlx_diag, mlx_rfftn, mlx_fftshift, &
-                            mlx_conv1d, mlx_conv_spec, tanh, real, aimag, MLX_FFT_NORMS
+                            mlx_conv1d, mlx_conv_spec, tanh, real, aimag, MLX_FFT_NORMS, mlx_clamp_indices, log, merge
 use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
                             find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
 use mlxf_test_defs,   only: ELEM_CEILING, GRAD_TOLERANCES, elem_tolerance, GRAD_MODES, GRAD_WEIGHT_SEED
@@ -80,10 +82,12 @@ contains
             call test_stop_gradient_and_depends
             call test_lifecycle_and_failures
             call test_higher_order
+            call test_merge_gradient
             call test_no_leak
             if( devs(i) == MLX_DEVICES%cpu )then
                 call test_wrapper_derivatives
                 call test_closed_form_derivatives
+                call test_clamped_take_derivative
             endif
             call assert_int(live0, mlx_live_count(), 'functions, their transforms and their arrays leave no live handles')
         end do
@@ -712,6 +716,79 @@ contains
         call check_grad(f, [a, b, v], GRAD_MODES%both, 'the chain of two matmul')
     end subroutine test_closed_form_derivatives
 
+    ! the gradient of sum(merge(log(x), 0, x > 0)) at x = (0, 0.5, 2, -1): the branch not taken enters it as its
+    ! slope times a zero cotangent, which is NaN at x = 0 (1/0) and 0 at x = -1; with the argument masked too,
+    ! log(merge(x, 1, x > 0)), it is 0 at both, and 1/x at the positive elements in either form
+    subroutine test_merge_gradient
+        type(mlx_function)           :: f
+        type(mlx_grad_function)      :: g
+        type(mlx_array)              :: x
+        type(mlx_array), allocatable :: values(:), grads(:)
+        real(real32)                 :: slope(4)
+        integer                      :: st
+        write(*,'(a)') 'test_merge_gradient'
+        x = mlx_from([0._real32, 0.5_real32, 2._real32, -1._real32])
+        f = mlx_function(merge_log_sum)
+        g = mlx_value_and_grad(f)
+        call g%apply([x], values, grads, status=st)
+        call assert_int(0, st, 'the gradient through merge applies')
+        if( st == 0 )then
+            call mlx_to(slope, grads(1))
+            call assert_true(ieee_is_nan(slope(1)), 'through merge, the gradient at x = 0 is NaN: log''s slope there '//&
+                &'times the zero cotangent of the branch not taken')
+            call assert_true(all(bits_equal(slope(2:4), [2._real32, 0.5_real32, 0._real32])), &
+                &'and 1/x at the positive elements, 0 at the negative one')
+        endif
+        f = mlx_function(masked_log_sum)
+        g = mlx_value_and_grad(f)
+        call g%apply([x], values, grads, status=st)
+        call assert_int(0, st, 'the gradient through merge with the argument masked applies')
+        if( st == 0 )then
+            call mlx_to(slope, grads(1))
+            call assert_true(all(bits_equal(slope, [0._real32, 2._real32, 0.5_real32, 0._real32])), &
+                &'with the argument masked, log(merge(x, 1, x > 0)), the gradient is 0 at x = 0 and finite everywhere')
+        endif
+        call g%kill()
+    end subroutine test_merge_gradient
+
+    ! sum(merge(log(x), 0, x > 0))
+    subroutine merge_log_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(outputs(1))
+        outputs(1) = sum(merge(log(inputs(1)), mlx_from(0._real32), inputs(1) > 0._real32))
+        status = 0
+    end subroutine merge_log_sum
+
+    ! sum(merge(log(merge(x, 1, x > 0)), 0, x > 0))
+    subroutine masked_log_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: safe
+        status = 1
+        if( size(inputs) /= 1 ) return
+        safe = merge(inputs(1), mlx_from(1._real32), inputs(1) > 0._real32)
+        allocate(outputs(1))
+        outputs(1) = sum(merge(log(safe), mlx_from(0._real32), inputs(1) > 0._real32))
+        status = 0
+    end subroutine masked_log_sum
+
+    ! the derivative through a take of clamped indices, some far outside the array, by the comparison of
+    ! mlxf_test_grad in float64 on the CPU device, in both modes: the clamp is a graph of integers, and the take of
+    ! its result differentiates as a take of the edge columns
+    subroutine test_clamped_take_derivative
+        type(mlx_function) :: f
+        type(mlx_array)    :: x
+        write(*,'(a)') 'test_clamped_take_derivative'
+        x = view_fixture([5, 4, 3], VIEW_SEED+300, .true.)
+        f = mlx_function(clamped_take_sum)
+        call check_grad(f, [x], GRAD_MODES%both, 'mlx_take of clamped indices')
+    end subroutine test_clamped_take_derivative
+
     ! the scalar function and the inputs of entry which of VIEW_WRAPPERS: float64, but float32 for mlx_rfftn and
     ! mlx_conv1d, which MLX computes in float32 on the CPU; every input has a different extent in every dimension
     subroutine view_case( which, f, primals )
@@ -1241,6 +1318,21 @@ contains
         outputs(1) = weighted_tanh(mlx_take(inputs(1), idx, dim=2), 1)
         status = 0
     end subroutine take_sum
+
+    ! columns taken along dimension 2 at indices clamped to its extent, 4: -7 and 0 read column 1, 9 and 100 column 4
+    subroutine clamped_take_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: idx, clamped, in_range
+        status = 1
+        if( size(inputs) /= 1 ) return
+        idx = mlx_from([-7_int32, 2_int32, 9_int32, 0_int32, 3_int32, 100_int32])
+        call mlx_clamp_indices(idx, 4, clamped, in_range)
+        allocate(outputs(1))
+        outputs(1) = weighted_tanh(mlx_take(inputs(1), clamped, dim=2), 1)
+        status = 0
+    end subroutine clamped_take_sum
 
     ! one row along dimension 1 for each element of a (2, 4, 3) index array
     subroutine take_along_sum( inputs, outputs, status )

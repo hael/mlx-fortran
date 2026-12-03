@@ -3,11 +3,13 @@
 ! MLX checks no index against the extents. A gathered or scattered slab keeps a's dimensions in order and the
 ! dimensions of the index arrays follow it, which is MLX's layout read in Fortran order. mlx_check_indices is the
 ! explicit check a caller runs once on untrusted indices before they reach these operations; none of them checks.
+! mlx_clamp_indices is its form inside a graph: it limits indices to the extent and returns whether it changed
+! any, and evaluates nothing, so indices computed in a compiled or traced callback can be made safe there.
 module mlxf_ops_index
 use, intrinsic :: iso_c_binding,   only: c_null_char, c_null_ptr, c_bool, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
 use mlxf_c_array,         only: mlxc_array_new, mlxc_array_free, mlxc_array_dtype
-use mlxf_c_ops,           only: mlxc_gather, mlxc_gather_single, mlxc_masked_scatter, mlxc_put_along_axis, &
+use mlxf_c_ops,           only: mlxc_clip, mlxc_gather, mlxc_gather_single, mlxc_masked_scatter, mlxc_put_along_axis, &
                                 mlxc_scatter, mlxc_scatter_add, mlxc_scatter_add_axis, mlxc_scatter_add_single, &
                                 mlxc_scatter_max, mlxc_scatter_max_single, mlxc_scatter_min, mlxc_scatter_min_single, &
                                 mlxc_scatter_prod, mlxc_scatter_prod_single, mlxc_scatter_single, mlxc_searchsorted, &
@@ -25,14 +27,15 @@ use mlxf_array,           only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf
 use mlxf_transfer,        only: mlx_item, mlx_from
 use mlxf_ops_elementwise, only: mlx_astype
 use mlxf_ops_logic,       only: mlx_right_shift
-use mlxf_ops_reduce,      only: maxval, minval
+use mlxf_ops_reduce,      only: maxval, minval, all
 use mlxf_ops_shape,       only: axis_of, axes_of
-use mlxf_calls,           only: mlxf_slice_bounds, mlxf_one_based, mlxf_ternary_op, mlxf_zero_based
+use mlxf_calls,           only: mlxf_slice_bounds, mlxf_one_based, mlxf_ternary_op, mlxf_zero_based, &
+                                mlxf_integer_scalar
 implicit none
 
 public :: mlx_gather, mlx_scatter, mlx_scatter_add, mlx_scatter_max, mlx_scatter_min, mlx_scatter_prod, &
     &mlx_put_along_dim, mlx_masked_scatter, mlx_searchsorted, mlx_unique, mlx_slice_update, mlx_slice_update_add, &
-    &mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, mlx_check_indices
+    &mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, mlx_check_indices, mlx_clamp_indices
 private
 
 interface mlx_check_indices
@@ -399,6 +402,53 @@ contains
         if( status == 0 .and. len(why) > 0 ) call mlxf_report('mlx_check_indices', why, &
             &MLX_ERROR_CLASSES%argument, status)
     end subroutine check_slabs_one
+
+    ! indices limited to the one-based starts of a slab of size elements (1 by default) inside extent, 1 through
+    ! extent - size + 1, in clamped, which keeps the indices' integer kind and shape; in_range is a rank-0 boolean
+    ! array, true when no element was changed (an empty array included). It builds a graph and evaluates nothing,
+    ! so it may be used inside a compiled or traced callback, and in_range is read whenever the program evaluates
+    ! (an output of the function, or mlx_item after the result). Index 0 is out of range, as for mlx_check_indices.
+    ! A non-integer array, an extent below 1, a size below 1 or above the extent, and an empty or stale array stop,
+    ! as an operator does. Both results are intent(out): indices may not be passed as clamped
+    subroutine mlx_clamp_indices( indices, extent, clamped, in_range, size )
+        type(mlx_array), intent(in)           :: indices
+        integer,         intent(in)           :: extent
+        type(mlx_array), intent(out)          :: clamped, in_range
+        integer,         optional, intent(in) :: size
+        character(len=*), parameter :: PROC = 'mlx_clamp_indices'
+        type(mlx_array)             :: lo, hi, same
+        integer(int64)              :: upper
+        integer                     :: k, slab
+        call mlxf_require_device(PROC)
+        slab = 1
+        if( present(size) ) slab = size
+        k = int(mlxc_array_dtype(mlxf_handle(indices, PROC)))
+        if( .not. any(k == [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, &
+            &MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64]) )then
+            call mlxf_fail(PROC, 'the indices are not an integer array')
+        endif
+        if( extent < 1 ) call mlxf_fail(PROC, 'the extent '//text(int(extent, int64))//' is below 1')
+        if( slab < 1 ) call mlxf_fail(PROC, 'the slab size '//text(int(slab, int64))//' is below 1')
+        if( slab > extent ) call mlxf_fail(PROC, 'the slab size '//text(int(slab, int64))//' is above the extent '//&
+            &text(int(extent, int64)))
+        ! the last start, capped at the kind's largest value: an index of a narrower kind cannot exceed that anyway
+        upper = int(extent, int64)-int(slab, int64)+1_int64
+        select case( k )
+            case( MLX_DTYPES%int8 )
+                upper = min(upper, 127_int64)
+            case( MLX_DTYPES%int16 )
+                upper = min(upper, 32767_int64)
+            case( MLX_DTYPES%uint8 )
+                upper = min(upper, 255_int64)
+            case( MLX_DTYPES%uint16 )
+                upper = min(upper, 65535_int64)
+        end select
+        call mlxf_integer_scalar(lo, indices, 1, PROC)
+        call mlxf_integer_scalar(hi, indices, int(upper), PROC)
+        call mlxf_ternary_op(clamped, mlxc_clip, [indices, lo, hi], PROC)
+        same = clamped == indices
+        in_range = all(same)
+    end subroutine mlx_clamp_indices
 
     ! the element check of each array of a list against its own extent (the index arrays of mlx_gather and the
     ! scatters over a list of dimensions); the first failure is reported with its place in the list

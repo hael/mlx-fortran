@@ -1,6 +1,6 @@
 # The mlxf API reference
 
-Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 322 names.
+Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 323 names.
 
 ## `mlxf_version_string`
 
@@ -19,7 +19,7 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlxf_build_description()
         result         character(len=:), allocatable :: d
-        ! the release, build type and Fortran compiler, and the mlx-c the library was configured with
+        ! the release, build type and Fortran compiler, and the mlx-c and MLX the library was configured with
 ```
 
 ## `mlx_runtime_version`
@@ -29,7 +29,7 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlx_runtime_version()
         result         character(len=:), allocatable :: v
-        ! the version of the MLX library loaded at run time
+        ! the version of the MLX library loaded at run time: the one the library was built against, since the first entry stops on another
 ```
 
 ## `mlxf_runtime_description`
@@ -3718,6 +3718,31 @@ generic mlx_check_indices
         sizes          integer, intent(in) :: sizes(:)
         status         integer, intent(out) :: status
         ! the slab check of each array of a list against its own extent and slab size
+```
+
+## `mlx_clamp_indices`
+
+*Module* `mlxf_ops_index`; *contract:* [10. Operations, matrices and Fourier transforms](policies/binding_contract_policy.md#10-operations-matrices-and-fourier-transforms)
+
+```text
+    subroutine mlx_clamp_indices(indices, extent, clamped, in_range, [size])
+        indices        type(mlx_array), intent(in) :: indices
+        extent         integer, intent(in) :: extent
+        clamped        type(mlx_array), intent(out) :: clamped
+        in_range       type(mlx_array), intent(out) :: in_range
+        size           integer, optional, intent(in) :: size
+        ! indices limited to the one-based starts of a slab of size elements (1 by default) inside extent, 1 through extent - size + 1, in clamped, which keeps the indices' integer kind and shape; in_range is a rank-0 boolean array, true when no element was changed (an empty array included). It builds a graph and evaluates nothing, so it may be used inside a compiled or traced callback, and in_range is read whenever the program evaluates (an output of the function, or mlx_item after the result). Index 0 is out of range, as for mlx_check_indices. A non-integer array, an extent below 1, a size below 1 or above the extent, and an empty or stale array stop, as an operator does. Both results are intent(out): indices may not be passed as clamped
+```
+
+*Example* (from `src/core/ops/mlxf_ops_index_tester.f90`, where assertions hold it):
+
+```fortran
+! indices computed in a graph, limited to 1 through 5 before a take from v of 5 elements: an index outside
+! reads the edge element instead of memory outside v, and in_range says whether any index was changed
+call mlx_clamp_indices(mlx_from([0, 3, 9]), 5, k, ok)
+r = mlx_take(mlx_from(v), k)
+call mlx_to(t, r)
+call mlx_item(ok, in_range)
 ```
 
 ## `matmul`

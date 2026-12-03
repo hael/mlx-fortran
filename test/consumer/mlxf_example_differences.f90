@@ -9,18 +9,18 @@ use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_positive_
 use mlxf, only: mlx_array, mlx_from, mlx_to_alloc, mlx_astype, mlx_floor_divide, mlx_mean, mlx_round, mlx_take, &
                 mlx_set_default_device, mlx_default_device, mlx_device_count, mlx_metal_is_available, &
                 mlx_cuda_is_available, MLX_DEVICES, MLX_DTYPES, matmul, transpose, real, cmplx, sum, count, all, &
-                maxloc, modulo, exp, mlx_random_key, mlx_random_uniform, mlx_random_seed
+                maxloc, modulo, exp, mlx_random_key, mlx_random_uniform, mlx_random_seed, reshape
 implicit none
 type(mlx_array)              :: a, b, c, f, z, key
 integer(int32),  allocatable :: i1(:)
-real(real32),    allocatable :: r1(:), r2(:,:), r3(:,:,:), u1(:), u2(:), u3(:)
+real(real32),    allocatable :: r1(:), r2(:,:), r3(:,:,:), u1(:), u2(:), u3(:), s2(:,:)
 real(real64),    allocatable :: d1(:)
 complex(real32), allocatable :: z1(:)
 logical(c_bool), allocatable :: l1(:)
 real(real32)                 :: x3(2, 2, 2), y3(2, 2, 2), want3(2, 2, 2)
 character(len=32)            :: arg
 integer                      :: k, device, nfailed
-logical                      :: gpu_backend
+logical                      :: gpu_backend, ok
 nfailed = 0
 call get_command_argument(1, arg)
 gpu_backend = mlx_metal_is_available()
@@ -125,7 +125,8 @@ call mlx_set_default_device(device)
 call row(16, c%kind() == MLX_DTYPES%float64 .and. &
     &all(abs(d1 - exp([0.5_real64, 1.5_real64])) <= 1.e-6_real64 * exp(1.5_real64)))
 
-! D17: mlx_take's one-based indices are not checked: 0 wraps to the last element (Fortran's a(0) is out of bounds)
+! D17: mlx_take's one-based indices are not checked: 0 wraps to the last element (Fortran's a(0) is out of bounds);
+! untrusted indices are checked with mlx_check_indices, indices computed in a graph limited with mlx_clamp_indices
 c = mlx_take(mlx_from([10., 20., 30.]), mlx_from([1_int32, 3_int32, 0_int32]))
 call mlx_to_alloc(r1, c)
 call row(17, all(abs(r1 - [10., 30., 30.]) <= 0.))
@@ -168,6 +169,17 @@ f = 2 * mlx_from([0.5, 1.5])
 call mlx_to_alloc(r1, f)
 call row(21, c%kind() == MLX_DTYPES%int32 .and. all(i1 == [2, 3, 4]) .and. f%kind() == MLX_DTYPES%float32 &
     &.and. all(abs(r1 - [1., 3.]) <= 0.))
+
+! D22: arrays of different shapes broadcast, the leading dimensions aligned: (3, 1) + (1, 4) is a (3, 4) array, and
+! so is (3) + (3, 4), where Fortran refuses arrays that are not conformable; assert the shape you expect
+c = reshape(mlx_from([1., 2., 3.]), [3, 1]) + reshape(mlx_from([10., 20., 30., 40.]), [1, 4])
+call mlx_to_alloc(r2, c)
+f = mlx_from([1., 2., 3.]) + reshape(mlx_from([(real(k), k = 1, 12)]), [3, 4])
+call mlx_to_alloc(s2, f)
+ok = all(shape(r2) == [3, 4]) .and. all(shape(s2) == [3, 4])
+if( ok ) ok = all(abs(r2 - (spread([1., 2., 3.], 2, 4) + spread([10., 20., 30., 40.], 1, 3))) <= 0.) .and. &
+    &all(abs(s2 - (spread([1., 2., 3.], 2, 4) + reshape([(real(k), k = 1, 12)], [3, 4]))) <= 0.)
+call row(22, ok)
 
 if( nfailed > 0 ) error stop 1
 write(*,'(a)') 'mlxf_example_differences: every row holds, on the '// &

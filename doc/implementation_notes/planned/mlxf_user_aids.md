@@ -14,7 +14,7 @@ Moved the same day (Hans: "M5, first", for the toys' catch-up): this run launche
 **Run on the M5 on 2026-12-02** (run `mlxf_user_aids`, 06:49 to 09:27, unattended, base `c4b6c88`, every phase
 done: Progress below and the [report](../completed/mlxf_user_aids_report.md)). Phase 3 stopped twice on decision
 15 and went on under the maintainer's rulings R1 and R2, recorded under that decision. Rebuilt by the controller
-at the read on `2b9175f`; in the working tree, awaiting the maintainer's read and commit.
+at the read on `2b9175f`; committed in `811ab10`.
 
 Base: the commit that holds K9 Part C's result and this plan; Phase 0 records its hash. The premises below were
 checked at `523d43b`. ArrayFire was read at `b11d70079` (v3.10.1, `~/src/arrayfire`) for ideas only: no line of it

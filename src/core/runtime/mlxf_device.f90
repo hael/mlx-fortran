@@ -1,28 +1,35 @@
 !@descr: devices and initialisation: the backend, the device count, the default device, device information, the default stream
-! The first public call installs the error handler. A GPU is present when MLX can open one; without one a
-! Metal or CUDA build of MLX cannot allocate on either device, and the first operation that would allocate stops.
+! The first public call installs the error handler and compares the MLX the process runs on with the MLX the library
+! was built against: on another MLX the process stops there, since the generated layer and the binding's measured
+! behaviour belong to the build's MLX. A GPU is present when MLX can open one; without one a Metal or CUDA build of
+! MLX cannot allocate on either device, and the first operation that would allocate stops.
 ! A CPU-only build of MLX (no GPU backend) has no GPU and allocates on the CPU device.
 module mlxf_device
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_null_char, c_ptr, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,  only: mlxc_device, mlxc_device_info, mlxc_stream, MLXC_CPU, MLXC_GPU
-use mlxf_c_device, only: mlxc_device_new, mlxc_device_new_type, mlxc_device_free, mlxc_get_default_device, &
-                         mlxc_set_default_device, mlxc_device_get_type, mlxc_device_count, mlxc_device_info_new, &
-                         mlxc_device_info_get, mlxc_device_info_free, mlxc_device_info_get_size, &
-                         mlxc_device_info_get_string, mlxc_device_info_has_key, mlxc_device_is_available
-use mlxf_c_metal,  only: mlxc_metal_is_available, mlxc_metal_start_capture, mlxc_metal_stop_capture
-use mlxf_c_cuda,   only: mlxc_cuda_is_available
-use mlxf_c_stream, only: mlxc_stream_new, mlxc_get_default_stream, mlxc_stream_free, mlxc_synchronize
-use mlxf_defs,     only: MLX_ERROR_CLASSES
-use mlxf_libc,     only: c_string_copy
-use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_install_error_handler, mlxf_guard_thread
+use mlxf_c_types,   only: mlxc_device, mlxc_device_info, mlxc_stream, mlxc_string, MLXC_CPU, MLXC_GPU
+use mlxf_c_device,  only: mlxc_device_new, mlxc_device_new_type, mlxc_device_free, mlxc_get_default_device, &
+                          mlxc_set_default_device, mlxc_device_get_type, mlxc_device_count, mlxc_device_info_new, &
+                          mlxc_device_info_get, mlxc_device_info_free, mlxc_device_info_get_size, &
+                          mlxc_device_info_get_string, mlxc_device_info_has_key, mlxc_device_is_available
+use mlxf_c_metal,   only: mlxc_metal_is_available, mlxc_metal_start_capture, mlxc_metal_stop_capture
+use mlxf_c_cuda,    only: mlxc_cuda_is_available
+use mlxf_c_stream,  only: mlxc_stream_new, mlxc_get_default_stream, mlxc_stream_free, mlxc_synchronize
+use mlxf_c_string,  only: mlxc_string_new, mlxc_string_data, mlxc_string_free
+use mlxf_c_version, only: mlxc_version
+use mlxf_defs,      only: MLX_ERROR_CLASSES
+use mlxf_libc,      only: c_string_copy
+use mlxf_error,     only: mlxf_check, mlxf_fail, mlxf_report, mlxf_install_error_handler, mlxf_guard_thread
 implicit none
 
 public :: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_default_device, mlx_set_default_device
 public :: mlx_device_info_size
 public :: mlx_device_info_string, mlxf_enter, mlxf_require_device, mlxf_default_stream, mlxf_synchronize_device
 public :: mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture
+public :: mlxf_mlx_version, mlxf_version_mismatch, mlxf_require_mlx_version
 private
+
+#include "mlxf_build_info.inc"
 
 integer, parameter :: NOT_INITIALISED = 0, WITH_DEVICE = 1, METAL_WITHOUT_DEVICE = 2, CUDA_WITHOUT_DEVICE = 3
 
@@ -39,6 +46,7 @@ contains
         call mlxf_guard_thread(proc)
         if( init_state /= NOT_INITIALISED ) return
         call mlxf_install_error_handler()
+        call mlxf_require_mlx_version(proc, BUILD_INFO_MLX)
         init_state = WITH_DEVICE
         metal = .false.
         cuda  = .false.
@@ -51,6 +59,38 @@ contains
         init_state = METAL_WITHOUT_DEVICE
         if( cuda ) init_state = CUDA_WITHOUT_DEVICE
     end subroutine mlxf_enter
+
+    ! the version of the MLX library loaded, as MLX reports it (mlx_version); enters nothing, so that the first
+    ! entry can read it
+    function mlxf_mlx_version( proc ) result(v)
+        character(len=*), intent(in) :: proc
+        character(len=:), allocatable :: v
+        type(mlxc_string)             :: str
+        str = mlxc_string_new()
+        call mlxf_check(mlxc_version(str), proc)
+        v = c_string_copy(mlxc_string_data(str))
+        call mlxf_check(mlxc_string_free(str), proc)
+    end function mlxf_mlx_version
+
+    ! the message for a process whose MLX (running) is not the one the library was built against (built), compared
+    ! as text; empty when the two are equal
+    pure function mlxf_version_mismatch( built, running ) result(msg)
+        character(len=*), intent(in) :: built, running
+        character(len=:), allocatable :: msg
+        msg = ''
+        if( len(built) == len(running) )then
+            if( built == running ) return
+        endif
+        msg = 'built against MLX '//built//', running on MLX '//running//'; rebuild mlx-fortran against the MLX in use'
+    end function mlxf_version_mismatch
+
+    ! stops when the version of the MLX loaded is not built, the one the library was built against
+    subroutine mlxf_require_mlx_version( proc, built )
+        character(len=*), intent(in) :: proc, built
+        character(len=:), allocatable :: msg
+        msg = mlxf_version_mismatch(built, mlxf_mlx_version(proc))
+        if( len(msg) > 0 ) call mlxf_fail(proc, msg)
+    end subroutine mlxf_require_mlx_version
 
     ! an operation that allocates: stops when MLX cannot allocate in this session
     subroutine mlxf_require_device( proc )

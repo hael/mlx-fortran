@@ -1,6 +1,7 @@
 !@descr: tests of mlxf_version: the toolchain links mlx-c and the MLX it loads is one mlx-c 0.8 supports
 module mlxf_version_tester
 use mlxf_version,    only: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf_runtime_description
+use mlxf_device,     only: mlxf_version_mismatch
 use mlxf_test_utils, only: assert_true
 implicit none
 private
@@ -17,6 +18,7 @@ contains
         call test_runtime_version
         call test_build_description
         call test_runtime_description
+        call test_version_comparison
     end subroutine run_all_version_tests
 
     subroutine test_runtime_version
@@ -40,6 +42,8 @@ contains
         call assert_true(index(d, 'mlx-fortran '//mlxf_version_string()//' (') == 1, &
             &'the build description starts with the release')
         call assert_true(index(d, 'mlx-c ') > 0, 'the build description names the mlx-c it was configured with')
+        call assert_true(index(d, ', MLX '//mlx_runtime_version()//')') > 0, &
+            &'the build description names the MLX it was built against, the one this process runs on')
     end subroutine test_build_description
 
     subroutine test_runtime_description
@@ -53,6 +57,23 @@ contains
         call assert_true(index(d, 'default device ') > 0 .and. index(d, 'GPU architecture ') > 0, &
             &'the runtime description names the default device and the GPU architecture')
     end subroutine test_runtime_description
+
+    ! the comparison the library's first entry makes: no message for equal versions, the stop's message for
+    ! versions a patch, a minor version or a suffix apart (compared as text)
+    subroutine test_version_comparison
+        character(len=*), parameter :: ADVICE = '; rebuild mlx-fortran against the MLX in use'
+        write(*,'(A)') 'test_version_comparison'
+        call assert_true(len(mlxf_version_mismatch('0.32.4', '0.32.4')) == 0, 'equal versions give no message')
+        call assert_true(mlxf_version_mismatch('0.32.4', '0.32.5') == 'built against MLX 0.32.4, running on MLX 0.32.5'//&
+            &ADVICE, 'versions a patch apart give the message naming both')
+        call assert_true(mlxf_version_mismatch('0.32.4', '0.33.0') == 'built against MLX 0.32.4, running on MLX 0.33.0'//&
+            &ADVICE, 'versions a minor version apart give the message naming both')
+        call assert_true(mlxf_version_mismatch('0.32.4', '0.32.4.dev20261120+bd2d1fb4') == &
+            &'built against MLX 0.32.4, running on MLX 0.32.4.dev20261120+bd2d1fb4'//ADVICE, &
+            &'versions a suffix apart give the message naming both')
+        call assert_true(len(mlxf_version_mismatch('0.32.4', '0.32.4 ')) > 0, &
+            &'a trailing blank makes another version: the comparison is of the text, not of blank-padded strings')
+    end subroutine test_version_comparison
 
     ! the leading major.minor.patch of a version string ("0.32.5.dev20261120+bd2d1fb4" gives 0 32 5)
     subroutine parse_version( v, triple, ok )

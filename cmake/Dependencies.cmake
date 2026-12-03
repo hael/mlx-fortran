@@ -152,6 +152,30 @@ if(NOT MLXC_VERSION VERSION_EQUAL MLXF_MLXC_PINNED_VERSION)
     message(WARNING "mlx-c ${MLXC_VERSION} found; mlx-fortran is written against ${MLXF_MLXC_PINNED_VERSION}. "
         "The generated layer follows the headers found, the hand-written layer may not.")
 endif()
+# MLX's version, a build fact (BUILD_INFO_MLX of cmake/mlxf_build_info.inc.in), read from the three macros of the
+# mlx/version.h that MLX installs beside mlx-c's headers. The library compares it with the version MLX reports at
+# run time and stops at its first entry in a process whose MLX is another.
+set(MLXF_MLX_VERSION "")
+foreach(_mlxf_inc IN LISTS MLX_C_INCLUDE_DIRS)
+    if(MLXF_MLX_VERSION STREQUAL "" AND EXISTS "${_mlxf_inc}/mlx/version.h")
+        file(STRINGS "${_mlxf_inc}/mlx/version.h" _mlxf_version_lines REGEX "^#define MLX_VERSION_(MAJOR|MINOR|PATCH) ")
+        set(_mlxf_parts "")
+        foreach(_mlxf_part MAJOR MINOR PATCH)
+            string(REGEX MATCH "#define MLX_VERSION_${_mlxf_part} ([0-9]+)" _mlxf_match "${_mlxf_version_lines}")
+            if(_mlxf_match STREQUAL "")
+                message(FATAL_ERROR "${_mlxf_inc}/mlx/version.h defines no MLX_VERSION_${_mlxf_part}: MLX's version "
+                    "cannot be read")
+            endif()
+            list(APPEND _mlxf_parts "${CMAKE_MATCH_1}")
+        endforeach()
+        list(JOIN _mlxf_parts "." MLXF_MLX_VERSION)
+    endif()
+endforeach()
+if(MLXF_MLX_VERSION STREQUAL "")
+    message(FATAL_ERROR "No mlx/version.h beside mlx-c's headers (${MLX_C_INCLUDE_DIRS}): MLX's version, which the "
+        "library compares with the MLX it runs on, cannot be read. Install MLX's headers with mlx-c.")
+endif()
+message(STATUS "MLX:                  ${MLXF_MLX_VERSION} (${MLX_C_INCLUDE_DIRS}/mlx/version.h)")
 # Whether the MLX under mlx-c is a CUDA build, read from libmlx.so beside libmlxc: a CUDA build of MLX links NVIDIA's
 # driver library (libcuda.so.1). Off Apple only, where MLX's GPU backend is Metal. MLXF_REQUIRE_GPU defaults ON then.
 set(MLXF_MLX_CUDA OFF)

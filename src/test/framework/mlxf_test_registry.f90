@@ -13,14 +13,15 @@ use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx
                                               mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
                                               mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
                                               mlx_set_compile_mode, mlx_scaled_dot_product_attention, &
-                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send
+                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send, mlx_clamp_indices
+use mlxf_device,                        only: mlxf_require_mlx_version
 use mlxf_array_tester,                  only: run_all_array_tests
 use mlxf_device_tester,                 only: run_all_device_tests
 use mlxf_error_tester,                  only: run_all_error_tests, run_all_recovery_half_tests
 use mlxf_memory_tester,                 only: run_all_memory_tests
 use mlxf_registry_tester,               only: run_all_registry_tests
 use mlxf_stream_tester,                 only: run_all_stream_tests
-use mlxf_io_tester,                     only: run_all_io_tests
+use mlxf_io_tester,                     only: run_all_io_tests, run_all_golden_tests
 use mlxf_distributed_tester,            only: run_all_distributed_tests, run_all_distributed_ring_tests
 use mlxf_version_tester,                only: run_all_version_tests
 use mlxf_ops_tester,                    only: run_all_ops_tests
@@ -43,7 +44,7 @@ use mlxf_fast_layers_tester,            only: run_all_fast_layers_tests
 use mlxf_random_tester,                 only: run_all_random_tests
 use mlxf_compile_tester,                only: run_all_compile_tests
 use mlxf_transforms_tester,             only: run_all_transforms_tests
-use mlxf_export_tester,                 only: run_all_export_tests
+use mlxf_export_tester,                 only: run_all_export_tests, run_all_golden_function_tests
 use mlxf_print_tester,                  only: run_all_print_tests
 use mlxf_toy_polarft_calc_tester,       only: run_all_polarft_calc_tests
 use mlxf_toy_polarft_shiftmap_tester,   only: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
@@ -120,7 +121,7 @@ type :: guard_member
     character(len=3)  :: device = 'cpu'
 end type guard_member
 
-type(guard_member), parameter :: GUARDS(40) = [&
+type(guard_member), parameter :: GUARDS(46) = [&
     &guard_member('guard_empty_operation',   'object_contracts', 'cpu'), &
     &guard_member('guard_stale_handle',      'object_contracts', 'cpu'), &
     &guard_member('guard_openmp_region',     'object_contracts', 'cpu'), &
@@ -160,7 +161,13 @@ type(guard_member), parameter :: GUARDS(40) = [&
     &guard_member('guard_scalar_uint8',      'object_contracts', 'cpu'), &
     &guard_member('guard_build_limit',       'object_contracts', 'cpu'), &
     &guard_member('guard_slice_dim_rank',    'object_contracts', 'cpu'), &
-    &guard_member('guard_slice_dim_bound',   'object_contracts', 'cpu')]
+    &guard_member('guard_slice_dim_bound',   'object_contracts', 'cpu'), &
+    &guard_member('guard_runtime_version',   'object_contracts', 'cpu'), &
+    &guard_member('guard_clamp_kind',        'object_contracts', 'cpu'), &
+    &guard_member('guard_clamp_extent',      'object_contracts', 'cpu'), &
+    &guard_member('guard_clamp_size_low',    'object_contracts', 'cpu'), &
+    &guard_member('guard_clamp_size_high',   'object_contracts', 'cpu'), &
+    &guard_member('guard_clamp_empty',       'object_contracts', 'cpu')]
 
 contains
 
@@ -221,6 +228,8 @@ contains
                 call run_suite('io', run_all_io_tests, suite, ran)
                 call run_suite('print', run_all_print_tests, suite, ran)
                 call run_suite('test_bench_io', run_all_test_bench_io_tests, suite, ran)
+                call run_suite('golden', run_all_golden_tests, suite, ran)
+                call run_suite('golden_functions', run_all_golden_function_tests, suite, ran)
             case('distributed')
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
                 call run_suite('distributed_ring', run_all_distributed_ring_tests, suite, ran)
@@ -387,6 +396,18 @@ contains
                 call guard_slice_dim_rank
             case('guard_slice_dim_bound')
                 call guard_slice_dim_bound
+            case('guard_runtime_version')
+                call guard_runtime_version
+            case('guard_clamp_kind')
+                call guard_clamp('guard_clamp_kind')
+            case('guard_clamp_extent')
+                call guard_clamp('guard_clamp_extent')
+            case('guard_clamp_size_low')
+                call guard_clamp('guard_clamp_size_low')
+            case('guard_clamp_size_high')
+                call guard_clamp('guard_clamp_size_high')
+            case('guard_clamp_empty')
+                call guard_clamp('guard_clamp_empty')
             case('guard_scalar_unsigned')
                 call guard_scalar_unsigned
             case('guard_scalar_uint8')
@@ -519,6 +540,34 @@ contains
             b = a + a
         end do
     end subroutine guard_build_limit
+
+    ! the check of the library's first entry, handed a version that is not the MLX running, stops: the path a
+    ! process takes whose MLX is not the one the library was built against
+    subroutine guard_runtime_version
+        write(*,'(a)') 'guard_runtime_version: the first entry''s check of MLX''s version, built against MLX 0.0.0'
+        call mlxf_require_mlx_version('guard_runtime_version', '0.0.0')
+    end subroutine guard_runtime_version
+
+    ! the program errors of mlx_clamp_indices stop, as an operator's do: indices that are not integers, an extent
+    ! below 1, a slab size below 1 or above the extent, and an array never assigned
+    subroutine guard_clamp( which )
+        character(len=*), intent(in) :: which
+        type(mlx_array) :: idx, empty, clamped, in_range
+        write(*,'(a)') which//': mlx_clamp_indices given a program error'
+        idx = mlx_from([1, 2, 3])
+        select case( which )
+            case('guard_clamp_kind')
+                call mlx_clamp_indices(mlx_from([1._real32, 2._real32]), 5, clamped, in_range)
+            case('guard_clamp_extent')
+                call mlx_clamp_indices(idx, 0, clamped, in_range)
+            case('guard_clamp_size_low')
+                call mlx_clamp_indices(idx, 5, clamped, in_range, size=0)
+            case('guard_clamp_size_high')
+                call mlx_clamp_indices(idx, 5, clamped, in_range, size=6)
+            case default
+                call mlx_clamp_indices(empty, 5, clamped, in_range)
+        end select
+    end subroutine guard_clamp
 
     ! a negative default-integer scalar with an unsigned array: a stop, not a wrapped 2**32-1
     subroutine guard_scalar_unsigned

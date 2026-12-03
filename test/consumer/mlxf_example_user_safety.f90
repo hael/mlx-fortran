@@ -1,4 +1,4 @@
-!@descr: the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms
+!@descr: the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms, shapes, gradients through merge
 ! mlxf_example_user_safety [require-gpu]: each block shows a limit of the present library and the spelling that
 ! avoids it, or a protection the library now gives, and checks the result; runs on the GPU where one opens (float64 on the CPU device), on the CPU device
 ! of a CPU-only MLX, and prints SKIP where MLX cannot allocate (a failure under require-gpu). It writes and removes
@@ -9,15 +9,18 @@ use, intrinsic :: iso_c_binding,   only: c_bool
 use mlxf, only: mlx_array, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_mean, mlx_take, mlx_concatenate, &
                 mlx_check_indices, mlx_save_safetensors, mlx_live_count, mlx_last_error, mlx_device_count, &
                 mlx_metal_is_available, mlx_cuda_is_available, mlx_set_default_device, MLX_DEVICES, exp, abs, all, &
-                maxval, norm2, mlx_zeros
+                maxval, norm2, mlx_zeros, reshape, mlx_function, mlx_grad_function, mlx_value_and_grad, log, merge, sum
 implicit none
-type(mlx_array)      :: k, m, x, t, c, ix, v(2), w(1)
-real(real32)         :: mean, y(2), nrm, s
-integer(int32)       :: raw(2)
-logical(c_bool)      :: positive
-character(len=32)    :: arg
-integer              :: status, i, n0, u, nbytes, n0bytes
-logical              :: gpu_backend
+type(mlx_array)              :: k, m, x, t, c, ix, v(2), w(1)
+type(mlx_array), allocatable :: outs(:), grads(:)
+type(mlx_function)           :: fn
+type(mlx_grad_function)      :: gfn
+real(real32)                 :: mean, y(2), nrm, s, slope(3)
+integer(int32)               :: raw(2)
+logical(c_bool)              :: positive
+character(len=32)            :: arg
+integer                      :: status, i, n0, u, nbytes, n0bytes
+logical                      :: gpu_backend
 call get_command_argument(1, arg)
 gpu_backend = mlx_metal_is_available()
 if( mlx_cuda_is_available() ) gpu_backend = .true.
@@ -96,6 +99,21 @@ if( status /= 0 .or. abs(nrm - sqrt(2.) * 1.e20) > 8. * epsilon(1.) * sqrt(2.) *
 t = maxval(mlx_zeros([0]))
 call mlx_item(t, s, status=status)
 if( status /= 0 .or. abs(s + huge(1.)) > 0. ) error stop 'mlxf_example_user_safety: S7 maxval of an empty array'
+! S8 shapes: arrays of different shapes broadcast instead of being refused, (3, 1) + (1, 4) is (3, 4); assert the
+! shape you expect before using a result
+c = reshape(mlx_from([1., 2., 3.]), [3, 1]) + reshape(mlx_from([10., 20., 30., 40.]), [1, 4])
+if( any(c%shape() /= [3, 4]) ) error stop 'mlxf_example_user_safety: S8 the shape of a broadcast sum'
+! S9 gradients through merge: the branch not taken still enters the gradient, and log's slope at 0 would make it
+! NaN there; masking the argument as well keeps that branch finite, and the gradient at 0 is 0
+x = mlx_from([0., 0.5, 2.])
+fn = mlx_function(masked_log_sum)
+gfn = mlx_value_and_grad(fn)
+call gfn%apply([x], outs, grads, status=status)
+if( status == 0 ) call mlx_to(slope, grads(1), status=status)
+if( status /= 0 .or. any(abs(slope - [0., 2., 0.5]) > 0.) ) error stop 'mlxf_example_user_safety: S9 the gradient'
+deallocate(outs, grads)
+call gfn%kill()
+call fn%kill()
 call k%kill()
 call ix%kill()
 call m%kill()
@@ -107,6 +125,20 @@ if( mlx_live_count() /= n0 ) error stop 'mlxf_example_user_safety: handles left 
 write(*,'(a)') 'mlxf_example_user_safety: passed'
 
 contains
+
+    ! sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.)): the logarithm of the positive elements, its argument masked
+    subroutine masked_log_sum( inputs, outputs, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         intent(out)              :: status
+        type(mlx_array) :: safe
+        status = 1
+        if( size(inputs) /= 1 ) return
+        safe = merge(inputs(1), mlx_from(1.), inputs(1) > 0.)
+        allocate(outputs(1))
+        outputs(1) = sum(merge(log(safe), mlx_from(0.), inputs(1) > 0.))
+        status = 0
+    end subroutine masked_log_sum
 
     subroutine remove_file( name )
         character(len=*), intent(in) :: name

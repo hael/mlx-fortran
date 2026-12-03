@@ -50,12 +50,19 @@ While the version is 0.x.y:
 
 ## Files
 
-`.npy`, safetensors and GGUF files that a release wrote are read by the later releases.
+`.npy`, safetensors and GGUF files that a release wrote are read by the later releases. The tests hold this with
+files kept in the source tree, `test/golden/mlx-<version>/`, one set for each MLX a release has pinned: every later
+build reads every set and finds the values it was written from. The set also holds function files (`.mlxfn`),
+which are read the same way; their reading by another MLX is not promised (above), and a pin that no longer reads
+them is a decision of that pin's release.
 
 ## The MLX and mlx-c of a release
 
 Each release names the versions of MLX and mlx-c it was tested against: its release notes say them, and the build
-pins them. A build against another pair is not covered by this page.
+pins them. A build against another pair is not covered by this page. A library built against one MLX stops at its
+first call in a process that loads another, with the message `built against MLX <b>, running on MLX <r>; rebuild
+mlx-fortran against the MLX in use`; the remedy is a rebuild against the MLX in use. mlx-c's own version cannot be
+read at run time and is not compared.
 
 ## How the promise is kept
 

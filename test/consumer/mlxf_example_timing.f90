@@ -1,4 +1,4 @@
-!@descr: timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range
+!@descr: timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range, the traces of a compiled function
 ! mlxf_example_timing [require-gpu]: the program doc/how2s/how2time.md shows. It prints its times and judges none.
 ! It runs on the GPU where one opens, on the CPU device of a CPU-only MLX, and prints SKIP and exits 0 where MLX
 ! cannot allocate (a failure under require-gpu).
@@ -6,16 +6,18 @@ program mlxf_example_timing
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf, only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, matmul, exp, mlx_peak_memory, &
                 mlx_reset_peak_memory, mlxf_runtime_description, mlx_metal_is_available, mlx_cuda_is_available, &
-                mlx_device_count, mlx_set_default_device, MLX_DEVICES
+                mlx_device_count, mlx_set_default_device, MLX_DEVICES, mlx_function, mlx_compile
 implicit none
-integer,      parameter   :: N = 512, SAMPLES = 10, MAX_REPS = 65536
-real(real64), parameter   :: MIN_SAMPLE = 0.05_real64
-type(mlx_array)           :: a, c
-real(real32), allocatable :: x(:,:), y(:,:)
-real(real64)              :: t(SAMPLES), copies(SAMPLES), t0, t_build
-integer(int64)            :: peak
-integer                   :: i, k, reps
-character(len=32)         :: arg
+integer,         parameter   :: N = 512, SAMPLES = 10, MAX_REPS = 65536
+real(real64),    parameter   :: MIN_SAMPLE = 0.05_real64
+type(mlx_array)              :: a, c
+type(mlx_array), allocatable :: outputs(:)
+type(mlx_function)           :: f
+real(real32),    allocatable :: x(:,:), y(:,:)
+real(real64)                 :: t(SAMPLES), copies(SAMPLES), t0, t_build, t_compiled
+integer(int64)               :: peak
+integer                      :: i, k, reps, traces_before, traces_after
+character(len=32)            :: arg
 call get_command_argument(1, arg)
 if( mlx_device_count(MLX_DEVICES%gpu) > 0 )then
     call mlx_set_default_device(MLX_DEVICES%gpu)
@@ -60,6 +62,22 @@ c = exp(matmul(a, a))
 call mlx_eval(c)
 peak = mlx_peak_memory()
 
+! a compiled function traces its callback at its first application to a shape: apply it once untimed, and read its
+! count of traces before and after the timed loop; a count that moved means the loop timed a trace
+f = mlx_compile(mlx_function(exp_product))
+call f%apply([a], outputs)
+call mlx_eval(outputs)
+call mlx_synchronize()
+traces_before = f%trace_count()
+t0 = now()
+do k = 1, SAMPLES
+    call f%apply([a], outputs)
+    call mlx_eval(outputs)
+end do
+call mlx_synchronize()
+t_compiled = (now() - t0) / SAMPLES
+traces_after = f%trace_count()
+
 write(*,'(a)') mlxf_runtime_description()
 write(*,'(a,i0,a,i0,a)') 'exp(matmul(a, a)) of (', N, ', ', N, ') float32'
 write(*,'(a,es10.3,a)') '  building the graph: ', t_build, ' s (nothing computed)'
@@ -69,8 +87,24 @@ write(*,'(a,es10.3,a,es10.3,a,es10.3,a)') '  per evaluation: median ', median(t)
 write(*,'(a,es10.3,a,es10.3,a,es10.3,a)') '  copy to Fortran: median ', median(copies), ' s, range ', &
     &minval(copies), ' to ', maxval(copies), ' s'
 write(*,'(a,i0,a)') '  peak memory of one evaluation: ', peak, ' bytes'
+write(*,'(a,es10.3,a)') '  compiled, per application: ', t_compiled, ' s'
+write(*,'(a,i0,a,i0)') '  traces of the compiled function before and after its loop: ', traces_before, ' and ', &
+    &traces_after
+if( traces_after /= traces_before ) write(*,'(a)') '  the loop timed a trace: apply once more before the clock'
 
 contains
+
+    ! the function the compiled form traces: exp(matmul(x, x)) of its one input
+    subroutine exp_product( inputs, results, status )
+        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: results(:)
+        integer,         intent(out)              :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(results(1))
+        results(1) = exp(matmul(inputs(1), inputs(1)))
+        status = 0
+    end subroutine exp_product
 
     ! the wall clock in seconds
     function now() result(s)

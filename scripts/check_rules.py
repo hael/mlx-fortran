@@ -2187,7 +2187,8 @@ EXAMPLE_FLOOR = ('mlx_slice', 'mlx_slice_update', 'mlx_take', 'mlx_take_along_di
                  'reshape', 'transpose', 'mlx_permute', 'matmul', 'mlx_einsum', 'mlx_tensordot', 'mlx_concatenate',
                  'mlx_stack', 'mlx_split', 'mlx_meshgrid', 'mlx_tril', 'mlx_diag', 'maxloc', 'mlx_argsort',
                  'mlx_rfftn', 'mlx_fftshift', 'mlx_conv1d', 'mlx_random_categorical', 'MLX_ERROR_CLASSES',
-                 'mlx_last_error_class', 'mlx_built_since_eval', 'mlx_set_build_limit', 'mlx_print')
+                 'mlx_last_error_class', 'mlx_built_since_eval', 'mlx_set_build_limit', 'mlx_print',
+                 'mlx_clamp_indices')
 
 
 def apiex_findings(rel, lines, api, registered):

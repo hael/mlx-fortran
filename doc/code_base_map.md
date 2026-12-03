@@ -43,7 +43,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - **io/** — arrays in files (npy, safetensors, GGUF), the text of a graph and of an array (mlx_print), and their tests
       - `mlxf_io.f90` — arrays in files: NumPy's .npy, safetensors and GGUF, and the text of a graph
       - `mlxf_io_calls.f90` — helpers of file input: an array read on the CPU's stream, and the arrays of a map or of a GGUF file as counted handles
-      - `mlxf_io_tester.f90` — arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes
+      - `mlxf_io_tester.f90` — arrays in files: byte-identical .npy round trips of every transfer kind and rank, the header's reversed shape, safetensors, GGUF, graph text, sizes, the golden files
       - `mlxf_print.f90` — mlx_print: an array's dtype, Fortran shape and values written as text, rows and columns as Fortran sees them
       - `mlxf_print_tester.f90` — tests of mlx_print: the text of every dtype at ranks 0 to 4 against the tester's own formatting of the host values, limits, views and refusals
     - **linalg/** — products, matrices in the Fortran view (factorisations, solvers, norms), convolutions, and their two-device tests
@@ -89,7 +89,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_registry_tester.f90` — tests of mlxf_registry: reference counts, serials, the diagnosis of copies made without the defined assignment
       - `mlxf_stream.f90` — streams: a device's queue of work behind a counted handle, the default stream of a device, and waiting for one
       - `mlxf_stream_tester.f90` — streams and the runtime controls added with them: device availability, the memory and wired limits, Metal capture
-      - `mlxf_version.f90` — versions of mlx-fortran, of the mlx-c it was built against and of the MLX it runs on; the runtime description
+      - `mlxf_version.f90` — versions of mlx-fortran, of the mlx-c and MLX it was built against and of the MLX it runs on; the runtime description
       - `mlxf_version_tester.f90` — tests of mlxf_version: the toolchain links mlx-c and the MLX it loads is one mlx-c 0.8 supports
     - **transforms/** — function transforms (gradients, vjp, jvp, custom rules) against closed-form derivatives on both devices
       - `mlxf_transforms.f90` — function transforms: values and gradients, vector-Jacobian and Jacobian-vector products, custom derivatives, checkpoints
@@ -245,11 +245,13 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - `mlxf_example_differences.f90` — the dtype-and-result table of doc/quickstart.md: one block per row, each asserting its row and printing D<n>: ok
     - `mlxf_example_errors.f90` — failures and ownership a caller handles: a status with mlx_last_error(), the named owner of mlx_view, the session's devices
     - `mlxf_example_first.f90` — the README's first program: two arrays, exp(-matmul(a, b)) on MLX's default device, copied back with a status
-    - `mlxf_example_timing.f90` — timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range
-    - `mlxf_example_user_safety.f90` — the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms
+    - `mlxf_example_timing.f90` — timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range, the traces of a compiled function
+    - `mlxf_example_user_safety.f90` — the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms, shapes, gradients through merge
+  - **golden/** — files this library wrote at each pinned MLX, as hexadecimal text, one directory a version; every build reads them back (unit_io, sub-suites golden and golden_functions)
+    - **mlx-0.32.4/** — the golden files this library wrote at MLX 0.32.4, as hexadecimal text: four .npy, a safetensors, a GGUF and three function files
   - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program (the polar host route's tables, the neighbourhood tables, the reconstructor's host table and the classic strategies' orientations)
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
-  - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=
+  - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=, golden=
 - **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state and release checks
   - **hybrid_phase0/** — the hybrid batch's Phase 0 measurements as one run per machine, by hand: the compared executables, the baseline, the FFTW planner's flag, base against instrumented, the parts' profile, and the tables to carry back
     - `fftw_plan_bench.f90` — a probe by hand: the padded cube's FFTW transform pair, planned with the estimate or measured, timed against FFTW alone

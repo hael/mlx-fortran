@@ -1,18 +1,23 @@
-!@descr: the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=
+!@descr: the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [device=] [records=], expect_abort(s), guard=, golden=
 ! Exits with status 1 when an assertion or a guard member fails, 2 on a usage error. expect_aborts <group> runs
 ! every member of a guard group in its own child process (guard=<member>) and accepts only the library's
-! hard-error status; expect_abort <member> does the same for one member.
+! hard-error status; expect_abort <member> does the same for one member. golden=<dir> writes the golden files of
+! the MLX it runs on into <dir>/mlx-<version>, a directory it makes and that must not exist (a pin's set is written
+! once, with mlxf_test_exec golden=test/golden from the source), and exits 1 when a file cannot be written.
 program mlxf_test_exec
 use mlxf,               only: MLXF_HARD_ERROR_STATUS
+use mlxf_io_tester,     only: golden_prepare, write_golden_arrays
+use mlxf_export_tester, only: write_golden_functions
 use mlxf_test_registry, only: run_area, list_areas, run_guard, guard_members, guard_need, run_bench
 use mlxf_test_utils,    only: report_summary, gpu_present, cpu_only_mlx
 implicit none
-character(len=256) :: arg, test, suite, guard
+character(len=256) :: arg, test, suite, guard, golden
 integer            :: i
 logical            :: found, failed
 test  = ''
 suite = ''
 guard = ''
+golden = ''
 if( command_argument_count() == 2 )then
     call get_command_argument(1, arg)
     if( trim(arg) == 'expect_aborts' .or. trim(arg) == 'expect_abort' )then
@@ -38,12 +43,18 @@ do i = 1, command_argument_count()
         suite = arg(7:)
     else if( index(arg, 'guard=') == 1 )then
         guard = arg(7:)
+    else if( index(arg, 'golden=') == 1 )then
+        golden = arg(8:)
     else if( index(arg, 'device=') /= 1 .and. index(arg, 'records=') /= 1 .and. index(test, 'bench_') /= 1 )then
         write(*,'(A)') 'mlxf_test_exec: unknown argument '//trim(arg)
         call list_areas
         error stop 2
     endif
 end do
+if( len_trim(golden) > 0 )then
+    call write_golden(trim(golden))
+    stop
+endif
 if( len_trim(guard) > 0 )then
     call run_guard(guard, found)
     if( .not. found )then
@@ -83,6 +94,25 @@ call report_summary(failed)
 if( failed ) error stop 1
 
 contains
+
+    ! the golden set of the MLX running written into root/mlx-<version>, the CPU being the default device
+    subroutine write_golden( root )
+        character(len=*), intent(in) :: root
+        character(len=:), allocatable :: dir
+        integer                       :: st
+        call golden_prepare(root, dir, st)
+        if( st /= 0 )then
+            write(*,'(A)') 'mlxf_test_exec: cannot make '//dir//' (it exists, or '//root//' does not): a set is written once'
+            error stop 1
+        endif
+        call write_golden_arrays(dir, st)
+        if( st == 0 ) call write_golden_functions(dir, st)
+        if( st /= 0 )then
+            write(*,'(A)') 'mlxf_test_exec: the golden set could not be written into '//dir
+            error stop 1
+        endif
+        write(*,'(A)') 'mlxf_test_exec: the golden set written into '//dir
+    end subroutine write_golden
 
     ! runs every member of a group in a child; each must stop with the library's hard-error status
     subroutine expect_aborts( group )
