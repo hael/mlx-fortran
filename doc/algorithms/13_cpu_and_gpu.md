@@ -4,8 +4,8 @@ The pages before this one time each GPU kernel against the same computation writ
 asks the question a user of SIMPLE asks: a job that runs today with a number of processes and threads on the CPU,
 how much faster does it get when the same processes also have the GPU? It answers it for five of the toys'
 workflows (and, at the end, for the three polar solves, where the answer is the other way), run as SIMPLE runs them, once on the toy's own CPU route and once with the GPU, in the same setting. The
-command is [`scripts/run_workflow.sh`](../../scripts/run_workflow.sh); the README says how to run it on your own
-machine.
+command is [`scripts/run_workflow.sh`](../../scripts/run_workflow.sh);
+[how to run it on your own machine](../how2s/how2run_workflows.md) is a page of its own.
 
 ## What is compared
 

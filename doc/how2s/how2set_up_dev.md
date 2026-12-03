@@ -101,6 +101,24 @@ failure; its half-batch form, `build/bin/mlxf_test_exec test=unit_core suite=rec
 of the GPU's maximum buffer length per device (65 GB on a 192 GB M2 Ultra) for a few seconds and runs only
 when named.
 
+The fast gate is the static gate (`scripts/check_tree.sh`, every rule reading can check) followed by thirteen CTest
+entries; a failed gate installs nothing. Only `mlxf.mod` and the library are installed, with a CMake package
+config, a pkg-config file and the consumer checker. By default (`FORTLS=ON`) a build also installs the Fortran
+language server fortls into the build tree and registers its Claude Code plugin for the checkout; downstream and
+offline builds pass `-DFORTLS=OFF`.
+
+- **Linux, CPU only** (x86-64; section 7): GCC and GFortran 14+ (tested with 15.2 and 14.3), BLAS, LAPACK and LAPACKE's
+  headers (Ubuntu: `libopenblas-openmp-dev liblapacke-dev`). The pinned pair is built CPU-only into
+  `.deps/install-cpu`; every test runs on the CPU device and the GPU-only checks skip.
+- **Linux with an NVIDIA GPU** (section 8): CUDA 12.8 to 13.0 and cuDNN 9, found from loaded modules, `CUDA_HOME`, the site's
+  module tree or beside the tools on `PATH`; MLX is built with its CUDA backend into `.deps/install-cuda`. By hand:
+  `scripts/build_mlx_deps.sh --cuda --cuda-arch 120a cudnn=<dir>` (`--help` lists the settings).
+- **CI** (GitHub Actions): the fast gate and the installed-consumer check against a CPU-only MLX on macOS arm64
+  (GNU Fortran 15 and 16) and Ubuntu 24.04 (GNU Fortran 14 and 15), in Debug and Release with warnings as errors,
+  plus a build against Homebrew's Metal MLX. Hosted runners open no GPU, so a release also needs
+  `scripts/release_gate.sh` on an Apple-silicon Mac: Debug and Release of a snapshot of the commit, the GPU
+  required, and a failure on any skip.
+
 ## 4. Claude Code
 
 The build installs the `fortls` language server in `build/tools/fortls` and registers its Claude Code

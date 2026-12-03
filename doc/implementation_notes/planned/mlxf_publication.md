@@ -8,6 +8,13 @@ for his ruling. This is a plan for a
 paper, not for an agent run: each run it starts (SIMPLE's integration, the mini-app ports, the NVIDIA
 measurements) gets its own plan by [how2write_agent_plans](../../how2s/how2write_agent_plans.md).
 
+Amended 2026-12-03 (Hans, on an outside advice text he pasted: "This needs to be integrated with our publication
+plan"): the release and its announcement to the Fortran and MLX communities (section 12), what each case study
+shows of the library (section 5.5), a small form of each case study that runs anywhere (section 5.0, item 8), a
+citation file, and decisions 13 to 18. The advice was checked against the repository first: section 12.2 lists
+which of its statements the announcement and the paper may use, and how. Decisions 13 to 18 were ruled as
+recommended the same day (Hans: "Rule as recommended"); decisions 2 and 4 to 12 still wait.
+
 Sources of the framing: the two proposals of November 2026 (`~/Documents/Mac_scientific_case.docx`,
 `~/Documents/Desktop_Macs_for_Cancer_Molecular_Discovery.docx`), the literature survey of the same session
 (section 11) and the measurements in this repository (section 4).
@@ -33,7 +40,7 @@ Numbers in brackets are not measured yet; section 4 says what is in hand.
 > dimensions and indices, and the names of the Fortran intrinsics (`matmul`, `sum`, `exp`). A layer generated
 > from MLX's C headers binds the C API through `iso_c_binding`; a hand-written layer manages handle lifetime
 > with finalizers and defined assignment, checks the status of every call, and never lets an MLX error end the
-> host program. On the unified memory of Apple silicon the CPU and the GPU share one pool, so a code keeps its
+> host program from inside C++. On the unified memory of Apple silicon the CPU and the GPU share one pool, so a code keeps its
 > host logic, including the steps that need double precision, and moves selected single-precision kernels to
 > the GPU without explicit transfers; through MLX's CUDA backend the same source runs on NVIDIA GPUs. We evaluate
 > the library on three applications: the regularized three-dimensional reconstruction of the cryo-EM package
@@ -74,7 +81,7 @@ repository; the rest is to measure. A claim without evidence by submission is cu
 | C2 | The library keeps Fortran's view and is safe to use | [Binding contract](../../policies/binding_contract_policy.md); generated C layer; lifetime, errors, threads; the static gate's rules | In hand |
 | C3 | It is correct | Double-precision host oracles independent of the code under test; about 4,500 assertions per build on the CPU and GPU devices of two Apple GPU generations and on Linux CPU | In hand; NVIDIA to add |
 | C4 | It is fast on real science, against an honest baseline | Cryo-EM: the PCG reconstruction on the GPU is measured (K8), SIMPLE's CPU solve at the same boxes is not; supporting: dense scoring 4.69 times SIMPLE on all 30 cores of the M5 Ultra, standalone rates (M2 Ultra 4.29 to 4.55) ([milestone 1](../completed/mlxf_milestone1_report.md)); CFD and MD: to measure | Partly in hand |
-| C5 | The same Fortran runs on NVIDIA | CUDA Part A builds and links; Part C on Blackwell ([CUDA plan](../completed/mlxf_cuda.md)) | To measure |
+| C5 | The same Fortran runs on NVIDIA | The library, the suite and the six CUDA kernels run on RTX PRO 5000 Blackwell cards (first visit, 2026-11-29: [report](../completed/mlxf_cuda_blackwell_report.md)); the fast gate passes 13 of 13 on two hosts with one known defect of MLX 0.32.4 counted apart (the README's platform table; Hans, 2026-12-03: "README is right"); the second visit's timings are open ([Blackwell plan](mlxf_cuda_blackwell.md)) | Partly in hand |
 | C6 | Porting is cheap | Lines changed, procedures touched, effort, per case study | To measure |
 | C7 | The approach reaches codes beyond cryo-EM, bounded by precision | Section 6's table, with its references; the three case studies as instances | To write, with references verified |
 
@@ -91,6 +98,16 @@ Measured results in hand that the paper may use, each with its baseline stated a
   not measured ([report](../completed/mlxf_kernel_k8_report.md)).
 - Reference lists (K3): the list route 2.49 times the dense fill at a 10-degree cone, the pair-list kernel 3.65
   times the list route ([report](../completed/mlxf_kernel_k3_report.md)).
+- The five workflows (the README's table, from the records in `benchmarks/`): CPU time over GPU time for a whole
+  pass at box 160, as `nparts` processes of `nthr` threads sharing the GPU. On the M2 Ultra (3 × 8), the M5 Ultra
+  (3 × 10) and the RTX PRO 5000 Blackwell (6 × 8): `match` 10.6, 13.4, 19.4; `reproject` 6.9, 5.9, 4.7 (4 × 8);
+  `pose` 4.3, 5.0, 4.4; `pcg` 4.6 (1 × 24), 3.1 (1 × 30), 5.5 (1 × 8); `insert` 0.67, 0.83, 1.16. The baseline is
+  the miniatures' own OpenMP route, not SIMPLE, and each column is a machine against its own cores, never one
+  machine against another ([what the measurements mean](../../algorithms/13_cpu_and_gpu.md)).
+- The connected chain (references, matching, pose, insertion, PCG; M5 Ultra, seconds a pass): 22.5 on the CPU
+  route against 5.56 with the GPU at one process of 30 threads (4.05 times), 10.6 against 1.68 at three of ten
+  (6.3 times); the same baseline as the workflows
+  ([report](../completed/mlxf_hybrid_workflow_batch_b_report.md)).
 
 Only the first three compare with SIMPLE's CPU code. The PCG reconstruction, the electron-microscopy case
 study, has its GPU side measured but no CPU baseline yet (P2's first item). The paper's headline numbers come
@@ -114,6 +131,10 @@ them side by side.
 6. The port's size: lines changed, procedures touched, and the time it took.
 7. The same port on the NVIDIA GPU (P5), against the original's OpenACC or `do concurrent` version where one
    exists.
+8. A small form of the case study that runs anywhere (decision 16): one program that needs only the installed
+   `mlxf`, builds its initial state itself (no input file, no data set), ends in under five minutes on a laptop
+   Mac, and passes or fails on the physical checks of its field. It is the smallest point of the case study's
+   figures, so that a reviewer reproduces the shape of each figure without the large machine.
 
 **5.1 Electron microscopy: SIMPLE's PCG reconstruction** (Hans).
 
@@ -146,6 +167,24 @@ them side by side.
 
 **5.4 Optional: a learned scoring function (XEMA).** Shows gradients through Fortran (`mlx_value_and_grad`),
 which directive-based routes do not offer. Only after XEMA's public release (planned January 2027; decision 5).
+If the molecular dynamics takes its forces from the gradient of the energy (section 5.5, decision 18), the paper
+has that demonstration without waiting for XEMA.
+
+**5.5 What each case study shows of the library** (decision 18; to share with Afan and Ruben beside section 5.0)
+
+The three fields are chosen to differ in what they ask of an array library, so that the paper shows a
+general tool and not a wrapper for one field. The second and third rows are an offer to their owners, who choose
+the code (decision 3); nothing in them is measured.
+
+| Case study | Computation | What it shows of the library | State |
+| --- | --- | --- | --- |
+| Electron microscopy | Batched FFTs in one to three dimensions, dense products (the polar scoring), spectral products and vector updates (the PCG), gathers at computed coordinates (reprojection) | Transforms, `matmul`, volumes resident in unified memory, a fused custom kernel against the graph of the same computation (K2, K3) | Measured (section 4) |
+| Molecular dynamics | Pair or cell lists; gathers of positions and scattered sums of forces; the forces as the gradient of the potential energy | `mlx_take` and `mlx_gather`, `mlx_scatter_add`, `mlx_value_and_grad` against the analytic forces (which are also its check), a custom Metal or CUDA kernel against the graph form | To choose and measure |
+| Fluid dynamics | Stencil updates on a periodic or bounded grid, time stepping | `cshift`, `mlx_slice` and `mlx_slice_update`, `mlx_compile` of the step, the largest grid unified memory holds (section 5.0, item 3) | To choose and measure |
+
+Two cautions for the owners. Forces by automatic differentiation cost more than analytic ones, so the paper
+reports both and says which a user should take. A scattered sum is not promised to repeat bit for bit, so the
+energy drift is judged over repeated runs.
 
 ## 6. Which fields, and the precision bound
 
@@ -185,11 +224,47 @@ backed by a reference verified before submission:
 9. **Energy** measured on the Mac (`powermetrics`, as Hübner et al. do) and on NVIDIA (`nvidia-smi`), reported
    per result. Recommendation: yes, it is cheap and a strength of the platform.
 10. **A tagged release with a DOI (Zenodo) at submission**, the public repository named in the program summary.
-    The tag is Hans's decision, outside the plans.
+    The tag is Hans's decision, outside the plans. Its timing is amended by decision 13.
 11. **A preprint on arXiv (physics.comp-ph, cross-listed to cs.MS) at submission.** Recommendation: yes, after
     checking CPC's current preprint policy.
 12. **Authorship and acknowledgment of the MLX team** (the collaboration the proposals describe). Hans's
     decision; no recommendation.
+
+Decisions 13 to 18 were added on 2026-12-03 from the advice Hans pasted. Hans ruled all six as
+recommended the same day ("Rule as recommended").
+
+13. **Two releases at two moments** (amends decision 10). The advice puts the tag, its DOI and the announcement
+    before the paper; decision 10 put them at submission. Ruled as recommended: both. Version 0.1.0 is tagged, archived
+    and announced when section 12.1's stage A is met; the paper cites the later release its numbers were measured
+    on, by that version's DOI, and the README and the citation file carry the DOI of all versions.
+    - For: the repository is public already, so the announcement discloses nothing; a dated DOI supports claim
+      C1; outside readers are what P1 still lacks.
+    - Against: questions and issues from strangers reach one maintainer while the integration and the card's
+      second visit run, and the API will still change (the README says so).
+    - When to tag stays Hans's decision, outside the plans; this decision only says what follows a tag.
+14. **The announcement says what the tagged commit's README and release notes say, and no more.** Section 12.2
+    is the wording, statement by statement. Ruled as recommended: yes. The same rule as section 4's for the paper: a
+    statement without evidence is cut, not softened.
+15. **The MLX team hears before the public does.** The engineers Hans is in contact with read the announcement's
+    text, and the open items of [the questions](../../collaboration/apple_questions.md) that it touches, before
+    the post on MLX's discussions. Ruled as recommended: yes; it belongs with decision 12.
+16. **A small form of the fluid dynamics and of the molecular dynamics in this repository**, beside the ports
+    of third-party codes, which stay outside (decision 6 is kept: their licenses are not ours). Ruled as recommended:
+    yes, under four conditions.
+    - Each is written new under the MIT license, by or with its owner, as section 5.0's item 8 describes.
+    - It is a consumer of the installed package, in the project that holds the examples today
+      (`test/consumer`, which the install check compiles and runs and the README builds as `build_examples`),
+      not in a new `examples/` tree: one pattern, and no script, rule or page that names the directory moves.
+      The README gains an "Examples" paragraph that lists them. A top-level `examples/` was the alternative, not
+      taken.
+    - A wrapper it needs enters the library by the binding skill's rule, as a demonstrated need.
+    - It waits for its owner's choice of code (P3, P4), so that it is the small form of the case study and not
+      a second example.
+17. **A `CITATION.cff` at the root**, so that GitHub shows how to cite the software. Ruled as recommended: yes,
+    written at the tag: the authors are decision 12's, the version and date the tag's, the DOI Zenodo's once the
+    first archive exists; a `preferred-citation` of the paper is added when there is one.
+18. **Section 5.5 is offered to Afan and Ruben with section 5.0**, the forces by automatic differentiation
+    among it. Ruled as recommended: yes, as an offer; the owners choose (decision 3).
 
 ## 8. Paper outline
 
@@ -197,9 +272,9 @@ backed by a reference verified before submission:
 | --- | --- | --- |
 | 1 Introduction | Fortran's place in simulation; GPUs on Apple silicon; the gap (C1) | 1 page |
 | 2 Background | MLX (lazy graphs, unified memory, transforms, custom kernels, CUDA backend); Fortran's GPU routes (OpenACC, OpenMP offload, `do concurrent`, CUDA Fortran, bridges such as FTorch); Apple silicon in HPC | 1.5 pages |
-| 3 Design | The two layers; Fortran's view (memory order, indices); lifetime with finalizers; errors that never exit; devices, threads, precision; transforms and custom kernels; what is refused and why | 3 pages |
+| 3 Design | Led by the three points a reviewer of Fortran's C interoperability looks for: Fortran's memory order kept by reversing the shape, with no element moved; the C layer generated from the linked headers and checked against an independent list of their names; handle lifetime under gfortran by counted references, finalizers and defined assignment, with the unsupported uses stated. Then: indices; errors that never exit; devices, threads, precision; transforms and custom kernels; what is refused and why | 3 pages |
 | 4 Validation | Host oracles; the test suite; two GPU generations, Linux, CUDA; reports to the MLX team ([questions](../../collaboration/apple_questions.md)) | 1.5 pages |
-| 5 Case studies | 5.1 to 5.3: method, port, accuracy, speed, memory, energy, effort | 5 pages |
+| 5 Case studies | Section 5.5's table first (what each field asks of the library); 5.1 to 5.3: method, port, accuracy, speed, memory, energy, effort; the results where the CPU stays faster (insertion on a shared Mac GPU, the shift maps) reported beside the gains | 5 pages |
 | 6 Portability | The same sources on NVIDIA; what changed (kernel sources only) | 1 page |
 | 7 Discussion | Section 6's table; limits (no GPU double precision, GNU Fortran only, the unsupported uses, compiler defects worked around); what MLX could add | 1.5 pages |
 | 8 Conclusions | | 0.5 page |
@@ -210,8 +285,9 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 
 **P0: framing** (now)
 
-- [ ] Hans rules decisions 2 and 4 to 12.
-- [ ] Section 5.0 sent to Afan and Ruben and agreed; each names the code of their example and its license.
+- [ ] Hans rules decisions 2 and 4 to 12 (13 to 18 were ruled on 2026-12-03).
+- [ ] Sections 5.0 and 5.5 sent to Afan and Ruben and agreed; each names the code of their example and its
+      license, and says whether the small form of item 8 is theirs to write.
 - [ ] Read CPC's current Guide for Authors and the Computer Programs in Physics requirements: program summary
       fields, code deposit (repository, test cases, expected output), abstract and paper length, preprint policy.
 - [ ] Verify every reference of section 11 marked "to verify", and add the missing details (authors, volumes,
@@ -223,10 +299,27 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 **P1: the library ready to be cited**
 
 - [ ] Close or document every item of the README's "Before relying on it".
-- [ ] Public repository; tagged release; Zenodo DOI (decision 10).
+- [x] Public repository (`github.com/hael/mlx-fortran`).
+- [ ] `CITATION.cff` at the root (decision 17).
+- [ ] The repository switched on in Zenodo before the release is made, so that the release is archived; the
+      DOI then goes into the README, the citation file and the program summary.
+- [ ] [The release notes](../../release_notes/0.1.0.md) brought to the commit that is tagged, with
+      `scripts/release_gate.sh` and a green CI run on it, as the notes ask.
+- [ ] Tagged release 0.1.0 (Hans; decisions 10 and 13).
 - [ ] The quickstart, installed use and API reference read by someone outside the project.
 - [ ] Optional: a build with a second compiler (LLVM Flang), or the restriction stated plainly.
 - Exit: a release a reviewer can install with Homebrew's mlx-c and run the examples of.
+
+**P1b: the announcement of 0.1.0** (section 12; after P1)
+
+- [ ] The text drafted to section 12.2 and read by Hans: one short post, the README's table whole, the limits.
+      Drafted 2026-12-03, one text for each place:
+      [the draft](../../release_notes/0.1.0_announcement.md), with what must hold before it is posted; not read.
+- [ ] The MLX team's contacts have read it (decision 15).
+- [ ] Posted by Hans: Fortran Discourse; "Show and tell" on `ml-explore/mlx`.
+- [ ] The questions and issues that come back sorted in the week after: a defect to its plan, a wish to the
+      roadmap's candidates, a misunderstanding to the quickstart.
+- Exit: both posts are up and what they brought back is recorded in the history.
 
 **P2: electron microscopy, the PCG reconstruction** (Hans)
 
@@ -243,12 +336,14 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 
 - [ ] The code chosen and its license confirmed; the separate repository set up (decision 6).
 - [ ] The port, and section 5.0's items 2 to 6.
+- [ ] The small form (section 5.0's item 8, decision 16), in this repository.
 - Exit: the CFD rows of the tables; the port published in the separate repository.
 
 **P4: molecular dynamics** (Ruben)
 
 - [ ] The code chosen and its license confirmed; the port in the separate repository (decision 6).
 - [ ] Section 5.0's items 2 to 6.
+- [ ] The small form (section 5.0's item 8, decision 16), in this repository.
 - Exit: the MD rows of the tables.
 
 **P5: NVIDIA** (CUDA Part B and Part C)
@@ -263,7 +358,10 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 - [ ] Draft sections 1 to 4 early (they need no new measurement); 5 to 7 as results land.
 - [ ] Figures; program summary; data-availability statement (BENCH data: deposit or describe access).
 - [ ] Internal reviews (Claude and Codex, as for the code); a read by the MLX team.
+- [ ] The release the paper's numbers were measured on, tagged, with its own DOI (decision 13).
 - [ ] Submit to CPC; arXiv preprint (decision 11); deposit the code as CPC requires.
+- [ ] The preprint announced where 0.1.0 was (section 12.1, stage D), and the paper added to `CITATION.cff` as
+      the preferred citation.
 - Exit: submitted.
 
 ## 10. Risks
@@ -279,6 +377,9 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 - **Licenses of the chosen codes.** Section 5.0's item 1 and decision 6.
 - **Claims about Apple products.** State hardware facts from Apple's specifications only, and measured results
   only from our runs.
+- **An announcement ahead of the paper.** It can promise what does not exist yet (the fluid and molecular
+  dynamics), be read as Macs against NVIDIA (the table's columns are not that), and bring support work at a
+  busy time. Answers: section 12.2's wording, decision 15, and P1b's last item.
 
 ## 11. References
 
@@ -386,3 +487,50 @@ before citing (P0).
 42. Single precision in ECMWF's IFS (Váňa et al., 2017; Lang et al., 2021).
 43. Mixed-precision solvers in lattice QCD (QUDA) and mixed-precision iterative refinement on GPUs.
 44. The OpenACC, OpenMP offload and `do concurrent` (standard parallelism) routes for Fortran on NVIDIA GPUs.
+
+## 12. Release and announcement
+
+Added 2026-12-03 (decisions 13 to 17, ruled the same day). Nothing here is done by an agent: a tag, a release, an archive and every
+post are Hans's to make. An agent drafts, checks the text against the repository, and records what came back.
+
+### 12.1 The order
+
+| Stage | What | Needs |
+| --- | --- | --- |
+| A | The release is ready: P1's items, among them the citation file, the release notes on the commit to tag, the release gate and CI green on it, Zenodo switched on for the repository | Decisions 12 (authors) and 17 |
+| B | Hans tags 0.1.0 and makes the GitHub release; Zenodo archives it; the DOI goes into the README, the citation file and the program summary | Stage A |
+| C | The MLX team's contacts read the text (decision 15); then one post on Fortran Discourse and one in "Show and tell" on `ml-explore/mlx` | Stage B; decisions 13 and 14 |
+| D | With the submission: the preprint on arXiv (decision 11), a short follow-up in the two places of stage C, the Fortran newsletter if it still appears, and Hans's own feeds | P6 |
+
+Stages A to C need none of the paper's measurements and can be done now. Stage D waits for the paper.
+
+### 12.2 What may be said
+
+The advice's statements, each against what the repository holds. The left column is not used as written.
+
+| The advice says | What the repository supports | Say instead |
+| --- | --- | --- |
+| "Zero-copy GPU acceleration" | The translation of memory order moves no element (the shape is reversed). `mlx_alloc` and `mlx_view` share memory with Fortran where Metal accepts it, and report whether it did; `mlx_from` and `mlx_to` copy; on a CUDA card MLX transfers | No transposition, and memory shared with the host where MLX allows it |
+| "Legacy and modern Fortran" | Modern Fortran with GNU Fortran 14 or newer; no legacy code has been ported | Modern Fortran |
+| "M2/M5 Ultra vs. RTX PRO 5000" | The README's table: each column is CPU time over GPU time on one machine, at that machine's own processes and threads | What the GPU adds on each machine; never one machine against another |
+| "10x–19x speedups" | The `match` row alone (10.6, 13.4, 19.4). The other rows are 3.1 to 6.9, and `insert` is 0.67 and 0.83 on the Macs | The whole table, the `insert` row included |
+| A speedup, unqualified | The CPU route is the miniatures' own OpenMP code, not SIMPLE | Name the baseline in the sentence that gives the number |
+| NVIDIA beside the Macs | The fast gate passes 13 of 13 on two RTX PRO 5000 Blackwell hosts, with one known defect of MLX 0.32.4 counted apart (the README's platform table); no other card has been tried | That sentence |
+| "TF32 vs. float32 vs. CPU float64" | Measured at `MLX_ENABLE_TF32=0`; float64 runs on the CPU device only | Both facts, as the README has them |
+| "Safe ... lifecycle management" | Counted handles, finalizers and defined assignment, and four uses that fail without an error (the README's "Before relying on it") | The mechanism with a link to the limits |
+| Molecular and fluid dynamics as results | No code is chosen and nothing is measured | Not in the announcement of 0.1.0; in the paper when P3 and P4 have delivered |
+| "Large 3D grids that normally hit VRAM limits" | Not measured (section 5.0, item 3) | In the paper only, once a case study shows it |
+| "The gold standard", "will likely draw strong interest" | Opinions | Nothing |
+
+### 12.3 The venues, as read on 2026-12-03
+
+- **MLX.** `ml-explore/mlx` has discussions with a "Show and tell" category. `ml-explore/mlx-c` has none (its
+  discussions page does not exist), so one post goes to MLX's, not two.
+- **Fortran Discourse** (`fortran-lang.discourse.group`). The thread of 2023 on Metal for Fortran (reference 15)
+  is the place's own record of the gap; the post can answer it. The category to post in: to choose at posting.
+- **The Fortran newsletter** (`fortran-lang.org/news`). The last issue listed is February 2026, and the page
+  names no way to hand in an item. Not counted on; checked again at stage D.
+- **CPC's Guide for Authors.** Not read: the publisher's site refused the fetch. Its preprint policy, the
+  deposit and the program summary's fields stay P0's item, to be read in a browser.
+- **Zenodo.** That only releases made after the repository is switched on are archived, and that Zenodo takes
+  its record from `CITATION.cff`, are as remembered: to check when stage A is done.
