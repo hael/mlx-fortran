@@ -666,9 +666,73 @@ recommended, open to his read.
     `LD_LIBRARY_PATH`, and `scripts/build_mlx_deps.sh --cuda cudnn=<its root>` builds the pair once by hand (from
     the archives the configure fetched), after which `./compile_clean.sh` finds `.deps/install-cuda`.
 
+27. **What four later batches left for a card** (added 2026-12-02 in the M5 session, on Hans's "Yes, add them").
+    The items are the reports' own lists; their order here is the controller's and open to his read. They hold for
+    a base that is `871e045` or its descendant. **None of them has run on a card.** They come after decision 21's
+    (a) and (b) and before its (c): correctness before any timing, as everywhere in this plan.
+
+   - (a) *The version check, before anything else.* Since `871e045` the library stops at its first call in a
+     process whose MLX is not the one it was built against (status 86, "built against MLX ..., running on MLX
+     ...; rebuild mlx-fortran against the MLX in use"), and the two version texts are compared exactly. An MLX
+     built by `scripts/build_mlx_deps.sh` from the pinned archive reports the header's triple on the Mac (the
+     CPU-only build); whether a CUDA build does is not known. If every entry of the gate stops with that message,
+     the two texts are the finding and it is put to Hans before anything else runs: the comparison is not
+     loosened at the visit.
+
+   - (b) *The fused pose kernel's CUDA source, as the toys' catch-up left it* (amends decision 21 (a)). The
+     catch-up changed this source again with the Metal one (the ninth entry row, the model's first pass, the
+     residual correlation, `__fmul_rn` wherever a product feeds an addition), read it line by line against the
+     Metal source, and **did not compile it**: no free machine had the toolkit. So before the gate on the card,
+     `scripts/check_cuda_sources.sh <build> mlx=<MLX tree>` compiles every CUDA source of the tree as MLX does; a
+     source that does not compile is class (c) and is fixed. Then decision 21 (a) as written, whose factors
+     against Metal (14.8 and 4.4) are of the kernel before the catch-up, and the catch-up report's list
+     ([report](../completed/mlxf_toy_catchup_report.md), "The state of the CUDA source"):
+     `mlxf_test_exec test=unit_kernels suite=cartft_calc device=gpu`, with `suite=cartft_pose_opt` and
+     `suite=cartft_calc_n64`; the `CARTFT_*` errors measured on the card as the constants' comment asks and by
+     decision 6; `bench_cartft suite=time form=fused` against `form=graph`, which is Phase 7's row.
+
+   - (c) *The two kernels of the polar continuous solve* (the shift evaluation and the view's cut, kept on Metal
+     at 3.0 to 4.2 and 2.7 to 3.3 times their graph forms' pass). Their CUDA sources are written and held by rule
+     `kcontract`; they have never run. One command takes their evidence after `./compile_clean.sh`:
+     `scripts/polar_kernel_session.sh` (its head says everything; on Linux it defaults to 6 parts of 8 threads,
+     writes under `$HOME/mlxf_evidence/` and packs the result to carry home). `stages=facts,gate` first: the
+     fast gate's transcript and the sub-suites `polarft_cont_device`, `polarft_cont_fused`,
+     `pftc_shsrch_grad_device` and `pftc_shsrch_grad_fused`, a failure classed as decision 21 classes one. Then
+     the other stages: the bench, the verdict of the 30 % rule for both kernels, the workflows' table (`shift`,
+     `joint`, `view`) and the tiles' sweep. The session is estimated at about 3.5 hours on the M5; on a card it
+     has no estimate. The tile constants are frozen from the M5's sweep: what the sweep finds on the card goes to the
+     report, and no constant changes at the visit without Hans's word.
+
+   - (d) *The user aids on CUDA* ([report](../completed/mlxf_user_aids_report.md), "NVIDIA"): the class of CUDA's
+     out-of-memory errors (only "[malloc] Unable to allocate" is recognized, the runtime's own messages stay in
+     the class `%mlx`); the broken-kernel tests (`test_failed_read` of the test library and the fast tester's
+     class `%mlx`), whose message on CUDA is NVRTC's and must still name `no_such_buffer`; the sub-suite `print`
+     (uint64 through int64 on CUDA); the build counter's tests; the examples of the consumer programs; and the
+     loop of that plan's decision 16, whose limit is Metal's and will differ on a card.
+
+   - (e) *The safeguards on CUDA* ([report](../completed/mlxf_safeguards_report.md), "NVIDIA"): the golden files
+     (`unit_io suite=golden` and `suite=golden_functions`: whether a CUDA MLX writes the six array files to the
+     same bytes and reads the function files a CPU build wrote); `mlx_clamp_indices` on the card
+     (`unit_ops suite=ops_index`, the compiled take); rows D22, S8 and S9 of the consumer programs; and
+     `test_merge_gradient`. A byte that differs is recorded with its file and offset and put to Hans: no golden
+     file is written again at the visit.
+
+   - (f) *Both gates at this base:* the fast gate (decision 23's count of expected failures unchanged, one line)
+     and `scripts/release_gate.sh`, which both reports ask of a CUDA machine.
+
+   - (g) *What of the timing waits for the hybrid batch's Part B* (run `mlxf_hybrid_b`, on the M5 since
+     2026-12-02). Part B makes the timed CPU passes of `pcg`, `reproject` and `pose` in
+     `scripts/run_workflow.sh` plan their cube transforms by measurement and writes the plan into every record.
+     On a base without Part B those CPU passes run under estimated plans: the record's GPU seconds stand, and its
+     CPU seconds and CPU-over-GPU ratios of these three workflows are taken again once on a base that holds Part
+     B. Nothing else waits: `match`, `insert`, the polar continuous workflows, the cost of a byte across the bus,
+     the parts sharing one card and every comparison of two GPU forms do not meet the planner. The connected
+     hybrid chain stays a later visit's.
+
 Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
-5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; the report,
-opening with its findings for the M5 and holding its list "To check on a Mac".
+5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; each item of
+decision 27 run with its result, or named as not reached; the report, opening with its findings for the M5 and
+holding its list "To check on a Mac".
 
 File table, added for the second visit: `scripts/cuda_session.sh` (the threads a part, decision 19's steps);
 `scripts/run_parts.sh` and `scripts/run_workflow.sh` (what decision 22's checks on the card ask for);

@@ -20,8 +20,8 @@ finds, and would have taken the two ends only. No decision changed.
 done: Progress below and the [report](../completed/mlxf_safeguards_report.md)). A power outage cut Phase 5 at
 about 16:02; it was resumed at 16:14 on the maintainer's word and ran its final gates again on fresh trees. The
 fence stopped Phase 5 once, on `doc/quickstart.md`, which the table had left out of that phase (ruling F1, the
-controller's). Rebuilt by the controller at the read on `1cf873b`, also against a CPU-only MLX; in the working
-tree, awaiting the maintainer's read and commit.
+controller's). Rebuilt by the controller at the read on `1cf873b`, also against a CPU-only MLX; committed in
+`871e045` on Hans's word.
 
 Base: the commit that holds the user aids' result, the dell's result and this plan; Phase 0 records its hash. The
 premises below were checked at `bcd64a2`. JAX was read at `64c594abe8` (v0.12.2, `~/src/jax`) for ideas only: no
