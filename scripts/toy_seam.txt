@@ -21,6 +21,7 @@ mlxf_toy_device_work host
 mlxf_toy_eul_prob_tab host
 mlxf_toy_eul_prob_tab_neigh host
 mlxf_toy_eul_prob_tab_utils host
+mlxf_toy_hybrid_cycle host
 mlxf_toy_lm_solver host
 mlxf_toy_pcg_solver host
 mlxf_toy_pcg_solver_mlx device

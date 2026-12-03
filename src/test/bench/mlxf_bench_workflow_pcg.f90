@@ -25,6 +25,7 @@ contains
         character(len=:), allocatable, intent(out)   :: msg
         complex(real64), allocatable :: b64(:,:,:)
         real(real64),    allocatable :: d64(:,:,:), u(:)
+        integer(int64)               :: c0, c1, rate
         integer                      :: n, h
         msg        = ''
         n          = cfg%ws%box
@@ -36,7 +37,12 @@ contains
             call oracle_recon_fixture_accum(n, u, b64, d64)
             self%b(:, :, :, h) = cmplx(real(b64, real32), real(aimag(b64), real32), real32)
             self%d(:, :, :, h) = real(d64, real32)
-            call self%recs(h)%new(n, lambda=PCG_LAMBDA, params=parameters(nthr=cfg%nthr, l_mlx=cfg%l_gpu))
+            ! the reconstructor plans its transforms here, outside the passes
+            call system_clock(c0, rate)
+            call self%recs(h)%new(n, lambda=PCG_LAMBDA, params=parameters(nthr=cfg%nthr, l_mlx=cfg%l_gpu, &
+                &l_fftw_measure=cfg%l_measure))
+            call system_clock(c1)
+            self%plan_s = self%plan_s + real(c1 - c0, real64) / real(rate, real64)
             if( len(self%recs(h)%message()) > 0 )then
                 msg = 'pcg: '//self%recs(h)%message()
                 return

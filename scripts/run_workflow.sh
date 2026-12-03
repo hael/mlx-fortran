@@ -2,7 +2,18 @@
 # scripts/run_workflow.sh -- a toy's workflow on the CPU alone and with the GPU, in the same nparts x nthr setting.
 #
 #   scripts/run_workflow.sh <workflow|all> [nparts=3] [nthr=10] [size=bench|small] [passes=9] [mode=both|cpu|gpu]
-#                           [out=<dir>] [one_nthr=<threads>] [exec=<mlxf_test_exec>]
+#                           [out=<dir>] [one_nthr=<threads>] [exec=<mlxf_test_exec>] [plan=measure|estimate]
+#
+# pcg, reproject, pose and hybrid transform a padded cube on the CPU route: plan= is how FFTW plans it, by
+# measurement (the default here, as production plans) or by the estimate (the benchmark's own default, to repeat an
+# earlier record); it is planned before the timed passes, its seconds in the record apart, and the plan is in every
+# record and in the names of the setting's series and runs. The other workflows plan no cube and refuse plan=.
+# hybrid is the connected chain (reference preparation, matching, pose, the host's insertion, the PCG; two
+# iterations a pass, the second on the first's maps): its modes are cpu and hybrid (mode=gpu names hybrid), and it
+# takes [pcg_iters=2|5] [insert=cpu] (insert=gpu is refused: no pull exists for the padded lattice) and
+# [phase=chain|parts]: the chain runs as one process with all the threads, as pcg does; phase=parts runs the parts'
+# phase, nparts processes of nthr threads each with its share of the particles through one iteration's reference
+# preparation, matching, pose and insertion, no PCG.
 #
 # match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
 # or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
@@ -38,17 +49,20 @@
 # Exit status: 0 every invocation measured, 1 an invocation failed or was refused, 2 usage.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-usage() { sed -n '2,8p' "$0" >&2; exit 2; }
+usage() { sed -n '2,16p' "$0" >&2; exit 2; }
 refuse() { echo "run_workflow: refused: $1" >&2; exit 2; }
 # the workflows `all` runs, in the order of the table
-ALL_WORKFLOWS="insert match reproject pose pcg shift joint view"
-# the workflows that one process runs with nparts x nthr threads
-ONE_PROCESS="pcg"
+ALL_WORKFLOWS="insert match reproject pose pcg shift joint view hybrid"
+# the workflows that one process runs with nparts x nthr threads (hybrid's chain; its parts' phase is nparts processes)
+ONE_PROCESS="pcg hybrid"
+# the workflows whose CPU route transforms a padded cube (they take plan=)
+PLANS_CUBES="pcg reproject pose hybrid"
 [ $# -ge 1 ] || usage
 WHAT=$1; shift
 . "$ROOT/scripts/mlxf_former_settings.sh"
 mlxf_former_settings run_workflow MLXF_TEST_EXEC 'the argument exec=<mlxf_test_exec>' || exit 2
-NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""; FORM=""; KEEP=""
+NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""; FORM=""; KEEP=""; PLAN=""
+PCG_ITERS=""; INSERT=""; PHASE=""
 EXEC="$ROOT/build/bin/mlxf_test_exec"
 for kv in "$@"; do
     case "$kv" in
@@ -62,6 +76,15 @@ for kv in "$@"; do
         exec=?*) EXEC=${kv#*=} ;;
         form=*) FORM=${kv#*=} ;;
         keep=*) KEEP=${kv#*=} ;;
+        plan=*) PLAN=${kv#*=}; case "$PLAN" in measure|estimate) ;; *) refuse "plan= is measure or estimate" ;; esac ;;
+        pcg_iters=*) PCG_ITERS=${kv#*=}; case "$PCG_ITERS" in 2|5) ;; *) refuse "pcg_iters= is 2 or 5" ;; esac ;;
+        insert=*) INSERT=${kv#*=}
+            case "$INSERT" in
+                cpu) ;;
+                gpu) refuse "insert=gpu: no pull exists for the padded lattice (the chain's insertion is the host's)" ;;
+                *) refuse "insert= is cpu" ;;
+            esac ;;
+        phase=*) PHASE=${kv#*=}; case "$PHASE" in chain|parts) ;; *) refuse "phase= is chain or parts" ;; esac ;;
         *) echo "run_workflow: unknown argument $kv" >&2; usage ;;
     esac
 done
@@ -72,7 +95,11 @@ case "$SIZE" in
         [ "$WHAT" = match ] || { echo "run_workflow: size=$SIZE is a size of match only" >&2; exit 2; } ;;
     *) usage ;;
 esac
-case "$MODE" in both|cpu|gpu) ;; *) usage ;; esac
+case "$MODE" in both|cpu|gpu|hybrid) ;; *) usage ;; esac
+if [ -n "$PCG_ITERS$INSERT$PHASE" ] && [ "$WHAT" != hybrid ]; then
+    refuse "pcg_iters=, insert= and phase= are keys of the workflow hybrid"
+fi
+[ "$MODE" != hybrid ] || [ "$WHAT" = hybrid ] || refuse "mode=hybrid is a mode of the workflow hybrid"
 # match's form of a row and the percent of the bank it keeps (the benchmark refuses the same combinations)
 if [ -n "$FORM$KEEP" ]; then
     case "$WHAT" in
@@ -101,6 +128,9 @@ if [ -n "$FORM$KEEP" ]; then
     FTAG="_${FORM:-dense}$KEEP"
     FKEYS=("form=${FORM:-dense}")
     [ -n "$KEEP" ] && FKEYS+=("keep=$KEEP")
+fi
+if [ -n "$PLAN" ] && [ "$WHAT" != all ]; then
+    case " $PLANS_CUBES " in *" $WHAT "*) ;; *) refuse "plan= is a key of the workflows that transform a padded cube on the CPU route ($PLANS_CUBES): $WHAT plans no cube" ;; esac
 fi
 if [ "$WHAT" = all ]; then
     WORKFLOWS=$ALL_WORKFLOWS
@@ -135,8 +165,8 @@ invoke() { # workflow mode nparts passes dir tag
     local wf=$1 mode=$2 np=$3 passes=$4 dir=$5 tag=$6 rc p rec
     echo "run_workflow: starting $(basename "$dir") ($np processes, $NT threads each); log: $dir.log"
     "$ROOT/scripts/run_parts.sh" "$EXEC" "$np" "$NT" "$dir" test=bench_workflow suite="$wf" unit=units \
-        tsv="$OUT/series/${wf}_${SIZE}${FTAG}_$mode.tsv" mode="$mode" size="$SIZE" passes="$passes" \
-        ${FKEYS[@]+"${FKEYS[@]}"} > "$dir.log" 2>&1
+        tsv="$OUT/series/${wf}_${SIZE}${FTAG}${PTAG}_$mode.tsv" mode="$mode" size="$SIZE" passes="$passes" \
+        ${FKEYS[@]+"${FKEYS[@]}"} ${PKEYS[@]+"${PKEYS[@]}"} > "$dir.log" 2>&1
     rc=$?
     echo "run_workflow: $(basename "$dir"): run_parts status $rc ($(grep -E '^go_to_last_exit_s' "$dir.log" 2>/dev/null))"
     [ $rc -eq 0 ] || { status=1; return 1; }
@@ -172,15 +202,32 @@ next_k() {
 for wf in $WORKFLOWS; do
     NP=$NPARTS; NT=$NTHR
     case " $ONE_PROCESS " in *" $wf "*) NP=1; NT=${ONE_NTHR:-$((NPARTS * NTHR))} ;; esac
-    base="${wf}_${SIZE}${FTAG}_${NP}x${NT}"
+    # the chain's keys and their tag in the names: its PCG iterations, or the parts' phase at nparts x nthr
+    HTAG=""; HKEYS=()
+    if [ "$wf" = hybrid ]; then
+        if [ "$PHASE" = parts ]; then
+            [ -z "$PCG_ITERS" ] || refuse "the parts' phase runs no PCG and does not read pcg_iters="
+            NP=$NPARTS; NT=$NTHR; HTAG="_parts"; HKEYS=("phase=parts")
+        else
+            HTAG="_it${PCG_ITERS:-2}"; HKEYS=("pcg_iters=${PCG_ITERS:-2}")
+        fi
+        [ -n "$INSERT" ] && HKEYS+=("insert=$INSERT")
+    fi
+    # the planner of a workflow that transforms a padded cube: its tag in the names and its key
+    PTAG=""; PKEYS=()
+    case " $PLANS_CUBES " in *" $wf "*) PTAG="_${PLAN:-measure}"; PKEYS=("plan=${PLAN:-measure}") ;; esac
+    PTAG="$PTAG$HTAG"; PKEYS+=(${HKEYS[@]+"${HKEYS[@]}"})
+    base="${wf}_${SIZE}${FTAG}${PTAG}_${NP}x${NT}"
     case "$MODE" in both) MODES="cpu gpu" ;; *) MODES=$MODE ;; esac
+    # the chain's mode with the GPU is named hybrid
+    if [ "$wf" = hybrid ]; then MODES=$(echo "$MODES" | sed 's/gpu/hybrid/'); else MODES=$(echo "$MODES" | sed 's/hybrid/gpu/'); fi
     # each mode's seed first, into the mode's own series; a mode without one is left out
     SEEDED=""
     for mode in $MODES; do
-        series="$OUT/series/${wf}_${SIZE}${FTAG}_$mode.tsv"
+        series="$OUT/series/${wf}_${SIZE}${FTAG}${PTAG}_$mode.tsv"
         if [ "$NP" -gt 1 ] && ! awk -F'\t' 'NR > 1 && $5 == "ok" && $3 == 1 {f = 1} END{exit !f}' "$series" 2>/dev/null
         then
-            invoke "$wf" "$mode" 1 1 "$OUT/runs/${wf}_${SIZE}${FTAG}_1x${NT}_${mode}_seed" seed || continue
+            invoke "$wf" "$mode" 1 1 "$OUT/runs/${wf}_${SIZE}${FTAG}${PTAG}_1x${NT}_${mode}_seed" seed || continue
         fi
         SEEDED="$SEEDED $mode"
     done

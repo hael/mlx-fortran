@@ -32,13 +32,19 @@ contains
         type(workflow_cfg),            intent(in)    :: cfg
         character(len=:), allocatable, intent(out)   :: msg
         type(cartft_calc) :: maker
+        integer(int64)    :: c0, c1, rate
         integer           :: n
         msg        = ''
         n          = cfg%ws%box
         self%batch = cfg%ws%batch * cfg%nthr
         self%vol   = blob_volume(n, WORKFLOW_POSE_SEED, 0)
         allocate(self%calc)
-        call self%calc%new(1, n, self%batch, params=parameters(nthr=cfg%nthr, l_mlx=cfg%l_gpu))
+        ! the calculator plans its transform here, outside the passes
+        call system_clock(c0, rate)
+        call self%calc%new(1, n, self%batch, params=parameters(nthr=cfg%nthr, l_mlx=cfg%l_gpu, &
+            &l_fftw_measure=cfg%l_measure))
+        call system_clock(c1)
+        self%plan_s = real(c1 - c0, real64) / real(rate, real64)
         if( note(self%calc%message()) ) return
         ! the GPU's forms explicitly: the fused pose kernel with its launch where MLX builds it (the graph form
         ! otherwise), the graph's tile and partials

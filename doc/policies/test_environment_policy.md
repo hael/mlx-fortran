@@ -314,7 +314,7 @@ the first evaluations of new sizes in a fresh process. A key a suite does not re
 `bench_workflow` runs a toy's workflow in a part's share as SIMPLE runs it, on the toy's CPU route (`mode=cpu`:
 plain Fortran under OpenMP, FFTW in single precision where the route transforms, no MLX array, so its record's MLX
 peak is 0 or the record is refused) or with the GPU (`mode=gpu`, the forms the kernel runs kept, set explicitly):
-`suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`, `shift`, `joint`, `view`), `size=bench|small` (the sizes are named constants of
+`suite=<workflow>` (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`, `shift`, `joint`, `view`, `hybrid`), `size=bench|small` (the sizes are named constants of
 `mlxf_test_defs.f90`; `match` has twelve 2D sizes besides, `88l100` to `128h500`), `nparts=`, `part=`, `nthr=`,
 `go=`, `passes=` (default 9), and for `match` at a 2D size `form=dense|prefix|pairs|greedy|shc` with `keep=`
 (1 to 100, the percent of the bank a particle keeps, required by `prefix` and `pairs` and refused by the others;
@@ -343,6 +343,30 @@ never pass or fail; the CPU pass is the toy's route and is never called SIMPLE's
 of `match`, `reproject`, `pose` and `pcg` is refused with the install's name (`mode=gpu` runs). `mode=agree` of `pcg` ends
 with the runtime's note that `IEEE_UNDERFLOW_FLAG` is signalling; its assertions are what pass or fail. A key a
 mode does not read stops it.
+
+`pcg`, `reproject`, `pose` and `hybrid` transform a padded cube on the CPU route and take `plan=estimate|measure`
+(default `estimate`, the one algorithm in every process, which the identity tests and the agreement modes use;
+`measure` plans the cube by FFTW's measurement before the passes, its seconds recorded apart as `FFTW planning`);
+the other workflows refuse the key. `scripts/run_workflow.sh` passes `plan=measure` to them unless told
+`plan=estimate`, and the plan is in every record, in the names of the series and runs, and in the summary's
+setting.
+
+`suite=hybrid` is the connected chain (`mlxf_toy_hybrid_cycle`) on its fixture (`mlxf_oracle_hybrid_fixture`: one
+image a particle, its Cartesian and polar forms from it): two iterations a pass, each of reference preparation,
+matching, pose, insertion and the PCG, the second on the first's maps, the pass starting from the fixture's maps.
+Its modes are `cpu` (the host routes throughout), `hybrid` (the GPU's reference preparation, matching, pose and PCG
+with the host's insertion, the accumulators handed packed to the device) and `agree` (each route's chain against
+its plain composition, the per-particle loop and a particle a slot, word for word; the routes' agreement with each
+other is reported); `mode=gpu` is refused. Its keys: `pcg_iters=2|5` (default 2), `insert=cpu` (`gpu` is refused:
+no pull exists for the padded lattice), `phase=chain|parts`: the chain is one process with all the threads (as
+`pcg`), and `phase=parts` runs the parts' phase, a part's share of the particles through one iteration's first four
+stages, no PCG. Its record names each stage's route as it ran, the fixture, the iterations' seconds of the last
+pass and the digests of the assignments, poses and maps; a stage's refusal (a calculator's, a form other than the
+one asked) refuses the record and the exit status. The chain's checks are sub-suites of `unit_kernels`:
+`hybrid_cycle` (the fixture, the tiny chain on each route with every handoff checked by its edge, the handoff of
+the packed accumulators, the refusals) and, named-only, `hybrid_cycle_checks` (the polar forms at box 32, the planes
+from posed particles and the map's scale at boxes 32 and 64, the insertion's forms at the chain's teams) and
+`reconstructor_pcg_teams`.
 
 `bench_reconstructor` is the gridding insertion at box 160 (1,000 planes in batches of 500): `suite=probe` the design
 probes (`item=scatter|coords|inputs|walk|argsort`), `suite=accuracy` rows T3 and T4 against the reference on the

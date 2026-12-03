@@ -720,8 +720,8 @@ recommended, open to his read.
    - (f) *Both gates at this base:* the fast gate (decision 23's count of expected failures unchanged, one line)
      and `scripts/release_gate.sh`, which both reports ask of a CUDA machine.
 
-   - (g) *What of the timing waits for the hybrid batch's Part B* (run `mlxf_hybrid_b`, on the M5 since
-     2026-12-02). Part B makes the timed CPU passes of `pcg`, `reproject` and `pose` in
+   - (g) *What of the timing waits for the hybrid batch's Part B* (run `mlxf_hybrid_b`, done on the M5 on
+     2026-12-03; a visit whose base holds its commit has nothing of this item left). Part B makes the timed CPU passes of `pcg`, `reproject` and `pose` in
      `scripts/run_workflow.sh` plan their cube transforms by measurement and writes the plan into every record.
      On a base without Part B those CPU passes run under estimated plans: the record's GPU seconds stand, and its
      CPU seconds and CPU-over-GPU ratios of these three workflows are taken again once on a base that holds Part

@@ -7,7 +7,9 @@
 ! ceiling, and the errors printed are its calibration. The host backend (a fixture with l_host set) is held to the
 ! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test. The host
 ! backend's accumulation of the fixture's planes is held to the oracle's lattice, its batch walk to its per-particle
-! loop word for word, and an accumulated half to the oracle's solve.
+! loop word for word, and an accumulated half to the oracle's solve; through the entry, the gridding oracle's fixture
+! planes take the full disc of the padded lattice's plane, and (named-only) the loop and the walk hand over the same
+! bytes at the connected chain's teams.
 module mlxf_toy_reconstructor_pcg_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
@@ -29,26 +31,29 @@ use mlxf_test_utils,            only: assert_true, device_name, test_devices, fa
 use mlxf_test_reduce,           only: nan_maxval, nan_max
 implicit none
 private
-public :: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests
+public :: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests, run_all_reconstructor_pcg_teams_tests
 
 ! the unit vectors of the explicit operator built before one evaluation; the lifecycle's cycles; the fixed vectors
 ! of the named-only fixture
-integer, parameter :: NCOLS        = 64
-integer, parameter :: NCYCLES      = 100
-integer, parameter :: NVEC_N32     = 8
+integer, parameter :: NCOLS          = 64
+integer, parameter :: NCYCLES        = 100
+integer, parameter :: NVEC_N32       = 8
 ! the gates of the operator, and those of the solve, in RECON_PCG_TOLERANCES
-integer, parameter :: NOP_GATES    = 9
-integer, parameter :: SOLVE_FIRST  = 10
-integer, parameter :: SOLVE_LAST   = 16
+integer, parameter :: NOP_GATES      = 9
+integer, parameter :: SOLVE_FIRST    = 10
+integer, parameter :: SOLVE_LAST     = 16
 ! the second team of the host backend's comparison of teams
-integer, parameter :: NTEAM        = 4
+integer, parameter :: NTEAM          = 4
 ! the accumulation: the gate's index in RECON_PCG_TOLERANCES, the boxes held to the oracle (the first the
 ! calibration's), the box of the walk's checks, the teams of the walk's checks, the particle the batch is cut after
-integer, parameter :: ACC_GATE     = 17
-integer, parameter :: ACC_BOXES(3) = [8, 16, 32]
-integer, parameter :: ACC_WALK_BOX = 16
-integer, parameter :: ACC_TEAMS(4) = [1, 2, 4, 16]
-integer, parameter :: ACC_CUT      = 7
+integer, parameter :: ACC_GATE       = 17
+integer, parameter :: ACC_BOXES(3)   = [8, 16, 32]
+integer, parameter :: ACC_WALK_BOX   = 16
+integer, parameter :: ACC_TEAMS(4)   = [1, 2, 4, 16]
+integer, parameter :: ACC_CUT        = 7
+! the boxes of the entry's pixel count, and the connected chain's teams (one process of 30 threads and of 8)
+integer, parameter :: PIX_BOXES(2)   = [8, 16]
+integer, parameter :: CHAIN_TEAMS(2) = [30, 8]
 
 ! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened), and
 ! the variates of its planes; l_host: the reconstructors of this fixture are made on the host backend; l_accum: they
@@ -204,6 +209,9 @@ contains
             end do
         end do
         call test_accum_walk(ACC_WALK_BOX)
+        do ib = 1, size(PIX_BOXES)
+            call test_accum_pixels(PIX_BOXES(ib))
+        end do
         do is = 1, size(seeds)
             call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
             call accum_fixture(fx)
@@ -233,6 +241,16 @@ contains
             fx%l_host = .false.
         end do
     end subroutine run_all_reconstructor_pcg_n32_tests
+
+    ! the named-only team checks: the loop and the walk of the entry at the connected chain's teams
+    subroutine run_all_reconstructor_pcg_teams_tests
+        write(*,'(a)') '**** running all reconstructor_pcg_teams tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') '    the host backend needs FFTW: '//FFTW_MISSING
+            return
+        endif
+        call test_accum_teams(ACC_WALK_BOX)
+    end subroutine run_all_reconstructor_pcg_teams_tests
 
     ! ---- fixtures and helpers ------------------------------------------------------------------------------
 
@@ -947,6 +965,123 @@ contains
         if( same_accum ) same_accum = all(bits_equal(real(b), real(bref))) .and. all(bits_equal(aimag(b), aimag(bref)))
         if( same_accum ) same_accum = all(bits_equal(d, dref))
     end function same_accum
+
+    ! through the entry (accumulate_batch), the pixels of the gridding oracle's fixture planes 1 and 2 at box n, the
+    ! first in the even half's reconstructor, the second in the odd half's: each stored pixel (h, k < 0) is
+    ! accumulated alone, with its Friedel mate, a pixel of its own on the full plane; a pixel (h, 0) with its mate (-h,
+    ! 0), stored apart (the accumulators keep the half h >= 0, so one of a pair may deposit for both). A probe is taken
+    ! when the accumulators change. Taken: the full disc h**2 + k**2 <= (n/2)**2, each pixel of it, none beyond
+    subroutine test_accum_pixels( n )
+        integer, intent(in) :: n
+        type(reconstructor_pcg)        :: rec
+        type(oracle_grid_plane)        :: plane
+        type(ori)                      :: os(1)
+        type(fplane_type)              :: pl(1)
+        complex(real64),   allocatable :: c(:,:)
+        real(real64),      allocatable :: q(:,:)
+        complex(real32),   allocatable :: b(:,:,:)
+        real(real32),      allocatable :: d(:,:,:)
+        integer                        :: ip, h, k, r, ntaken, nbeyond, ndisc, nempty
+        write(*,'(a,i0)') 'test_accum_pixels n=', n
+        r = n / 2
+        allocate(c(n + 1, n + 1), q(n + 1, n + 1), pl(1)%cmplx_plane(-r:r, -r:0), pl(1)%ctfsq_plane(-r:r, -r:0))
+        pl(1)%nyq = r
+        ndisc     = 0
+        do k = -r, r
+            do h = -r, r
+                if( h * h + k * k <= r * r ) ndisc = ndisc + 1
+            end do
+        end do
+        do ip = 1, 2
+            call plane%new(ip, n)
+            call plane%samples(c, q)
+            os(1)%rmat = real(plane%rotation(), real32)
+            call rec%new(n, params=parameters(l_mlx=.false.))
+            call rec%prep_particles(os)
+            ntaken  = 0
+            nbeyond = 0
+            nempty  = 0
+            do k = -r, 0
+                do h = -r, r
+                    if( k == 0 .and. h < 0 ) cycle
+                    pl(1)%cmplx_plane = (0._real32, 0._real32)
+                    pl(1)%ctfsq_plane = 0._real32
+                    pl(1)%cmplx_plane(h, k) = cmplx(c(h + r + 1, k + r + 1), kind=real32)
+                    pl(1)%ctfsq_plane(h, k) = real(q(h + r + 1, k + r + 1), real32)
+                    if( k == 0 )then
+                        pl(1)%cmplx_plane(-h, k) = cmplx(c(-h + r + 1, k + r + 1), kind=real32)
+                        pl(1)%ctfsq_plane(-h, k) = real(q(-h + r + 1, k + r + 1), real32)
+                    endif
+                    if( q(h + r + 1, k + r + 1) <= 0._real64 )then
+                        if( h * h + k * k <= r * r ) nempty = nempty + merge(1, 2, k == 0 .and. h == 0)
+                        cycle
+                    endif
+                    call rec%begin_accum()
+                    call rec%accumulate_batch(pl, 1, 1)
+                    call rec%get_raw_accum(b, d)
+                    if( .not. (any(abs(b) > 0._real32) .or. any(d > 0._real32)) ) cycle
+                    if( h * h + k * k > r * r )then
+                        nbeyond = nbeyond + 1
+                    else
+                        ntaken = ntaken + merge(1, 2, k == 0 .and. h == 0)
+                    endif
+                end do
+            end do
+            call assert_true(len(rec%message()) == 0, 'the entry accumulates the plane''s pixels: '//rec%message())
+            call rec%kill()
+            call plane%kill()
+            write(*,'(a,i0,a,a,a,i0,a,i0,a,i0,a,i0)') '    plane ', ip, ' (', trim(merge('even', 'odd ', ip == 1)), &
+                &' half): pixels taken ', ntaken, ' of the disc''s ', ndisc, ', beyond it ', nbeyond, &
+                &', empty samples in it ', nempty
+            call assert_true(ntaken == ndisc .and. nbeyond == 0 .and. nempty == 0, 'the entry takes every pixel of '// &
+                &'the full disc h**2 + k**2 <= (n/2)**2 of the plane, each Friedel mate its own, and none beyond it')
+        end do
+    end subroutine test_accum_pixels
+
+    ! the fixture's planes at box n (seed 1, point group c1): at each of the chain's teams the per-particle loop
+    ! (nranges=0) and the batch walk by its rule give the bytes of the loop on one thread
+    subroutine test_accum_teams( n )
+        integer, intent(in) :: n
+        type(recon_fixture)            :: fx
+        type(reconstructor_pcg)        :: rec
+        type(sym)                      :: se
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: bref(:,:,:), b(:,:,:)
+        real(real32),      allocatable :: dref(:,:,:), d(:,:,:)
+        integer                        :: it, np, nthr0, nru
+        character(len=8)               :: t
+        write(*,'(a,i0)') 'test_accum_teams n=', n
+        nthr0 = omp_get_max_threads()
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        np = size(planes)
+        se = point_group(1)
+        call omp_set_num_threads(1)
+        call accum_run(fx, os, se, rec)
+        call rec%accumulate_batch(planes, np, 1, nranges=0)
+        call rec%get_raw_accum(bref, dref)
+        call rec%kill()
+        do it = 1, size(CHAIN_TEAMS)
+            call omp_set_num_threads(CHAIN_TEAMS(it))
+            write(t, '(i0)') CHAIN_TEAMS(it)
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_batch(planes, np, 1, nranges=0)
+            call rec%get_raw_accum(b, d)
+            call rec%kill()
+            call assert_true(same_accum(b, d, bref, dref), 'the per-particle loop at a team of '//trim(t)// &
+                &' has the bytes of one thread')
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_batch(planes, np, 1, ranges_used=nru)
+            call rec%get_raw_accum(b, d)
+            call rec%kill()
+            write(*,'(a,a,a,i0,a)') '    team ', trim(t), ': the walk took ', nru, ' ranges'
+            call assert_true(same_accum(b, d, bref, dref), 'the batch walk at a team of '//trim(t)// &
+                &' has the bytes of the per-particle loop')
+        end do
+        call omp_set_num_threads(nthr0)
+    end subroutine test_accum_teams
 
     ! the MLX backend refuses the accumulation with its reason
     subroutine test_accum_refused

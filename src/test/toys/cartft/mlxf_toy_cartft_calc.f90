@@ -220,22 +220,26 @@ contains
 
     ! nstates even/odd reference slots and nptcls particle slots for an even box, on the backend params%l_mlx names
     ! (the MLX one when params is absent); a refusal (message) leaves no calculator. The host backend plans its
-    ! forward transform here, for params%nthr threads, and is refused where the build has no FFTW
+    ! forward transform here, for params%nthr threads, by measurement where params%l_fftw_measure asks, and is
+    ! refused where the build has no FFTW
     subroutine new( self, nstates, box, nptcls, params )
         class(cartft_calc),         intent(inout) :: self
         integer,                    intent(in)    :: nstates, box, nptcls
         type(parameters), optional, intent(in)    :: params
         character(len=:), allocatable :: refusal
         integer                       :: h, k, b2, st, l
+        logical                       :: l_measure
         call self%kill()
         if( nstates < 1 .or. nptcls < 1 .or. box < 2 .or. mod(box, 2) /= 0 )then
             self%msg = 'cartft_calc%new: refused: at least one state and one slot, and an even box'
             return
         endif
         self%l_mlx = .true.
+        l_measure  = .false.
         if( present(params) )then
             self%l_mlx = params%l_mlx
             self%nthr  = params%nthr
+            l_measure  = params%l_fftw_measure
         endif
         self%nstates = nstates
         self%box     = box
@@ -248,7 +252,8 @@ contains
                 self%msg = 'cartft_calc%new: refused: the host backend''s team has at least one thread'
             else
                 allocate(self%plan_fwd)
-                call self%plan_fwd%new_r2c_3d([self%boxpd, self%boxpd, self%boxpd], self%nthr, refusal)
+                call self%plan_fwd%new_r2c_3d([self%boxpd, self%boxpd, self%boxpd], self%nthr, refusal, &
+                    &measure=l_measure)
                 if( len(refusal) > 0 )then
                     deallocate(self%plan_fwd)
                     self%msg = 'cartft_calc%new: refused: '//refusal

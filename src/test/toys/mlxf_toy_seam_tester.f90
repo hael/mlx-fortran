@@ -11,7 +11,8 @@
 ! plane of another box). The classic reductions: 100 cycles of a classic block on both objectives, a calculator
 ! made again under the other objective, a block killed in flight, all leave the count; their refusals. The polar
 ! continuous solve's sections and searches hold no device object: 1,000 cycles leave the count, the host cut refuses a
-! Cartesian calculator whose references are on the device, and their refusals.
+! Cartesian calculator whose references are on the device, and their refusals. The connected chain's driver: cycles
+! of new and kill, and of an iteration, leave the count (the CPU route makes no device object), and its refusals.
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
@@ -22,7 +23,7 @@ use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, 
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
                                        cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING, &
                                        polar_cont_solve_batch, polar_cont_fixture, polar_cont_round, polar_cont_terms, &
-                                       POLAR_CONT_SOLVES
+                                       POLAR_CONT_SOLVES, HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -38,6 +39,8 @@ use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_oracle_polar_cont,      only: oracle_polar_cont
 use mlxf_polar_cont_fixture,     only: polar_cont_small_fixture, polar_cont_device_calcs, polar_cont_round_terms
+use mlxf_toy_hybrid_cycle,       only: hybrid_cycle
+use mlxf_oracle_hybrid_fixture,  only: hybrid_fixture_make
 use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
 use mlxf_test_fftw,              only: fftw_available
 implicit none
@@ -114,6 +117,7 @@ contains
             call test_reconstructor(devs(i))
             call test_polar_cont(devs(i))
             call test_polar_cont_device(devs(i))
+            call test_hybrid_cycle(devs(i))
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_seam_tests
@@ -1138,5 +1142,38 @@ contains
                 &merge('joint', 'view ', solve == POLAR_CONT_SOLVES%joint)//' rounds release every handle')
         end do
     end subroutine test_polar_cont_device
+
+    ! the connected chain on the tiny fixture: on the CPU route 20 cycles of new and kill and two of an iteration
+    ! make no device object; on the GPU, with the MLX backend's calculators, 20 cycles of new and kill and two of an
+    ! iteration leave the live handles as they were; a stage before new is refused
+    subroutine test_hybrid_cycle( dev )
+        integer, intent(in) :: dev
+        type(hybrid_fixture), target :: fx
+        type(hybrid_cycle)           :: hc
+        integer                      :: live0, i, nbad
+        logical                      :: l_gpu
+        write(*,'(a)') 'test_hybrid_cycle'
+        call hc%iterate()
+        call assert_true(index(hc%message(), 'no chain (new)') > 0, device_name(dev)//': hybrid_cycle refuses a '// &
+            &'stage before new: '//hc%message())
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the chain''s host routes need FFTW'
+            return
+        endif
+        call hybrid_fixture_make(HYBRID_TINY, fx)
+        l_gpu = dev == MLX_DEVICES%gpu
+        nbad  = 0
+        live0 = mlx_live_count()
+        do i = 1, 20
+            call hc%new(hybrid_cycle_spec(l_gpu=l_gpu), fx)
+            if( len(hc%message()) > 0 ) nbad = nbad + 1
+            if( i > 18 ) call hc%iterate()
+            if( len(hc%message()) > 0 ) nbad = nbad + 1
+            call hc%kill()
+        end do
+        call assert_int(0, nbad, device_name(dev)//': hybrid_cycle: every cycle was carried out')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': hybrid_cycle ('//trim(merge('gpu', 'cpu', &
+            &l_gpu))//' route): 20 cycles of new and kill, two with an iteration, leave the live handles as they were')
+    end subroutine test_hybrid_cycle
 
 end module mlxf_toy_seam_tester

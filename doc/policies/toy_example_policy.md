@@ -128,6 +128,19 @@ procedures (`fproject_polar_batch_opt`, `vol_pad2ref_pfts_opt`) brought public p
   for the best pair, the best peaks and the hill climb, run per particle by `strategy3D_batch`, an addition standing
   for `refine3D_exec`'s loop), trimmed like the calculators. An extension in another module reads its parent's components, so a driver that is extended
   keeps them public and its callers use the bindings.
+- **The connected chain's driver, `hybrid_cycle`** (`src/test/toys/mlxf_toy_hybrid_cycle.f90`). It mirrors no
+  class: SIMPLE runs an iteration of refinement as `refine3D`'s loop across distributed parts, each preparing its
+  references, matching and refining its particles and writing its raw accumulators, and a master that sums them
+  and solves the PCG. The driver is that iteration in one process, on the toys' classes and their existing
+  procedures (`vol_pad2ref_pfts_opt` with `memoize_refs`; `eul_prob_tab`'s dense fill; `cartft_pose_opt`'s
+  lockstep batch; `reconstructor_pcg`'s `accumulate_batch`, `end_accum` and `solve_accum`), every binding an
+  addition in the ledger. Its own are the handoffs: the pose's start from the matching's reference and in-plane
+  rotation (blockdiag(M^T, 1) R_ref), the planes CTF X and CTF**2 of the refined pose with its shift removed, the
+  open accumulators packed as the PCG takes summed ones (`pack_raw_accum`, the layout SIMPLE's parts write for the
+  master), and the record of what each stage handed over (`hybrid_poses`) and of the route it took. It is host
+  code with no device state and no switch of its own: its calculators take the MLX backend where its setting asks
+  for the GPU, and the insertion is the PCG toy's host accumulation on both routes. Its fixture is an oracle's
+  (`mlxf_oracle_hybrid_fixture`), handed to it as a record, so the driver compiles in the off-state build.
 
 ## 8. The integration shape (Hans, 2026-11-25: "implement the toy examples in mlx-fortran in the same way so that we can model safely over here and make the integration easier downstream")
 

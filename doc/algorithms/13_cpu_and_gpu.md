@@ -107,6 +107,30 @@ each. In `reproject` the CPU route memoizes the references as it sets them, insi
 sections' stage, and the GPU route in a stage of its own (0.053 s); the row adds the two. The sections alone take
 0.010 s with the GPU.
 
+**How the CPU routes plan their transforms.** FFTW chooses an algorithm for each transform before it runs. The
+toys plan by FFTW's estimate, which makes the same algorithm in every process, as the identity tests need;
+production plans by measurement, which times candidate algorithms on the machine and keeps the fastest. The padded
+cube's transforms of `pcg` (the operator's pair), `reproject` (the padded volume) and `pose` (the reference) can be
+planned by measurement instead (the benchmark's `plan=measure`, which `scripts/run_workflow.sh` passes to its timed
+runs unless told `plan=estimate`). The measurement is made before the timed passes, on the planner's own arrays,
+and its seconds are recorded apart; the one-dimensional transforms planned on a caller's buffers stay estimated,
+since a measured planning overwrites its arrays. At box 160 on the M5 Ultra, in the setting of the table above, each
+measured row run between two estimated ones in one window (seconds per pass; the measured planning in seconds, a
+process):
+
+| Workflow, the whole pass | CPU route, estimated plans | CPU route, measured plans | With the GPU | Measured planning |
+| --- | --- | --- | --- | --- |
+| `pcg` (one process of 30) | 0.604 before, 0.612 after | 0.564 | 0.251 | 8.1 |
+| `reproject` (3 of 10) | 0.836 before, 0.838 after | 0.831 | 0.143 | 3.8 to 4.0 |
+| `pose` (3 of 10) | 4.843 before, 4.847 after | 4.844 | 1.072 | 3.2 |
+
+Measured plans make `pcg`'s CPU pass 7 % faster (its two and five iterations, 0.128 and 0.303 s against 0.137 and
+0.327; the assembly 0.126 against 0.129); `reproject` and `pose` do not move beyond their runs' spread, their
+transforms being a small part of their passes. The `reproject` rows here are in the pass's slow state (the sections'
+stage 0.75 s against 0.57 s): in the same session that state followed the processes' environment, not the code
+(the same executable started from a directory of another name ran the pass at 0.64 s, the difference all in the
+sections' stage), which points at where its data land in memory; the measured plans change neither state.
+
 At the `small` sizes, for a 16 GB Mac (box 64; `insert` 12,000 planes; `match` 18,000 particles against 1,000
 references per half on rings of 144 rotations, shells 2 to 25; `reproject` 2,000 directions; `pose` batches as
 above, shells 2 to 25; `pcg` 24 half maps on the padded grid of 128³), measured on the same machine and setting

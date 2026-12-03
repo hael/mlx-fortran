@@ -38,7 +38,9 @@ contains
         class(wf_reproject),           intent(inout) :: self
         type(workflow_cfg),            intent(in)    :: cfg
         character(len=:), allocatable, intent(out)   :: msg
-        integer :: h, n, nk
+        type(parameters) :: pp
+        integer(int64)   :: c0, c1, rate
+        integer          :: h, n, nk
         msg = ''
         n   = cfg%ws%box
         nk  = cfg%ws%kto - cfg%ws%kfrom + 1
@@ -75,6 +77,18 @@ contains
             allocate(self%refs(cfg%ws%pftsz, nk, cfg%ws%nrefs, 2))
             if( .not. cfg%l_gpu ) allocate(self%scale(cfg%ws%pftsz, nk, cfg%ws%nrefs, 2), self%tie(cfg%ws%pftsz, nk, &
                 &cfg%ws%nrefs), self%yo(cfg%ws%pftsz, nk, cfg%ws%nrefs, 2))
+        endif
+        ! a measured plan of the padded cube is made here, outside the passes; a pass's projector plans it again from
+        ! the process's wisdom
+        if( cfg%l_measure .and. .not. cfg%l_gpu )then
+            pp                = self%params
+            pp%l_fftw_measure = .true.
+            call system_clock(c0, rate)
+            call self%vol_pad%new(OSMPL_PAD_FAC * [n, n, n], 1._real32, params=pp)
+            call system_clock(c1)
+            self%plan_s = real(c1 - c0, real64) / real(rate, real64)
+            if( note(self%vol_pad%message()) ) return
+            call self%vol_pad%kill()
         endif
 
       contains
@@ -172,7 +186,8 @@ contains
         class(wf_reproject), intent(inout) :: self
         type(workflow_cfg),  intent(in)    :: cfg
         integer,             intent(in)    :: k
-        integer :: h, n, i
+        type(parameters) :: pp
+        integer          :: h, n, i
         if( len(self%msg) > 0 ) return
         n = cfg%ws%box
         h = (k - 1) / 3 + 1
@@ -182,7 +197,9 @@ contains
                 call self%vol%new([n, n, n], 1._real32, params=self%params)
                 if( note('new', self%vol%message()) ) return
                 call self%vol%set_rmat(self%vols(:, :, :, h), .false.)
-                call self%vol_pad%new(OSMPL_PAD_FAC * [n, n, n], 1._real32, params=self%params)
+                pp                = self%params
+                pp%l_fftw_measure = cfg%l_measure
+                call self%vol_pad%new(OSMPL_PAD_FAC * [n, n, n], 1._real32, params=pp)
                 if( note('new', self%vol_pad%message()) ) return
                 if( cfg%l_gpu )then
                     call self%vol_pad%set_fproject_form(self%form)

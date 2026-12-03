@@ -116,7 +116,8 @@ contains
 
     ! a cubic volume of even side ldim(1) at sampling distance smpd, all zero, on the backend params%l_mlx names (the
     ! MLX one when params is absent); a refusal (message) leaves no projector. The host backend plans its forward
-    ! transform here, for params%nthr threads, and is refused where the build has no FFTW.
+    ! transform here, for params%nthr threads, by measurement where params%l_fftw_measure asks, and is refused where
+    ! the build has no FFTW.
     subroutine new( self, ldim, smpd, params )
         class(projector),           intent(inout) :: self
         integer,                    intent(in)    :: ldim(3)
@@ -124,15 +125,18 @@ contains
         type(parameters), optional, intent(in)    :: params
         character(len=:), allocatable :: refusal
         integer                       :: st
+        logical                       :: l_measure
         call self%kill()
         if( any(ldim /= ldim(1)) .or. ldim(1) < 2 .or. mod(ldim(1), 2) /= 0 )then
             self%msg = 'projector%new: refused: the toy projects cubes of even side'
             return
         endif
         self%l_mlx = .true.
+        l_measure  = .false.
         if( present(params) )then
             self%l_mlx = params%l_mlx
             self%nthr  = params%nthr
+            l_measure  = params%l_fftw_measure
         endif
         if( self%l_mlx )then
             call new_mlx(self, st)
@@ -146,7 +150,7 @@ contains
                 return
             endif
             allocate(self%plan_fwd)
-            call self%plan_fwd%new_r2c_3d(ldim, self%nthr, refusal)
+            call self%plan_fwd%new_r2c_3d(ldim, self%nthr, refusal, measure=l_measure)
             if( len(refusal) > 0 )then
                 deallocate(self%plan_fwd)
                 self%msg = 'projector%new: refused: '//refusal

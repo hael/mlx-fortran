@@ -150,7 +150,9 @@ real(real32), parameter :: SHERRSQ             = 1.e-5_real32
 ! toy's own: the backend a toy class takes at new, MLX (the default here) or the host's; a build without MLX refuses
 ! the first. l_fft is the host transforms of the polar calculator, the inverse one of a pair's bins and the forward
 ! ones of the memoization (on either backend): FFTW's (mlxf_test_fftw) when true, the toy's direct sums when false
-! (the default, whose bits every existing table and digest holds)
+! (the default, whose bits every existing table and digest holds). l_fftw_measure is the toy's own: the host
+! backend plans its padded cubes' transforms by FFTW's measurement when true, by its estimate when false (the
+! default: one algorithm in every process, which the identity tests need)
 type :: parameters
     integer      :: pftsz       = 0
     integer      :: box         = 0
@@ -167,6 +169,7 @@ type :: parameters
     integer      :: npeaks_inpl = NPEAKS_INPL_DEFAULT
     logical      :: l_mlx       = .true.
     logical      :: l_fft       = .false.
+    logical      :: l_fftw_measure = .false.
 end type parameters
 
 ! SIMPLE's Kaiser-Bessel window of the oversampled gather and scatter (simple_defs: the half-width KBWINSZ, the
@@ -1330,7 +1333,8 @@ character(len=*), parameter :: BENCH_HEADER = '*** BENCHMARK RECORD ***'
 ! work in all (particles, planes, directions, or the null workflow's blocks of host arithmetic) and the batch the
 ! work is handed over in; for the polar workflows the references per half, the rings' length (pftsz) and the
 ! shells kfrom..kto; for the pose workflow the work is a part's batches, the batch its particles per thread, and
-! the shells the slots' band; for the pcg workflow the work is the half maps reconstructed in a pass; rtile is the
+! the shells the slots' band; for the pcg workflow the work is the half maps reconstructed in a pass; for the hybrid
+! chain the particles in all, the pose's particles per thread, the references a half and the polar band; rtile is the
 ! GPU's reference tile where the size sets its own (match's 2D sizes: the bank), 0 where the workflow's plan holds
 type :: workflow_size
     character(len=16) :: workflow = ''
@@ -1392,7 +1396,7 @@ integer, parameter :: WORKFLOW_SOLVE_BATCH(3)   = [64, 640, 200]
 integer, parameter :: WORKFLOW_SOLVE_NSMALL(3)  = [5000, 20000, 1000]
 integer, parameter :: WORKFLOW_SOLVE_NBENCH(3)  = [12000, 12000, 800]
 
-type(workflow_size), parameter :: WORKFLOW_SIZES(30) = [&
+type(workflow_size), parameter :: WORKFLOW_SIZES(32) = [&
     &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
     &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
     &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
@@ -1443,7 +1447,11 @@ type(workflow_size), parameter :: WORKFLOW_SIZES(30) = [&
     &workflow_size(workflow='match', size='128h200', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
     &batch=WORKFLOW_MATCH2D_OUTER, nrefs=200, pftsz=192, kfrom=2, kto=43, rtile=200), &
     &workflow_size(workflow='match', size='128h500', box=128, nwork=WORKFLOW_MATCH2D_NWORK, &
-    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=192, kfrom=2, kto=43, rtile=500)]
+    &batch=WORKFLOW_MATCH2D_OUTER, nrefs=500, pftsz=192, kfrom=2, kto=43, rtile=500), &
+    &workflow_size(workflow='hybrid', size='small', box=64, nwork=256, batch=WORKFLOW_POSE_BATCHTHRSZ, nrefs=1000, &
+    &pftsz=72, kfrom=2, kto=25), &
+    &workflow_size(workflow='hybrid', size='bench', box=160, nwork=6000, batch=WORKFLOW_POSE_BATCHTHRSZ, nrefs=2500, &
+    &pftsz=182, kfrom=2, kto=62)]
 
 ! the match workflow's data: the seed of its references and weights (particle g's ring is seeded by this plus g),
 ! its distinct reference rings per half (references reuse them in turn), the CPU route's and the GPU's tile plan
@@ -1688,5 +1696,110 @@ type :: polar_cont_round
     complex(real32), allocatable :: sect(:,:,:)
     complex(real32), allocatable :: dsect(:,:,:,:)
 end type polar_cont_round
+
+! the connected chain (mlxf_toy_hybrid_cycle; bench_workflow suite=hybrid): its fixture's seed, the true shifts'
+! bound (each coordinate in [-HYBRID_PLANT_SHIFT, HYBRID_PLANT_SHIFT] pixels, as the pose workflow draws them), the
+! noise's power per pixel over the signal's mean power per pixel in the band, the initial maps' noise over the
+! phantom's largest value, the phantom's blobs (their number, the radius their centres lie in and their widths, as
+! fractions of the box, the least width in pixels), and the PCG's iteration counts a pass may take (pcg_iters=)
+integer,      parameter :: HYBRID_SEED         = 6000
+real(real64), parameter :: HYBRID_PLANT_SHIFT  = 3._real64
+real(real64), parameter :: HYBRID_NOISE_SHARE  = 1._real64
+real(real64), parameter :: HYBRID_MAP_NOISE    = 0.05_real64
+integer,      parameter :: HYBRID_NBLOBS       = 12
+real(real64), parameter :: HYBRID_BLOB_RADIUS  = 0.3_real64
+real(real64), parameter :: HYBRID_BLOB_SIG(2)  = [0.04_real64, 0.08_real64]
+real(real64), parameter :: HYBRID_BLOB_SIG_MIN = 1._real64
+integer,      parameter :: HYBRID_PCG_ITERS(2) = [2, 5]
+
+! the chain's measured bounds, each frozen from its smallest case before a larger one was judged (ten percent over
+! the measurement, rounded up): a polar section against its image's direct transform at the same samples, the
+! largest difference over the largest value (measured at box 16; the projector's three-tap kernel on the padded
+! transform, without deapodization, as the references are read); the PCG's maps from the true poses against the
+! phantom inside the support, the relative residual after the least-squares amplitude (measured at box 32, two
+! iterations); and the most the map's amplitude over the phantom's may change between boxes 32 and 64 before the
+! scale is a missing normalization (guessed)
+real(real64), parameter :: HYBRID_POLAR_ERR    = 0.31_real64
+real(real64), parameter :: HYBRID_MAP_RESID    = 0.21_real64
+real(real64), parameter :: HYBRID_SCALE_SPREAD = 0.10_real64
+
+! what the chain's fixture makes: the box, the particles (half of them even), the references a half, the polar
+! section's half ring and band, the seed, whether the particles carry noise, a CTF and a shift, and the share of the
+! particles made (first and last identifier; 0 for all): every particle's draws are made, the share's particles kept
+type :: hybrid_fixture_spec
+    integer :: box        = 0
+    integer :: nptcls     = 0
+    integer :: nrefs      = 0
+    integer :: pftsz      = 0
+    integer :: kfromto(2) = 0
+    integer :: seed       = HYBRID_SEED
+    logical :: l_noise    = .true.
+    logical :: l_ctf      = .true.
+    logical :: l_shift    = .true.
+    integer :: share(2)   = 0
+end type hybrid_fixture_spec
+
+! the connection tests' tiny case: box 8, 64 particles, 32 references a half
+type(hybrid_fixture_spec), parameter :: HYBRID_TINY = hybrid_fixture_spec(box=8, nptcls=64, nrefs=32, pftsz=8, &
+                                                                          kfromto=[2, 3])
+
+! the chain's fixture: its spec; the phantom (box**3) and the two initial half maps (box**3, 2); the references'
+! rotations (3, 3, nrefs); per particle its persistent identifier, half (1 even, 2 odd), true rotation and shift
+! (pixels), its image's transform (-box/2:box/2, -box/2:box/2: the Cartesian form, the Nyquist lines zero) and the
+! CTF there, the polar section sampled from that transform (pftsz, kfrom:kto) and the CTF at its samples; the noise
+! variances by shell and half of the Cartesian form (sigma2) and of the polar form (psigma2); single precision rounded
+! once from double
+type :: hybrid_fixture
+    type(hybrid_fixture_spec)    :: spec
+    real(real32),    allocatable :: phantom(:,:,:)
+    real(real32),    allocatable :: maps(:,:,:,:)
+    real(real32),    allocatable :: rref(:,:,:)
+    integer,         allocatable :: id(:)
+    integer,         allocatable :: half(:)
+    real(real64),    allocatable :: rot(:,:,:)
+    real(real64),    allocatable :: shift(:,:)
+    complex(real32), allocatable :: cart(:,:,:)
+    real(real32),    allocatable :: ctf(:,:,:)
+    complex(real32), allocatable :: pft(:,:,:)
+    real(real32),    allocatable :: pctf(:,:,:)
+    real(real32),    allocatable :: sigma2(:,:)
+    real(real32),    allocatable :: psigma2(:,:)
+end type hybrid_fixture
+
+! the chain's setting (mlxf_toy_hybrid_cycle%new): the CPU route throughout, or the GPU for reference preparation,
+! matching, pose and PCG (l_gpu; the insertion is the host's on both); the host team; the PCG's iterations; the
+! pose's particles per thread of a batch; the GPU's forms where l_gpu: the projection's gather form and tile, the
+! matching's block of particles, the pose's evaluation form; the host's cube transforms planned by measurement
+! (l_measure); l_plain: the explicit, unoptimized composition (the insertion by the per-particle loop a particle at
+! a time, the pose's batches one particle a thread), the same-backend reference of the chain's outputs
+type :: hybrid_cycle_spec
+    logical :: l_gpu      = .false.
+    logical :: l_measure  = .false.
+    logical :: l_plain    = .false.
+    integer :: nthr       = 1
+    integer :: pcg_iters  = 2
+    integer :: batch      = WORKFLOW_POSE_BATCHTHRSZ
+    integer :: proj_form  = PROJ_FORMS%graph
+    integer :: proj_tile  = PROJ_TILE_DEFAULT
+    integer :: match_nb   = PFTC_BLOCK_NB
+    integer :: pose_form  = CARTFT_FORMS%graph
+end type hybrid_cycle_spec
+
+! what an iteration of the chain handed from stage to stage, per particle (in the fixture's order): the matching's
+! reference (1..nrefs of the particle's half) and in-plane rotation, the pose's start (rotation, shift in pixels)
+! and its refined pose with the optimizer's status, and the pose each insertion took (rotation as the ori held it,
+! shift as the plane was shifted) with the half whose accumulators took it
+type :: hybrid_poses
+    integer,      allocatable :: iref(:)
+    integer,      allocatable :: irot(:)
+    real(real64), allocatable :: rstart(:,:,:)
+    real(real64), allocatable :: sstart(:,:)
+    real(real64), allocatable :: rot(:,:,:)
+    real(real64), allocatable :: shift(:,:)
+    integer,      allocatable :: status(:)
+    real(real32), allocatable :: rins(:,:,:)
+    real(real64), allocatable :: sins(:,:)
+    integer,      allocatable :: ihalf(:)
+end type hybrid_poses
 
 end module mlxf_test_defs

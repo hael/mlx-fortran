@@ -596,3 +596,19 @@ mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_null addition th
 mlxf_toy_reconstructor_workspace pull_spec addition the pull's kernel spec of a box and a tile, public because the CUDA sources' records (kernel_sources) compile it
 mlxf_toy_reconstructor_workspace prepass_spec addition the stencil pre-pass's kernel spec of a box and a capacity, public for the CUDA sources' records
 mlxf_toy_reconstructor_workspace pull_kernels_build addition inquiry: whether MLX builds the pull's and the pre-pass's kernels (it has their backend's sources), which the testers and the benchmark ask before they pick the pull
+
+# ---- the connected chain's driver (no class of SIMPLE: refine3D's iteration over the classes, across its parts) ----
+mlxf_toy_hybrid_cycle hybrid_cycle addition the connected chain of an iteration on the toys' classes (reference preparation, matching, pose, the PCG toy's host insertion, the PCG), which SIMPLE runs as refine3D's iteration across distributed parts and the master's assembly; one process holds it here
+mlxf_toy_hybrid_cycle hybrid_cycle%new addition the calculators of a setting on a fixture, made once, the host's transforms planned
+mlxf_toy_hybrid_cycle hybrid_cycle%kill addition the calculators released
+mlxf_toy_hybrid_cycle hybrid_cycle%set_maps addition a pass's start: the half maps the next references come from, the starts' shifts zero
+mlxf_toy_hybrid_cycle hybrid_cycle%prep_refs addition the stage of reference preparation: per half SIMPLE's reprojection (new, set_rmat, pad_fft, expand_cmat, vol_pad2ref_pfts_opt), then memoize_refs
+mlxf_toy_hybrid_cycle hybrid_cycle%match addition the stage of matching: the particles set and memoized, eul_prob_tab's dense fill, each particle's best drawn pair, the pose's start from it
+mlxf_toy_hybrid_cycle hybrid_cycle%refine addition the stage of pose refinement: cartft_pose_opt%refine_pose_batch on the current maps from the matching's starts
+mlxf_toy_hybrid_cycle hybrid_cycle%insert addition the stage of insertion: the planes of the refined poses through reconstructor_pcg%accumulate_batch, per half
+mlxf_toy_hybrid_cycle hybrid_cycle%reconstruct addition the stage of the PCG: end_accum and solve_accum per half, the maps the next iteration's
+mlxf_toy_hybrid_cycle hybrid_cycle%iterate addition one connected iteration: the five stages in order
+mlxf_toy_hybrid_cycle hybrid_cycle%message addition the first refusal of a stage
+mlxf_toy_hybrid_cycle hybrid_cycle%stage_name addition the name of a stage of an iteration
+mlxf_toy_hybrid_cycle hybrid_cycle%nstages addition the stages of an iteration
+mlxf_toy_hybrid_cycle pack_raw_accum addition the open accumulators packed as the PCG takes summed ones (SIMPLE's parts write them so to disk for the master), the handoff from the host's insertion to the device's PCG

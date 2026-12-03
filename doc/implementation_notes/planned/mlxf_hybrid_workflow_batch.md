@@ -3,8 +3,12 @@
 Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part A, run `mlxf_hybrid_a`:
 [its report](../completed/mlxf_hybrid_workflow_batch_a_report.md), whose section "For the hold" lists what Hans
 rules); the M2's half of Phase 0 ran the same evening, and Hans ruled the hold that night ("As recommended": decisions 21 to 23 of section 3).
-**Part B (Phase 3) is prepared and not launched:** decisions 24 to 28 are the M5 session's (ruled on
-2026-12-01, below); it launches on Hans's go from the base decision 29 names. Phases 1, 2 and 4 have not started. Hans requested this next-batch
+**Part B (Phase 3) is done on the M5** (run `mlxf_hybrid_b`, 2026-12-02 21:51 to 2026-12-03 00:49, base `871e045`:
+[its report](../completed/mlxf_hybrid_workflow_batch_b_report.md), whose section "For the launch of Part C" ranks
+the connected pass's stages and gives decisions 24 to 28 as found; rebuilt at the read). On the M5 decision 18's
+ceilings are 1.047 for P1 and 1.034 for P2, both under the 1.05 bar; the M2's half of Phase 3
+(`scripts/hybrid_phase3/run_half.sh out=<dir> nthr=8`, from the commit that holds Part B) decides them, and with
+them what Part C builds. Phases 1, 2 and 4 have not started. Hans requested this next-batch
 plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
 progress record.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
@@ -910,3 +914,340 @@ off-state; one submitting thread; actual-route evidence; and nonzero correctness
   `mlxf_test_registry.f90`), one of them with an untracked companion; Part B launches from the commit that holds
   that work and this plan, on Hans's go, as run `mlxf_hybrid_b` (its four files are prepared under arun's
   `runs/`).
+- **2026-12-02 from 21:51 EST, Part B (run `mlxf_hybrid_b`), Phase 3 on the M5 Ultra** (macOS 27.2, 30 cores, 96 GB;
+  Homebrew GCC 16.2.0, CMake 4.5.1, MLX 0.32.4, mlx-c 0.8.0, FFTW 3.3.11 with `fftw3f_threads`; `MLX_ENABLE_TF32=0`).
+  Base `871e045233d3471631d8d86693502e63d6247a48`, the working tree clean at the start. Evidence is under
+  `/Users/hael/agent_runs/mlxf_hybrid_b/scratch/keep` (written `keep/` below), logs under `scratch/logs`. The time
+  box of decision 18 runs from the first build, 21:51. Builds: hand-configured trees `scratch/build_{Debug,Release}`
+  (`keep/tools/build.sh`: `-DBUILD_TESTS=ON -DFORTLS=OFF -DMLXF_WERROR=ON`, `-j 12`, the fast gate, install).
+  - **Step 1, the base and its ledger (decision 29).** Debug and Release from scratch, no warning, fast gate 13 of 13
+    on both (Release 32.3 s, Debug 63.5 s with the gate's note that 60 s is exceeded: the slower state since the
+    outage the rulings record; `scratch/logs/base_build_{Debug,Release}.log`); `scripts/check_tree.sh` passes
+    (`scratch/logs/check_tree_base.log`); GPU devices 1 (`unit_core`). `mode=agree size=small nthr=10` of the nine
+    workflows (`null`, `insert`, `match`, `reproject`, `pose`, `pcg`: 4 of 4 assertions each; `shift`, `joint`,
+    `view`: 6 of 6; `keep/records/agree_small_base`). The identity set (14 invocations, status 0, and the polar
+    host table) and the off-state check (status 0) pass (`keep/records/identity_base`; built from
+    `scratch/src_base`, a copy of the base sources checked against the ledger's hashes, since the off-state program
+    builds from the source tree and the checkout already held step 3's first edits). One record of each of the nine
+    workflows at `small`, `mode=cpu` and `gpu`, one part of 10 threads, one pass, all status 0, and its deterministic
+    lines (`keep/records/records_small_base/*/deterministic.txt`: every line but seconds, clocks, bytes and load).
+    The frozen correctness ledger captured at this base (`keep/ledger`, `keep/tools/ledger.sh`): every named
+    constant of `mlxf_test_defs.f90` with its value (297 lines, continuation lines joined: `RECON_PCG_TOLERANCES`
+    has 17 entries at this base, the catch-up's `accumulators` gate beside the 16 the plan names, `PCG_LAMBDA`,
+    the density fractions, `PROJ_*_ERR`, `POLAR_*_TOL*`, `CARTFT_*`), the file itself, 72 tolerance, error, floor,
+    ceiling, bound, margin and limit constants of the other test files, the SHA-256 of 34 fixtures, oracles and
+    golden files, and of the 358 tracked sources outside `doc/`; manifest `keep/ledger/SHA256SUMS` (its own SHA-256
+    `7e0fee85d395b21e7009acb05e826c073749307f813ae99b5336d18516ed3dd3`). The base's Release executable:
+    `keep/base/mlxf_test_exec_release`, `3e6a33894a6c6c76db527fc659f35859532f6dfde9e8f00353d1cde40e06355c`. No
+    failure on the base. Load at 21:58: 5.35 (the run's own jobs), no thermal warning.
+  - **Step 2, the pull's unit gate confirmed (decisions 28 and 35).** The assertion is the catch-up's, in
+    `test_batch_split` of `src/test/toys/recon/mlxf_toy_reconstructor_tester.f90` (the slab count asserted at line
+    1043, the zero differing words at 1044 and 1045), run by sub-suite `reconstructor_n16`. On both builds of the
+    base: "pull gpu: the host route's batch with a team of 4 takes 7 slabs on index 2; voxels whose bits differ
+    from it: 0", 386 of 386 assertions (`keep/records/step2_pullgate`). Nothing was edited for it.
+  - **Step 3, the planner's key (decisions 22 and 31).** `fftw_plan%new_r2c_3d` and `%new_c2r_3d` take an optional
+    `measure` (four and five dummies; `new_cube` keeps five and reads the plan's own flag); `parameters` gains
+    `l_fftw_measure` (default false), which the three owners of a cube plan (`reconstructor_pcg%new`, `projector%new`,
+    `cartft_calc%new`) pass to their plans; no module-level state. A measured planning runs on the planner's own
+    arrays, never a caller's; the process keeps FFTW's wisdom (a `reproject` pass makes its padded projector again
+    and plans it from the wisdom, as Part A's measured executable did), and `fftw_forget_wisdom` (new, public)
+    drops it, which the tester does after its measured plans so that every later estimated plan of the process is
+    every process's. `bench_workflow plan=estimate|measure` (default `estimate`) is read by `pcg`, `reproject` and
+    `pose` and refused with its reason by the others ("plan= is a key of the workflows that transform a padded cube
+    on the host ... plans no cube"); `hybrid` joins them in step 7. The record gains `plan` and, on the CPU route,
+    `FFTW planning (s)` (the owners' construction, outside the passes: `reproject` plans its padded cube once in
+    `prepare` under `measure`). `scripts/run_workflow.sh plan=measure|estimate` passes `plan=measure` by default to
+    the three workflows' invocations (and refuses the key for a named workflow without a cube), and the plan is in
+    the names of their series and runs; `scripts/workflow_summary.py` keeps records of different `plan` and
+    `pcg_iters` lines apart, as `form`. Checks (`keep/step3/mlxf_test_exec_release`,
+    `35379c8bc1a909dda34e92cc693a023ef42f175dc593e2f6e3273ae233757312`): under `plan=estimate` the identity set and
+    the off-state check equal the base's byte for byte (`keep/records/identity_step3_estimate`), the nine agreement
+    logs equal the base's line for line (`keep/records/agree_small_step3_estimate`), and the deterministic lines of
+    the eighteen records at `small` are the base's, the line `plan : estimate` added to those of `pcg`, `reproject`
+    and `pose` (`keep/records/records_small_step3_estimate`); under `plan=measure` the agreement modes of `pcg`,
+    `reproject` and `pose` pass (`keep/records/agree_small_step3_measure`); the FFTW tester's new
+    `test_cube_measure` (58 of 58, `keep/records/step3/fftw_tester_R.log`): the caller's arrays, filled before the
+    measured planning, are its bits after it, and the measured forward and inverse 64-cube plans give the estimated
+    plans' transforms to `FFTW_DIRECT_TOL` (difference 0 here, *measured*). The gate passes on both builds (fast gate
+    13 of 13, `scratch/logs/step3_gate_{Debug,Release}.log`; `check_tree.sh` after both formatters).
+    **Brackets** (decision 23; `keep/records/step3_brackets`, 22:04 to 22:08, load 4.5 to 15.7 from the run's own
+    passes, no thermal warning; seconds a pass, *measured*): `pcg` bench CPU at one process of 30: estimate 0.6157 and
+    0.6027, measure 0.5624 and 0.5636, estimate 0.6044 and 0.6029. The bases differ by 0.9 % (valid); the measured
+    plans are 7.6 % faster (stage `solve_5` 0.3005 against 0.3272, `end_accum` 0.1257 against 0.1292); their planning
+    took 8.16 s (two reconstructors, both plans of the 320-cube). `reproject` bench CPU at three of ten: estimate
+    0.8434
+    and 0.8375, measure 0.8282 and 0.8384, estimate 0.8341 and 0.8376; the bases differ by 0.5 % (valid); no
+    difference beyond the spreads (`pad_fft` 0.0592 against 0.0588), planning 3.8 to 4.1 s. Both passes were in the
+    machine's fast `reproject` state (vol_pad2ref_pfts_opt 0.74 s).
+  - **Step 4, the padded-lattice entry at the chain's planes (decisions 21 and 30).** The catch-up's accumulation
+    tests pass at the base: `reconstructor_pcg` 445 of 445 on the base's Release executable and on the Debug build
+    (`keep/records/step4/pcg_base_R.log`, `pcg_step3_D.log`). Added to `mlxf_toy_reconstructor_pcg_tester.f90`:
+    `test_accum_pixels` (in the sub-suite `reconstructor_pcg`, where FFTW is): the gridding oracle's fixture planes 1
+    and 2 (Part A's H1 planes), the first in an even half's reconstructor, the second in an odd half's, each stored
+    pixel (h, k < 0) accumulated alone through `accumulate_batch` and each pixel (h, 0) with its mate (-h, 0) (the
+    accumulators keep the half h >= 0, so one of such a pair may deposit for both: probed alone, 3 and 7 pixels of
+    plane 1's k = 0 row seemed untaken, which this form of the probe explains); taken: 49 of 49 at N = 8 and 197 of
+    197 at N = 16 on both planes, none beyond the disc (*exact*); 453 of 453 on both builds
+    (`pcg_step4_{R,D}.log`). The named-only sub-suite `reconstructor_pcg_teams` (new, `NAMED_ONLY`): the fixture's
+    planes at box 16 (seed 1, c1), at teams of 30 and of 8, the per-particle loop and the batch walk (16 and 8
+    ranges) give the bytes of the loop on one thread, 4 of 4 on both builds (`pcg_teams_{R,D}.log`); the same
+    identity on the chain's own planes is the chain tester's edge 6. `insert=gpu` refused in `suite=hybrid`: checked
+    in step 7, where the suite exists. The gate passes on both builds (`scratch/logs/step4_gate_{Debug,Release}.log`).
+  - **Step 5, one image a particle, both forms from it (decisions 24 and 33).** `mlxf_polar_cont_fixture` makes its
+    particles as polar sections of the oracle's model and gives the Cartesian calculator only the volume, and the
+    pose workflow makes Cartesian particles by the calculator's prediction: neither is one image with two forms, so
+    the common fixture is `src/test/oracles/mlxf_oracle_hybrid_fixture.f90` (new), built the same way, through the
+    oracles' public interfaces (`oracle_proj_stencil`, `oracle_neigh_spiral`, `oracle_idft_1d`) and the test
+    framework's seeded draws, with its records in `mlxf_test_defs.f90` (`hybrid_fixture_spec`, `hybrid_fixture`).
+    Per particle one real image of the box: the phantom's projection at the particle's pose (a sum of seeded Gaussian
+    blobs, whose transform on the plane (h, k, 0) R / box is analytic), its signed CTF (the pose workflow's form),
+    its shift's phase exp(+2 pi i (h s1 + k s2) / box) (the pose oracle's sign), its seeded Hermitian noise, in the
+    Cartesian calculator's normalization (a volume's transform over box**3). The Cartesian form is that transform
+    (the Nyquist lines zero); the polar section is sampled from it: the image's transform on the twice-padded lattice
+    (exact: the image's trigonometric interpolant, A X A^T), read at 2 (k sin a, -k cos a) by the projector's
+    three-tap stencil per axis, as the references are read. Neither form is made from the phantom a second time.
+    **Frozen before the first chain run** (constants in `mlxf_test_defs.f90`): the seed `HYBRID_SEED` = 6000 (the
+    plan's proposal), the draws in the order phantom, maps' noise, then per particle rotation, shift, CTF, noise;
+    the halves by the persistent identifier (odd identifiers even, the first even), the parts' shares contiguous in
+    the identifiers; the tie policy: the first reference of the smallest drawn distance (`minloc`); the true
+    shifts uniform in [-3, 3] pixels a coordinate (`HYBRID_PLANT_SHIFT`, as the pose workflow draws them); the noise
+    a share 1 of the signal's mean power per pixel in the band (`HYBRID_NOISE_SHARE`, *guessed*); the initial half
+    maps the phantom plus 0.05 of its largest value of seeded uniform noise each (`HYBRID_MAP_NOISE`, *guessed*); the
+    references a half on the spiral of `oracle_neigh_spiral` as the `reproject` workflow's; the tiny case
+    `HYBRID_TINY` (box 8, 64 particles, 32 references a half, half ring 8, shells 2 and 3); `small` and `bench` as
+    decision 8 (`WORKFLOW_SIZES`: box 64, 256 particles, 1,000 references a half, half ring 72, shells 2 to 25;
+    box 160, 6,000, 2,500, 182, 2 to 62). **Decision 24's check**: one particle of each half, its polar section
+    against its image's direct transform (the inverse of the Cartesian form by `oracle_idft_1d`, then the direct sum
+    at each sample, double precision), the largest difference over the largest value. The kernel is the projector's
+    but the measure is not `PROJ_FIXTURE_ERR`'s (that bound holds the toy's gather to the oracle's on the same
+    lattice; here the stencil itself, without deapodization, is measured against the exact transform), so the bound
+    was measured at box 16: 0.2758 (even) and 0.1885 (odd), *measured*; frozen as `HYBRID_POLAR_ERR` = 0.31 (ten
+    percent over the larger, rounded up). At box 32: 0.1326 and 0.0863, within it. **Deviation, stated:** the
+    exploratory run that measured box 16 printed box 32 in the same invocation (`keep/records/explore/
+    explore1_D.log`), before the bound was written; the bound is the box-16 number with the margin rule above,
+    nothing of box 32 entered it. The exploration also found the fixture's first polar normalization wrong by the
+    padding's 8 (the toy's gather scales its references back from the padded cube's to the box's): with it,
+    matching was random (median start error 123 degrees on a clean box-32 fixture); without it, 13.7 degrees, the
+    pose refining to 3.9 (`explore4_D.log`). Checks pass on both builds: sub-suite `hybrid_cycle` (fast, one
+    thread: the fixture made twice is the same bits, identifiers, halves, finiteness, zero Nyquist lines, the polar
+    CTF of a shell, decision 24 at box 16) and the named-only `hybrid_cycle_checks` (box 32)
+    (`keep/records/step5/hybrid_cycle_{R,D}.log`, `hybrid_cycle_checks_{R,D}.log`).
+  - **Step 6, planes from posed particles and the map's scale (decisions 25 and 26).** The chain's planes
+    (`hybrid_cycle%insert`) are CTF X exp(-2 pi i (h s1 + k s2) / box) and CTF**2 of the particle's Cartesian form on
+    the disc h**2 + k**2 <= (box/2)**2, k <= 0, at the pose's rotation, in `fplane_type`, through the PCG toy's
+    `accumulate_batch`. **Decision 25**: no existing bound compares a map with its phantom (every
+    `RECON_PCG_TOLERANCES` entry holds the toy to the oracle on identical inputs), so the bound was measured on the
+    smallest case, box 32 at two iterations (noise off, CTF and shifts on, the true poses, 256 particles): relative
+    residual after the least-squares amplitude inside the support 0.1834 (even) and 0.1778 (odd), *measured*; frozen
+    as `HYBRID_MAP_RESID` = 0.21. Judged: box 32 at 5 iterations 0.1404 and 0.1413; box 64 (512 particles) at 2,
+    0.1813 and 0.1778, at 5, 0.1111 and 0.1094. The planted skipped pose-to-insertion update is step 8's. **Decision
+    26** (noise and CTF off, true poses): the maps' amplitude over the phantom's, the halves' mean, *measured*:
+    box 32 0.9137 (2 iterations) and 0.9047 (5); box 64 0.9601 and 0.9586; change between the boxes 5.1 % and 6.0 %,
+    under the stop's 10 % (`HYBRID_SCALE_SPREAD`, the decision's *guessed* number, asserted). The convention nearest
+    1 is 1 (the image in the Cartesian calculator's normalization, which the PCG's numerator of factor 8 takes as it
+    is): it is the fixture's (`mlxf_oracle_hybrid_fixture.f90`'s header) and nothing is multiplied anywhere; the 4 to
+    10 % that remains (the maps are low by it: two and five iterations, a sphere's support, finite coverage) is
+    reported, not corrected. **Deviation, stated:** as in step 5, the exploratory invocation printed box 64 and five
+    iterations beside box 32 before `HYBRID_MAP_RESID` was written; the bound is box 32's at two iterations by the
+    margin rule. Checks: `hybrid_cycle_checks`, 24 of 24 on both builds (`keep/records/step5/
+    hybrid_cycle_checks_{R,D}.log`; with the edge-6 identity at teams 30 and 8 of step 7).
+  - **Step 7, the chain (decisions 5, 7 to 10, 27, 34 and 36).** The host driver
+    `src/test/toys/mlxf_toy_hybrid_cycle.f90`
+    (new; seam class `host`, every binding an addition in `scripts/toy_mirror.txt`; `toy_example_policy.md` says what
+    it is) on the toys' existing classes: per iteration `prep_refs` (per half `projector%new`, `set_rmat`, `pad_fft`,
+    `expand_cmat`, `vol_pad2ref_pfts_opt`, then `memoize_refs`), `match` (the particles' polar forms set and
+    memoized, `eul_prob_tab%new_pipeline` on these references, `fill_tab_range`, `batch_entries`, each particle's
+    first smallest drawn distance and its rotation, the pose's start blockdiag(M^T(irot), 1) R_ref), `refine`
+    (`cartft_calc%set_ref` from the current maps, the Cartesian forms phase-flipped by the sign of their CTF staged by
+    the team, `cartft_pose_opt%refine_pose_batch` from the starts, the shifts the last iteration's), `insert` (per
+    half `prep_particles`, `begin_accum`, `accumulate_batch` of the refined poses' planes, the batch walk by its
+    rule) and `reconstruct` (on the CPU route `end_accum` and `solve_accum` on the same host reconstructor; on the
+    hybrid route `get_raw_accum`, packed as the PCG takes summed accumulators (`pack_raw_accum`) and handed to the
+    MLX backend's reconstructor; the solve from zero at `pcg_iters`, the maps the next iteration's). The explicit,
+    unoptimized composition is the same driver with `l_plain` (the per-particle loop a particle at a time, a pose
+    batch of one particle a thread): each route's chain hands over its composition's assignments, poses and maps
+    word for word, on both routes (the tester, and `mode=agree`). **Decision 34's fallback applies**:
+    `polarft_calc%shifted_ptcl_terms` takes a caller's shifted transform in the memos' layout, which the chain could
+    only make with a new numerical routine, so matching runs unshifted in both iterations (decision 27's last
+    sentence); the pose starts from zero shifts in the first iteration and from the first's refined ones in the
+    second. With the true shifts of up to 3 pixels this costs matching: on a clean box-32 fixture with shifts the
+    median start error is 41 degrees against 13.7 without (*measured*, `keep/records/explore/explore4_D.log`).
+    The adapter `src/test/bench/mlxf_bench_workflow_hybrid.f90` (new): `suite=hybrid mode=cpu|hybrid|agree`
+    (`mode=gpu` refused; `mode=hybrid` refused by the other suites), `pcg_iters=2|5` (default 2), `insert=cpu`
+    (`insert=gpu` refused with decision 21's reason), `phase=chain|parts` (the parts' phase: a part's share through
+    one iteration's first four stages, no PCG), `plan=`; `needs_fftw` and `plans_cubes` include it. The fixture is
+    made in `prepare`, outside the passes; a pass starts from the fixture's maps (`set_maps`) and runs two
+    iterations, ten stages summed by name in the record; the record holds each stage's route as it ran (a pose
+    evaluation in another form than asked is a refusal), the fixture, the iterations' seconds of the last pass, the
+    poses' median angle to the truth and the accepted count, and the digests of the assignments, the poses and the
+    maps. `scripts/run_workflow.sh`: `hybrid` joins `ALL_WORKFLOWS`, `ONE_PROCESS` and the cube planners (decision
+    36), its GPU mode is named `hybrid`, it takes `pcg_iters=`, `insert=` (refusing `gpu`) and `phase=` (the parts'
+    phase at nparts x nthr), with their tags in the names; `scripts/workflow_summary.py` reads the `HYBRID` records
+    into the GPU's column and keeps `phase` apart beside `plan` and `pcg_iters`. The tester
+    `mlxf_toy_hybrid_cycle_tester.f90` (new; sub-suites `hybrid_cycle` and the named-only `hybrid_cycle_checks`)
+    checks every edge of Part A's table by its number: 1 (the references are the starting maps' generation; other
+    maps give other poses; matching on the last iteration's references is refused), 2 (every particle assigned a
+    reference and a rotation of its ring), 3 (the polar section against its image's transform), 4 (the start
+    blockdiag(M^T, 1) R_ref to 1e-12; zero shifts, then the first's refined shifts bit for bit), 5 (the insertion took
+    the refined rotations and shifts bit for bit, each plane in its own half; the true poses' maps against the
+    phantom), 6 (the packed accumulators handed over give the reconstructor's own fold's maps bit for bit on the host,
+    and on the device within twice the iterate's frozen tolerance: 6.1e-7 against 3.3e-5, *measured*; the loop and the
+    walk at teams 30 and 8 on the chain's planes), 7 (the insertion is the host's on both routes), 8 (the solves ran
+    `pcg_iters` on both halves, the maps finite and the PCG's). The seam tester's `test_hybrid_cycle` (cycles of new
+    and kill with two iterations leave the live handles on both devices) and the off-state program (the MLX
+    backend's refusal reported, the CPU route refused for want of FFTW, stages after a refused new do nothing).
+    Evidence (`keep/step7/mlxf_test_exec_release`; `keep/records/step7`): `hybrid_cycle` 70 of 70, the seam 224 of
+    224, `check_toy_offstate.sh` passes; the refusals above with exit status 2 and their reasons
+    (`refuse_*.log`, `lrefuse_*.log`); `mode=agree size=small` under `plan=estimate`, `plan=measure` and at
+    `pcg_iters=5`, 4 of 4 each (both routes their compositions; the routes assign the same pair to 256 of 256
+    particles, median refined angle 5.35 degrees, maps 1.6e-3 apart); the launcher's chain at small (one of 10,
+    `pcg_iters=5`: CPU 0.4035, hybrid 0.1404 s a pass) and parts' phase (three of four: CPU 0.1666, hybrid 0.0344 s),
+    *measured*, untimed setting. The gate passes on both builds (`scratch/logs/step7_gate_{Debug,Release}.log`).
+  - **Step 8, the negative controls and the gate.** Each control is planted as a temporary mutation of the driver,
+    the Release tree rebuilt, the chain's sub-suites run and the source restored byte for byte and rebuilt
+    (`keep/tools/plant.py`; `keep/records/step8/plant_<n>.log` and `plant_<n>_<suite>.out`); each fails its own
+    check: (1) stale second-iteration references (references prepared in the first iteration only): matching
+    refuses them, "the references are not those of the current maps (generation 0, maps 1)" (edge 1); (2) swapped
+    parity (each half accumulates the other's particles): edges 5 and 6, "each half's accumulators are those of its
+    own particles' planes at their refined poses", and "each particle's plane went to its own half"; (3) a skipped
+    pose-to-insertion update (the insertion takes the start): the same check of edges 5 and 6, "the insertion took
+    the refined poses", and in `hybrid_cycle_checks` decision 25's bound; (4) a corrupt raw accumulator (one word of
+    the packed numerator): edge 6, the handoff's word-for-word identity on the host and the device's bound; (5) a
+    wrong padding mapping (the Nyquist mate read at +n): edge 6 the same; (6) a nonfinite map: the driver's refusal
+    "the map is not finite" (edge 8); (7) an unexpected graph fallback labelled as a fused run (the pose evaluation
+    forced to the graph): the refusal "the pose evaluation ran in another form than the one asked" (the GPU route).
+    **The review round** (an independent read of the diff before the final gate) found eleven points; fixed: the
+    edge checks of parity and pose that could not fail on their own (the driver's bookkeeping checked against
+    itself) now have the independent check of edges 5 and 6 above, built by the tester from the fixture and the
+    refined poses (plants 2 and 3 were run again and fail it); the second pose's dependence on the starts it is
+    handed is now shown (a chain handed zero starts ends elsewhere); the FFTW tester makes both estimated plans
+    before any measured planning (the estimate would otherwise have reused the measured wisdom); `scripts/
+    hybrid_phase3/run_half.sh` and its steps carry a failed invocation into their exit status, and `build_exes.sh`
+    refuses a HEAD that is the base or a checkout with uncommitted changes; the fixture is a `target` wherever the
+    driver points into it; matching before any reference preparation is refused (the generation starts at -1); the
+    host reconstructors of the hybrid route plan by the estimate (their transforms never run there); the chain's
+    record calls its planning line "construction, FFTW planning included"; the parts' phase writes no empty PCG
+    rows under `profile=parts`; a split chain (`phase=chain` with nparts > 1) and `pcg_iters=` with `phase=parts`
+    are refused (executable and launcher); no measurement is quoted in a code comment, and the tester names its
+    edges itself. **Left open, reported:** the reference preparation's route records the gather form asked; the
+    projector's run-time fallback from the fused gather to the graph prints its line in the run's log but leaves no
+    query a caller could read, and adding one is an edit of `mlxf_toy_projector.f90` beyond this phase's allowance
+    for that file (the planner's choice only). Added in the same round: `profile=parts` for `suite=hybrid` (the
+    PCG's `end_accum` parts on the reconstructors that solve, and the references' preparation parts, over the
+    pass), which decision 18's ceilings are read from.
+    **The common gate on the final sources** (`keep/tools/step8_gate.sh`, 22:58 to 23:10; `keep/records/step8_gate`;
+    the first run, before the review's fixes, is `step8_gate_first`): both formatters on every touched Fortran file
+    and `scripts/check_tree.sh` pass (its one warning: the four new source files are not yet tracked); Debug and
+    Release from scratch with `MLXF_WERROR=ON`, no compiler warning, fast gate 13 of 13 (Release 25.3 s, Debug 57.8 s;
+    `scratch/logs/final_build_{Debug,Release}.log`); on both builds `unit_kernels` 7,897 of 7,897 (with
+    `projector_chain` and the new `hybrid_cycle`), the named-only `reconstructor_pcg_n32` 144 of 144,
+    `cartft_calc_n64` 182 of 182, `hybrid_cycle_checks` 24 of 24 and `reconstructor_pcg_teams` 4 of 4;
+    `check_toy_offstate.sh --exec` passes (its tables equal `mlxf_test_exec`'s byte for byte); `mode=agree size=small
+    nthr=10` of the ten workflows pass, their logs of the nine existing ones line for line the base's, and of
+    `pcg`, `reproject`, `pose` and `hybrid` under `plan=measure`, and `hybrid` at `pcg_iters=5`; the identity set
+    and the off-state table equal the base's byte for byte (`keep/records/identity_final`); the eighteen records'
+    deterministic lines at `small` are the base's but for the added `plan : estimate`
+    (`keep/records/records_small_final`). Without FFTW (a scratch copy whose search names an absent library,
+    `scratch/src_nofftw`): `hybrid_cycle` passes on its refusal path, and `suite=hybrid` refuses `mode=cpu`,
+    `hybrid` and `agree` with exit status 2 and the missing-FFTW diagnosis. A CPU-only MLX is not on this machine;
+    that case is not run (the CPU route's own record holds its MLX peak at 0, asserted). The final Release
+    executable: `keep/final/mlxf_test_exec_release`,
+    `4008598e266746bd6c461c33551a1f184f57abe6fcb7990b4c95c0e896d956ec`. The time box of steps 1 to 8 (sixteen hours
+    from 21:51) was not reached: the steps ended at 23:10.
+  - **Step 9, the timing matrix** (23:11 to 00:38 EST, Release, after the last source edit; through the steps of
+    `scripts/hybrid_phase3/` at `out=keep/step9 nthr=10` with this run's base and final executables placed there,
+    `keep/tools/step9.sh`; every step through Phase 0's `timed.sh`, the states beside the records; load 3.2 to 28.7,
+    the run's own passes, `mediaanalysisd` and `mdworker_shared` the other processes above 5 %, no thermal or
+    performance warning; manifests `keep/SHA256SUMS.step9_records` and `keep/SHA256SUMS.records_*`). Seconds a pass,
+    *measured*; every invocation kept.
+    **The standalone rows, two brackets each** (`keep/step9/records/plans`; bench; `pcg` one process of 30, the
+    others three of ten; base executable through the base's launcher, final through the final's): `pcg` CPU base
+    0.6024 and 0.6045, final (estimate) 0.6030 and 0.6022, base 0.6024 and 0.6023: the same; then final estimate
+    0.6022 and 0.6060, measure 0.5719 and 0.5558, estimate 0.6029 and 0.6207 (bases 1.3 % apart, valid): measured
+    plans 7.3 % faster (`solve_2` 0.128 against 0.137, `solve_5` 0.303 against 0.327, `end_accum` 0.126 against
+    0.129); the GPU pass 0.2511 throughout. `pose` CPU base 4.830 and 4.834, final 4.840 and 4.834, base 4.831 and
+    4.852: the same; estimate 4.843 and 4.842, measure 4.849 and 4.839, estimate 4.847 and 4.846: no change; GPU
+    1.07. `reproject` CPU base 0.6486 and 0.6573, final (estimate) 0.8349 and 0.8354, base 0.6575 and 0.6524: a
+    valid bracket (bases 0.3 % apart) with the final executable 28 % slower, all of it in `vol_pad2ref_pfts_opt`
+    (0.572 against 0.752; `pad_fft`, `expand_cmat` and the GPU pass the same); estimate 0.8354 and 0.8361, measure
+    0.8374 and 0.8253, estimate 0.8373 and 0.8384: the plans change nothing. **The `reproject` CPU pass's two
+    states, looked at for the bounded hour** (00:40 to 00:55): interleaved through `run_parts.sh` in directories
+    named alike, base and final ran B F B F B F at 0.65 s each with `profile=parts` (the gather 0.39 to 0.47 s,
+    the setting 0.03, the memos' flushes 0.09; `keep/records/reproject_states`); the key `plan=estimate` alone
+    changes nothing (`reproject_key`); through the two launchers again, base 0.6542, 0.6571, 0.6512, 0.6562 and
+    final 0.838, 0.8288, 0.8356, 0.8415 (`reproject_launchers`); and with the run directories' names swapped, the
+    final executable from a directory named as the base's runs ran at 0.64 s and from its own launcher's name at
+    0.83 s, the base from the final's name at 0.65 s (`reproject_dirs/table.txt`). So the slow state follows the
+    combination of the executable and the process's environment (its run directory's name), not the code: a
+    placement of the gather's data in memory, which Part A's two states, met with one executable in other
+    settings, fit. Not traced further (the bound). The final launcher names its runs with the plan
+    (`reproject_bench_estimate_3x10_cpu_<k>`), which is how the final executable met the slow state in every
+    launcher invocation of this run; a comparison of `reproject` across executables should hold the run
+    directories' names fixed.
+    **The chain** (`keep/step9/records/chain`; `plan=measure`; CPU, hybrid, CPU / hybrid, two invocations each):
+    | Size, PCG iterations | One process of 30 | One process of 8 |
+    | --- | --- | --- |
+    | bench, 2 | 22.54 (22.49, 22.58) / 5.561 (5.557, 5.565) / 4.05 | 62.47 (62.53, 62.41) / 5.781 (5.763, 5.799) / 10.8 |
+    | bench, 5 | 23.01 (22.93, 23.10) / 5.675 (5.639, 5.710) / 4.05 | 62.74 (62.92, 62.57) / 5.889 (5.886, 5.891) / 10.7 |
+    | small, 2 | 0.3174 / 0.1757 / 1.81 | 0.3941 / 0.1199 / 3.29 |
+    | small, 5 | 0.3812 / 0.1900 / 2.01 | 0.4509 / 0.1336 / 3.38 |
+    Profile stages at bench, two iterations, one of 30, CPU and hybrid: references 0.576 / 0.182, matching 15.42 /
+    1.364, pose 3.339 / 0.867, insertion 2.682 / 2.709, PCG 0.532 / 0.378; at one of 8: 1.322 / 0.181, 48.58 /
+    1.434, 8.696 / 1.059, 2.702 / 2.691, 0.986 / 0.388. The hybrid route's insertion is the host's in both modes
+    and at both team sizes the same 2.7 s. At small, 30 threads are slower than 8 (the insertion 0.082 against
+    0.039 s). Peak footprint at bench, one of 30: CPU 9.7 GB, hybrid 13.4 GB (MLX peak 12.4 GB).
+    **The parts' phase** (`keep/step9/records/parts`; three of ten; one iteration's references, matching, pose and
+    insertion of each part's share; no PCG): bench CPU 10.59 and 10.56, hybrid 1.700 and 1.659 (6.3); small CPU
+    0.1054 and 0.1077, hybrid 0.0393 and 0.0399 (2.7). The hybrid route at bench was first not run by
+    `run_parts.sh`'s memory guard: from
+    the one-part seed (all 6,000 particles, 29.4 GB) it predicted 88 GB for three parts, above its 0.8 share; a
+    split of two parts of ten was run (1.948 and 1.843 s; 26.4 GB a part) to give the guard its line, after which
+    three of ten ran (25.4 GB a part, of it MLX's cache 17.5 GB; the four invocations are kept, the two refused
+    ones with their reason).
+    **The chain's parts profile** (`keep/step9/records/profile`; bench, one of 30, two iterations,
+    `profile=parts`): hybrid pass 5.566 s (profile pass 5.555): `end_accum` 0.247 s over both halves and both
+    iterations (the two statistics traversals 0.093 and 0.067, the waits 0.087), the references' preparation 0.185
+    s (its parts 0.117: the ring transforms' wait 0.047, the tiles' 0.054, the projection 0.015); CPU pass 22.52 s:
+    `end_accum` 0.260, the references' preparation 0.575 (gather 0.328, setting 0.061, flushes 0.108).
+    **Page 13** takes the three standalone rows under both plans and one paragraph on how the CPU routes plan,
+    nothing else. The time box of step 9 (three hours from 23:11) was not reached.
+  - **Step 10, the report**:
+    [mlxf_hybrid_workflow_batch_b_report.md](../completed/mlxf_hybrid_workflow_batch_b_report.md)
+    (what changed, the decisions taken under delegation, the deviations, the evidence with the records' manifests,
+    what is left open, "For the launch of Part C" with the stages ranked and P1's and P2's ceilings, decisions 24
+    to 28 as found, the M2's half, the commit message). The M2's half is `scripts/hybrid_phase3/run_half.sh
+    out=$HOME/hybrid_phase3 nthr=8` (three of eight, one process of 24 and of 8), the same steps the M5 ran at
+    `nthr=10`.
+  - **Files changed.** New: `src/test/toys/mlxf_toy_hybrid_cycle.f90`,
+    `src/test/toys/mlxf_toy_hybrid_cycle_tester.f90`,
+    `src/test/oracles/mlxf_oracle_hybrid_fixture.f90`, `src/test/bench/mlxf_bench_workflow_hybrid.f90`, the nine
+    files of `scripts/hybrid_phase3/` (`run_half.sh`, `common.sh`, `build_exes.sh`, `step_plans.sh`,
+    `step_chain.sh`, `step_parts.sh`, `tables.sh`, `README.md`, `hybrid_phase3.inf`) and Part B's report. Changed:
+    `src/test/framework/mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90`, `mlxf_test_defs.f90`,
+    `mlxf_test_registry.f90`; `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90` and its tester,
+    `src/test/toys/projector/mlxf_toy_projector.f90`, `src/test/toys/cartft/mlxf_toy_cartft_calc.f90` (the planner's
+    choice only), `src/test/toys/mlxf_toy_seam_tester.f90`; `src/test/bench/mlxf_bench_workflow.f90`, `_pcg.f90`,
+    `_reproject.f90`, `_pose.f90`; `test/offstate/mlxf_offstate_exec.f90`; `scripts/run_workflow.sh`,
+    `scripts/workflow_summary.py`, `scripts/toy_seam.txt`, `scripts/toy_mirror.txt`; `src/test/toys/toys.inf`,
+    `src/test/bench/bench.inf`, `src/test/oracles/oracles.inf`, `doc/code_base_map.md`;
+    `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md`,
+    `doc/algorithms/13_cpu_and_gpu.md`; this plan (Progress only). No file under `src/core`, `src/defs` or
+    `build/gen`; `test/offstate/CMakeLists.txt` needed no change (the seam ledger brings the driver in).
+  - **Frozen numbers** (in `mlxf_test_defs.f90`, each from its smallest case): `HYBRID_POLAR_ERR` 0.31 (*measured*
+    0.2758 at box 16, margin 12 %), `HYBRID_MAP_RESID` 0.21 (*measured* 0.1834 at box 32, two iterations, margin
+    15 %), `HYBRID_SCALE_SPREAD` 0.10 (decision 26's *guessed* stop); the fixture's seed 6000 and its *guessed*
+    constants as step 5 lists them. **Rulings applied** (`spec/rulings.md`): decisions 21 to 37 as written
+    (24 to 37 ruled on 2026-12-01); the base `871e045` as the rulings' note of fact says; the PCG judged at 2 and 5
+    iterations only; no rescaling on the Euclidean route (decision 26's convention 1); no environment variable of a
+    script's own (the kit takes `key=value` arguments; rule `scriptargs` holds it); nothing of SIMPLE read, linked
+    or copied, no output naming a CPU time SIMPLE's; the fence's reading of the table's row of
+    `scripts/hybrid_phase3/` as the rulings' note gives it (nothing of `scripts/hybrid_phase0/` or the root's
+    `README.md` edited). **Decisions taken under delegation**: the report's list (21 items).
+  - **What it means, in short.** The connected chain is real and checked: one fixture, two iterations, the second on
+    the first's maps, every handoff checked by its number and caught when broken, each route its own composition's
+    bits, nothing of the existing workflows moved. With the GPU the connected pass at `bench` is 4 times faster at one
+    process of 30 threads and 11 times at one of 8, the parts' phase 6 times at three of ten; but half of the hybrid
+    pass is now the host's insertion, which neither P1 (`end_accum`, ceiling 1.047) nor P2 (the reference
+    preparation, 1.034) touches: on the M5 both are under the 1.05 bar, P1 narrowly, and the M2 decides it. Measured
+    FFTW plans help the CPU `pcg` by 7 % and nothing else. The `reproject` CPU pass's two states are an effect of
+    the process's environment and memory layout, not of the code.

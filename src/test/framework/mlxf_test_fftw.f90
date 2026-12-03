@@ -1,9 +1,10 @@
 !@descr: the host transform of test code: FFTW in single precision (batched transforms of rows, inverse real and forward, 3D real transforms) behind plans, and its stub without FFTW
 ! Every bind(c) interface to FFTW is in this module. Plans are made with FFTW_ESTIMATE (the same algorithm in every
-! process) outside any parallel region; a team shares one one-thread plan, made on the first thread's buffers, and
-! each thread executes it on its own buffers, which FFTW allocated (fftw_alloc_cbuf, fftw_alloc_rbuf). A plan runs only
-! on arrays aligned as those it was made on. A large cube gets FFTW's own threads, as SIMPLE's images do; a smaller
-! one a one-thread plan. Built without MLXF_HAVE_FFTW, every plan and buffer is refused with FFTW_MISSING.
+! process) outside any parallel region, a cube's by measurement where its caller asks; a team shares one one-thread
+! plan, made on the first thread's buffers, and each thread executes it on its own buffers, which FFTW allocated
+! (fftw_alloc_cbuf, fftw_alloc_rbuf). A plan runs only on arrays aligned as those it was made on. A large cube gets
+! FFTW's own threads, as SIMPLE's images do; a smaller one a one-thread plan. Built without MLXF_HAVE_FFTW, every
+! plan and buffer is refused with FFTW_MISSING.
 module mlxf_test_fftw
 use, intrinsic :: iso_c_binding,   only: c_ptr, c_int, c_size_t, c_float, c_float_complex, c_null_ptr, c_associated, &
                                          c_loc, c_f_pointer
@@ -14,11 +15,13 @@ implicit none
 private
 
 public :: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, fftw_status_text, fftw_alloc_cbuf, &
-          fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+          fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf, fftw_forget_wisdom
 
 #ifdef MLXF_HAVE_FFTW
-! the planner's flags: the estimate (no measurement, so the same plan in every process) and the input kept
+! the planner's flags: the estimate (no measurement, so the same plan in every process), the measurement (the
+! fastest of the timed candidates, on the planner's own arrays) and the input kept
 integer(c_int), parameter :: FFTW_ESTIMATE       = 64
+integer(c_int), parameter :: FFTW_MEASURE        = 0
 integer(c_int), parameter :: FFTW_PRESERVE_INPUT = 16
 ! the sign of the forward transform's exponent
 integer(c_int), parameter :: FFTW_FORWARD        = -1
@@ -103,6 +106,9 @@ interface
         import :: c_ptr
         type(c_ptr), value :: p
     end subroutine fftwf_free
+
+    subroutine fftwf_forget_wisdom() bind(c, name='fftwf_forget_wisdom')
+    end subroutine fftwf_forget_wisdom
 #if defined(MLXF_FFTW_THREADS)
 
     integer(c_int) function fftwf_init_threads() bind(c, name='fftwf_init_threads')
@@ -141,6 +147,7 @@ type :: fftw_plan
     type(fftw_rows_spec) :: spec
     integer              :: n(3)  = 0
     integer              :: align(2) = 0
+    logical              :: l_measure = .false.
 
 contains
 
@@ -193,6 +200,14 @@ contains
         s = 'missing'
 #endif
     end function fftw_version_text
+
+    ! drops the process's wisdom (outside a parallel region): a plan made after it by the estimate is the one every
+    ! process makes, also after a measured planning of the same transform; the plans made are kept
+    subroutine fftw_forget_wisdom()
+#ifdef MLXF_HAVE_FFTW
+        call fftwf_forget_wisdom()
+#endif
+    end subroutine fftw_forget_wisdom
 
     ! the refusal of a planner call: empty when the planner may run (FFTW built in, outside a parallel region)
     function planner_refusal() result(msg)
@@ -408,23 +423,32 @@ contains
 
     ! the forward real transform of an n(1) x n(2) x n(3) cube (Fortran order) into its n(1)/2+1 x n(2) x n(3) half
     ! spectrum, unscaled, on nthr threads of FFTW's own when the cube is large (FFTW_THREADS_DIM, FFTW_THREADS_DIM3) and
-    ! a threaded library is linked, else on one
-    subroutine new_r2c_3d( self, n, nthr, msg )
+    ! a threaded library is linked, else on one; planned by the estimate, or by measurement when measure is true
+    subroutine new_r2c_3d( self, n, nthr, msg, measure )
         class(fftw_plan),              intent(inout) :: self
         integer,                       intent(in)    :: n(3), nthr
         character(len=:), allocatable, intent(out)   :: msg
+        logical,             optional, intent(in)    :: measure
+        self%l_measure = .false.
+        if( present(measure) ) self%l_measure = measure
         call new_cube(self, KIND_R2C3, n, nthr, msg)
     end subroutine new_r2c_3d
 
     ! the inverse of new_r2c_3d's transform, unscaled (the product of the sizes times the cube); its execution
-    ! overwrites its input
-    subroutine new_c2r_3d( self, n, nthr, msg )
+    ! overwrites its input; planned as new_r2c_3d's
+    subroutine new_c2r_3d( self, n, nthr, msg, measure )
         class(fftw_plan),              intent(inout) :: self
         integer,                       intent(in)    :: n(3), nthr
         character(len=:), allocatable, intent(out)   :: msg
+        logical,             optional, intent(in)    :: measure
+        self%l_measure = .false.
+        if( present(measure) ) self%l_measure = measure
         call new_cube(self, KIND_C2R3, n, nthr, msg)
     end subroutine new_c2r_3d
 
+    ! a cube's plan, by the estimate or by measurement (self%l_measure). A measured planning runs the transforms on
+    ! this procedure's own arrays, never a caller's; the process keeps its wisdom, so that the cube planned again is
+    ! planned at once (fftw_forget_wisdom drops it)
     subroutine new_cube( self, kind, n, nthr, msg )
         class(fftw_plan),              intent(inout) :: self
         integer,                       intent(in)    :: kind, n(3), nthr
@@ -432,6 +456,7 @@ contains
 #ifdef MLXF_HAVE_FFTW
         real(c_float),            allocatable, target :: r(:,:,:)
         complex(c_float_complex), allocatable, target :: c(:,:,:)
+        integer(c_int)                                :: flags
 #endif
         call self%kill()
         msg = planner_refusal()
@@ -453,14 +478,16 @@ contains
             call fftwf_plan_with_nthreads(1_c_int)
         endif
 #endif
+        flags = FFTW_ESTIMATE
+        if( self%l_measure ) flags = FFTW_MEASURE
         ! FFTW's dimensions are C's, the last the fastest: Fortran's (n1, n2, n3) is C's [n3][n2][n1]
         if( kind == KIND_R2C3 )then
             self%p = fftwf_plan_dft_r2c_3d(int(n(3), c_int), int(n(2), c_int), int(n(1), c_int), c_loc(r), c_loc(c), &
-                &FFTW_ESTIMATE)
+                &flags)
             self%align = [int(fftwf_alignment_of(c_loc(r))), int(fftwf_alignment_of(c_loc(c)))]
         else
             self%p = fftwf_plan_dft_c2r_3d(int(n(3), c_int), int(n(2), c_int), int(n(1), c_int), c_loc(c), c_loc(r), &
-                &FFTW_ESTIMATE)
+                &flags)
             self%align = [int(fftwf_alignment_of(c_loc(c))), int(fftwf_alignment_of(c_loc(r)))]
         endif
 #if defined(MLXF_FFTW_THREADS)

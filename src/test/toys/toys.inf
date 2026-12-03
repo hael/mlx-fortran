@@ -1,1 +1,1 @@
-!@descr: the toys that mirror SIMPLE's classes: the opaque device state they hold, the seam tester, and one folder per toy (polar, projector, recon, cartft)
+!@descr: the toys that mirror SIMPLE's classes: the opaque device state they hold, the seam tester, the connected chain's driver (hybrid_cycle) over the toys' classes with its tester, and one folder per toy (polar, projector, recon, cartft)

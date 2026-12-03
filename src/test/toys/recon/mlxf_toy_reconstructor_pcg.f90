@@ -366,22 +366,26 @@ contains
 
     ! a solve of the native box (even) on the padded lattice, with the absolute ridge lambda (default zero), on the
     ! backend params%l_mlx names (the MLX one when params is absent); a refusal (message) leaves no reconstructor.
-    ! The host backend plans its transforms here, for params%nthr threads, and is refused where the build has no FFTW
+    ! The host backend plans its transforms here, for params%nthr threads, by measurement where params%l_fftw_measure
+    ! asks, and is refused where the build has no FFTW
     subroutine new( self, box, lambda, params )
         class(reconstructor_pcg),   intent(inout) :: self
         integer,                    intent(in)    :: box
         real(real32),     optional, intent(in)    :: lambda
         type(parameters), optional, intent(in)    :: params
         integer :: st
+        logical :: l_measure
         call self%kill()
         if( box < 2 .or. modulo(box, 2) /= 0 )then
             self%msg = 'reconstructor_pcg%new: refused: the box is even and at least 2'
             return
         endif
         self%l_mlx = .true.
+        l_measure  = .false.
         if( present(params) )then
             self%l_mlx = params%l_mlx
             self%nthr  = params%nthr
+            l_measure  = params%l_fftw_measure
         endif
         self%box     = box
         self%padf    = OSMPL_PAD_FAC
@@ -396,7 +400,7 @@ contains
         if( self%l_mlx )then
             call new_mlx(self, st)
         else
-            call new_host(self, st)
+            call new_host(self, l_measure, st)
         endif
         if( st /= 0 )then
             call self%kill()
@@ -405,10 +409,11 @@ contains
         self%exists = .true.
     end subroutine new
 
-    ! the host backend's state: the two transforms of the padded lattice for the team's threads and the work cube
-    ! with its half spectrum; status non-zero on a refusal (message)
-    subroutine new_host( self, status )
+    ! the host backend's state: the two transforms of the padded lattice for the team's threads (planned by
+    ! measurement when l_measure) and the work cube with its half spectrum; status non-zero on a refusal (message)
+    subroutine new_host( self, l_measure, status )
         class(reconstructor_pcg), intent(inout) :: self
+        logical,                  intent(in)    :: l_measure
         integer,                  intent(out)   :: status
         character(len=:), allocatable :: refusal
         integer                       :: m
@@ -419,8 +424,8 @@ contains
         endif
         m = self%boxpd
         allocate(self%plan_fwd, self%plan_bwd)
-        call self%plan_fwd%new_r2c_3d([m, m, m], self%nthr, refusal)
-        if( len(refusal) == 0 ) call self%plan_bwd%new_c2r_3d([m, m, m], self%nthr, refusal)
+        call self%plan_fwd%new_r2c_3d([m, m, m], self%nthr, refusal, measure=l_measure)
+        if( len(refusal) == 0 ) call self%plan_bwd%new_c2r_3d([m, m, m], self%nthr, refusal, measure=l_measure)
         if( len(refusal) > 0 )then
             self%msg = 'reconstructor_pcg%new: refused: '//refusal
             return

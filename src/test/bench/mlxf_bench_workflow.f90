@@ -1,19 +1,21 @@
 !@descr: the workflow benchmark: a toy's workflow run in a part's share as SIMPLE runs it, on the toy's CPU route (mode=cpu) or with the GPU (mode=gpu), timed and written as a benchmark record; mode=agree compares the two
 ! mlxf_test_exec test=bench_workflow suite=<workflow> mode=cpu|gpu [nparts=1] [part=1] [nthr=1] [go=<file>]
-! [size=bench|small] [passes=9] [profile=parts] | mode=agree [nthr=] [size=small]. A part makes its data, runs a warm
-! pass, waits for the go file, runs the timed passes, then one profile pass in which each stage ends evaluated (with
-! profile=parts one more after it, which times the parts inside the stages of pcg and reproject), and appends its
-! record to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to ./bench_workflow.tsv (scripts/run_parts.sh
-! reads it). mode=cpu makes no MLX array; its record's MLX peak must be 0. A key the mode does not read stops the
-! program. The workflow match has twelve 2D sizes besides, size=<box><l|h><classes> (88l100 ... 128h500), in both
-! modes and under mode=agree.
+! [size=bench|small] [passes=9] [profile=parts] [plan=estimate|measure] | mode=agree [nthr=] [size=small] [plan=]. A
+! part makes its data, runs a warm pass, waits for the go file, runs the timed passes, then one profile pass in which
+! each stage ends evaluated (with profile=parts one more after it, which times the parts inside the stages of pcg,
+! reproject and hybrid), and appends its record to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to
+! ./bench_workflow.tsv (scripts/run_parts.sh reads it). mode=cpu makes no MLX array; its record's MLX peak must be 0.
+! A key the mode does not read stops the program. The workflow match has twelve 2D sizes besides, size=<box><l|h>
+! <classes> (88l100 ... 128h500), in both modes and under mode=agree. pcg, reproject and pose take plan=: the host
+! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
-use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, workflow_size, parameters, &
-                                       builder, ori, fplane_type, rec_partial, cartft_pose_batch, oris, &
-                                       polar_cont_fixture, polar_cont_solve_batch
+use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
+                                       workflow_size, parameters, builder, ori, fplane_type, rec_partial, &
+                                       cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
+                                       hybrid_fixture
 use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
@@ -24,6 +26,7 @@ use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
+use mlxf_toy_hybrid_cycle,       only: hybrid_cycle
 use mlxf_test_fftw,              only: fftw_available, fftw_threads_library, fftw_version_text
 use mlxf_test_bench_io,          only: bench_record
 use mlxf_test_utils,             only: assert_true, wait_for_go_file
@@ -32,8 +35,13 @@ private
 
 public :: run_bench_workflow
 
-character(len=*), parameter :: SUITES(9) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg', 'shift', 'joint', 'view']
-character(len=*), parameter :: MODES(3)  = [character(len=8) :: 'cpu', 'gpu', 'agree']
+character(len=*), parameter :: SUITES(10) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg', 'shift', 'joint', 'view', &
+    &'hybrid']
+
+! the modes; the connected chain's (suite hybrid) are cpu, hybrid (the GPU's stages with the host's insertion) and agree
+character(len=*), parameter :: MODES(4)  = [character(len=8) :: 'cpu', 'gpu', 'agree', 'hybrid']
+! the planner of the host route's padded cubes (plan=): FFTW's estimate, the default, or its measurement
+character(len=*), parameter :: PLANS(2)  = [character(len=8) :: 'estimate', 'measure']
 ! the passes after the warm one, the slowest dropped before the median, and a pass so long that three are run
 integer,          parameter :: NPASS     = 9
 integer,          parameter :: NDROP     = 3
@@ -43,10 +51,12 @@ integer,          parameter :: NLONG     = 3
 ! one part's setting: the workflow, its mode and size, the split, the passes, the go file, and the part's share of
 ! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split); match's form of a
 ! row (form=, dense by default; l_form when the key is given) and its share of the bank kept in percent (keep=, 0
-! when the form keeps every class)
+! when the form keeps every class); the planner of the host route's padded cubes (plan=, '' for a workflow without
+! one) and whether it measures
 type :: workflow_cfg
     character(len=:), allocatable :: name, mode, size, go
     character(len=:), allocatable :: form
+    character(len=:), allocatable :: plan
     type(workflow_size)           :: ws
     integer                       :: nparts = 1
     integer                       :: part   = 1
@@ -59,6 +69,11 @@ type :: workflow_cfg
     logical                       :: l_parts = .false.
     logical                       :: l_form  = .false.
     integer                       :: keep    = 0
+    logical                       :: l_measure = .false.
+    ! the connected chain's: its PCG iterations (pcg_iters=), and the parts' phase (phase=parts: a part's share of
+    ! the particles through reference preparation, matching, pose and insertion, no PCG) or the chain (phase=chain)
+    integer                       :: pcg_iters = 0
+    logical                       :: l_phase_parts = .false.
 end type workflow_cfg
 
 ! a part's row of ./bench_workflow.tsv: the work's unit and amount, the best and the median pass, MLX's peak and cache
@@ -74,9 +89,11 @@ end type part_row
 
 ! a workflow: its data made once (prepare), then a pass as its stages in order, settle making the work done so far
 ! complete (the device evaluated), its output for the agreement of the modes, and its record's lines; msg holds the
-! first refusal a stage met (a stage cannot return one)
+! first refusal a stage met (a stage cannot return one); plan_s the seconds the host route's padded cubes took to
+! plan, outside the passes
 type, abstract :: workflow
     character(len=:), allocatable :: msg
+    real(real64)                  :: plan_s = 0._real64
 
 contains
 
@@ -356,6 +373,32 @@ contains
     procedure :: set_parts  => pcg_parts
     procedure :: part_rows  => pcg_part_rows
 end type wf_pcg
+
+! the connected chain (mlxf_toy_hybrid_cycle) on the common fixture: two iterations a pass, the second on the first's
+! maps, each of reference preparation, matching, pose, insertion and the PCG, the pass starting from the fixture's
+! maps; or the parts' phase (one iteration's first four stages on the part's share). The fixture (its particles
+! never copied), the chain, and for the agreement its plain composition; the last pass's iterations' seconds
+type, extends(workflow) :: wf_hybrid
+    type(hybrid_fixture), pointer :: fx => null()
+    type(hybrid_cycle)            :: hc, hp
+    real(real64)                  :: tit(2) = 0._real64
+    real(real64)                  :: t0     = 0._real64
+    logical                       :: l_parts = .false.
+
+contains
+
+    procedure :: prepare    => hybrid_prepare
+    procedure :: nstages    => hybrid_nstages
+    procedure :: stage_name => hybrid_stage_name
+    procedure :: stage      => hybrid_stage
+    procedure :: settle     => hybrid_settle
+    procedure :: units      => hybrid_units
+    procedure :: context    => hybrid_context
+    procedure :: agree      => hybrid_agree
+    procedure :: kill       => hybrid_kill
+    procedure :: set_parts  => hybrid_parts
+    procedure :: part_rows  => hybrid_part_rows
+end type wf_hybrid
 
 type, extends(workflow) :: wf_null
     real(real64), allocatable :: out(:)
@@ -754,6 +797,68 @@ interface
         real(real64),       intent(in)    :: ts(:)
         type(bench_record), intent(inout) :: rec
     end subroutine pcg_part_rows
+
+    module subroutine hybrid_prepare( self, cfg, msg )
+        class(wf_hybrid),              intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        character(len=:), allocatable, intent(out)   :: msg
+    end subroutine hybrid_prepare
+
+    pure module integer function hybrid_nstages( self )
+        class(wf_hybrid), intent(in) :: self
+    end function hybrid_nstages
+
+    module function hybrid_stage_name( self, k ) result(s)
+        class(wf_hybrid), intent(in) :: self
+        integer,          intent(in) :: k
+        character(len=:), allocatable :: s
+    end function hybrid_stage_name
+
+    module subroutine hybrid_stage( self, cfg, k )
+        class(wf_hybrid),   intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        integer,            intent(in)    :: k
+    end subroutine hybrid_stage
+
+    module subroutine hybrid_settle( self, cfg )
+        class(wf_hybrid),   intent(inout) :: self
+        type(workflow_cfg), intent(in)    :: cfg
+    end subroutine hybrid_settle
+
+    module subroutine hybrid_units( self, cfg, n, unit )
+        class(wf_hybrid),              intent(in)  :: self
+        type(workflow_cfg),            intent(in)  :: cfg
+        real(real64),                  intent(out) :: n
+        character(len=:), allocatable, intent(out) :: unit
+    end subroutine hybrid_units
+
+    module subroutine hybrid_context( self, cfg, rec )
+        class(wf_hybrid),   intent(in)    :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        type(bench_record), intent(inout) :: rec
+    end subroutine hybrid_context
+
+    module subroutine hybrid_agree( self, other, msg )
+        class(wf_hybrid),              intent(in)  :: self
+        class(workflow),               intent(in)  :: other
+        character(len=:), allocatable, intent(out) :: msg
+    end subroutine hybrid_agree
+
+    module subroutine hybrid_kill( self )
+        class(wf_hybrid), intent(inout) :: self
+    end subroutine hybrid_kill
+
+    ! the profile of the PCG's assembly and of the references' preparation in their parts on or off, and its rows
+    module subroutine hybrid_parts( self, l_on )
+        class(wf_hybrid), intent(inout) :: self
+        logical,          intent(in)    :: l_on
+    end subroutine hybrid_parts
+
+    module subroutine hybrid_part_rows( self, ts, rec )
+        class(wf_hybrid),   intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+    end subroutine hybrid_part_rows
 end interface
 
 contains
@@ -791,6 +896,8 @@ contains
                 allocate(wf_pcg :: wf)
             case( 'shift', 'joint', 'view' )
                 allocate(wf_solve :: wf)
+            case( 'hybrid' )
+                allocate(wf_hybrid :: wf)
             case default
                 write(*,'(a)') 'bench_workflow: no workflow '//name
                 error stop 2
@@ -801,7 +908,7 @@ contains
     pure logical function needs_fftw( name )
         character(len=*), intent(in) :: name
         needs_fftw = name == 'match' .or. name == 'reproject' .or. name == 'pose' .or. name == 'pcg' .or. name == 'shift' .or. &
-                     &name == 'joint' .or. name == 'view'
+                     &name == 'joint' .or. name == 'view' .or. name == 'hybrid'
     end function needs_fftw
 
     ! whether the parts share the workflow's work out (every part of the others does all of it: the references of
@@ -821,14 +928,23 @@ contains
         cfg%name = trim(suite)
         cfg%mode = arg_str('mode', '')
         if( .not. any(MODES == cfg%mode) )then
-            write(*,'(a)') 'bench_workflow: mode= is cpu, gpu or agree'
+            write(*,'(a)') 'bench_workflow: mode= is cpu, gpu or agree (suite=hybrid: cpu, hybrid or agree)'
+            error stop 2
+        endif
+        if( suite == 'hybrid' .and. cfg%mode == 'gpu' )then
+            write(*,'(a)') 'bench_workflow: refused: suite=hybrid''s modes are cpu, hybrid (the GPU''s stages with '// &
+                &'the host''s insertion) and agree'
+            error stop 2
+        endif
+        if( suite /= 'hybrid' .and. cfg%mode == 'hybrid' )then
+            write(*,'(a)') 'bench_workflow: refused: mode=hybrid is a mode of suite=hybrid only'
             error stop 2
         endif
         if( cfg%mode == 'agree' )then
-            call check_keys(' mode nthr size form keep ')
+            call check_keys(' mode nthr size form keep plan pcg_iters insert ')
             cfg%size = arg_str('size', 'small')
         else
-            call check_keys(' mode nparts part nthr go size passes profile form keep ')
+            call check_keys(' mode nparts part nthr go size passes profile form keep plan pcg_iters insert phase ')
             cfg%size = arg_str('size', 'bench')
             select case( arg_str('profile', '') )
                 case( '' )
@@ -844,7 +960,7 @@ contains
         cfg%nthr   = arg_int('nthr', 1)
         cfg%passes = arg_int('passes', NPASS)
         cfg%go     = arg_str('go', '')
-        cfg%l_gpu  = cfg%mode == 'gpu'
+        cfg%l_gpu  = cfg%mode == 'gpu' .or. cfg%mode == 'hybrid'
         if( cfg%nparts < 1 .or. cfg%part < 1 .or. cfg%part > cfg%nparts .or. cfg%nthr < 1 .or. cfg%passes < 1 )then
             write(*,'(a)') 'bench_workflow: nparts, nthr and passes are positive and part is 1..nparts'
             error stop 2
@@ -857,6 +973,8 @@ contains
         endif
         cfg%ws = WORKFLOW_SIZES(k)
         call read_form(cfg)
+        call read_plan(cfg)
+        call read_chain(cfg)
         ! the part's share of the work: contiguous, the first parts one larger where it does not divide
         cfg%lo = (cfg%part - 1) * cfg%ws%nwork / cfg%nparts + 1
         cfg%hi = cfg%part * cfg%ws%nwork / cfg%nparts
@@ -905,6 +1023,72 @@ contains
         write(*,'(a)') 'bench_workflow: refused: '//why
         error stop 2
     end subroutine read_form
+
+    ! plan=: estimate (the default) or measure, read by the workflows that own a padded cube's transform and refused
+    ! with its reason by the others
+    subroutine read_plan( cfg )
+        type(workflow_cfg), intent(inout) :: cfg
+        cfg%plan = ''
+        if( .not. plans_cubes(cfg%name) )then
+            if( arg_given('plan') )then
+                write(*,'(a)') 'bench_workflow: refused: plan= is a key of the workflows that transform a padded '// &
+                    &'cube on the host (pcg, reproject, pose, hybrid): '//cfg%name//' plans no cube'
+                error stop 2
+            endif
+            return
+        endif
+        cfg%plan = arg_str('plan', 'estimate')
+        if( .not. any(PLANS == cfg%plan) )then
+            write(*,'(a)') 'bench_workflow: refused: plan= is estimate or measure'
+            error stop 2
+        endif
+        cfg%l_measure = cfg%plan == 'measure'
+    end subroutine read_plan
+
+    ! whether the workflow's host route transforms a padded cube (its owner takes the planner's choice)
+    pure logical function plans_cubes( name )
+        character(len=*), intent(in) :: name
+        plans_cubes = name == 'pcg' .or. name == 'reproject' .or. name == 'pose' .or. name == 'hybrid'
+    end function plans_cubes
+
+    ! the connected chain's keys, refused by the other suites: pcg_iters= (HYBRID_PCG_ITERS, the first by default),
+    ! insert= (cpu, the host's accumulation; gpu is refused: no pull exists for the padded lattice), phase=chain|parts
+    subroutine read_chain( cfg )
+        type(workflow_cfg), intent(inout) :: cfg
+        character(len=:), allocatable :: why, phase
+        logical                       :: l_given(3), l_iters
+        why     = ''
+        l_iters = arg_given('pcg_iters')
+        if( cfg%name /= 'hybrid' )then
+            l_given(1) = arg_given('pcg_iters')
+            l_given(2) = arg_given('insert')
+            l_given(3) = arg_given('phase')
+            if( any(l_given) ) why = 'pcg_iters=, insert= and phase= are keys of suite=hybrid'
+        else
+            cfg%pcg_iters = arg_int('pcg_iters', HYBRID_PCG_ITERS(1))
+            phase         = arg_str('phase', 'chain')
+            if( .not. any(HYBRID_PCG_ITERS == cfg%pcg_iters) )then
+                why = 'pcg_iters= is 2 or 5 (production''s counts)'
+            else if( arg_str('insert', 'cpu') == 'gpu' )then
+                why = 'insert=gpu: no pull exists for the padded lattice (the chain''s insertion is the PCG toy''s '// &
+                    &'host accumulation)'
+            else if( arg_str('insert', 'cpu') /= 'cpu' )then
+                why = 'insert= is cpu'
+            else if( phase /= 'chain' .and. phase /= 'parts' )then
+                why = 'phase= is chain (the connected chain, one process) or parts (the parts'' phase)'
+            else if( phase == 'parts' .and. cfg%mode == 'agree' )then
+                why = 'phase=parts is timed only; mode=agree checks the chain'
+            else if( phase == 'chain' .and. cfg%nparts > 1 )then
+                why = 'the chain is one process (nparts=1); phase=parts cuts the particles into the parts'' shares'
+            else if( phase == 'parts' .and. l_iters )then
+                why = 'the parts'' phase runs no PCG and does not read pcg_iters='
+            endif
+            cfg%l_phase_parts = phase == 'parts'
+        endif
+        if( len(why) == 0 ) return
+        write(*,'(a)') 'bench_workflow: refused: '//why
+        error stop 2
+    end subroutine read_chain
 
     pure integer function size_index( name, sname )
         character(len=*), intent(in) :: name, sname
@@ -1041,6 +1225,13 @@ contains
         call rec%new('WORKFLOW_'//upper(cfg%name)//'_'//upper(cfg%mode), cfg%part)
         call add_context(cfg, rec)
         call wf%context(cfg, rec)
+        if( len(cfg%plan) > 0 .and. .not. cfg%l_gpu )then
+            if( cfg%name == 'hybrid' )then
+                call rec%add('construction, FFTW planning included (s)', es_str(wf%plan_s))
+            else
+                call rec%add('FFTW planning (s)', es_str(wf%plan_s))
+            endif
+        endif
         call rec%add('work', es_str(work)//' '//unit)
         call rec%add('warm pass (s)', es_str(tw))
         call rec%add('passes', itoa(cfg%passes))
@@ -1163,6 +1354,7 @@ contains
         call rec%add('nthr', itoa(cfg%nthr))
         call rec%add('share', itoa(cfg%lo)//' to '//itoa(cfg%hi)//' of '//itoa(cfg%ws%nwork))
         call rec%add('box', itoa(cfg%ws%box))
+        if( len(cfg%plan) > 0 ) call rec%add('plan', cfg%plan)
         call rec%add('MLX', mlx_runtime_version())
         call rec%add('FFTW', fftw_version_text()//', threads '//fftw_threads_library())
         call rec%add('chip', chip)
@@ -1241,6 +1433,7 @@ contains
         cc%l_agree = .true.
         cg         = cfg
         cg%mode    = 'gpu'
+        if( cfg%name == 'hybrid' ) cg%mode = 'hybrid'
         cg%l_gpu   = .true.
         cg%l_agree = .true.
         if( needs_fftw(cfg%name) .and. .not. fftw_available() )then

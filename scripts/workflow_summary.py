@@ -19,7 +19,10 @@ reference cost; "slow baseline" and the ratio); a workflow without references sa
 WORKFLOW_SPREAD is marked. A workflow that one process runs with all the threads of a setting (ONE_PROCESS) is
 listed under nparts=1 and that thread count, with a line that says so. Each invocation also gets its summed median rate, every part's work over its median pass,
 summed over the parts (scripts/run_parts.sh's sum_median column). A record with a `form` line (the
-workflow match's form of a row) is a setting of its own, its form shown beside the size.
+workflow match's form of a row) is a setting of its own, its form shown beside the size; so is a record with a
+`plan` line (how the CPU route's padded cubes were planned: estimate or measure) or a `pcg_iters` line (the
+connected chain's PCG iterations) or a `phase` line (the chain or its parts' phase), each shown beside the size.
+The connected chain's mode with the GPU (hybrid) stands in the GPU's column.
 Python 3.7 or newer, standard library only.
 """
 import glob
@@ -39,8 +42,8 @@ SCALING_THREADS = 10
 # (none now: the particles' memoization, once the toy's direct transform, runs through FFTW as SIMPLE's does)
 TOY_STAGES = {}
 # the workflows scripts/run_workflow.sh runs as one process with nparts x nthr threads (one step of a job)
-ONE_PROCESS = {'pcg'}
-FILE_RE = re.compile(r'^WORKFLOW_[A-Z0-9_]+_(CPU|GPU)_BENCH_PART\d+\.txt$')
+ONE_PROCESS = {'pcg', 'hybrid'}
+FILE_RE = re.compile(r'^WORKFLOW_[A-Z0-9_]+_(CPU|GPU|HYBRID)_BENCH_PART\d+\.txt$')
 
 
 def read_records(path):
@@ -93,6 +96,9 @@ def setting(rec):
     size = rec.get('size', '?')
     if 'form' in rec:
         size = '%s form=%s' % (size, rec['form'])
+    for key in ('plan', 'pcg_iters', 'phase'):
+        if key in rec:
+            size = '%s %s=%s' % (size, key, rec[key])
     return (rec.get('workflow', '?'), size, int(num(rec, 'nparts', 0)), int(num(rec, 'nthr', 0)))
 
 
@@ -100,7 +106,8 @@ def invocations(recs):
     """{(setting, mode): {invocation: [records]}}"""
     out = {}
     for r in recs:
-        key = (setting(r), r.get('mode', '?'))
+        mode = r.get('mode', '?')
+        key = (setting(r), 'gpu' if mode == 'hybrid' else mode)
         out.setdefault(key, {}).setdefault(r.get('invocation', '?'), []).append(r)
     return out
 
@@ -223,7 +230,7 @@ def write_summary(out_dir, table, refused):
         cpu, gpu = modes.get('cpu'), modes.get('gpu')
         wf, size, np_, nt = st
         md += ['## %s, size=%s, nparts=%d, nthr=%d' % (wf, size, np_, nt), '']
-        if wf in ONE_PROCESS:
+        if wf in ONE_PROCESS and np_ == 1:
             md += ['One process with all the threads of the setting: `nparts=3 nthr=10` is run as `nparts=1 nthr=30`.',
                    '']
         md += ['| Mode | Invocations | Per pass (s), each | Headline (s) | Spread | MLX peak, summed (B) | '

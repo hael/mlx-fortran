@@ -58,7 +58,9 @@ use mlxf_oracle_pose_tester,            only: run_all_oracle_pose_tests
 use mlxf_toy_cartft_calc_tester,        only: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
 use mlxf_toy_cartft_pose_opt_tester,    only: run_all_cartft_pose_opt_tests
 use mlxf_toy_projector_tester,          only: run_all_projector_tests, run_all_projector_chain_tests
-use mlxf_toy_reconstructor_pcg_tester,  only: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests
+use mlxf_toy_reconstructor_pcg_tester,  only: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests, &
+                                              run_all_reconstructor_pcg_teams_tests
+use mlxf_toy_hybrid_cycle_tester,       only: run_all_hybrid_cycle_tests, run_all_hybrid_cycle_checks_tests
 use mlxf_toy_pcg_solver_tester,         only: run_all_pcg_solver_tests
 use mlxf_toy_seam_tester,               only: run_all_seam_tests
 use mlxf_toy_polarft_host_tester,       only: run_all_polarft_host_tests
@@ -109,9 +111,9 @@ character(len=*), parameter :: BENCHES(11) = [character(len=32) :: 'polar_table'
     &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(8) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+character(len=*), parameter :: NAMED_ONLY(10) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
-    &'pftc_shsrch_grad_n64_device']
+    &'pftc_shsrch_grad_n64_device', 'reconstructor_pcg_teams', 'hybrid_cycle_checks']
 
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips)
@@ -251,6 +253,11 @@ contains
                 ! the operator's 512 columns on each device, and the fixed solves of every iterate up to the stop
                 call run_suite('reconstructor_pcg', run_all_reconstructor_pcg_tests, suite, ran)
                 call run_suite('reconstructor_pcg_n32', run_all_reconstructor_pcg_n32_tests, suite, ran)
+                call run_suite('reconstructor_pcg_teams', run_all_reconstructor_pcg_teams_tests, suite, ran)
+                ! hybrid_cycle: above 0.5 s in Release: the tiny chain's two iterations on both routes beside their
+                ! plain compositions, the fixture made several times, and the packed accumulators' solves
+                call run_suite('hybrid_cycle', run_all_hybrid_cycle_tests, suite, ran)
+                call run_suite('hybrid_cycle_checks', run_all_hybrid_cycle_checks_tests, suite, ran)
                 call run_suite('seam', run_all_seam_tests, suite, ran)
                 call run_suite('polarft_host', run_all_polarft_host_tests, suite, ran)
                 call run_suite('eul_prob_tab_neigh', run_all_eul_prob_tab_neigh_tests, suite, ran)

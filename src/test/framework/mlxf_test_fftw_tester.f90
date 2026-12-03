@@ -2,13 +2,14 @@
 ! The direct sums are the transforms' definitions evaluated in double precision on inputs rounded once to single:
 ! the rows' Hermitian sums at the polar rings' length, the cube's separable sums (one axis at a time, each the full
 ! sum over that axis) at 64 per axis. A plan made once and executed by a team of four on its own arrays gives the
-! bytes one thread gives, also on buffers FFTW allocated per thread. Built without FFTW, every plan and buffer is
-! refused with FFTW_MISSING.
+! bytes one thread gives, also on buffers FFTW allocated per thread. A cube planned by measurement transforms as the
+! estimated plan does, and its planning leaves the caller's arrays as they were. Built without FFTW, every plan and
+! buffer is refused with FFTW_MISSING.
 module mlxf_test_fftw_tester
-use, intrinsic :: iso_fortran_env, only: real32, real64
+use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf_test_defs,   only: FFTW_MISSING, FFTW_DIRECT_TOL, fftw_rows_spec
 use mlxf_test_fftw,   only: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, fftw_status_text, &
-                            fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+                            fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf, fftw_forget_wisdom
 use mlxf_test_reduce, only: nan_maxval
 use mlxf_test_utils,  only: assert_true, bits_equal
 use mlxf_test_random, only: set_fixed_seed, seeded_random
@@ -47,6 +48,7 @@ contains
         call test_fwd_buffers()
         call test_cube_direct()
         call test_cube_team()
+        call test_cube_measure()
         call test_refusals()
     end subroutine run_all_test_fftw_tests
 
@@ -376,6 +378,65 @@ contains
         call assert_true(err <= FFTW_DIRECT_TOL, 'the inverse direct sums of the spectrum give the cube times its '// &
             &'size (the transforms are unscaled)')
     end subroutine test_cube_direct
+
+    ! a cube's two plans made by measurement, after the caller's arrays hold their data: the planning leaves those
+    ! arrays as they were (it runs on the planner's own), and the measured forward and inverse transforms are the
+    ! estimated plans' (made first, before any wisdom) within FFTW_DIRECT_TOL of the largest value; the process's
+    ! wisdom is dropped after, so that the estimated plans made later are every process's
+    subroutine test_cube_measure
+        type(fftw_plan)               :: fe, fm, ie, im
+        real(real32),    allocatable  :: x(:,:,:), x0(:,:,:), ye(:,:,:), ym(:,:,:)
+        real(real64),    allocatable  :: xd(:,:,:)
+        complex(real32), allocatable  :: ce(:,:,:), cm(:,:,:), h(:,:,:), h0(:,:,:)
+        character(len=:), allocatable :: msg
+        integer(int64)                :: c0, c1, rate
+        integer                       :: st
+        real(real64)                  :: err
+        write(*,'(a)') 'test_cube_measure'
+        allocate(xd(NCUBE, NCUBE, NCUBE), x(NCUBE, NCUBE, NCUBE), ye(NCUBE, NCUBE, NCUBE), ym(NCUBE, NCUBE, NCUBE), &
+            &ce(NCUBE / 2 + 1, NCUBE, NCUBE), cm(NCUBE / 2 + 1, NCUBE, NCUBE), h(NCUBE / 2 + 1, NCUBE, NCUBE))
+        call set_fixed_seed(15)
+        call seeded_random(xd)
+        x  = real(2._real64 * xd - 1._real64, real32)
+        x0 = x
+        call fe%new_r2c_3d([NCUBE, NCUBE, NCUBE], 1, msg)
+        call assert_true(len(msg) == 0, 'the estimated forward plan is made: '//msg)
+        if( len(msg) > 0 ) return
+        call ie%new_c2r_3d([NCUBE, NCUBE, NCUBE], 1, msg)
+        call assert_true(len(msg) == 0, 'the estimated inverse plan is made: '//msg)
+        if( len(msg) > 0 ) return
+        call fe%r2c_3d(x, ce, st)
+        call assert_true(st == 0, 'the estimated forward transform runs: '//fftw_status_text(st))
+        h  = ce
+        h0 = h
+        call system_clock(c0, rate)
+        call fm%new_r2c_3d([NCUBE, NCUBE, NCUBE], 1, msg, measure=.true.)
+        call assert_true(len(msg) == 0, 'a forward plan of '//itoa(NCUBE)//'^3 is made by measurement: '//msg)
+        if( len(msg) > 0 ) return
+        call im%new_c2r_3d([NCUBE, NCUBE, NCUBE], 1, msg, measure=.true.)
+        call assert_true(len(msg) == 0, 'an inverse plan is made by measurement: '//msg)
+        if( len(msg) > 0 ) return
+        call system_clock(c1)
+        write(*,'(a,f0.3,a)') '    the measured planning of the pair took ', real(c1 - c0, real64) / real(rate, real64), ' s'
+        call assert_true(all(bits_equal(x, x0)) .and. all(bits_equal(h, h0)), 'the measured planning leaves the '// &
+            &'caller''s arrays, filled before it, as they were')
+        call fm%r2c_3d(x, cm, st)
+        call assert_true(st == 0, 'the measured forward transform runs: '//fftw_status_text(st))
+        err = nan_maxval(abs(cmplx(cm, kind=real64) - cmplx(ce, kind=real64))) / nan_maxval(abs(cmplx(ce, kind=real64)))
+        write(*,'(a,es10.3)') '    measured against estimated forward cube: largest difference over the largest value ', err
+        call assert_true(err <= FFTW_DIRECT_TOL, 'the measured forward plan gives the estimated plan''s transform '// &
+            &'to FFTW_DIRECT_TOL of the largest value')
+        call ie%c2r_3d(h, ye, st)
+        call assert_true(st == 0, 'the estimated inverse transform runs: '//fftw_status_text(st))
+        h = h0
+        call im%c2r_3d(h, ym, st)
+        call assert_true(st == 0, 'the measured inverse transform runs: '//fftw_status_text(st))
+        err = nan_maxval(abs(real(ym, real64) - real(ye, real64))) / nan_maxval(abs(real(ye, real64)))
+        write(*,'(a,es10.3)') '    measured against estimated inverse cube: largest difference over the largest value ', err
+        call assert_true(err <= FFTW_DIRECT_TOL, 'the measured inverse plan gives the estimated plan''s transform '// &
+            &'to FFTW_DIRECT_TOL of the largest value')
+        call fftw_forget_wisdom()
+    end subroutine test_cube_measure
 
     ! one forward 3D plan, executed by a team of NTEAM threads on NWORK cubes of their own, gives one thread's bytes
     subroutine test_cube_team
