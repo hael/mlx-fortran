@@ -176,15 +176,15 @@ contains
         cgr  = -(ayr * sg) * cri
         cgi  = (ayr * sg) * crr
         gy   = cgr * dr + cgi * di
-        sums(1) = sum(fk * wk, dims=[1, 2])
-        sums(2) = sum(gx * wk, dims=[1, 2])
-        sums(3) = sum(gy * wk, dims=[1, 2])
+        sums(1) = plane_sum(fk * wk)
+        sums(2) = plane_sum(gx * wk)
+        sums(3) = plane_sum(gy * wk)
         ns = 3
         if( rnd%want_curv )then
             amp2 = (real(rr) * real(rr) + aimag(rr) * aimag(rr)) * ctf * ctf * wk
-            sums(4) = sum(amp2 * axr * axr, dims=[1, 2])
-            sums(5) = sum(amp2 * axr * ayr, dims=[1, 2])
-            sums(6) = sum(amp2 * ayr * ayr, dims=[1, 2])
+            sums(4) = plane_sum(amp2 * axr * axr)
+            sums(5) = plane_sum(amp2 * axr * ayr)
+            sums(6) = plane_sum(amp2 * ayr * ayr)
             ns = 6
         endif
         r = mlx_stack(sums(1:ns), dim=1)
@@ -264,12 +264,12 @@ contains
         t2a  = dr * dr + di * di
         ph   = phi * t0a + t1a
         ctf2 = ctf2 * wk
-        sm(1) = sum(ctf2 * self%cont%ax * self%cont%ax * t0a, dims=[1, 2])
-        sm(2) = sum(ctf2 * self%cont%ax * self%cont%ay * t0a, dims=[1, 2])
-        sm(3) = sum(ctf2 * self%cont%ay * self%cont%ay * t0a, dims=[1, 2])
-        sm(4) = -sum(ctf2 * self%cont%ax * ph, dims=[1, 2])
-        sm(5) = -sum(ctf2 * self%cont%ay * ph, dims=[1, 2])
-        sm(6) = sum(ctf2 * (phi * phi * t0a + 2._real32 * phi * t1a + t2a), dims=[1, 2])
+        sm(1) = plane_sum(ctf2 * self%cont%ax * self%cont%ax * t0a)
+        sm(2) = plane_sum(ctf2 * self%cont%ax * self%cont%ay * t0a)
+        sm(3) = plane_sum(ctf2 * self%cont%ay * self%cont%ay * t0a)
+        sm(4) = -plane_sum(ctf2 * self%cont%ax * ph)
+        sm(5) = -plane_sum(ctf2 * self%cont%ay * ph)
+        sm(6) = plane_sum(ctf2 * (phi * phi * t0a + 2._real32 * phi * t1a + t2a))
         r = mlx_stack(sm, dim=1)
         call mlx_eval(r, status=status)
         if( status /= 0 )then
@@ -417,7 +417,7 @@ contains
         do b = 1, 5
             do a = 1, b
                 i = i + 1
-                sm(i) = sum(ctf2 * (ja(1, a) * ja(1, b) + ja(2, a) * ja(2, b)), dims=[1, 2])
+                sm(i) = plane_sum(ctf2 * (ja(1, a) * ja(1, b) + ja(2, a) * ja(2, b)))
             end do
         end do
         r = mlx_stack(sm, dim=1)
@@ -524,6 +524,17 @@ contains
         cj = conjg(c) * (-1._real32)
         e  = mlx_concatenate([c, cj], dim=1)
     end function ext_odd
+
+    ! the sum over a plane's samples and shells (the first two dimensions) for each entry, in two stages: each shell's
+    ! ring, then the shells. One reduction of the whole plane rounds as the backend accumulates it, and MLX's CPU device
+    ! keeps one partial sum on x86 and eight on Apple silicon: on x86 the objective of the small fixtures erred five
+    ! times more than on the Mac. Two stages bound the rounding by the ring's length and the shells' count on every
+    ! backend
+    function plane_sum( x ) result(s)
+        type(mlx_array), intent(in) :: x
+        type(mlx_array) :: s
+        s = sum(sum(x, dim=1), dim=1)
+    end function plane_sum
 
     ! the columns of transform j of a batch of columns of width nk, bins 1 .. np+1
     function col( x, j, nk, np, tn ) result(c)
