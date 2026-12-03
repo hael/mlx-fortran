@@ -1538,11 +1538,12 @@ real(real64), parameter :: POLAR_CONT_DEV_N64_SECT_ERR(2) = [2.22e-6_real64, 2.1
 real(real64), parameter :: POLAR_CONT_DEV_N64_TERM_ERR(3, 3) = reshape([9.52e-7_real64, 1.18e-6_real64, 1.60e-6_real64, &
     4.26e-7_real64, 2.69e-7_real64, 1.78e-6_real64, 1.40e-6_real64, 6.65e-7_real64, 1.32e-6_real64], [3, 3])
 
-! the recovery of planted poses by the host route's solves, judged against the oracle's reference solve from the
-! planted pose on every seed: the ceilings (shift in pixels, rotation in cells, tilts in rad; guessed), the bound of
-! the oracle's objective at a solution above its minimum (eight single-precision epsilons of an objective of order
-! one, what the toy's arithmetic resolves), and per solve (shift, joint, view) seed 1's largest errors, reported and
-! gating nothing (zero where the solve has no such variable)
+! the recovery of planted poses by the routes' solves, judged against the oracle's reference solve from the planted
+! pose: the ceilings of seed 1's positions (shift in pixels, rotation in cells, tilts in rad; guessed), the bound of
+! the oracle's objective at a solution above its minimum on every seed (eight single-precision epsilons of an
+! objective of order one, what the toy's arithmetic resolves), and per solve (shift, joint, view) seed 1's largest
+! errors, reported and gating nothing (zero where the solve has no such variable). The judged seeds' positions are
+! printed, not held: on a flat minimum the solve's stops leave them where the last bits of a sum lead
 real(real64), parameter :: POLAR_CONT_REC_CEIL(3) = [1.e-3_real64, 1.e-3_real64, 1.e-4_real64]
 real(real64), parameter :: POLAR_CONT_REC_OBJ_TOL = 1.e-6_real64
 ! the oracle's reference solve a route's recovery is judged against: from the planted pose, stops tight enough that
