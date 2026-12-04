@@ -6,22 +6,22 @@
 ! handed over (hybrid_poses) and records its route. A refusal of a calculator stops the iteration with its message.
 module mlxf_toy_hybrid_cycle
 use, intrinsic :: iso_fortran_env, only: real32, real64
-!$ use omp_lib,                 only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs,             only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, PROJ_FORMS, &
-                                      PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, WORKFLOW_MATCH_BT, &
-                                      WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                      CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
-                                      CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
-                                      parameters, fplane_type, ori, cartft_pose_batch, hybrid_fixture, &
-                                      hybrid_cycle_spec, hybrid_poses
-use mlxf_test_fftw,             only: fftw_available
-use mlxf_toy_polarft_calc,      only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,         only: projector
-use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
-use mlxf_toy_cartft_calc,       only: cartft_calc
-use mlxf_toy_cartft_pose_opt,   only: cartft_pose_opt
-use mlxf_toy_reconstructor_pcg, only: reconstructor_pcg
-use mlxf_toy_pcg_solver,        only: pcg_solver_outcome
+!$ use omp_lib,               only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,           only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, PROJ_FORMS, &
+                                    PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, WORKFLOW_MATCH_BT, &
+                                    WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
+                                    CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
+                                    CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
+                                    parameters, fplane_type, ori, cartft_pose_batch, hybrid_fixture, hybrid_cycle_spec, &
+                                    hybrid_poses
+use mlxf_test_fftw,           only: fftw_available
+use mlxf_toy_polarft_calc,    only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,       only: projector
+use mlxf_toy_eul_prob_tab,    only: eul_prob_tab
+use mlxf_toy_cartft_calc,     only: cartft_calc
+use mlxf_toy_cartft_pose_opt, only: cartft_pose_opt
+use mlxf_toy_reconstructor,   only: reconstructor
+use mlxf_toy_pcg_solver,      only: pcg_solver_outcome
 implicit none
 
 public :: hybrid_cycle, pack_raw_accum
@@ -38,25 +38,25 @@ character(len=*), parameter :: STAGE_NAMES(NSTAGE) = [character(len=18) :: 'prep
 ! the chain: its setting, the fixture it reads (its particles are never copied), the calculators, the current half
 ! maps and the reference generation they made, the poses handed over, and per stage the route it took
 type :: hybrid_cycle
-    type(hybrid_cycle_spec)              :: spec
-    type(hybrid_fixture),       pointer  :: fx => null()
-    type(parameters)                     :: params
-    type(polarft_calc),         pointer  :: pftc => null()
-    type(projector)                      :: vol, vol_pad
-    type(eul_prob_tab)                   :: tab
-    type(cartft_calc),       allocatable :: cftc
-    type(cartft_pose_opt)                :: opt
-    type(reconstructor_pcg), allocatable :: racc(:), rsol(:)
-    type(fplane_type),       allocatable :: planes(:)
-    complex(real32),         allocatable :: obs(:,:,:)
-    real(real32),            allocatable :: maps(:,:,:,:)
-    type(hybrid_poses)                   :: poses
-    integer                              :: ref_gen  = 0
-    integer                              :: map_gen  = 0
-    integer                              :: niters(2) = 0
-    character(len=:),        allocatable :: msg
-    character(len=96)                    :: routes(NSTAGE) = ''
-    logical                              :: exists = .false.
+    type(hybrid_cycle_spec)           :: spec
+    type(hybrid_fixture), pointer     :: fx => null()
+    type(parameters)                  :: params
+    type(polarft_calc),   pointer     :: pftc => null()
+    type(projector)                   :: vol, vol_pad
+    type(eul_prob_tab)                :: tab
+    type(cartft_calc),    allocatable :: cftc
+    type(cartft_pose_opt)             :: opt
+    type(reconstructor),  allocatable :: racc(:), rsol(:)
+    type(fplane_type),    allocatable :: planes(:)
+    complex(real32),      allocatable :: obs(:,:,:)
+    real(real32),         allocatable :: maps(:,:,:,:)
+    type(hybrid_poses)                :: poses
+    integer                           :: ref_gen  = 0
+    integer                           :: map_gen  = 0
+    integer                           :: niters(2) = 0
+    character(len=:),     allocatable :: msg
+    character(len=96)                 :: routes(NSTAGE) = ''
+    logical                           :: exists = .false.
 
 contains
 
@@ -142,14 +142,14 @@ contains
         do h = 1, 2
             call self%racc(h)%new(n, lambda=PCG_LAMBDA, params=parameters(nthr=spec%nthr, l_mlx=.false., &
                 &l_fftw_measure=spec%l_measure .and. .not. spec%l_gpu))
-            if( note(self, 'new: reconstructor_pcg%new', self%racc(h)%message()) ) return
+            if( note(self, 'new: reconstructor%new', self%racc(h)%message()) ) return
             call self%racc(h)%set_window_sphere(WORKFLOW_PCG_MSKRAD_FRAC * real(n, real32))
         end do
         if( spec%l_gpu )then
             allocate(self%rsol(2))
             do h = 1, 2
                 call self%rsol(h)%new(n, lambda=PCG_LAMBDA, params=parameters(l_mlx=.true.))
-                if( note(self, 'new: reconstructor_pcg%new', self%rsol(h)%message()) ) return
+                if( note(self, 'new: reconstructor%new', self%rsol(h)%message()) ) return
                 call self%rsol(h)%set_window_sphere(WORKFLOW_PCG_MSKRAD_FRAC * real(n, real32))
             end do
         endif
@@ -401,7 +401,7 @@ contains
         class(hybrid_cycle), intent(inout) :: self
         type(ori), allocatable :: os(:)
         integer,   allocatable :: idx(:)
-        integer                :: h, nh, j0, j1, j, i, nbp, nr
+        integer                :: h, nh, j0, j1, j, i, nbp
         if( stopped(self) ) return
         do h = 1, 2
             idx = pack([(i, i = 1, size(self%fx%id))], self%fx%half == h)
@@ -428,19 +428,13 @@ contains
                     call make_plane(self, idx(j), self%planes(j - j0 + 1))
                 end do
                 !$omp end parallel do
-                nr = -1
-                if( self%spec%l_plain ) nr = 0
-                if( nr == 0 )then
-                    call self%racc(h)%accumulate_batch(self%planes, j1 - j0 + 1, j0, nranges=nr)
-                else
-                    call self%racc(h)%accumulate_batch(self%planes, j1 - j0 + 1, j0)
-                endif
+                call self%racc(h)%accumulate_batch(self%planes, j1 - j0 + 1, j0)
                 if( note(self, 'insert: accumulate_batch', self%racc(h)%message()) ) return
             end do
         end do
         self%poses%sstart = self%poses%shift
-        self%routes(4)    = 'host: the PCG toy''s accumulation of the planes ('//trim(merge('per-particle loop', &
-            &'batch walk       ', self%spec%l_plain))//')'
+        self%routes(4)    = 'host: the PCG toy''s accumulation of the planes (the batch walk, '// &
+            &trim(merge('a particle at a time', 'by batches          ', self%spec%l_plain))//')'
     end subroutine insert
 
     ! plane of particle i in p: CTF X exp(-2 pi i (h s1 + k s2) / box) and CTF**2 on h**2 + k**2 <= (box/2)**2, k <= 0
@@ -503,7 +497,7 @@ contains
       contains
 
         subroutine solve_half( rec )
-            type(reconstructor_pcg), intent(inout) :: rec
+            type(reconstructor), intent(inout) :: rec
             call rec%end_accum(.true.)
             if( note(self, 'pcg: end_accum', rec%message()) ) return
             x = 0._real32

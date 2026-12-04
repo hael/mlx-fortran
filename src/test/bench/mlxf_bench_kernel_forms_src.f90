@@ -1,16 +1,17 @@
-!@descr: the kernel-forms benchmark's Metal sources and their specs: the probe's kernels and the alternative forms
+!@descr: the kernel-forms benchmark's Metal sources and their specs: the probe's kernels, the insertion probe's kernel the sizes suite takes, and the alternative forms
 ! The current forms are not here: the benchmark builds them from the toys' own spec functions, and a form derived
 ! from a current one (the tail without its compensation) is derived from that spec's source at run time. Every
 ! source sees MLX's layout, row-major and 0-based; sizes come from the inputs' shapes or from template integers.
 module mlxf_bench_kernel_forms_src
+use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                       only: mlx_custom_kernel_spec, MLX_DTYPES
-use mlxf_test_defs,             only: polarft_tile_spec
+use mlxf_test_defs,             only: polarft_tile_spec, probe_case, KBWINSZ, KBALPHA
 use mlxf_toy_polarft_workspace, only: tail_spec
 implicit none
 private
 
 public :: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, tail_plain_spec, reduce_spec
-public :: sizes_in_input, select_spec, insert_pull_spec
+public :: sizes_in_input, select_spec, probe_spec, window_coefficients
 
 character(len=1), parameter :: NL            = achar(10)
 ! the forms of the reduction, by index: serial, serial compensated, the threadgroup tree
@@ -248,142 +249,67 @@ character(len=*), parameter :: E3_SOURCE = &
     &'  if (lane == 0) { val[p * K + j] = m; idx[p * K + j] = wi + 1; }'//NL// &
     &'}'
 
-! ---- the insertion as a pull: one thread per voxel, 8 x 8 x 8 voxels a threadgroup ----
-! the sizes from par (the probe's five templates, then the Nyquist index and the planes), the voxel, the tile's
-! centre (logical coordinates, the same for the whole group) and the window's constants
-character(len=*), parameter :: PULL_HEAD = &
-    &'const int NPIX = par[0];'//NL// &
-    &'const int HL = par[1];'//NL// &
-    &'const int HK = par[2];'//NL// &
-    &'const int NH = par[3];'//NL// &
-    &'const int NK = par[4];'//NL// &
-    &'const int NYQ = par[5];'//NL// &
-    &'const int NB = par[6];'//NL// &
-    &'const uint3 gid = thread_position_in_grid;'//NL// &
-    &'const bool act = gid.x < uint(NH) && gid.y < uint(NK) && gid.z < uint(NK);'//NL// &
-    &'const int gx = int(gid.x) - HL;'//NL// &
-    &'const int gy = int(gid.y) - HK;'//NL// &
-    &'const int gz = int(gid.z) - HK;'//NL// &
-    &'const uint3 grp = threadgroup_position_in_grid;'//NL// &
-    &'const float cx = float(int(grp.x) * 8 - HL) + 3.5f;'//NL// &
-    &'const float cy = float(int(grp.y) * 8 - HK) + 3.5f;'//NL// &
-    &'const float cz = float(int(grp.z) * 8 - HK) + 3.5f;'//NL// &
+! ---- the insertion probe: one thread per (pixel, plane) adds its 27 weighted deposits ----
+! the oracle's accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO; the window's
+! polynomial terms
+integer,          parameter :: HALO_LOW = 3
+integer,          parameter :: HALO     = 2
+integer,          parameter :: NCOEF    = 15
+real(real64),     parameter :: PI       = acos(-1._real64)
+
+! the deposits of one thread: the source the two kernels share, then the atomic and the plain additions
+character(len=*), parameter :: SRC_HEAD = &
+    &'const uint i = thread_position_in_grid.x;'//NL// &
+    &'const uint p = thread_position_in_grid.y;'//NL// &
+    &'if (i >= uint(NPIX)) return;'//NL// &
+    &'const float h = hk[2 * i];'//NL// &
+    &'const float k = hk[2 * i + 1];'//NL// &
+    &'const complex64_t cv = c[i + uint(NPIX) * p];'//NL// &
+    &'const float qv = q[i + uint(NPIX) * p];'//NL// &
+    &'if (metal::fabs(cv.real) + metal::fabs(cv.imag) <= 1.0e-10f && qv <= 1.0e-10f) return;'//NL// &
+    &'const float om = omega[p];'//NL// &
     &'const float twoow = coef[15];'//NL// &
     &'const float oneow = coef[16];'//NL// &
-    &'float ar = 0.0f;'//NL// &
-    &'float ai = 0.0f;'//NL// &
-    &'float ad = 0.0f;'//NL
-
-! each plane in batch order: one test of the plane's distance from the tile's centre that the whole group takes
-! alike (a tile's half-diagonal 3.5 sqrt 3 plus a voxel's reach 1.5 sqrt 3, rounded up to 9)
-character(len=*), parameter :: PULL_PLANE = &
-    &'for (int p = 0; p < NB; ++p) {'//NL// &
-    &'  const uint o = 9 * uint(p);'//NL// &
-    &'  if (metal::fabs(cx * rot[o + 2] + cy * rot[o + 5] + cz * rot[o + 8]) > 9.0f) continue;'//NL// &
-    &'  const float om = omega[p];'//NL
-
-! the staged form: the patch of pixels that covers the tile's projection (with a margin of 3), loaded by the
-! group from global memory, zeros where no pixel holds data
-character(len=*), parameter :: PULL_STAGE = &
-    &'  const float l1h = metal::fabs(rot[o]) + metal::fabs(rot[o + 3]) + metal::fabs(rot[o + 6]);'//NL// &
-    &'  const float l1k = metal::fabs(rot[o + 1]) + metal::fabs(rot[o + 4]) + metal::fabs(rot[o + 7]);'//NL// &
-    &'  const int hlo = int(metal::floor(cx * rot[o] + cy * rot[o + 3] + cz * rot[o + 6] - 3.5f * l1h)) - 3;'//NL// &
-    &'  const int klo = int(metal::floor(cx * rot[o + 1] + cy * rot[o + 4] + cz * rot[o + 7] - 3.5f * l1k)) - 3;'// &
-    &NL// &
-    &'  for (uint id = thread_index_in_threadgroup; id < 576u; id += 512u) {'//NL// &
-    &'    const int h = hlo + int(id % 24u);'//NL// &
-    &'    const int k = klo + int(id / 24u);'//NL// &
-    &'    float2 cc = float2(0.0f);'//NL// &
-    &'    float qq = 0.0f;'//NL// &
-    &'    if (h >= -NYQ && h <= NYQ && k >= -NYQ && k <= NYQ) {'//NL// &
-    &'      const int i = pmap[(h + NYQ) + (2 * NYQ + 1) * (k + NYQ)];'//NL// &
-    &'      if (i >= 0) {'//NL// &
-    &'        const complex64_t cv = c[uint(i) + uint(NPIX) * uint(p)];'//NL// &
-    &'        cc = float2(cv.real, cv.imag);'//NL// &
-    &'        qq = q[uint(i) + uint(NPIX) * uint(p)];'//NL// &
-    &'      }'//NL// &
-    &'    }'//NL// &
-    &'    pc[id] = cc;'//NL// &
-    &'    pq[id] = qq;'//NL// &
+    &'int t0[3];'//NL// &
+    &'float w[3][3];'//NL// &
+    &'for (int a = 0; a < 3; ++a) {'//NL// &
+    &'  const float loc = h * rot[9 * p + 3 * a] + k * rot[9 * p + 3 * a + 1];'//NL// &
+    &'  const float b = metal::sign(loc) * metal::floor(metal::fabs(loc) + 0.5f);'//NL// &
+    &'  t0[a] = int(b) - 1;'//NL// &
+    &'  const float base = float(t0[a]) - loc;'//NL// &
+    &'  float s = 0.0f;'//NL// &
+    &'  for (int j = 0; j < 3; ++j) {'//NL// &
+    &'    const float x = base + float(j);'//NL// &
+    &'    const float qq = twoow * x;'//NL// &
+    &'    const float u = metal::max(0.0f, 1.0f - qq * qq);'//NL// &
+    &'    float pp = coef[14];'//NL// &
+    &'    for (int cc = 13; cc >= 0; --cc) pp = pp * u + coef[cc];'//NL// &
+    &'    w[a][j] = oneow * pp;'//NL// &
+    &'    s += w[a][j];'//NL// &
     &'  }'//NL// &
-    &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL
-
-! the voxel's projection on the plane and the 6 x 6 box of pixels whose window can cover it, k then h
-character(len=*), parameter :: PULL_SCAN = &
-    &'  if (act) {'//NL// &
-    &'    const float hv = float(gx) * rot[o] + float(gy) * rot[o + 3] + float(gz) * rot[o + 6];'//NL// &
-    &'    const float kv = float(gx) * rot[o + 1] + float(gy) * rot[o + 4] + float(gz) * rot[o + 7];'//NL// &
-    &'    const int h0 = int(metal::floor(hv)) - 2;'//NL// &
-    &'    const int k0 = int(metal::floor(kv)) - 2;'//NL// &
-    &'    for (int k = k0; k < k0 + 6; ++k) {'//NL// &
-    &'      for (int h = h0; h < h0 + 6; ++h) {'//NL
-
-! the pixel's data from global memory (through the map of the disc's pixels) or from the staged patch
-character(len=*), parameter :: PULL_PIXEL_GLOBAL = &
-    &'        if (k < -NYQ || k > NYQ || h < -NYQ || h > NYQ) continue;'//NL// &
-    &'        const int i = pmap[(h + NYQ) + (2 * NYQ + 1) * (k + NYQ)];'//NL// &
-    &'        if (i < 0) continue;'//NL// &
-    &'        const complex64_t cz0 = c[uint(i) + uint(NPIX) * uint(p)];'//NL// &
-    &'        const float2 cv = float2(cz0.real, cz0.imag);'//NL// &
-    &'        const float qv = q[uint(i) + uint(NPIX) * uint(p)];'//NL
-
-character(len=*), parameter :: PULL_PIXEL_PATCH = &
-    &'        const int ph = h - hlo;'//NL// &
-    &'        const int pk = k - klo;'//NL// &
-    &'        if (ph < 0 || ph >= 24 || pk < 0 || pk >= 24) continue;'//NL// &
-    &'        const float2 cv = pc[ph + 24 * pk];'//NL// &
-    &'        const float qv = pq[ph + 24 * pk];'//NL
-
-! the probe's rule, its arithmetic written as the probe writes it: a pixel without data is skipped; its window's
-! base per axis; skipped when its three h taps are negative; kept when its window covers the voxel; the voxel's
-! weight and the three terms, added in registers
-character(len=*), parameter :: PULL_TERMS = &
-    &'        if (metal::fabs(cv.x) + metal::fabs(cv.y) <= 1.0e-10f && qv <= 1.0e-10f) continue;'//NL// &
-    &'        const float h1 = float(h);'//NL// &
-    &'        const float k1 = float(k);'//NL// &
-    &'        int t0[3];'//NL// &
-    &'        float w[3][3];'//NL// &
-    &'        for (int a = 0; a < 3; ++a) {'//NL// &
-    &'          const float loc = h1 * rot[o + 3 * a] + k1 * rot[o + 3 * a + 1];'//NL// &
-    &'          const float b = metal::sign(loc) * metal::floor(metal::fabs(loc) + 0.5f);'//NL// &
-    &'          t0[a] = int(b) - 1;'//NL// &
-    &'          const float base = float(t0[a]) - loc;'//NL// &
-    &'          float s = 0.0f;'//NL// &
-    &'          for (int j = 0; j < 3; ++j) {'//NL// &
-    &'            const float x = base + float(j);'//NL// &
-    &'            const float qq = twoow * x;'//NL// &
-    &'            const float u = metal::max(0.0f, 1.0f - qq * qq);'//NL// &
-    &'            float pp = coef[14];'//NL// &
-    &'            for (int cc = 13; cc >= 0; --cc) pp = pp * u + coef[cc];'//NL// &
-    &'            w[a][j] = oneow * pp;'//NL// &
-    &'            s += w[a][j];'//NL// &
-    &'          }'//NL// &
-    &'          for (int j = 0; j < 3; ++j) w[a][j] = w[a][j] / s;'//NL// &
-    &'        }'//NL// &
-    &'        if (t0[0] + 2 < 0) continue;'//NL// &
-    &'        const int o0 = gx - t0[0];'//NL// &
-    &'        const int o1 = gy - t0[1];'//NL// &
-    &'        const int o2 = gz - t0[2];'//NL// &
-    &'        if (o0 < 0 || o0 > 2 || o1 < 0 || o1 > 2 || o2 < 0 || o2 > 2) continue;'//NL// &
-    &'        const float ww = w[0][o0] * w[1][o1] * w[2][o2];'//NL// &
-    &'        const float fn = ww * 4.0f * om;'//NL// &
-    &'        const float fd = ww * om;'//NL// &
-    &'        ar += fn * cv.x;'//NL// &
-    &'        ai += fn * cv.y;'//NL// &
-    &'        ad += fd * qv;'//NL// &
-    &'      }'//NL// &
-    &'    }'//NL// &
-    &'  }'//NL
-
-! the voxel written once, as (re, im) of the numerator and the density
-character(len=*), parameter :: PULL_WRITE = &
+    &'  for (int j = 0; j < 3; ++j) w[a][j] = w[a][j] / s;'//NL// &
     &'}'//NL// &
-    &'if (act) {'//NL// &
-    &'  const uint v = gid.x + uint(NH) * (gid.y + uint(NK) * gid.z);'//NL// &
-    &'  num[2 * v] = ar;'//NL// &
-    &'  num[2 * v + 1] = ai;'//NL// &
-    &'  dens[v] = ad;'//NL// &
-    &'}'
+    &'if (t0[0] + 2 < 0) return;'//NL// &
+    &'for (int l = 0; l < 3; ++l) {'//NL// &
+    &'  for (int j = 0; j < 3; ++j) {'//NL// &
+    &'    for (int a = 0; a < 3; ++a) {'//NL// &
+    &'      const float ww = w[0][a] * w[1][j] * w[2][l];'//NL// &
+    &'      const uint v = uint(t0[0] + a + HL) + uint(NH) * (uint(t0[1] + j + HK) + uint(NK) * uint(t0[2] + l + HK));'// &
+    &NL// &
+    &'      const float fn = ww * 4.0f * om;'//NL// &
+    &'      const float fd = ww * om;'//NL
+
+character(len=*), parameter :: SRC_ATOMIC = &
+    &'      atomic_fetch_add_explicit(&num[2 * v], fn * cv.real, memory_order_relaxed);'//NL// &
+    &'      atomic_fetch_add_explicit(&num[2 * v + 1], fn * cv.imag, memory_order_relaxed);'//NL// &
+    &'      atomic_fetch_add_explicit(&dens[v], fd * qv, memory_order_relaxed);'//NL
+
+character(len=*), parameter :: SRC_PLAIN = &
+    &'      num[2 * v] = num[2 * v] + fn * cv.real;'//NL// &
+    &'      num[2 * v + 1] = num[2 * v + 1] + fn * cv.imag;'//NL// &
+    &'      dens[v] = dens[v] + fd * qv;'//NL
+
+character(len=*), parameter :: SRC_TAIL = '    }'//NL//'  }'//NL//'}'
 
 contains
 
@@ -562,33 +488,53 @@ contains
         endif
     end function select_spec
 
-    ! ---- the insertion as a pull ---------------------------------------------------------------------------------
+    ! ---- the insertion probe ----------------------------------------------------------------------------------
 
-    ! D1 (staged false: each pixel read from global memory) or D2 (each reaching plane's patch staged in threadgroup
-    ! memory between two barriers) on the voxel grid (nh, nk, nk); inputs the disc's pixel map, the planes' rotations,
-    ! weights and data, the window's coefficients and par (7 int32); outputs the numerator (2, nvox) and density
-    function insert_pull_spec( staged, nh, nk ) result(spec)
-        logical, intent(in) :: staged
-        integer, intent(in) :: nh, nk
+    ! the kernel of a case for a batch of nb planes: atomic deposits, or the plain control
+    function probe_spec( cs, nb, atomic ) result(spec)
+        type(probe_case), intent(in) :: cs
+        integer,          intent(in) :: nb
+        logical,          intent(in) :: atomic
         type(mlx_custom_kernel_spec) :: spec
         integer                      :: nvox
-        nvox = nh * nk * nk
-        spec%input_names   = [character(len=5) :: 'pmap', 'rot', 'omega', 'c', 'q', 'coef', 'par']
-        spec%output_names  = [character(len=4) :: 'num', 'dens']
-        spec%output_shapes = [2, nvox, nvox]
-        spec%output_ranks  = [2, 1]
-        spec%output_dtypes = [MLX_DTYPES%float32, MLX_DTYPES%float32]
-        spec%grid          = [8 * ((nh + 7) / 8), 8 * ((nk + 7) / 8), 8 * ((nk + 7) / 8)]
-        spec%threadgroup   = [8, 8, 8]
-        if( staged )then
-            spec%name   = 'forms_insert_staged'
-            spec%source = 'threadgroup float2 pc[576];'//NL//'threadgroup float pq[576];'//NL//PULL_HEAD//PULL_PLANE// &
-                &PULL_STAGE//PULL_SCAN//PULL_PIXEL_PATCH//PULL_TERMS// &
-                &'  threadgroup_barrier(mem_flags::mem_threadgroup);'//NL//PULL_WRITE
+        nvox = (cs%n / 2 + HALO_LOW + HALO + 1) * (cs%n + 2 * HALO + 1)**2
+        spec%name = 'insert_plane_atomic'
+        if( .not. atomic ) spec%name = 'insert_plane_plain'
+        if( atomic )then
+            spec%source = SRC_HEAD//SRC_ATOMIC//SRC_TAIL
         else
-            spec%name   = 'forms_insert_pull'
-            spec%source = PULL_HEAD//PULL_PLANE//PULL_SCAN//PULL_PIXEL_GLOBAL//PULL_TERMS//PULL_WRITE
+            spec%source = SRC_HEAD//SRC_PLAIN//SRC_TAIL
         endif
-    end function insert_pull_spec
+        spec%input_names        = [character(len=5) :: 'hk', 'rot', 'omega', 'c', 'q', 'coef']
+        spec%output_names       = [character(len=4) :: 'num', 'dens']
+        spec%grid               = [cs%npix, nb, 1]
+        spec%threadgroup        = [min(256, cs%npix), 1, 1]
+        spec%output_shapes      = [2, nvox, nvox]
+        spec%output_ranks       = [2, 1]
+        spec%output_dtypes      = [MLX_DTYPES%float32, MLX_DTYPES%float32]
+        spec%init_value         = 0.
+        spec%atomic_outputs     = atomic
+        spec%template_int_names = [character(len=4) :: 'NPIX', 'HL', 'HK', 'NH', 'NK']
+        spec%template_ints      = [cs%npix, HALO_LOW, cs%n / 2 + HALO, cs%n / 2 + HALO_LOW + HALO + 1, cs%n + 2 * HALO + 1]
+    end function probe_spec
+
+    ! the window's coefficients in single precision, (beta**2/4)**j / (j!)**2 in double precision rounded once, then
+    ! 2/W and 1/W (the projector's, restated)
+    function window_coefficients() result(c)
+        real(real32) :: c(0:NCOEF+1)
+        real(real64) :: beta, t
+        real(real32) :: w
+        integer      :: j
+        w    = 2._real32 * KBWINSZ
+        beta = PI * sqrt((real(w, real64)**2 / real(KBALPHA, real64)**2) * (real(KBALPHA, real64) - 0.5_real64)**2 - &
+            &0.8_real64)
+        t    = 1._real64
+        do j = 0, NCOEF - 1
+            c(j) = real(t, real32)
+            t    = t * (beta**2 / 4._real64) / real((j + 1)**2, real64)
+        end do
+        c(NCOEF)   = 2._real32 / w
+        c(NCOEF+1) = 1._real32 / w
+    end function window_coefficients
 
 end module mlxf_bench_kernel_forms_src

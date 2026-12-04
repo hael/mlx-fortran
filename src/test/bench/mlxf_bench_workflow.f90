@@ -13,16 +13,14 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
 use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
-                                       workflow_size, parameters, builder, ori, fplane_type, rec_partial, &
-                                       cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
-                                       hybrid_fixture
-use mlxf_toy_reconstructor,      only: reconstructor
+                                       workflow_size, parameters, cartft_pose_batch, oris, polar_cont_fixture, &
+                                       polar_cont_solve_batch, hybrid_fixture
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
-use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
+use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
@@ -35,8 +33,8 @@ private
 
 public :: run_bench_workflow
 
-character(len=*), parameter :: SUITES(10) = [character(len=12) :: 'null', 'insert', 'match', 'reproject', 'pose', 'pcg', 'shift', 'joint', 'view', &
-    &'hybrid']
+character(len=*), parameter :: SUITES(9) = [character(len=12) :: 'null', 'match', 'reproject', 'pose', 'pcg', 'shift', &
+    &'joint', 'view', 'hybrid']
 
 ! the modes; the connected chain's (suite hybrid) are cpu, hybrid (the GPU's stages with the host's insertion) and agree
 character(len=*), parameter :: MODES(4)  = [character(len=8) :: 'cpu', 'gpu', 'agree', 'hybrid']
@@ -171,42 +169,6 @@ abstract interface
         class(workflow), intent(inout) :: self
     end subroutine wf_kill
 end interface
-
-! the null workflow: a fixed amount of host arithmetic, the same in both modes (blocks of a chaotic map, one block
-! per iteration of the team's loop), then the checksum of the blocks; the blocks are split among the parts
-! one batch of prepared planes as the insertion takes it: the orientations and the planes
-type :: plane_batch
-    type(ori),         allocatable :: os(:)
-    type(fplane_type), allocatable :: fpls(:)
-end type plane_batch
-
-! the insertion of a part's planes, as calc_3Drec inserts them: per half (even, odd) the planes' preparation (each
-! batch's orientations and planes gathered), insert_planes_batch per batch of MAXIMGBATCHSZ, compress_exp with the
-! copy of the stored half (write_state_half_partial), then sampl_dens_correct with the copy of the corrected half;
-! the planes are split among the parts; slabs(:, b, h), the slabs and the axis batch b of half h took on the host
-! route at its last insertion (0: plane by plane)
-type, extends(workflow) :: wf_insert
-    type(parameters)               :: params
-    type(builder)                  :: build
-    integer,           allocatable :: half(:,:), nhalf(:)
-    type(plane_batch), allocatable :: batches(:,:)
-    integer                        :: nbatch(2) = 0
-    integer,           allocatable :: slabs(:,:,:)
-    type(reconstructor)            :: recs(2)
-    type(rec_partial)              :: parts, corr
-
-contains
-
-    procedure :: prepare     => insert_prepare
-    procedure :: nstages     => insert_nstages
-    procedure :: stage_name  => insert_stage_name
-    procedure :: stage       => insert_stage
-    procedure :: settle      => insert_settle
-    procedure :: units       => insert_units
-    procedure :: context     => insert_context
-    procedure :: agree       => insert_agree
-    procedure :: kill        => insert_kill
-end type wf_insert
 
 ! the dense table of a part's particles, as SIMPLE's strategy fills it: per pass the particles set and memoized
 ! (memoize_ptcls), the table filled (fill_tab, the posterior draws), the entries read and each particle's best
@@ -350,14 +312,14 @@ end type wf_solve
 ! the shipped maps (box, box, box, parity, solve), the maps of a parity made again in the pass (nrepeat) and those
 ! of them that were not the bits of the one before (ndiffer)
 type, extends(workflow) :: wf_pcg
-    type(reconstructor_pcg), allocatable :: recs(:)
-    complex(real32),         allocatable :: b(:,:,:,:)
-    real(real32),            allocatable :: d(:,:,:,:), x(:,:,:,:,:)
-    integer                              :: niters(2, 2) = 0
-    real(real32)                         :: resid(2, 2)  = 0._real32
-    integer                              :: nwork        = 0
-    integer                              :: nrepeat      = 0
-    integer                              :: ndiffer      = 0
+    type(reconstructor), allocatable :: recs(:)
+    complex(real32),     allocatable :: b(:,:,:,:)
+    real(real32),        allocatable :: d(:,:,:,:), x(:,:,:,:,:)
+    integer      :: niters(2, 2) = 0
+    real(real32) :: resid(2, 2)  = 0._real32
+    integer      :: nwork        = 0
+    integer      :: nrepeat      = 0
+    integer      :: ndiffer      = 0
 
 contains
 
@@ -400,6 +362,8 @@ contains
     procedure :: part_rows  => hybrid_part_rows
 end type wf_hybrid
 
+! the null workflow: a fixed amount of host arithmetic, the same in both modes (blocks of a chaotic map, one block
+! per iteration of the team's loop), then the checksum of the blocks; the blocks are split among the parts
 type, extends(workflow) :: wf_null
     real(real64), allocatable :: out(:)
     real(real64)              :: checksum = 0._real64
@@ -467,56 +431,6 @@ interface
     module subroutine null_kill( self )
         class(wf_null), intent(inout) :: self
     end subroutine null_kill
-
-    module subroutine insert_prepare( self, cfg, msg )
-        class(wf_insert),              intent(inout) :: self
-        type(workflow_cfg),            intent(in)    :: cfg
-        character(len=:), allocatable, intent(out)   :: msg
-    end subroutine insert_prepare
-
-    pure module integer function insert_nstages( self )
-        class(wf_insert), intent(in) :: self
-    end function insert_nstages
-
-    module function insert_stage_name( self, k ) result(s)
-        class(wf_insert), intent(in) :: self
-        integer,          intent(in) :: k
-        character(len=:), allocatable :: s
-    end function insert_stage_name
-
-    module subroutine insert_stage( self, cfg, k )
-        class(wf_insert),   intent(inout) :: self
-        type(workflow_cfg), intent(in)    :: cfg
-        integer,            intent(in)    :: k
-    end subroutine insert_stage
-
-    module subroutine insert_settle( self, cfg )
-        class(wf_insert),   intent(inout) :: self
-        type(workflow_cfg), intent(in)    :: cfg
-    end subroutine insert_settle
-
-    module subroutine insert_units( self, cfg, n, unit )
-        class(wf_insert),              intent(in)  :: self
-        type(workflow_cfg),            intent(in)  :: cfg
-        real(real64),                  intent(out) :: n
-        character(len=:), allocatable, intent(out) :: unit
-    end subroutine insert_units
-
-    module subroutine insert_context( self, cfg, rec )
-        class(wf_insert),   intent(in)    :: self
-        type(workflow_cfg), intent(in)    :: cfg
-        type(bench_record), intent(inout) :: rec
-    end subroutine insert_context
-
-    module subroutine insert_agree( self, other, msg )
-        class(wf_insert),              intent(in)  :: self
-        class(workflow),               intent(in)  :: other
-        character(len=:), allocatable, intent(out) :: msg
-    end subroutine insert_agree
-
-    module subroutine insert_kill( self )
-        class(wf_insert), intent(inout) :: self
-    end subroutine insert_kill
 
     module subroutine match_prepare( self, cfg, msg )
         class(wf_match),               intent(inout) :: self
@@ -884,8 +798,6 @@ contains
         select case( name )
             case( 'null' )
                 allocate(wf_null :: wf)
-            case( 'insert' )
-                allocate(wf_insert :: wf)
             case( 'match' )
                 allocate(wf_match :: wf)
             case( 'reproject' )

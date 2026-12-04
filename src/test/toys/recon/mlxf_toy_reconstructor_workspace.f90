@@ -1,237 +1,99 @@
-!@descr: the toy reconstructor's device state (test only): the expanded grids of one half, the maps of the disc and the stored half, the packed result
-! Every MLX handle of the toy gridding reconstructor lives here. The expanded grids are flat in the Fortran order of
-! (NH, NK, NK) = (n/2 + 6, n + 5, n + 5), voxel (h, k, m) at 1 + (h + 3) + NH ((k + HK) + NK (m + HK)) with
-! HK = n/2 + 2; the numerator complex64, the density float32. A batch of prepared planes comes as SIMPLE packs
-! them, the halves k <= 0 (2 nyq + 1, nyq + 1, nplanes), with the copies' rotation rows (2, 3, ncopies) and weights.
-! The forms of the insertion are submodules; the host waits once per batch, before the next batch is submitted.
+!@descr: the toy reconstructor's device state (test only): the kernel and preconditioner spectra, envelopes, mask, right-hand side
+! Every MLX handle of the toy reconstructor lives here. A native volume is (n, n, n) float32; a spectrum of the padded
+! lattice is (m/2 + 1, m, m), m = 2 n, the halved dimension first, k and m of dimensions 2 and 3 at 1 + modulo(k, m).
+! The operator embeds a volume at the corner of the padded cube through the transform's length and crops the corner
+! back: the centre embedding differs by a translation of the periodic lattice, which a Fourier multiplier does not
+! see. The raw accumulators are held from set_raw_accum until finish evaluates what they made and releases them.
 module mlxf_toy_reconstructor_workspace
-use, intrinsic :: iso_fortran_env, only: int32, real32
-use mlxf,                 only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
-                                mlx_async_eval, mlx_zeros, reshape, MLX_DTYPES
-use mlxf_test_defs,       only: REC_FORMS
+use, intrinsic :: iso_fortran_env, only: real32, real64
+use mlxf,                 only: mlx_array, mlx_from, mlx_to, mlx_view, mlx_eval, mlx_rfftn, mlx_irfftn, mlx_fftshift, &
+                                mlx_slice, mlx_take, mlx_zeros_like, mlx_ones_like, mlx_arange, mlx_round, mlx_astype, &
+                                MLX_FFT_NORMS, MLX_DTYPES, reshape, real, cmplx, sqrt, abs, max, merge, sum
+use mlxf_test_defs,       only: PCG_ENVELOPE_FLOOR
 use mlxf_toy_device_work, only: device_work
 implicit none
 
-public :: reconstructor_workspace, pull_spec, prepass_spec, pull_kernels_build
+public :: reconstructor_workspace
 private
 
-! the expanded grids' halo: h from -HALO_LOW, k and m to n/2 + HALO; the window's polynomial terms
-integer, parameter :: HALO_LOW = 3
-integer, parameter :: HALO     = 2
-integer, parameter :: NCOEF    = 15
-
-! the device state of one half: n the box, nyq its Nyquist index, (nh, nk, nk) the expanded grids and hk their
-! offset of k and m, nvox their voxels, npix the disc's pixels, coef the window's coefficients; num and dens the
-! expanded grids; per disc pixel (oracle order: k from -nyq to nyq - 1, then h) its h and k, its 1-based position
-! in a packed half and whether it reads the conjugate of its mate; the stored half's map into the grids, its
-! conjugation mask and the correction's shell mask; cmat and rho the packed half after compress; pending: a
-! batch submitted and not waited for; nwaits the waits; msg the last refusal; form the insertion's form, tile the
-! pull's threadgroup, pull_kern its kernel object (made once per box and tile), coefd the window on the device,
-! nkernels the kernel objects made; kform the form the pull's object was made for, pre_kern the stencil pre-pass's
-! object and pre_cap the plane copies its outputs hold room for; refuse_kernels the fallback's test (the kernels
-! built from specs without a source, which MLX refuses)
+! the device state of one half: n the native box, m the padded one, lambda the ridge; the raw packed accumulators bacc and dacc until
+! finish; khat and pre the kernel's and the preconditioner's spectra; env and invenv the envelope and its guarded
+! reciprocal, mask the binary support (none: no support), b_rhs the right-hand side; msg the last refusal. It
+! extends device_work, the opaque type the reconstructor holds it as
 type, extends(device_work) :: reconstructor_workspace
-    integer                       :: n        = 0
-    integer                       :: nyq      = 0
-    integer                       :: nh       = 0
-    integer                       :: nk       = 0
-    integer                       :: hk       = 0
-    integer                       :: nvox     = 0
-    integer                       :: npix     = 0
-    real(real32)                  :: coef(0:NCOEF+1) = 0._real32
-    integer                       :: form     = REC_FORMS%graph
-    integer                       :: tile(3)  = 8
-    integer                       :: nkernels = 0
-    integer                       :: kform    = -1
-    integer                       :: pre_cap  = 0
-    logical                       :: refuse_kernels = .false.
-    type(mlx_custom_kernel)       :: pull_kern
-    type(mlx_custom_kernel)       :: pre_kern
-    type(mlx_array)               :: coefd
-    type(mlx_array)               :: num
-    type(mlx_array)               :: dens
-    type(mlx_array)               :: pix_h
-    type(mlx_array)               :: pix_k
-    type(mlx_array)               :: pix_src
-    type(mlx_array)               :: pix_conj
-    type(mlx_array)               :: cmap
-    type(mlx_array)               :: cconj
-    type(mlx_array)               :: shell
-    type(mlx_array)               :: cmat
-    type(mlx_array)               :: rho
-    logical                       :: pending  = .false.
-    logical                       :: l_packed = .false.
-    integer                       :: nwaits   = 0
+    private
+    integer                       :: n         = 0
+    integer                       :: m         = 0
+    logical                       :: l_raw     = .false.
+    logical                       :: l_mask    = .false.
+    logical                       :: l_final   = .false.
+    real(real32)                  :: lambda    = 0._real32
+    type(mlx_array)               :: bacc
+    type(mlx_array)               :: dacc
+    type(mlx_array)               :: khat
+    type(mlx_array)               :: pre
+    type(mlx_array)               :: env
+    type(mlx_array)               :: invenv
+    type(mlx_array)               :: mask
+    type(mlx_array)               :: b_rhs
     character(len=:), allocatable :: msg
   contains
     procedure :: new
     procedure :: kill
-    procedure :: reset
-    procedure :: wait
-    procedure :: copy_exp
-    procedure :: copy_packed
+    procedure :: set_envelopes
+    procedure :: set_mask
+    procedure :: set_raw_accum
+    procedure :: density_view
+    procedure :: fold_rhs
+    procedure :: set_rhs
+    procedure :: build_precond
+    procedure :: build_kernel
+    procedure :: scale_kernel
+    procedure :: finish
+    procedure :: eval_part
+    procedure :: kernel_product
+    procedure :: precond_product
+    procedure :: mask_mul
+    procedure :: deapod_mul
+    procedure :: set_ridge
+    procedure :: add_ridge
+    procedure :: line_dots
+    procedure :: rhs
+    procedure :: copy_spectra
+    procedure :: copy_rhs
+    procedure :: is_final
+    procedure :: set_message
     procedure :: message
-    procedure :: insert_graph
-    procedure :: set_form
-    procedure :: insert_pull
-    procedure :: insert_null
-    procedure :: compress
-    procedure :: correct
     final     :: reconstructor_workspace_final
 end type reconstructor_workspace
 
-interface
-    ! the graph form: a batch's copies added to the grids by library operations in tiles of REC_GRAPH_TILE copies
-    ! (coordinates, bases, weights, the 27 terms of each pixel) through scatter-add; submitted, not waited for
-    module subroutine insert_graph( self, cpl, qpl, rows, wts )
-        class(reconstructor_workspace), intent(inout) :: self
-        complex(real32),                intent(in)    :: cpl(:,:,:)
-        real(real32),                   intent(in)    :: qpl(:,:,:), rows(:,:,:), wts(:)
-    end subroutine insert_graph
-
-    ! the pull: the stencil pre-pass of the batch, then one launch over the grids' voxels, each voxel reading its
-    ! stored value and adding the batch's terms in SIMPLE's order (copy, colour of h, k); the grids read and written
-    ! anew; submitted
-    module subroutine insert_pull( self, cpl, qpl, rows, wts )
-        class(reconstructor_workspace), intent(inout) :: self
-        complex(real32),                intent(in)    :: cpl(:,:,:)
-        real(real32),                   intent(in)    :: qpl(:,:,:), rows(:,:,:), wts(:)
-    end subroutine insert_pull
-
-    ! the null insertion: the batch uploaded and evaluated, the grids unchanged
-    module subroutine insert_null( self, cpl, qpl, rows, wts )
-        class(reconstructor_workspace), intent(inout) :: self
-        complex(real32),                intent(in)    :: cpl(:,:,:)
-        real(real32),                   intent(in)    :: qpl(:,:,:), rows(:,:,:), wts(:)
-    end subroutine insert_null
-
-    ! the form of the insertion (REC_FORMS) and the pull's threadgroup; the pull's kernel object made here. Where MLX
-    ! refuses it the graph form inserts; with refuse its spec holds no source (the fallback's test)
-    module subroutine set_form( self, form, tile, refuse )
-        class(reconstructor_workspace), intent(inout) :: self
-        integer,                        intent(in)    :: form, tile(3)
-        logical,              optional, intent(in)    :: refuse
-    end subroutine set_form
-
-    ! the pull's kernel for a box n and a threadgroup tile: one thread per voxel of the expanded grids
-    module function pull_spec( n, tile ) result(spec)
-        integer, intent(in) :: n, tile(3)
-        type(mlx_custom_kernel_spec) :: spec
-    end function pull_spec
-
-    ! the stencil pre-pass's kernel for a box n and batches of up to cap plane copies
-    module function prepass_spec( n, cap ) result(spec)
-        integer, intent(in) :: n, cap
-        type(mlx_custom_kernel_spec) :: spec
-    end function prepass_spec
-
-    ! whether the pull's and the pre-pass's kernels are built on this MLX (it has the sources of MLX's backend)
-    module logical function pull_kernels_build()
-    end function pull_kernels_build
-
-    ! the stored half from the grids: the map, the conjugation of h = 0 at the mate, SIMPLE's floors
-    module subroutine compress( self )
-        class(reconstructor_workspace), intent(inout) :: self
-    end subroutine compress
-
-    ! the stored half's density correction: zero beyond the Nyquist shell and under the density's floor
-    module subroutine correct( self )
-        class(reconstructor_workspace), intent(inout) :: self
-    end subroutine correct
-end interface
-
 contains
 
-    ! the state of a box n (even) with the window's coefficients: zero grids and the maps, made on the host
-    subroutine new( self, n, coef )
+    ! the state of a native box of n on the padded lattice of 2 n; nothing on the device yet
+    subroutine new( self, n )
         class(reconstructor_workspace), intent(inout) :: self
         integer,                        intent(in)    :: n
-        real(real32),                   intent(in)    :: coef(0:NCOEF+1)
-        real(real32),    allocatable :: ph(:), pk(:)
-        integer(int32),  allocatable :: src(:), cm(:,:,:), cj(:), conj3(:,:,:), sh(:,:,:)
-        integer                      :: h, k, s, i1, i2, i3, kk, mm, nyq, g(3)
         call self%kill()
-        self%n    = n
-        nyq       = n / 2
-        self%nyq  = nyq
-        self%nh   = n / 2 + HALO_LOW + HALO + 1
-        self%nk   = n + 2 * HALO + 1
-        self%hk   = n / 2 + HALO
-        self%nvox = self%nh * self%nk * self%nk
-        self%coef = coef
-        allocate(ph((n + 1)**2), pk((n + 1)**2), src((n + 1)**2), cj((n + 1)**2))
-        s = 0
-        do k = -nyq, nyq - 1
-            do h = -nyq, nyq
-                if( h * h + k * k > nyq * (nyq + 1) ) cycle
-                s     = s + 1
-                ph(s) = real(h, real32)
-                pk(s) = real(k, real32)
-                cj(s) = merge(1_int32, 0_int32, k > 0)
-                if( k <= 0 )then
-                    src(s) = int(1 + (h + nyq) + (2 * nyq + 1) * (k + nyq), int32)
-                else
-                    src(s) = int(1 + (-h + nyq) + (2 * nyq + 1) * (-k + nyq), int32)
-                endif
-            end do
-        end do
-        self%npix     = s
-        self%pix_h    = mlx_from(ph(1:s))
-        self%pix_k    = mlx_from(pk(1:s))
-        self%pix_src  = mlx_from(src(1:s))
-        self%pix_conj = mlx_from(cj(1:s)) > 0
-        allocate(cm(n / 2 + 1, n, n), conj3(n / 2 + 1, n, n), sh(n / 2 + 1, n, n))
-        do i3 = 1, n
-            do i2 = 1, n
-                do i1 = 1, n / 2 + 1
-                    h  = i1 - 1
-                    kk = signed_index(i2, n)
-                    mm = signed_index(i3, n)
-                    g  = [h, kk, mm]
-                    sh(i1, i2, i3) = merge(1_int32, 0_int32, nint(sqrt(real(dot_product(g, g), real32))) <= nyq)
-                    conj3(i1, i2, i3) = merge(1_int32, 0_int32, h == 0)
-                    if( h == 0 )then
-                        kk = wrap_index(-kk, n)
-                        mm = wrap_index(-mm, n)
-                    endif
-                    cm(i1, i2, i3) = int(1 + (h + HALO_LOW) + self%nh * ((kk + self%hk) + self%nk * (mm + self%hk)), &
-                        &int32)
-                end do
-            end do
-        end do
-        self%cmap  = mlx_from(cm)
-        self%cconj = mlx_from(conj3) > 0
-        self%shell = mlx_from(sh) > 0
-        call self%reset()
+        self%n = n
+        self%m = 2 * n
     end subroutine new
 
     ! releases every handle; idempotent
     subroutine kill( self )
         class(reconstructor_workspace), intent(inout) :: self
-        call self%num%kill()
-        call self%dens%kill()
-        call self%pix_h%kill()
-        call self%pix_k%kill()
-        call self%pix_src%kill()
-        call self%pix_conj%kill()
-        call self%cmap%kill()
-        call self%cconj%kill()
-        call self%shell%kill()
-        call self%cmat%kill()
-        call self%rho%kill()
-        call self%pull_kern%kill()
-        call self%pre_kern%kill()
-        call self%coefd%kill()
-        self%kform    = -1
-        self%pre_cap  = 0
-        self%form     = REC_FORMS%graph
-        self%nkernels = 0
-        self%pending  = .false.
-        self%l_packed = .false.
-        self%nwaits   = 0
-        self%n        = 0
-        self%nvox     = 0
-        self%npix     = 0
+        call self%bacc%kill()
+        call self%dacc%kill()
+        call self%khat%kill()
+        call self%pre%kill()
+        call self%env%kill()
+        call self%invenv%kill()
+        call self%mask%kill()
+        call self%b_rhs%kill()
+        self%l_raw   = .false.
+        self%l_mask  = .false.
+        self%l_final = .false.
+        self%n       = 0
+        self%m       = 0
     end subroutine kill
 
     subroutine reconstructor_workspace_final( self )
@@ -239,58 +101,249 @@ contains
         call self%kill()
     end subroutine reconstructor_workspace_final
 
-    ! the grids zeroed, the packed half released
-    subroutine reset( self )
+    ! the envelope E of the native box and its guarded reciprocal, both (n, n, n)
+    subroutine set_envelopes( self, env, invenv )
         class(reconstructor_workspace), intent(inout) :: self
-        self%num  = mlx_zeros([self%nvox], dtype=MLX_DTYPES%complex64)
-        self%dens = mlx_zeros([self%nvox], dtype=MLX_DTYPES%float32)
-        call self%cmat%kill()
-        call self%rho%kill()
-        self%pending  = .false.
-        self%l_packed = .false.
-    end subroutine reset
+        real(real32),                   intent(in)    :: env(:,:,:), invenv(:,:,:)
+        self%env    = mlx_from(env)
+        self%invenv = mlx_from(invenv)
+    end subroutine set_envelopes
 
-    ! the host's wait for the batch in flight, if any
-    subroutine wait( self )
-        class(reconstructor_workspace), intent(inout) :: self
-        integer :: st
-        if( .not. self%pending ) return
-        call mlx_eval([self%num, self%dens], status=st)
-        self%pending = .false.
-        self%nwaits  = self%nwaits + 1
-        if( st /= 0 ) self%msg = 'reconstructor: refused: the insertion did not evaluate'
-    end subroutine wait
+    ! the binary support P (n, n, n); without an argument the support is cleared
+    subroutine set_mask( self, mask )
+        class(reconstructor_workspace), intent(inout)        :: self
+        real(real32),                   optional, intent(in) :: mask(:,:,:)
+        call self%mask%kill()
+        self%l_mask = present(mask)
+        if( self%l_mask ) self%mask = mlx_from(mask)
+    end subroutine set_mask
 
-    ! the expanded grids copied to the host arrays (nh, nk, nk)
-    subroutine copy_exp( self, cmat_exp, rho_exp, status )
+    ! the raw packed accumulators, numerator b and density d (m/2 + 1, m, m), copied to the device
+    subroutine set_raw_accum( self, b, d )
         class(reconstructor_workspace), intent(inout) :: self
-        complex(real32),                intent(inout) :: cmat_exp(:,:,:)
-        real(real32),                   intent(inout) :: rho_exp(:,:,:)
+        complex(real32),                intent(in)    :: b(:,:,:)
+        real(real32),                   intent(in)    :: d(:,:,:)
+        self%bacc  = mlx_from(b)
+        self%dacc  = mlx_from(d)
+        self%l_raw = .true.
+    end subroutine set_raw_accum
+
+    ! a read-only view of the raw density on the device, valid until finish or kill; status non-zero without one
+    subroutine density_view( self, p, status )
+        class(reconstructor_workspace), intent(in)             :: self
+        real(real32),                   pointer, intent(inout) :: p(:,:,:)
+        integer,                        intent(out)            :: status
+        nullify(p)
+        status = 1
+        if( .not. self%l_raw ) return
+        call mlx_view(self%dacc, p, status)
+    end subroutine density_view
+
+    ! the unscaled inverse transform of the raw numerator with its origin moved to voxel m/2 + 1, and the centre
+    ! n-cube of it (SIMPLE's fold of the accumulator, its inverse transform and its centre crop)
+    function fold_rhs( self ) result(v)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array) :: v, g, s
+        integer         :: m, n, lo
+        m  = self%m
+        n  = self%n
+        lo = n / 2 + 1
+        g  = mlx_irfftn(self%bacc, n=[m, m, m], norm=MLX_FFT_NORMS%forward)
+        s  = mlx_fftshift(g)
+        v  = mlx_slice(s, [lo, lo, lo], [lo + n - 1, lo + n - 1, lo + n - 1])
+    end function fold_rhs
+
+    ! the right-hand side, held to kill
+    subroutine set_rhs( self, v )
+        class(reconstructor_workspace), intent(inout) :: self
+        type(mlx_array),                intent(in)    :: v
+        self%b_rhs = v
+    end subroutine set_rhs
+
+    ! the preconditioner's spectrum from the raw density: on a voxel of shell s = nint(|q|) <= rho_lim, with d the
+    ! density floored at zero, 1 / (d + shfloor(s)) where d >= shthr(s) and the sum is positive, else zero; zero
+    ! beyond rho_lim. shthr and shfloor are indexed 0 .. rho_lim
+    subroutine build_precond( self, shthr, shfloor, rho_lim )
+        class(reconstructor_workspace), intent(inout) :: self
+        real(real32),                   intent(in)    :: shthr(0:), shfloor(0:)
+        integer,                        intent(in)    :: rho_lim
+        type(mlx_array) :: sh, thr, flo, d, denom, zero, tab_thr, tab_flo
+        real(real32)    :: t(0:rho_lim+1), f(0:rho_lim+1)
+        t(0:rho_lim)   = shthr(0:rho_lim)
+        f(0:rho_lim)   = shfloor(0:rho_lim)
+        t(rho_lim + 1) = huge(1._real32)
+        f(rho_lim + 1) = 0._real32
+        sh       = shell_index(self, rho_lim + 1)
+        tab_thr  = mlx_from(t)
+        tab_flo  = mlx_from(f)
+        thr      = mlx_take(tab_thr, sh)
+        flo      = mlx_take(tab_flo, sh)
+        d        = max(self%dacc, 0._real32)
+        zero     = mlx_zeros_like(d)
+        denom    = merge(d + flo, zero, d >= thr)
+        self%pre = merge(1._real32 / denom, zero, denom > 0._real32)
+    end subroutine build_precond
+
+    ! the kernel spectrum before its scale: the raw density inside shell khat_lim, its inverse transform divided by
+    ! the deposition envelope dep(d1) dep(d2) dep(d3) at the offset d from voxel 1 (zero where that product is at
+    ! most the floor), transformed again; the real part
+    subroutine build_kernel( self, khat_lim, dep )
+        class(reconstructor_workspace), intent(inout) :: self
+        integer,                        intent(in)    :: khat_lim
+        real(real32),                   intent(in)    :: dep(:)
+        type(mlx_array) :: sh, dcut, zero, psf, e1, e2, e3, prod, recip, spec, ones
+        integer         :: m
+        m     = self%m
+        sh    = shell_of(self)
+        zero  = mlx_zeros_like(self%dacc)
+        dcut  = merge(self%dacc, zero, sh <= real(khat_lim, real32))
+        psf   = mlx_irfftn(cmplx(dcut, zero), n=[m, m, m])
+        e1    = mlx_from(reshape(dep, [m, 1, 1]))
+        e2    = mlx_from(reshape(dep, [1, m, 1]))
+        e3    = mlx_from(reshape(dep, [1, 1, m]))
+        prod  = e1 * e2 * e3
+        ones  = mlx_ones_like(prod)
+        recip = merge(ones / prod, mlx_zeros_like(prod), abs(prod) > real(PCG_ENVELOPE_FLOOR, real32))
+        spec  = mlx_rfftn(psf * recip)
+        self%khat = real(spec)
+    end subroutine build_kernel
+
+    ! the kernel spectrum times a scale
+    subroutine scale_kernel( self, scale )
+        class(reconstructor_workspace), intent(inout) :: self
+        real(real32),                   intent(in)    :: scale
+        self%khat = self%khat * scale
+    end subroutine scale_kernel
+
+    ! evaluates the spectra and the right-hand side together (the one wait of the finalisation) and releases the
+    ! raw accumulators; status non-zero on a failed evaluation
+    subroutine finish( self, status )
+        class(reconstructor_workspace), intent(inout) :: self
         integer,                        intent(out)   :: status
-        call self%wait()
-        call mlx_to(cmat_exp, reshape(self%num, [self%nh, self%nk, self%nk]), status=status)
-        if( status == 0 ) call mlx_to(rho_exp, reshape(self%dens, [self%nh, self%nk, self%nk]), status=status)
-        self%nwaits = self%nwaits + 1
-        if( status /= 0 ) self%msg = 'reconstructor: refused: the grids could not be copied'
-    end subroutine copy_exp
+        call mlx_eval([self%khat, self%pre, self%b_rhs], status)
+        if( status /= 0 ) return
+        call self%bacc%kill()
+        call self%dacc%kill()
+        self%l_raw   = .false.
+        self%l_final = .true.
+    end subroutine finish
 
-    ! the packed half copied to the host arrays (n/2 + 1, n, n)
-    subroutine copy_packed( self, cmat, rho, status )
+    ! a profile's wait: the right-hand side (which = 1) or the preconditioner's spectrum (which = 2) evaluated apart
+    ! from the finalisation's one wait, which then has the rest; status non-zero on a failed evaluation
+    subroutine eval_part( self, which, status )
         class(reconstructor_workspace), intent(inout) :: self
-        complex(real32),                intent(inout) :: cmat(:,:,:)
-        real(real32),                   intent(inout) :: rho(:,:,:)
+        integer,                        intent(in)    :: which
         integer,                        intent(out)   :: status
         status = 1
-        if( .not. self%l_packed )then
-            self%msg = 'reconstructor: refused: nothing compressed'
-            return
-        endif
-        call mlx_to(cmat, self%cmat, status=status)
-        if( status == 0 ) call mlx_to(rho, self%rho, status=status)
-        self%nwaits = self%nwaits + 1
-        if( status /= 0 ) self%msg = 'reconstructor: refused: the stored half could not be copied'
-    end subroutine copy_packed
+        select case( which )
+            case( 1 )
+                call mlx_eval(self%b_rhs, status=status)
+            case( 2 )
+                call mlx_eval(self%pre, status=status)
+        end select
+    end subroutine eval_part
 
+    ! C^T F^-1 diag(Khat) F C u: the corner embedding through the transform's length, the corner crop
+    function kernel_product( self, u ) result(hu)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array),                intent(in) :: u
+        type(mlx_array) :: hu, s, g
+        integer         :: m, n
+        m  = self%m
+        n  = self%n
+        s  = mlx_rfftn(u, n=[m, m, m])
+        g  = mlx_irfftn(s * self%khat, n=[m, m, m])
+        hu = mlx_slice(g, [1, 1, 1], [n, n, n])
+    end function kernel_product
+
+    ! P E C^T F^-1 diag(pi) F C E r
+    function precond_product( self, r ) result(z)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array),                intent(in) :: r
+        type(mlx_array) :: z, s, g, c
+        integer         :: m, n
+        m = self%m
+        n = self%n
+        s = mlx_rfftn(self%env * r, n=[m, m, m])
+        g = mlx_irfftn(s * self%pre, n=[m, m, m])
+        c = mlx_slice(g, [1, 1, 1], [n, n, n])
+        z = c * self%env
+        call self%mask_mul(z)
+    end function precond_product
+
+    ! v = P v (identity without a support)
+    subroutine mask_mul( self, v )
+        class(reconstructor_workspace), intent(in)    :: self
+        type(mlx_array),                intent(inout) :: v
+        if( self%l_mask ) v = v * self%mask
+    end subroutine mask_mul
+
+    ! v = E^-1 v
+    subroutine deapod_mul( self, v )
+        class(reconstructor_workspace), intent(in)    :: self
+        type(mlx_array),                intent(inout) :: v
+        v = v * self%invenv
+    end subroutine deapod_mul
+
+    ! the ridge lambda, in single precision as the operator applies it
+    subroutine set_ridge( self, lambda )
+        class(reconstructor_workspace), intent(inout) :: self
+        real(real32),                   intent(in)    :: lambda
+        self%lambda = lambda
+    end subroutine set_ridge
+
+    ! hp = hp + lambda p
+    subroutine add_ridge( self, p, hp )
+        class(reconstructor_workspace), intent(in)    :: self
+        type(mlx_array),                intent(in)    :: p
+        type(mlx_array),                intent(inout) :: hp
+        hp = hp + self%lambda * p
+    end subroutine add_ridge
+
+    ! the inner product's device half of two native volumes: a(:, j, k) . b(:, j, k), one float32 sum per line of
+    ! n, (n, n) partial sums
+    function line_dots( self, a, b ) result(d)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array),                intent(in) :: a, b
+        type(mlx_array) :: d
+        d = sum(reshape(a * b, [self%n, self%n, self%n]), dim=1)
+    end function line_dots
+
+    ! the right-hand side
+    function rhs( self ) result(b)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array) :: b
+        b = self%b_rhs
+    end function rhs
+
+    ! host copies of the kernel's and the preconditioner's spectra (m/2 + 1, m, m)
+    subroutine copy_spectra( self, khat, pre )
+        class(reconstructor_workspace), intent(in)  :: self
+        real(real32),                   intent(out) :: khat(:,:,:), pre(:,:,:)
+        call mlx_to(khat, self%khat)
+        call mlx_to(pre, self%pre)
+    end subroutine copy_spectra
+
+    ! a host copy of the right-hand side (n, n, n)
+    subroutine copy_rhs( self, b )
+        class(reconstructor_workspace), intent(in)  :: self
+        real(real32),                   intent(out) :: b(:,:,:)
+        call mlx_to(b, self%b_rhs)
+    end subroutine copy_rhs
+
+    ! whether the spectra and the right-hand side are made
+    logical function is_final( self )
+        class(reconstructor_workspace), intent(in) :: self
+        is_final = self%l_final
+    end function is_final
+
+    subroutine set_message( self, msg )
+        class(reconstructor_workspace), intent(inout) :: self
+        character(len=*),               intent(in)    :: msg
+        self%msg = msg
+    end subroutine set_message
+
+    ! the reason of the last refusal or failure ('' when there was none)
     function message( self ) result(msg)
         class(reconstructor_workspace), intent(in) :: self
         character(len=:), allocatable :: msg
@@ -298,16 +351,31 @@ contains
         if( allocated(self%msg) ) msg = self%msg
     end function message
 
-    pure integer function signed_index( i, n )
-        integer, intent(in) :: i, n
-        signed_index = i - 1
-        if( signed_index >= n / 2 ) signed_index = signed_index - n
-    end function signed_index
+    ! the shells of the packed half as 1-based indices into a table of shells 0 .. top - 1, shells from top on at
+    ! the table's last entry, top + 1
+    function shell_index( self, top ) result(idx)
+        class(reconstructor_workspace), intent(in) :: self
+        integer,                        intent(in) :: top
+        type(mlx_array) :: idx, s
+        s   = shell_of(self)
+        s   = merge(mlx_zeros_like(s) + real(top, real32), s, s > real(top, real32))
+        idx = mlx_astype(s + 1._real32, MLX_DTYPES%int32)
+    end function shell_index
 
-    ! a signed index taken into -n/2 .. n/2 - 1
-    pure integer function wrap_index( k, n )
-        integer, intent(in) :: k, n
-        wrap_index = modulo(k + n / 2, n) - n / 2
-    end function wrap_index
+    ! the shell nint(|q|) of every voxel of the packed half, float32, exact for the boxes concerned (|q|**2 below
+    ! 2**24, and no integer's square root lies within float32 rounding of a half-integer there)
+    function shell_of( self ) result(s)
+        class(reconstructor_workspace), intent(in) :: self
+        type(mlx_array) :: s, h, k, k2, h2, q2
+        integer         :: m
+        m   = self%m
+        h   = mlx_arange(0._real64, real(m / 2 + 1, real64), dtype=MLX_DTYPES%float32)
+        k   = mlx_arange(0._real64, real(m, real64), dtype=MLX_DTYPES%float32)
+        k   = merge(k - real(m, real32), k, k >= real(m / 2, real32))
+        h2  = reshape(h * h, [m / 2 + 1, 1, 1])
+        k2  = k * k
+        q2  = h2 + reshape(k2, [1, m, 1]) + reshape(k2, [1, 1, m])
+        s   = mlx_round(sqrt(q2))
+    end function shell_of
 
 end module mlxf_toy_reconstructor_workspace

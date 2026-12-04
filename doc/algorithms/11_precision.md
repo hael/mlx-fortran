@@ -199,19 +199,20 @@ team.
 
 ## The floors no recipe removes
 
-**Float32 coordinates.** A position in a padded Fourier cube near 124 has a unit in the last place of 7.6e-6 (9.5e-7
-near 14). Where a window's weights depend on that position, its rounding moves them. The insertion probe of
-[page 7](07_projection_and_insertion.md) is the clean measurement: at n = 160 the atomic float32 kernel is 1.07e-4 of a
-voxel's terms from the double gridding oracle, and **the same deposits computed in double from the same float32
-coordinates are 1.09e-4 off**: the rounding of h R(1, a) + k R(2, a) near 80 sets the error, not the arithmetic
-that follows. The same floor appears as 1.45e-5 in the projection at SIMPLE's sizes and 2.38e-5 in the pose
-refinement's prediction at the same coordinates. SIMPLE's own gathers are computed at single-precision coordinates
-and carry it too. The remedy, where a computation must go below it, is coordinates kept in double on the host. The
-deterministic insertion is therefore judged twice: against the double oracle (8.8e-5 to 1.02e-4 at n = 160, the floor)
-and against a double-precision reference that deposits from the kernel's own float32 coordinates, which isolates the
-arithmetic (1.93e-6 to 5.35e-6). Even that second error peaks at the window's edge, where one unit of a coordinate moves
-a weight about 14 times as much on each of three axes, so the ceilings of those checks are set at the float32 floor of
-the edge (2e-5 of a voxel's terms for most), not at a rounding of the sum alone.
+**Float32 coordinates.** A position in a padded Fourier cube near 124 has a unit in the last place of 7.6e-6
+(9.5e-7 near 14). Where a window's weights depend on that position, its rounding moves them. The insertion probe of
+[page 7](07_projection_and_insertion.md) was the clean measurement: at n = 160 the atomic float32 kernel was
+1.07e-4 of a voxel's terms from the double gridding oracle, and **the same deposits computed in double from the
+same float32 coordinates were 1.09e-4 off**: the rounding of h R(1, a) + k R(2, a) near 80 set the error, not the
+arithmetic that follows. The same floor appears as 1.45e-5 in the projection at SIMPLE's sizes and 2.38e-5 in the
+pose refinement's prediction at the same coordinates. SIMPLE's own gathers are computed at single-precision
+coordinates and carry it too. The remedy, where a computation must go below it, is coordinates kept in double on
+the host. The gridding reconstructor's deterministic insertion, while its miniature was here, was therefore judged
+twice: against the double oracle (8.8e-5 to 1.02e-4 at n = 160, the floor) and against a double-precision reference
+that deposits from the kernel's own float32 coordinates, which isolates the arithmetic (1.93e-6 to 5.35e-6). Even
+that second error peaked at the window's edge, where one unit of a coordinate moves a weight about 14 times as much
+on each of three axes, so the ceilings of those checks were set at the float32 floor of the edge (2e-5 of a voxel's
+terms for most), not at a rounding of the sum alone.
 
 **Cancellation near an optimum.** Written as 1 minus a correlation, the correlation objective cancels: near the
 optimum the correlation is close to 1, its float32 error, about 1e-7, is the objective a pose 1e-4 rad from the
@@ -270,13 +271,14 @@ The frozen values lie 14 to 22 times under the ceiling of 1e-5 fixed in advance,
 units of float32's 2⁻²³ (1.19e-7). The device's correlation tolerance is the one measured after recipe 5; without
 it the GPU's error was 3.7e-5, above the ceiling.
 
-**A floor whose spread exceeds any factor is frozen over its spread.** The adjoint identity of the insertion,
-⟨G z, y⟩ = ⟨z, Gᴴ y⟩, measures a float32 cancellation far under its ceiling of 1e-5. On the GPU the graph form fills its
-grids with `mlx_scatter_add`, whose order of addition changes from run to run, so the identity's error is not
-repeatable: the calibration seed's own value moved from 3.4e-10 to 1.4e-9 between two runs, and a freeze at twice one
-run's value failed 4 of 360 values over 30 runs. The check is therefore frozen at the largest value measured on the
-calibration seed over the forms, the devices and 30 GPU runs (4.74e-9 for the numerator, 2.01e-8 for the density,
-about 2,000 and 500 times under the ceiling), and judged at twice that; every one of the 360 values lies under it.
+**A floor whose spread exceeds any factor is frozen over its spread.** The adjoint identity of the gridding
+insertion, ⟨G z, y⟩ = ⟨z, Gᴴ y⟩, measured a float32 cancellation far under its ceiling of 1e-5. On the GPU the
+graph form filled its grids with `mlx_scatter_add`, whose order of addition changes from run to run, so the
+identity's error was not repeatable: the calibration seed's own value moved from 3.4e-10 to 1.4e-9 between two
+runs, and a freeze at twice one run's value failed 4 of 360 values over 30 runs. The check was therefore frozen at
+the largest value measured on the calibration seed over the forms, the devices and 30 GPU runs (4.74e-9 for the
+numerator, 2.01e-8 for the density, about 2,000 and 500 times under the ceiling), and judged at twice that; every
+one of the 360 values lay under it.
 
 **A reference must keep the roundings it states.** A double-precision reference written to round once (each product
 and a sum rounded through double to float32, as SIMPLE's CPU code forms a coordinate) was rewritten by GNU Fortran at

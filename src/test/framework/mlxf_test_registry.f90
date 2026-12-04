@@ -58,8 +58,8 @@ use mlxf_oracle_pose_tester,            only: run_all_oracle_pose_tests
 use mlxf_toy_cartft_calc_tester,        only: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
 use mlxf_toy_cartft_pose_opt_tester,    only: run_all_cartft_pose_opt_tests
 use mlxf_toy_projector_tester,          only: run_all_projector_tests, run_all_projector_chain_tests
-use mlxf_toy_reconstructor_pcg_tester,  only: run_all_reconstructor_pcg_tests, run_all_reconstructor_pcg_n32_tests, &
-                                              run_all_reconstructor_pcg_teams_tests
+use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n32_tests, &
+                                              run_all_reconstructor_teams_tests
 use mlxf_toy_hybrid_cycle_tester,       only: run_all_hybrid_cycle_tests, run_all_hybrid_cycle_checks_tests
 use mlxf_toy_pcg_solver_tester,         only: run_all_pcg_solver_tests
 use mlxf_toy_seam_tester,               only: run_all_seam_tests
@@ -77,15 +77,12 @@ use mlxf_abi_tester,                    only: run_all_abi_tests
 use mlxf_bench_polar_table,             only: run_bench_polar_table
 use mlxf_bench_recon_pcg,               only: run_bench_recon_pcg
 use mlxf_bench_projector,               only: run_bench_projector
-use mlxf_bench_insert_probe,            only: run_bench_insert_probe
 use mlxf_bench_blas,                    only: run_bench_blas
 use mlxf_bench_kernel_forms,            only: run_bench_kernel_forms
 use mlxf_bench_user_costs,              only: run_bench_user_costs
 use mlxf_bench_cartft,                  only: run_bench_cartft
 use mlxf_bench_polar_solve,             only: run_bench_polar_solve
-use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n16_tests, &
-                                              run_all_reconstructor_host_tests, run_all_oracle_gridding_tests
-use mlxf_bench_reconstructor,           only: run_bench_reconstructor
+use mlxf_oracle_gridding_tester,        only: run_all_oracle_gridding_tests
 use mlxf_bench_workflow,                only: run_bench_workflow
 use mlxf_test_fftw_tester,              only: run_all_test_fftw_tests
 use mlxf_test_bench_io_tester,          only: run_all_test_bench_io_tests
@@ -107,13 +104,13 @@ character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array'
     &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
 
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(11) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', &
-    &'insert_probe', 'blas', 'kernel_forms', 'user_costs', 'cartft', 'reconstructor', 'workflow', 'polar_solve']
+character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', 'blas', &
+    &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
 character(len=*), parameter :: NAMED_ONLY(10) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
-    &'reconstructor_pcg_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
-    &'pftc_shsrch_grad_n64_device', 'reconstructor_pcg_teams', 'hybrid_cycle_checks']
+    &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
+    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks']
 
 ! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
 ! names a part of one of them, and of no other area
@@ -267,8 +264,8 @@ contains
                     ! count and team of the classic strategies on three seeds and two objectives
                     call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
                 endif
-                ! projection and reconstruction: the projector, the PCG engine and reconstructor, the gridding
-                ! reconstructor; and the seam, the toys' shared device state
+                ! projection and reconstruction: the projector, the PCG engine and reconstructor with the gridding
+                ! fixture's oracle; and the seam, the toys' shared device state
                 if( in_part(part, 'recon') )then
                     call run_suite('oracle_projection', run_all_oracle_projection_tests, suite, ran)
                     ! projector: above 0.5 s in Release: the oracle's explicit matrices and DFTs for every fixture, and
@@ -276,23 +273,18 @@ contains
                     call run_suite('projector', run_all_projector_tests, suite, ran)
                     call run_suite('projector_chain', run_all_projector_chain_tests, suite, ran)
                     call run_suite('pcg_solver', run_all_pcg_solver_tests, suite, ran)
-                    ! reconstructor_pcg: above 0.5 s in Release: the oracle's explicit matrices of 512 unknowns per
+                    ! reconstructor: above 0.5 s in Release: the oracle's explicit matrices of 512 unknowns per
                     ! seed, the operator's 512 columns on each device, and the fixed solves of every iterate up to the
                     ! stop
-                    call run_suite('reconstructor_pcg', run_all_reconstructor_pcg_tests, suite, ran)
-                    call run_suite('reconstructor_pcg_n32', run_all_reconstructor_pcg_n32_tests, suite, ran)
-                    call run_suite('reconstructor_pcg_teams', run_all_reconstructor_pcg_teams_tests, suite, ran)
+                    call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
+                    call run_suite('reconstructor_n32', run_all_reconstructor_n32_tests, suite, ran)
+                    call run_suite('reconstructor_teams', run_all_reconstructor_teams_tests, suite, ran)
                     ! hybrid_cycle: above 0.5 s in Release: the tiny chain's two iterations on both routes beside their
                     ! plain compositions, the fixture made several times, and the packed accumulators' solves
                     call run_suite('hybrid_cycle', run_all_hybrid_cycle_tests, suite, ran)
                     call run_suite('hybrid_cycle_checks', run_all_hybrid_cycle_checks_tests, suite, ran)
                     call run_suite('seam', run_all_seam_tests, suite, ran)
                     call run_suite('oracle_gridding', run_all_oracle_gridding_tests, suite, ran)
-                    call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
-                    ! reconstructor_n16: above 0.5 s in Release: three seeds of 64 planes with their copies on each
-                    ! device and form, the oracle's references, and the adjoint's explicit rows at n = 16
-                    call run_suite('reconstructor_n16', run_all_reconstructor_n16_tests, suite, ran)
-                    call run_suite('reconstructor_host', run_all_reconstructor_host_tests, suite, ran)
                 endif
                 ! continuous pose refinement: the Cartesian calculator and pose optimizer, the polar continuous
                 ! calculator and its searches
@@ -359,8 +351,6 @@ contains
                 call run_bench_recon_pcg(mode, found)
             case('projector')
                 call run_bench_projector(mode, found)
-            case('insert_probe')
-                call run_bench_insert_probe(mode, found)
             case('blas')
                 call run_bench_blas(mode, found)
             case('kernel_forms')
@@ -369,8 +359,6 @@ contains
                 call run_bench_user_costs(mode, found)
             case('cartft')
                 call run_bench_cartft(mode, found)
-            case('reconstructor')
-                call run_bench_reconstructor(mode, found)
             case('workflow')
                 call run_bench_workflow(mode, found)
             case('polar_solve')

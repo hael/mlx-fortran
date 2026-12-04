@@ -456,7 +456,8 @@ contains
     end function minimize_joint
 
     ! the set-up of a joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the start,
-    ! the box (the rotation two cells either side of the seed), the prior's centre, the stops
+    ! the box (the rotation two cells either side of the seed, or at the seed where the angular domain is collapsed),
+    ! the prior's centre, the stops
     subroutine joint_begin( self, irot_in, xy_in, rotind_seed )
         class(pftc_shsrch_grad), intent(inout) :: self
         integer,                 intent(in)    :: irot_in
@@ -477,7 +478,13 @@ contains
         self%cur_inpl_idx    = irot_in
         self%cur_inpl_rotind = self%seed_coord
         joint_lims(1:ndim, :) = self%limits(1:ndim, :)
-        joint_lims(3, :)      = [self%seed_coord - 2._real32, self%seed_coord + 2._real32]
+        ! a collapsed angular domain asks for the shifts alone: the rotation stays at the seed; otherwise the seed
+        ! cell's local neighbourhood, two cells either side
+        if( .not. (abs(joint_lims(3, 2) - joint_lims(3, 1)) > 0._real32) )then
+            joint_lims(3, :) = self%seed_coord
+        else
+            joint_lims(3, :) = [self%seed_coord - 2._real32, self%seed_coord + 2._real32]
+        endif
         call self%set_limits(joint_lims(1:ndim, :))
         if( self%search_mode == POLAR_CONT_SOLVES%view )then
             self%x(1:5) = [xy_in, self%seed_coord, 0._real32, 0._real32]

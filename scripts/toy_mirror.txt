@@ -7,22 +7,24 @@
 # A name is a type T, a binding T%binding or a procedure. Rule `mirror` of scripts/check_rules.py holds the ledger
 # to the code; rule `arity` exempts the mirrored procedures from the five-dummy limit and no others.
 #
-# Read from SIMPLE commit 5cab4f524: for the polar calculator src/main/pftc/simple_polarft_calc.f90 and its
+# Read from SIMPLE commit ffe9b60a9: for the polar calculator src/main/pftc/simple_polarft_calc.f90 and its
 # submodules (its memos are those of its one memo layout, ft_ref_terms and ft_ptcl_wterms) with
 # simple_polarft_shiftmap.f90; for the driver src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90 and
-# simple_eul_prob_tab_utils.f90; for the projector src/main/image/simple_projector.f90, simple_projector_pft_batch.f90
-# and, for the procedures projector inherits from image, simple_image.f90 and simple_image_fft.f90; for the PCG
-# reconstruction src/main/volume/simple_reconstructor_pcg.f90, simple_pcg_lattice.f90, whose members and procedures
-# reconstructor_pcg inherits, and src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator
-# src/main/cftc/simple_cartft_calc.f90, for its optimizer simple_cartft_pose_opt.f90 with its submodule
-# simple_cartft_pose_opt_system.f90 and src/defs/simple_defs_cartft.f90, and src/utils/math/simple_lm_solver.f90,
-# simple_linalg.f90 and simple_math.f90; for the gridding reconstructor src/main/volume/simple_reconstructor.f90,
-# src/main/strategies/search/simple_matcher_3Drec.f90 and src/defs/simple_type_defs.f90; for the classic strategies
-# src/main/strategies/search/simple_strategy3D_srch.f90, simple_strategy3D_greedy.f90, simple_strategy3D_shc.f90,
-# simple_strategy3D_utils.f90 and, for their batch, simple_strategy3D_matcher.f90; for the polar continuous solve
-# src/main/pftc/simple_pftc_shsrch_grad.f90, simple_polarft_cont_calc.f90, simple_polarft_corr.f90 and
-# src/main/opt/simple_opt_lm.f90. A comment below that says "read at the header's commit" names an item whose form
-# was taken from it in the last catch-up.
+# simple_eul_prob_tab_utils.f90; for the projector src/main/image/simple_projector.f90,
+# simple_projector_pft_batch.f90 and, for the procedures projector inherits from image, simple_image.f90 and
+# simple_image_fft.f90; for the PCG reconstruction (renamed by f2d47c6ac) src/main/volume/simple_reconstructor.f90
+# and simple_rec_lattice.f90, whose members and procedures reconstructor inherits, and
+# src/main/opt/simple_pcg_solver.f90; for the Cartesian calculator src/main/cftc/simple_cartft_calc.f90, for its
+# optimizer simple_cartft_pose_opt.f90 with its submodule simple_cartft_pose_opt_system.f90 and
+# src/defs/simple_defs_cartft.f90, and src/utils/math/simple_lm_solver.f90, simple_linalg.f90 and simple_math.f90;
+# for the classic strategies src/main/strategies/search/simple_strategy3D_srch.f90, simple_strategy3D_greedy.f90,
+# simple_strategy3D_shc.f90, simple_strategy3D_utils.f90 and, for their batch, simple_strategy3D_matcher.f90; for
+# the polar continuous solve src/main/pftc/simple_pftc_shsrch_grad.f90, simple_polarft_cont_calc.f90,
+# simple_polarft_corr.f90 and src/main/opt/simple_opt_lm.f90. A comment below that says "read at the header's
+# commit" names an item whose form was taken from SIMPLE in a catch-up and holds at this commit: the members taken
+# at an earlier commit are unchanged in these files at this one, and those SIMPLE changed since (the PCG
+# reconstruction's accumulation, shell sums and transform rule; the search object's limits and joint box) were
+# taken at this one.
 #
 # One difference of that commit is not taken: SIMPLE's quadratic B-spline gather (src/main/interp/
 # simple_cartesian_fourier.f90, commit 612a93509) subtracts the centre coefficient before the weighted sums, a
@@ -281,7 +283,9 @@ mlxf_toy_projector_workspace projector_bank%kill addition releases the sections
 mlxf_toy_projector_workspace gather_spec addition the fused gather's kernel spec, public because the kernel-forms bench builds the current form from it
 mlxf_toy_projector_workspace gather_kernel_builds addition inquiry: whether MLX builds the fused gather's kernel (it has the source of its backend), which the testers and the benchmark ask before they pick the fused form
 
-# ---- the PCG reconstruction (one half's assembly after the reduction) ----
+# ---- the PCG reconstruction (one half's assembly after the reduction; SIMPLE's type reconstructor of
+# simple_reconstructor.f90, extending rec_lattice of simple_rec_lattice.f90, which owns set_window_sphere and
+# mask_mul; the ledger lists those two as reconstructor's, which inherits them) ----
 # mask_mul, apply_normal, apply_normal_kernel, apply_precond and dot_real_volume take and return SIMPLE's host arrays
 # with SIMPLE's dummy lists (dot_real_volume returns a double). On the host backend each is SIMPLE's arithmetic in
 # plain Fortran (dot_real_volume read at the header's commit: float32 products summed along each line of the
@@ -292,52 +296,67 @@ mlxf_toy_projector_workspace gather_kernel_builds addition inquiry: whether MLX 
 # backend, as projector%new does) after SIMPLE's box and lambda. Declared trims: solve_accum has no mres_at_exit
 # (SIMPLE's engine option at that pin), as the toy's engines track no preconditioned residual and the host engine
 # exits before the exit iteration's preconditioner application, which is SIMPLE's mres_at_exit = .false.; end_accum
-# has no d_raw (the toy has no regularized twin and hands no raw density on). The density statistics
-# (update_lambda_from_density, finalize_density_accum) stay serial in the order m, k, h, where SIMPLE sums the
-# shells in per-thread partial sums reduced in thread order: the toy's sums do not depend on the team.
-# The accumulation (submodule mlxf_toy_reconstructor_pcg_accum, read at the header's commit, the host backend
-# only: the MLX backend refuses begin_accum and takes summed accumulators by set_raw_accum) has SIMPLE's
-# per-particle loop over slabs (accumulate_batch at nranges = 0) and its batch walk over ranges, with SIMPLE's chunk
-# bytes, range layout, odd-slab buffers, rim segments and row_k_interval's margin, to the loop's bytes. What the toy
+# has no d_raw (the toy has no regularized twin and hands no raw density on). Further differences of the dummy lists:
+# new has no smpd (the toy has no pixel size) and no fft_nthreads (its transforms take the team of params%nthr);
+# solve_accum takes x assumed-shape where SIMPLE's is (box, box, box); apply_precond is public, where SIMPLE's is
+# private behind its apply_preconditioner, so that the testers hold the preconditioner's product to the oracle. The
+# density statistics (update_lambda_from_density and finalize_density_accum through density_shell_sums and
+# layer_shell_sums, private procedures under SIMPLE's names, read at the header's commit) sum each layer of the
+# third index in double by one thread and add the layers in ascending order, SIMPLE's order at every team; the scale
+# and the floors are computed in double and rounded once, and a shell's radius in double. The padded lattice's
+# transforms take SIMPLE's rule rec_fft_measured (a private function under its name): by measurement only from a
+# padded box of 200 (PCG_FFT_MEASURE_MIN_BOXPD) with a prime factor above 5; the toy's l_fftw_measure stands for
+# SIMPLE's run without a fixed global seed, under which alone SIMPLE measures.
+# The accumulation (submodule mlxf_toy_reconstructor_accum, read at the header's commit, the host backend
+# only: the MLX backend refuses begin_accum and takes summed accumulators by set_raw_accum) has SIMPLE's batch walk:
+# accumulate_batch without a range count; per particle and symmetry copy one sweep, rows ascending in h and samples
+# in k, a wrapping window deposited in its place, an end range visiting rim, range and rim and repeating no k;
+# SIMPLE's chunk bytes, range layout and row_k_interval's margin; the half accumulators over hlims (rows from
+# -(wdim - 1), the wrapped Nyquist mate at lims3(1, 2) and a sink row above it, a wrapped tap's row through hrow);
+# prepare_chunk's records pv(3, k, h), one plane per task; the window's separable factors, a tap's weight
+# wx(i) (wy(j) wz(k)). A sample is empty when no field of its record is above zero in magnitude (no == on reals),
+# so a record of NaNs is skipped where SIMPLE deposits it; finite records are taken alike. get_raw_accum hands out
+# SIMPLE's full-lattice copy, zero outside the half. What the toy
 # trims: the planes arrive prepared as the toy's fplane_type (the transfer times the particle and the squared
 # transfer on the half k <= 0, the mates' conjugates, for SIMPLE's y_batch with build_transfer), so prep_particles
-# takes the orientations as the toy's ori records and the weights, without use_ctf and inv_sig2 (no noise
-# spectrum), and the weight multiplies each value once where SIMPLE splits its square root over the two factors;
-# no raw-accumulator files; set_sym takes the toy's sym record. accumulate_walk is public, where SIMPLE's is private,
-# so that the tester forces ranges and chunks as SIMPLE's tester submodule does. The walk's helpers keep SIMPLE's
-# names as private procedures of the submodule, their dummies above five carried in records (the chunk's values,
-# a thread's odd-slab buffers, a window's deposit, a range as [index, lo, hi]). The open accumulators are folded
-# into end_accum's raw ones (their h >= 0 half) when end_accum starts; get_raw_accum refuses with a message where
-# SIMPLE stops (no accumulators open), and self is intent(inout) for that message.
-mlxf_toy_reconstructor_pcg reconstructor_pcg simple_reconstructor_pcg reconstructor_pcg
-mlxf_toy_reconstructor_pcg reconstructor_pcg%new simple_reconstructor_pcg reconstructor_pcg%new
-mlxf_toy_reconstructor_pcg reconstructor_pcg%kill simple_reconstructor_pcg reconstructor_pcg%kill
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_window_sphere simple_reconstructor_pcg reconstructor_pcg%set_window_sphere
-mlxf_toy_reconstructor_pcg reconstructor_pcg%mask_mul simple_reconstructor_pcg reconstructor_pcg%mask_mul
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_lambda_relative simple_reconstructor_pcg reconstructor_pcg%set_lambda_relative
-mlxf_toy_reconstructor_pcg reconstructor_pcg%prep_particles simple_reconstructor_pcg reconstructor_pcg%prep_particles
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_sym simple_reconstructor_pcg reconstructor_pcg%set_sym
-mlxf_toy_reconstructor_pcg reconstructor_pcg%begin_accum simple_reconstructor_pcg reconstructor_pcg%begin_accum
-mlxf_toy_reconstructor_pcg reconstructor_pcg%accumulate_batch simple_reconstructor_pcg reconstructor_pcg%accumulate_batch
-mlxf_toy_reconstructor_pcg reconstructor_pcg%accumulate_walk simple_reconstructor_pcg reconstructor_pcg%accumulate_walk
-mlxf_toy_reconstructor_pcg reconstructor_pcg%get_raw_accum simple_reconstructor_pcg reconstructor_pcg%get_raw_accum
-mlxf_toy_reconstructor_pcg reconstructor_pcg%end_accum simple_reconstructor_pcg reconstructor_pcg%end_accum
-mlxf_toy_reconstructor_pcg reconstructor_pcg%apply_normal simple_reconstructor_pcg reconstructor_pcg%apply_normal
-mlxf_toy_reconstructor_pcg reconstructor_pcg%apply_normal_kernel simple_reconstructor_pcg reconstructor_pcg%apply_normal_kernel
-mlxf_toy_reconstructor_pcg reconstructor_pcg%apply_precond simple_reconstructor_pcg reconstructor_pcg%apply_precond
-mlxf_toy_reconstructor_pcg reconstructor_pcg%dot_real_volume simple_reconstructor_pcg reconstructor_pcg%dot_real_volume
-mlxf_toy_reconstructor_pcg reconstructor_pcg%solve_accum simple_reconstructor_pcg reconstructor_pcg%solve_accum
-mlxf_toy_reconstructor_pcg reconstructor_pcg%get_effective_lambda simple_reconstructor_pcg reconstructor_pcg%get_effective_lambda
-mlxf_toy_reconstructor_pcg reconstructor_pcg%get_solve_support simple_reconstructor_pcg reconstructor_pcg%get_solve_support
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_raw_accum addition stands for the master's reduction of the parts' raw files into its accumulators (packed, the h >= 0 half); the inverse of a fold of what get_raw_accum hands out
-mlxf_toy_reconstructor_pcg reconstructor_pcg%copy_spectra addition hands over the kernel's and the preconditioner's spectra, which the testers hold to the oracle; SIMPLE keeps them private
-mlxf_toy_reconstructor_pcg reconstructor_pcg%copy_volumes addition hands over the right-hand side and the envelopes, which the testers hold to the oracle; SIMPLE keeps them private
-mlxf_toy_reconstructor_pcg reconstructor_pcg%message addition inquiry: the reason of the last refusal; a mirrored procedure has no status argument and SIMPLE stops where the toy refuses
-mlxf_toy_reconstructor_pcg reconstructor_pcg%stage_seconds addition inquiry: the seconds of the finalisation and the solve by stage, the benchmark's columns (SIMPLE's PCG_ASSEMBLE_BENCH phases)
-mlxf_toy_reconstructor_pcg reconstructor_pcg%host_waits addition inquiry: the host's waits for the device, the seam's count
-mlxf_toy_reconstructor_pcg reconstructor_pcg%set_profile addition the profile of end_accum in its parts on or off, for the workflow benchmark's profile=parts pass; off, end_accum runs as without it
-mlxf_toy_reconstructor_pcg reconstructor_pcg%profile_seconds addition inquiry: end_accum's parts and their seconds since set_profile
-mlxf_toy_reconstructor_pcg reconstructor_pcg%get_pcg_operator addition hands the operator the engine solves with to a caller that works on device vectors (a tester, a benchmark), as the opaque class(device_work); SIMPLE's adapter is private and its operator's procedures are host procedures
+# takes the orientations as the toy's ori records and the weights, without use_ctf and inv_sig2. The noise spectrum's
+# absence is production's own at that commit: it passes the accumulation no inv_sig2, so its shell weights are one,
+# as the toy's are. The weight multiplies each value once where SIMPLE splits its square root over the two factors;
+# no raw-accumulator files and no get_plane_value_seconds; set_sym takes the toy's sym record. accumulate_walk is
+# public, where SIMPLE's is private, so that the tester forces ranges and chunks as SIMPLE's tester submodule does.
+# The walk's helpers keep SIMPLE's names as private procedures of the submodule, their dummies above five carried in
+# records (the chunk's records, a window's deposit, a range as [index, lo, hi]). The open accumulators are folded
+# into end_accum's raw ones (rows h = 0 to lims3(1, 2), fold_half_accum's read) when end_accum starts; get_raw_accum
+# refuses with a message where SIMPLE stops (no accumulators open), and self is intent(inout) for that message.
+mlxf_toy_reconstructor reconstructor simple_reconstructor reconstructor
+mlxf_toy_reconstructor reconstructor%new simple_reconstructor reconstructor%new
+mlxf_toy_reconstructor reconstructor%kill simple_reconstructor reconstructor%kill
+mlxf_toy_reconstructor reconstructor%set_window_sphere simple_reconstructor reconstructor%set_window_sphere
+mlxf_toy_reconstructor reconstructor%mask_mul simple_reconstructor reconstructor%mask_mul
+mlxf_toy_reconstructor reconstructor%set_lambda_relative simple_reconstructor reconstructor%set_lambda_relative
+mlxf_toy_reconstructor reconstructor%prep_particles simple_reconstructor reconstructor%prep_particles
+mlxf_toy_reconstructor reconstructor%set_sym simple_reconstructor reconstructor%set_sym
+mlxf_toy_reconstructor reconstructor%begin_accum simple_reconstructor reconstructor%begin_accum
+mlxf_toy_reconstructor reconstructor%accumulate_batch simple_reconstructor reconstructor%accumulate_batch
+mlxf_toy_reconstructor reconstructor%accumulate_walk simple_reconstructor reconstructor%accumulate_walk
+mlxf_toy_reconstructor reconstructor%get_raw_accum simple_reconstructor reconstructor%get_raw_accum
+mlxf_toy_reconstructor reconstructor%end_accum simple_reconstructor reconstructor%end_accum
+mlxf_toy_reconstructor reconstructor%apply_normal simple_reconstructor reconstructor%apply_normal
+mlxf_toy_reconstructor reconstructor%apply_normal_kernel simple_reconstructor reconstructor%apply_normal_kernel
+mlxf_toy_reconstructor reconstructor%apply_precond simple_reconstructor reconstructor%apply_precond
+mlxf_toy_reconstructor reconstructor%dot_real_volume simple_reconstructor reconstructor%dot_real_volume
+mlxf_toy_reconstructor reconstructor%solve_accum simple_reconstructor reconstructor%solve_accum
+mlxf_toy_reconstructor reconstructor%get_effective_lambda simple_reconstructor reconstructor%get_effective_lambda
+mlxf_toy_reconstructor reconstructor%get_solve_support simple_reconstructor reconstructor%get_solve_support
+mlxf_toy_reconstructor reconstructor%set_raw_accum addition stands for the master's reduction of the parts' raw files into its accumulators (packed, the h >= 0 half); the inverse of a fold of what get_raw_accum hands out
+mlxf_toy_reconstructor reconstructor%copy_spectra addition hands over the kernel's and the preconditioner's spectra, which the testers hold to the oracle; SIMPLE keeps them private
+mlxf_toy_reconstructor reconstructor%copy_volumes addition hands over the right-hand side and the envelopes, which the testers hold to the oracle; SIMPLE keeps them private
+mlxf_toy_reconstructor reconstructor%message addition inquiry: the reason of the last refusal; a mirrored procedure has no status argument and SIMPLE stops where the toy refuses
+mlxf_toy_reconstructor reconstructor%stage_seconds addition inquiry: the seconds of the finalisation and the solve by stage, the benchmark's columns (SIMPLE's PCG_ASSEMBLE_BENCH phases)
+mlxf_toy_reconstructor reconstructor%host_waits addition inquiry: the host's waits for the device, the seam's count
+mlxf_toy_reconstructor reconstructor%set_profile addition the profile of end_accum in its parts on or off, for the workflow benchmark's profile=parts pass; off, end_accum runs as without it
+mlxf_toy_reconstructor reconstructor%profile_seconds addition inquiry: end_accum's parts and their seconds since set_profile
+mlxf_toy_reconstructor reconstructor%get_pcg_operator addition hands the operator the engine solves with to a caller that works on device vectors (a tester, a benchmark), as the opaque class(device_work); SIMPLE's adapter is private and its operator's procedures are host procedures
 
 # ---- the PCG engine (src/main/opt/simple_pcg_solver.f90) ----
 # Two halves of one miniature: the host module mlxf_toy_pcg_solver is SIMPLE's engine on host vectors (the abstract
@@ -361,33 +380,33 @@ mlxf_toy_pcg_solver_mlx pcg_operator%kill addition the operator extends device_w
 mlxf_toy_pcg_solver_mlx pcg_solve simple_pcg_solver pcg_solve
 
 # ---- the reconstruction's device state: everything here is the toy's own (the seam) ----
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace addition the one type that holds MLX handles of the reconstruction: spectra, envelopes, mask, right-hand side, and the raw accumulators until end_accum; it extends device_work
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%new addition the state of a native box on the padded lattice
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%kill addition releases every handle
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_envelopes addition uploads the envelope and its reciprocal
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_mask addition uploads or clears the hard support
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_raw_accum addition uploads the raw packed accumulators
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%density_view addition a read-only view of the raw density for the host's shell statistics
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%fold_rhs addition the unscaled inverse transform of the numerator, centred and cropped
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_rhs addition keeps the right-hand side
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%build_precond addition the preconditioner's spectrum from the density and the host's shell thresholds
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%build_kernel addition the kernel spectrum from the density with the deposition envelope divided out
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%scale_kernel addition the kernel's calibration
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%finish addition the finalisation's one wait; releases the raw accumulators
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%eval_part addition under the profile only: the right-hand side or the preconditioner evaluated apart from the finalisation's wait
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%kernel_product addition the padded kernel product with its crop
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%precond_product addition the preconditioner's product
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%mask_mul addition the hard support on a device volume
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%deapod_mul addition the reciprocal envelope on a device volume
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_ridge addition the ridge as the device applies it
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%add_ridge addition hp + lambda p on the device
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%line_dots addition the device half of the inner product: one partial sum per line
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%rhs addition the right-hand side for the engine
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%copy_spectra addition host copies of the spectra
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%copy_rhs addition a host copy of the right-hand side
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%is_final addition inquiry: the spectra and the right-hand side are made
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%set_message addition records a refusal
-mlxf_toy_reconstructor_pcg_workspace reconstructor_pcg_workspace%message addition inquiry: the reason of the last refusal
+mlxf_toy_reconstructor_workspace reconstructor_workspace addition the one type that holds MLX handles of the reconstruction: spectra, envelopes, mask, right-hand side, and the raw accumulators until end_accum; it extends device_work
+mlxf_toy_reconstructor_workspace reconstructor_workspace%new addition the state of a native box on the padded lattice
+mlxf_toy_reconstructor_workspace reconstructor_workspace%kill addition releases every handle
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_envelopes addition uploads the envelope and its reciprocal
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_mask addition uploads or clears the hard support
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_raw_accum addition uploads the raw packed accumulators
+mlxf_toy_reconstructor_workspace reconstructor_workspace%density_view addition a read-only view of the raw density for the host's shell statistics
+mlxf_toy_reconstructor_workspace reconstructor_workspace%fold_rhs addition the unscaled inverse transform of the numerator, centred and cropped
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_rhs addition keeps the right-hand side
+mlxf_toy_reconstructor_workspace reconstructor_workspace%build_precond addition the preconditioner's spectrum from the density and the host's shell thresholds
+mlxf_toy_reconstructor_workspace reconstructor_workspace%build_kernel addition the kernel spectrum from the density with the deposition envelope divided out
+mlxf_toy_reconstructor_workspace reconstructor_workspace%scale_kernel addition the kernel's calibration
+mlxf_toy_reconstructor_workspace reconstructor_workspace%finish addition the finalisation's one wait; releases the raw accumulators
+mlxf_toy_reconstructor_workspace reconstructor_workspace%eval_part addition under the profile only: the right-hand side or the preconditioner evaluated apart from the finalisation's wait
+mlxf_toy_reconstructor_workspace reconstructor_workspace%kernel_product addition the padded kernel product with its crop
+mlxf_toy_reconstructor_workspace reconstructor_workspace%precond_product addition the preconditioner's product
+mlxf_toy_reconstructor_workspace reconstructor_workspace%mask_mul addition the hard support on a device volume
+mlxf_toy_reconstructor_workspace reconstructor_workspace%deapod_mul addition the reciprocal envelope on a device volume
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_ridge addition the ridge as the device applies it
+mlxf_toy_reconstructor_workspace reconstructor_workspace%add_ridge addition hp + lambda p on the device
+mlxf_toy_reconstructor_workspace reconstructor_workspace%line_dots addition the device half of the inner product: one partial sum per line
+mlxf_toy_reconstructor_workspace reconstructor_workspace%rhs addition the right-hand side for the engine
+mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_spectra addition host copies of the spectra
+mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_rhs addition a host copy of the right-hand side
+mlxf_toy_reconstructor_workspace reconstructor_workspace%is_final addition inquiry: the spectra and the right-hand side are made
+mlxf_toy_reconstructor_workspace reconstructor_workspace%set_message addition records a refusal
+mlxf_toy_reconstructor_workspace reconstructor_workspace%message addition inquiry: the reason of the last refusal
 
 # ---- the Cartesian calculator (src/main/cftc/simple_cartft_calc.f90) ----
 # pose_normal_terms was read at the header's commit. The correlation is its residual form: 1 - cc is half the
@@ -489,7 +508,12 @@ mlxf_toy_polarft_cont_calc polarft_cont_calc%message addition the refusal of new
 # minimize_joint's end of a solve was read at the header's commit: a solution at or within JOINT_BOUND_TOL of
 # the diameter from the disk's rim, or beyond it, is valid and not an improvement (shift_pinned_at_disk, a private
 # function of the module under SIMPLE's name and dummy list), so that the seed returns, as for a box bound. SIMPLE
-# counts these demotions among its profile counters (get_disk_rejects); the toy keeps no profile counters.
+# counts these demotions among its profile counters (get_disk_rejects); the toy keeps no profile counters. The
+# joint solve's box (read at the header's commit) is the seed cell two cells either side, or the seed's rotation
+# alone where the angular domain of the limits is collapsed (a request for the shifts alone). set_limits takes
+# lims(:,:). The set-ups' dummy lists differ: the calculators stand for SIMPLE's builder, view's adds the polar
+# sections' calculator (cont), and none takes SIMPLE's lims_init, coarse_init or solver (the toy has one solver,
+# its bounded lm, and starts from the caller's point).
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad simple_pftc_shsrch_grad pftc_shsrch_grad
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_fixed simple_pftc_shsrch_grad pftc_shsrch_grad%new_fixed
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_joint simple_pftc_shsrch_grad pftc_shsrch_grad%new_joint
@@ -541,62 +565,6 @@ mlxf_toy_cartft_workspace_fused polar_cut_spec addition the kernel of the polar 
 mlxf_toy_cartft_workspace_fused cartft_fused_spec addition the fused kernel of one launch: its Metal source, inputs, outputs, grid and threadgroup
 mlxf_toy_cartft_workspace_fused cartft_fused_evaluate addition one launch of the fused kernel and the copy of its partials
 
-# ---- the gridding reconstructor (src/main/volume/simple_reconstructor.f90) and its driver ----
-# insert_planes_batch and insert_planes_slabs were read at the header's commit: the entry has SIMPLE's dummy list
-# (the weights in ws, nslabs and axis reported, 0 where the per-plane loop ran) and SIMPLE's slab rule under its
-# constants (REC_SLABS_PER_THR, REC_SLAB_MAX_LOAD, REC_SLAB_MIN_THR in mlxf_test_defs). What stays the toy's: every
-# a b + c pinned to one rounding with ieee_fma and the toy's own window polynomial (the device's pull reproduces the
-# host route's bits on them), the team from self%nthr with num_threads where SIMPLE reads omp_get_max_threads, a
-# refusal with a message where SIMPLE stops, and the toy's sym and ori records (type, intent(in)). The worker
-# insert_planes_slabs is public, where SIMPLE's is private, so that the tester forces axes and layouts through it as
-# SIMPLE's tester does through its submodule; SIMPLE's arguments axis and slab_lo are one record, slab_layout, and
-# its rotations rmats(:,:,isym,irec) are the particle's matrix times the operator in double precision rounded once.
-# SIMPLE's plane_batch (extra poses, the pool of re-shifted planes) is not mirrored: update_state_half_rec keeps its
-# trimmed dummy list (no fplanes, weights, extra or shift_scale: the planes are the builder's, the weights the
-# orientations', and the toy inserts committed poses only) and calls insert_planes_batch with the batch directly.
-mlxf_toy_reconstructor reconstructor simple_reconstructor reconstructor
-mlxf_toy_reconstructor reconstructor%new_accumulator simple_reconstructor reconstructor%new_accumulator
-mlxf_toy_reconstructor reconstructor%reset_exp simple_reconstructor reconstructor%reset_exp
-mlxf_toy_reconstructor reconstructor%insert_plane_oversamp simple_reconstructor reconstructor%insert_plane_oversamp
-mlxf_toy_reconstructor reconstructor%compress_exp simple_reconstructor reconstructor%compress_exp
-mlxf_toy_reconstructor reconstructor%sampl_dens_correct simple_reconstructor reconstructor%sampl_dens_correct
-mlxf_toy_reconstructor reconstructor%dealloc_exp simple_reconstructor reconstructor%dealloc_exp
-mlxf_toy_reconstructor reconstructor%kill simple_reconstructor reconstructor%kill
-mlxf_toy_reconstructor reconstructor%insert_planes_batch simple_reconstructor reconstructor%insert_planes_batch
-mlxf_toy_reconstructor reconstructor%insert_planes_slabs simple_reconstructor reconstructor%insert_planes_slabs
-mlxf_toy_reconstructor reconstructor%get_cmat_rho addition the stored half's numerator and density to the host, in the place of write_raw_accum (one copy on the device)
-mlxf_toy_reconstructor reconstructor%get_exp addition inquiry: the expanded accumulators to the host for the tests (SIMPLE's are public members)
-mlxf_toy_reconstructor reconstructor%message addition inquiry: the reason of the last refusal
-mlxf_toy_reconstructor reconstructor%host_waits addition inquiry: the host's waits for the device, the seam's count
-mlxf_toy_reconstructor reconstructor%set_insert_form addition the device's form of the insertion (graph, pull, null; by default the pull on the GPU), for the tests and the benchmark; SIMPLE has one insertion
-mlxf_toy_reconstructor reconstructor%stage_seconds addition inquiry: the seconds of the driver's stages, the benchmark's splits
-mlxf_toy_reconstructor reconstructor%kernels_made addition inquiry: the device's kernel objects made since new_accumulator (the benchmark's count of decisions 28 and 29)
-# the driver's module is mlxf_toy_matcher_3drec in lowercase: the off-state build reads the seam ledger's stems so
-mlxf_toy_matcher_3drec calc_3Drec simple_matcher_3Drec calc_3Drec
-mlxf_toy_matcher_3drec init_state_half_rec simple_matcher_3Drec init_state_half_rec
-mlxf_toy_matcher_3drec update_state_half_rec simple_matcher_3Drec update_state_half_rec
-mlxf_toy_matcher_3drec write_state_half_partial simple_matcher_3Drec write_state_half_partial
-mlxf_toy_matcher_3drec kill_state_half_rec simple_matcher_3Drec kill_state_half_rec
-
-# ---- its device state: everything here is the toy's own (the seam) ----
-mlxf_toy_reconstructor_workspace reconstructor_workspace addition the one type that holds the MLX handles of one half: the expanded grids, the maps of the disc and the stored half, the packed result
-mlxf_toy_reconstructor_workspace reconstructor_workspace%new addition zero grids and the host-made maps of a box
-mlxf_toy_reconstructor_workspace reconstructor_workspace%kill addition releases every handle
-mlxf_toy_reconstructor_workspace reconstructor_workspace%reset addition the grids zeroed
-mlxf_toy_reconstructor_workspace reconstructor_workspace%wait addition the host's one wait for the batch in flight
-mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_exp addition the expanded grids to the host
-mlxf_toy_reconstructor_workspace reconstructor_workspace%copy_packed addition the stored half to the host
-mlxf_toy_reconstructor_workspace reconstructor_workspace%message addition inquiry: the reason of the last refusal
-mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_graph addition the graph form of a batch's insertion (library operations and scatter-add)
-mlxf_toy_reconstructor_workspace reconstructor_workspace%compress addition the stored half from the grids on the device
-mlxf_toy_reconstructor_workspace reconstructor_workspace%correct addition the stored half's density correction on the device
-mlxf_toy_reconstructor_workspace reconstructor_workspace%set_form addition the form of the insertion and the pull's threadgroup; the pull's kernel object made once (the pre-pass's at its first batch)
-mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_pull addition the pull: a stencil pre-pass, then one thread per voxel adds a batch in SIMPLE's order, each voxel written once
-mlxf_toy_reconstructor_workspace reconstructor_workspace%insert_null addition the null insertion: the batch uploaded, the grids unchanged (the variants' ceiling)
-mlxf_toy_reconstructor_workspace pull_spec addition the pull's kernel spec of a box and a tile, public because the CUDA sources' records (kernel_sources) compile it
-mlxf_toy_reconstructor_workspace prepass_spec addition the stencil pre-pass's kernel spec of a box and a capacity, public for the CUDA sources' records
-mlxf_toy_reconstructor_workspace pull_kernels_build addition inquiry: whether MLX builds the pull's and the pre-pass's kernels (it has their backend's sources), which the testers and the benchmark ask before they pick the pull
-
 # ---- the connected chain's driver (no class of SIMPLE: refine3D's iteration over the classes, across its parts) ----
 mlxf_toy_hybrid_cycle hybrid_cycle addition the connected chain of an iteration on the toys' classes (reference preparation, matching, pose, the PCG toy's host insertion, the PCG), which SIMPLE runs as refine3D's iteration across distributed parts and the master's assembly; one process holds it here
 mlxf_toy_hybrid_cycle hybrid_cycle%new addition the calculators of a setting on a fixture, made once, the host's transforms planned
@@ -605,7 +573,7 @@ mlxf_toy_hybrid_cycle hybrid_cycle%set_maps addition a pass's start: the half ma
 mlxf_toy_hybrid_cycle hybrid_cycle%prep_refs addition the stage of reference preparation: per half SIMPLE's reprojection (new, set_rmat, pad_fft, expand_cmat, vol_pad2ref_pfts_opt), then memoize_refs
 mlxf_toy_hybrid_cycle hybrid_cycle%match addition the stage of matching: the particles set and memoized, eul_prob_tab's dense fill, each particle's best drawn pair, the pose's start from it
 mlxf_toy_hybrid_cycle hybrid_cycle%refine addition the stage of pose refinement: cartft_pose_opt%refine_pose_batch on the current maps from the matching's starts
-mlxf_toy_hybrid_cycle hybrid_cycle%insert addition the stage of insertion: the planes of the refined poses through reconstructor_pcg%accumulate_batch, per half
+mlxf_toy_hybrid_cycle hybrid_cycle%insert addition the stage of insertion: the planes of the refined poses through reconstructor%accumulate_batch, per half
 mlxf_toy_hybrid_cycle hybrid_cycle%reconstruct addition the stage of the PCG: end_accum and solve_accum per half, the maps the next iteration's
 mlxf_toy_hybrid_cycle hybrid_cycle%iterate addition one connected iteration: the five stages in order
 mlxf_toy_hybrid_cycle hybrid_cycle%message addition the first refusal of a stage

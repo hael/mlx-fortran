@@ -123,7 +123,7 @@ Fortran intrinsics the library extends keep their names; everything specific to 
 
 ## What the GPU adds
 
-Five workflows of the SIMPLE miniatures run as SIMPLE runs them, `nparts` processes of `nthr` threads, once on a
+Four workflows of the SIMPLE miniatures run as SIMPLE runs them, `nparts` processes of `nthr` threads, once on a
 CPU route (plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by the same
 processes. The number is CPU time over GPU time for a whole pass at box 160:
 
@@ -133,11 +133,11 @@ processes. The number is CPU time over GPU time for a whole pass at box 160:
 | `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
 | `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
 | `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-| `insert`: particle planes into the Fourier volume | 0.67 | 0.83 | 1.16 |
 
 The CPU route is the miniature's, not SIMPLE, and each column is one machine against its own cores, not one
-machine against another. Where the GPU does not win is recorded too: the insertion gains nothing on a shared Mac
-GPU, and in the polar continuous solves the host is faster on the M5 Ultra except for the view solve at box 160
+machine against another. Where the GPU does not win is recorded too: the insertion of particle planes into the
+Fourier volume gained nothing on a shared Mac GPU (0.83 on the M5 Ultra; that workflow left with SIMPLE's gridding
+reconstructor, [page 7](doc/algorithms/07_projection_and_insertion.md)), and in the polar continuous solves the host is faster on the M5 Ultra except for the view solve at box 160
 ([page 14](doc/algorithms/14_polar_continuous_solve.md)). Records: [M2 Ultra](benchmarks/M2_Nov30_26.md),
 [M5 Ultra](benchmarks/M5_Nov29_26.md), [RTX PRO 5000 Blackwell](benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md);
 [what the measurements mean](doc/algorithms/13_cpu_and_gpu.md), stage by stage.

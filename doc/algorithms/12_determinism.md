@@ -1,7 +1,7 @@
 # 12. Determinism and repeatability
 
-SIMPLE's CPU code gives the same result at any thread count: its insertion colours lines so that no two threads
-add to one voxel, and its reductions run in a fixed order. A GPU port that gives different bits on every run
+SIMPLE's CPU code gives the same result at any thread count: its reconstruction's accumulation gives each thread
+its own range of the lattice and keeps one order of additions, and its reductions run in a fixed order. A GPU port that gives different bits on every run
 would make every later comparison (a regression test, a change of tile size, a second machine) a statistical
 question. This page says what the reference implementations promise bit for bit, how they obtain it, and
 where they do not.
@@ -47,10 +47,8 @@ kept.
 | Polar reference lists | listed entries equal the dense entries in any list, block and team on the host and on the CPU device (on Apple's CPU); repeats, slots, teams and invocations on the GPU for a fixed list, order and tile plan |
 | Projection | repeats and invocations, for every form and route; different tile shapes of one form give the same bits |
 | Pose refinement | a particle alone against its batch; one thread against a team of four; two evaluations; two invocations; both forms |
-| PCG reconstruction | passes and invocations, maps and residual histories, at N = 160 and 256; on the host route, a team of 4 threads against 1 (the inner product's line sums are added in line order) |
-| PCG accumulation, the host route | the batch walk, each thread owning a range of layers for a whole chunk of the batch, against the per-particle loop word for word at teams of 1, 2, 4 and 16, at forced ranges and chunks, through the rule's choice and over two calls; the batch in reverse as the control that differs |
-| Insertion, the pull | repeats from fresh objects, invocations, batch splits of 500, 250 and 1 plane copies, and tile shapes of 8 × 8 × 8, 4 × 8 × 8 and 4 × 4 × 4: one checksum at n = 160; and the host route's bits, SIMPLE's order of summation, at n = 16 and 160, also against the host route's batch inserted by slabs (a team of 4, 7 slabs, at n = 16) |
-| Insertion, the host route | a team of 4 threads against 1; a batch inserted by slabs with teams of 1, 2, 3, 4, 10 and 30 threads against the planes inserted one by one by one thread, the slabs forced on both indices and on unequal layouts, near-top views, side views and batches the slab rule cannot balance, with the batch in reverse order as the control that differs; the build without MLX writes the same table byte for byte |
+| PCG reconstruction | passes and invocations, maps and residual histories, at N = 160 and 256; on the host route, the map of five iterations at teams of 1, 4 and 10 threads (the inner product's line sums are added in line order, the density's shell sums layer by layer in one order) |
+| PCG accumulation, the host route | the batch walk, each thread owning a range of layers for a whole chunk of the batch, against a serial reference written after SIMPLE's own, word for word, at teams of 1, 2, 4 and 16 (and 30 and 8 by name), on six forced range layouts with chunks of 1, 3, 7 and all particles, through the rule's choice, a particle at a time and over two calls; the batch in reverse as the control that differs |
 
 ## Where bits move, and what is promised instead
 
@@ -65,19 +63,20 @@ CPU-only Linux build 96 bit-identity checks of the neighbourhood suite failed wh
 passed. The test executable therefore asks for bit identity on the CPU device only where it is built on Apple, and
 holds other builds to the frozen tolerances.
 
-**Atomic additions are not repeatable.** The insertion probe deposits 2.84e8 atomic float32 additions; two runs
-differ by at most 2.4e-6, and their bits differ in 49 % of the voxels with seeded orientations (1.8 % with one
-orientation). The values are accurate (one million atomic additions sum within 3.5e-6 of the exact value); the order
-is not fixed. MLX's own `mlx_scatter_add` behaves the same way on the GPU and not on the CPU device: on the CPU three
-runs and two invocations gave one checksum (at n = 16 with 64 planes and at n = 160 with 500), while on the GPU 2,529
-to 2,569 of 6,174 voxels (n = 16) and, at n = 160, 1,158,499 to 1,163,270 of 2,341,350 in the probe and 1,172,303
-to 1,172,677 through the insertion's graph form differed between runs, every checksum different. The documentation does not say so; the question is recorded for the MLX team. So the insertion's
-graph form, built on `mlx_scatter_add`, is the CPU device's route and only a test reference on the GPU.
+**Atomic additions are not repeatable.** An insertion probe, built for the gridding reconstructor's miniature that
+has since left with SIMPLE's gridding reconstructor ([page 7](07_projection_and_insertion.md)), deposited 2.84e8
+atomic float32 additions; two runs differed by at most 2.4e-6, and their bits differed in 49 % of the voxels with
+seeded orientations (1.8 % with one orientation). The values are accurate (one million atomic additions sum within
+3.5e-6 of the exact value); the order is not fixed. MLX's own `mlx_scatter_add` behaves the same way on the GPU and
+not on the CPU device: on the CPU three runs and two invocations gave one checksum (at n = 16 with 64 planes and at
+n = 160 with 500), while on the GPU 2,529 to 2,569 of 6,174 voxels (n = 16) and, at n = 160, 1,158,499 to 1,163,270
+of 2,341,350 in the probe and 1,172,303 to 1,172,677 through the insertion's graph form differed between runs,
+every checksum different. The documentation does not say so; the question is recorded for the MLX team. A form
+built on `mlx_scatter_add` is therefore a CPU device's route, or a test reference, on the GPU.
 
-The insertion's GPU form is therefore the pull ([page 7](07_projection_and_insertion.md)): each voxel is written by one
-thread, which adds its terms in SIMPLE's fixed order (symmetry copy, colour of the h line, k ascending), every term
-formed with pinned roundings. It is bit for bit repeatable, independent of how the planes are batched and of the tile
-shape, equal to the CPU host route, and faster than the atomic kernel.
+The repeatable GPU form of that insertion was a pull: each voxel written by one thread, which added its terms in
+SIMPLE's fixed order, every term formed with pinned roundings. It was bit for bit repeatable, independent of how
+the planes were batched and of the tile shape, equal to the CPU route, and faster than the atomic kernel.
 
 **An undocumented order is not relied on.** MLX 0.32.4's `argpartition` resolved every planted tie to the lower
 index, but MLX does not document that its partition and sort are stable, so a selection built on it repairs

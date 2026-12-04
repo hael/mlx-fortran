@@ -52,7 +52,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 usage() { sed -n '2,16p' "$0" >&2; exit 2; }
 refuse() { echo "run_workflow: refused: $1" >&2; exit 2; }
 # the workflows `all` runs, in the order of the table
-ALL_WORKFLOWS="insert match reproject pose pcg shift joint view hybrid"
+ALL_WORKFLOWS="match reproject pose pcg shift joint view hybrid"
 # the workflows that one process runs with nparts x nthr threads (hybrid's chain; its parts' phase is nparts processes)
 ONE_PROCESS="pcg hybrid"
 # the workflows whose CPU route transforms a padded cube (they take plan=)

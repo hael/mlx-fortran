@@ -169,9 +169,9 @@ SIMPLE uses an OpenMP SIMD reduction inside each block. The difference is
 recorded in the mirror ledger.
 
 When ordering is part of the contract, check it independently of timing. The
-gridding pull reproduces the host insertion's bytes, and the host batch
-insertion preserves the plane-by-plane sum at every supported team size.
-The PCG assembly's two host traversals preserve the accumulator bytes as well.
+PCG reconstruction's batch walk gives the bytes of a serial reference written
+after SIMPLE's own at every supported team size and range layout, and the
+density's shell sums are added in one order whatever the team.
 A pose or continuous solve must preserve its result across the batch and team
 settings covered by its repeatability tests. Consult the algorithms pages
 and each toy's tester for its fixtures and bounds.

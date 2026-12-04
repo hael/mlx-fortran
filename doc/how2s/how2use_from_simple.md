@@ -108,9 +108,9 @@ mirrored host procedure gained. `scripts/toy_seam.txt` and `scripts/toy_mirror.t
 | `mlxf_toy_projector.f90`, `mlxf_toy_projector_pft_batch.f90` | host | `src/main/image/simple_projector.f90`, `simple_projector_pft_batch.f90` |
 | `mlxf_toy_projector_mlx.f90`, `mlxf_toy_projector_pft_batch_mlx.f90` | glue | new submodules beside those two |
 | `mlxf_toy_projector_workspace.f90` | device | a new module: the padded transform, the expanded cube, the gather's kernels, the bank handed to the calculator |
-| `mlxf_toy_reconstructor_pcg.f90` | host | `src/main/volume/simple_reconstructor_pcg.f90` (with the members of `simple_pcg_lattice.f90` it reads) |
-| `mlxf_toy_reconstructor_pcg_mlx.f90` | glue | a new submodule beside it: the device forms of the operator, the adapter, the transfers |
-| `mlxf_toy_reconstructor_pcg_workspace.f90` | device | a new module: the spectra, envelopes, mask and right-hand side |
+| `mlxf_toy_reconstructor.f90` | host | `src/main/volume/simple_reconstructor.f90` (with the members of `simple_rec_lattice.f90` it reads) |
+| `mlxf_toy_reconstructor_mlx.f90` | glue | a new submodule beside it: the device forms of the operator, the adapter, the transfers |
+| `mlxf_toy_reconstructor_workspace.f90` | device | a new module: the spectra, envelopes, mask and right-hand side |
 | `mlxf_toy_pcg_solver.f90` | host | `src/main/opt/simple_pcg_solver.f90`, for the record `pcg_solver_outcome` (SIMPLE's host engine is not modelled) |
 | `mlxf_toy_pcg_solver_mlx.f90` | device | a new module beside it: `pcg_operator` and `pcg_solve` on device vectors |
 
@@ -130,12 +130,12 @@ the toy has no host route the other branch is a refusal.
 | `projector%get_cmat`, `%pad_fft`, `%expand_cmat`, `%is_expanded`, `%kill_expanded` | a guarded call each |
 | `projector%kill` | `kill` on `ws` before the deallocation |
 | `fproject_polar_batch_opt` | a guarded call that projects on the device and copies the bank to `pfts_refs` |
-| `reconstructor_pcg%new` | the backend (an optional `params`); a guarded call that makes the device state and sends the envelopes; a refusal on the host backend |
-| `reconstructor_pcg%set_window_sphere` | a guarded call that sends or clears the hard support |
-| `reconstructor_pcg%end_accum` | two guarded calls: the right-hand side with a view of the raw density for the host's statistics, and the finalisation's wait; its private steps `update_lambda_from_density`, `finalize_density_accum`, `finalize_khat` and `calibrate_kernel` one each |
-| `reconstructor_pcg%mask_mul`, `%apply_normal`, `%apply_normal_kernel`, `%apply_precond`, `%dot_real_volume` | SIMPLE's host arrays kept; a guarded call each, whose glue sends the volume, applies the device form and brings the result back (in an integration these keep their host bodies, and the solve alone crosses) |
-| `reconstructor_pcg%solve_accum` | a guarded call: the start sent, the device engine run through the glue's adapter, the solution brought back unless the solve is given up; the window at the start and at the exit stays host code |
-| `reconstructor_pcg%kill` | `kill` on `ws` before the deallocation |
+| `reconstructor%new` | the backend (an optional `params`); a guarded call that makes the device state and sends the envelopes; a refusal on the host backend |
+| `reconstructor%set_window_sphere` | a guarded call that sends or clears the hard support |
+| `reconstructor%end_accum` | two guarded calls: the right-hand side with a view of the raw density for the host's statistics, and the finalisation's wait; its private steps `update_lambda_from_density`, `finalize_density_accum`, `finalize_khat` and `calibrate_kernel` one each |
+| `reconstructor%mask_mul`, `%apply_normal`, `%apply_normal_kernel`, `%apply_precond`, `%dot_real_volume` | SIMPLE's host arrays kept; a guarded call each, whose glue sends the volume, applies the device form and brings the result back (in an integration these keep their host bodies, and the solve alone crosses) |
+| `reconstructor%solve_accum` | a guarded call: the start sent, the device engine run through the glue's adapter, the solution brought back unless the solve is given up; the window at the start and at the exit stays host code |
+| `reconstructor%kill` | `kill` on `ws` before the deallocation |
 
 The build without MLX is `test/offstate/` (`scripts/check_toy_offstate.sh`): the same host and glue files without
 `USE_MLX` and without the library.

@@ -1,1096 +1,1283 @@
-!@descr: tests of the toy gridding reconstructor and its driver calc_3Drec against the gridding oracle, per form and device
-! Sub-suites: reconstructor (the oracle's three planes at n = 8, a fixture of exact ties, the stored half and the
-! correction on the oracle's accumulators, the adjoint identity at n = 8), reconstructor_n16 (64 seeded planes with
-! weights, both halves and a twofold axis, in several batches; the driver; the adjoint at n = 16),
-! reconstructor_host (the host route: the same gates, its team, its table) and oracle_gridding (the oracle's 13
-! checks). Errors: a voxel's |toy - reference| over the sum of the |terms| of its deposits (the numerator) or over the
-! reference (the density), the largest over the voxels with terms; the gates are POLAR_ROW_FACTOR times the errors
-! frozen on seed 1 (REC_INS_TOLERANCES), and an unfrozen row runs seed 1 only.
+!@descr: tests of the toy reconstructor: the operator, preconditioner, kernel and right-hand side against the host oracle
+! SIMPLE's assembly (new, set_window_sphere, set_lambda_relative, set_raw_accum, end_accum) on the full-coverage
+! fixture of mlxf_oracle_recon_fixture, held to mlxf_oracle_recon_pcg in double precision, which is given the
+! accumulators the toy receives (rounded once to float32) widened. The small fixture (n = 8, 4 n planes) runs on
+! both devices against explicit matrices; the named-only one (n = 32) against the oracle's matrix-free products.
+! Each inexact gate has a tolerance in RECON_PCG_TOLERANCES: while it is not frozen, only seed 1 runs, against the
+! ceiling, and the errors printed are its calibration. The host backend (a fixture with l_host set) is held to the
+! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test. The host
+! backend's accumulation of the fixture's planes: a serial reference after SIMPLE's accumulate_fullrow held to the
+! oracle's lattice, the batch walk to its bytes word for word at every team and range layout, and an accumulated half
+! to the oracle's solve; through the entry, the gridding oracle's fixture planes take the full disc of the padded
+! lattice's plane, and (named-only) the walk hands over the reference's bytes at the connected chain's teams.
 module mlxf_toy_reconstructor_tester
-use, intrinsic :: iso_fortran_env,    only: real32, real64
-use mlxf,                             only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,                   only: POLAR_ROW_FACTOR, REC_INS_TOLERANCES, REC_RHO_FLOOR, REC_DATA_TINY, &
-                                            FIXTURE_COORD_FMA, FIXTURE_COORD_TWO, RH_BOX, RH_NPTCLS, REC_FORMS, &
-                                            REC_PULL_TILE, parameters, probe_case, fplane_type, ori, sym, builder, &
-                                            rec_partial, rec_ins_tolerance, slab_layout
-use mlxf_toy_reconstructor,           only: reconstructor
-use mlxf_toy_reconstructor_workspace, only: pull_kernels_build
-use mlxf_toy_matcher_3drec,           only: calc_3Drec
-use mlxf_reconstructor_host_fixture,  only: make_reconstructor_host_builder, make_slab_batch, &
-                                            write_reconstructor_host_table
-use mlxf_oracle_insert_fixture,       only: oracle_case, seeded_case, oracle_insert, symmetric_case, twofold_axis, &
-                                            pack_planes, case_subset, insert_reference, lattice_shape
-use mlxf_oracle_gridding,             only: oracle_grid_plane, oracle_grid_lattice, oracle_grid_correct, &
-                                            oracle_grid_selfcheck
-use mlxf_oracle_projection,           only: oracle_proj_matrix
-use mlxf_test_utils,                  only: assert_true, assert_int, test_devices, device_name, judge_error, &
-                                            family_seeds, bits_equal
-use mlxf_test_random,                 only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,                 only: nan_maxval
+use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                      only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_set_default_device, mlx_live_count, &
+                                     mlx_active_memory, mlx_synchronize
+use mlxf_test_defs,            only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
+                                     RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
+                                     RECON_PCG_TOLERANCES, FFTW_MISSING, KBWINSZ, PCG_KB_FAST_COEFFS, parameters, &
+                                     fplane_type, ori, sym, recon_fixture_plane
+use mlxf_test_fftw,            only: fftw_available
+use mlxf_toy_device_work,      only: device_work
+use mlxf_toy_reconstructor,    only: reconstructor
+use mlxf_oracle_recon_fixture, only: oracle_recon_fixture_accum, oracle_recon_fixture_plane, &
+                                     oracle_recon_fixture_nplanes
+use mlxf_oracle_recon_pcg,     only: oracle_recon_problem, oracle_recon_dense_matrices, &
+                                     oracle_recon_reference_spectrum, oracle_recon_lattice
+use mlxf_oracle_gridding,      only: oracle_grid_envelope, oracle_grid_reciprocal, oracle_grid_plane
+use mlxf_test_utils,           only: assert_true, device_name, test_devices, family_seeds, seeded_uniform, bits_equal
+use mlxf_test_reduce,          only: nan_maxval, nan_max
 implicit none
 private
+public :: run_all_reconstructor_tests, run_all_reconstructor_n32_tests, run_all_reconstructor_teams_tests
 
-public :: run_all_reconstructor_tests, run_all_reconstructor_n16_tests, run_all_reconstructor_host_tests
-public :: run_all_oracle_gridding_tests
+! the unit vectors of the explicit operator built before one evaluation; the lifecycle's cycles; the fixed vectors
+! of the named-only fixture
+integer, parameter :: NCOLS          = 64
+integer, parameter :: NCYCLES        = 100
+integer, parameter :: NVEC_N32       = 8
+! the gates of the operator, and those of the solve, in RECON_PCG_TOLERANCES
+integer, parameter :: NOP_GATES      = 9
+integer, parameter :: SOLVE_FIRST    = 10
+integer, parameter :: SOLVE_LAST     = 16
+! the second and third teams of the host backend's comparison of teams
+integer, parameter :: NTEAM          = 4
+integer, parameter :: NTEAM_WIDE     = 10
+! the accumulation: the gate's index in RECON_PCG_TOLERANCES, the boxes held to the oracle (the first the
+! calibration's), the box of the walk's checks, the teams of the walk's checks, the particle the batch is cut after
+integer, parameter :: ACC_GATE       = 17
+integer, parameter :: ACC_BOXES(3)   = [8, 16, 32]
+integer, parameter :: ACC_WALK_BOX   = 16
+integer, parameter :: ACC_TEAMS(4)   = [1, 2, 4, 16]
+integer, parameter :: ACC_CUT        = 7
+! the boxes of the entry's pixel count, and the connected chain's teams (one process of 30 threads and of 8)
+integer, parameter :: PIX_BOXES(2)   = [8, 16]
+integer, parameter :: CHAIN_TEAMS(2) = [30, 8]
 
-! the fixtures: the oracle's box, the seeded box and its planes, the planes of the adjoint at n = 8, the batch of
-! the several-batch insertion, the team of the host route's check
-integer,      parameter :: N8               = 8
-integer,      parameter :: N16              = 16
-integer,      parameter :: NP16             = 64
-integer,      parameter :: NP_ADJ8          = 12
-integer,      parameter :: BATCH16          = 7
-integer,      parameter :: NTEAM            = 4
-! the teams of the host route's batch insertion held to the plane-by-plane loop (the environment's thread limit
-! caps a team, not the slab rule's), the team of the reversed batch (the rule gives it slabs at n = 16), the planes
-! of a slab rule's batch
-integer,      parameter :: SLAB_TEAMS(6)    = [1, 2, 3, 4, 10, 30]
-integer,      parameter :: REVERSE_TEAM     = 4
-integer,      parameter :: NP_SLAB          = 8
-! the seed streams of the fixtures beside the planes': the adjoint's volume
-integer,      parameter :: ADJ_SEED         = 900
-! a density within this factor of a floor is counted, not judged
-real(real64), parameter :: FLOOR_MARGIN     = 1.e-3_real64
-! the oracle's floor under which a compressed voxel counts as nothing (SIMPLE's TINY)
-real(real64), parameter :: COMPRESS_FLOOR   = real(REC_DATA_TINY, real64)
-! the correction from single-precision inputs: a quotient's rounding and its inputs' (four float32 units)
-real(real64), parameter :: CORRECT_ROUNDING = 4._real64 * real(epsilon(1._real32), real64)
+! the serial reference's accumulators on the padded lattice's full range (the bounds lims3)
+type :: full_accum
+    complex(real32), allocatable :: b(:,:,:)
+    real(real32),    allocatable :: d(:,:,:)
+end type full_accum
 
-! what a run of the toy needs: its backend, the point group, the planes and orientations, the half inserted, the
-! batch size (0: one batch through the driver's entry), the host team
-type :: ins_setup
-    logical                        :: l_mlx = .true.
-    integer                        :: n     = 0
-    integer                        :: half  = 0
-    integer                        :: batch = 0
-    integer                        :: nthr  = 1
-    integer                        :: form  = REC_FORMS%auto
-    logical                        :: refuse = .false.
-    integer                        :: tile(3)
-    type(sym)                      :: se
-    type(ori),         allocatable :: os(:)
-    type(fplane_type), allocatable :: fpls(:)
-end type ins_setup
+! one fixture of a box and seed: the toy's accumulators (float32) and the oracle's (the same values widened), and
+! the variates of its planes; l_host: the reconstructors of this fixture are made on the host backend; l_accum: they
+! accumulate the planes themselves (host backend), and the oracle's accumulators are its own in double precision
+type :: recon_fixture
+    integer                      :: n    = 0
+    integer                      :: seed = 0
+    logical                      :: l_host = .false.
+    logical                      :: l_accum = .false.
+    real(real64)                 :: mskrad = 0._real64
+    real(real64),    allocatable :: u(:)
+    complex(real32), allocatable :: b32(:,:,:)
+    real(real32),    allocatable :: d32(:,:,:)
+    complex(real64), allocatable :: b64(:,:,:)
+    real(real64),    allocatable :: d64(:,:,:)
+end type recon_fixture
 
-! a case of the slab rule: the box, the kind of batch (make_slab_batch), the team, and the slabs and the axis the
-! rule gives (0: plane by plane), derived from SIMPLE's estimate with a margin of at least 5 % (the cases' comment)
-type :: slab_case
-    integer          :: box  = 0
-    character(len=7) :: kind = ''
-    integer          :: team = 0
-    integer          :: nsl  = 0
-    integer          :: ax   = 0
-end type slab_case
+interface
+    ! the solve's gates on the small fixture (one device, one seed) and on the named-only one, the
+    ! repeatability of the assembly under rule E (one device) and the history comparator's negative controls
+    module subroutine test_solve_small( fx )
+        type(recon_fixture), intent(in) :: fx
+    end subroutine test_solve_small
 
-! at box b the second and third index have n = b + 5 layers and the rule takes s = min(n/3, 2 team) slabs of
-! t = n/s; a normal at sine q to an axis puts min(1, 2t/(pi b q/2)) of its plane into the heaviest slab, and the
-! batch takes the loop where the mean over its planes on the lighter axis times the team exceeds 1.5
-type(slab_case), parameter :: SLAB_CASES(19) = [ &
-    &slab_case(16, 'top', 1, 0, 0), slab_case(16, 'top', 2, 4, 2), slab_case(16, 'top', 3, 6, 2), &
-    &slab_case(16, 'top', 4, 7, 2), slab_case(16, 'top', 10, 0, 0), slab_case(16, 'top', 30, 0, 0), &
-    &slab_case(16, 'side', 2, 4, 3), slab_case(16, 'side', 3, 6, 3), slab_case(16, 'side', 4, 7, 3), &
-    &slab_case(16, 'side', 10, 0, 0), slab_case(16, 'side', 30, 0, 0), slab_case(16, 'cross', 2, 4, 3), &
-    &slab_case(16, 'cross', 3, 0, 0), slab_case(16, 'cross', 4, 0, 0), slab_case(8, 'cross30', 2, 0, 0), &
-    &slab_case(32, 'top', 10, 12, 2), slab_case(32, 'side', 10, 12, 3), slab_case(96, 'top', 30, 33, 2), &
-    &slab_case(96, 'side', 30, 33, 3)]
+    module subroutine test_solve_n32( fx )
+        type(recon_fixture), intent(in) :: fx
+    end subroutine test_solve_n32
 
-! a run's expanded grids, flat: the numerator and the density
-type :: grid_pair
-    complex(real32), allocatable :: gnum(:)
-    real(real32),    allocatable :: gdens(:)
-end type grid_pair
+    module subroutine test_repeatability( fx )
+        type(recon_fixture), intent(in) :: fx
+    end subroutine test_repeatability
 
-! a form and device: its label in messages, its backend, its coordinate rule, the label of the rows it is judged
-! by (blank: its own) and its form of the insertion on the device
-type :: form_dev
-    character(len=9) :: label  = ''
-    logical          :: l_mlx  = .true.
-    integer          :: dev    = 0
-    integer          :: rule   = FIXTURE_COORD_TWO
-    character(len=9) :: rowlab = ''
-    integer          :: form   = REC_FORMS%auto
-end type form_dev
+    module subroutine test_history_controls( fx )
+        type(recon_fixture), intent(in) :: fx
+    end subroutine test_history_controls
+
+    module function tol( name ) result(t)
+        character(len=*), intent(in) :: name
+        real(real64) :: t
+    end function tol
+
+    module subroutine make_fixture( n, mskrad, seed, fx )
+        integer,             intent(in)    :: n, seed
+        real(real64),        intent(in)    :: mskrad
+        type(recon_fixture), intent(inout) :: fx
+    end subroutine make_fixture
+
+    module subroutine assemble( fx, rec )
+        type(recon_fixture), intent(in)    :: fx
+        type(reconstructor), intent(inout) :: rec
+    end subroutine assemble
+
+    ! the toy's inputs of the fixture's planes: their orientations (rotation, weight) and prepared planes (the
+    ! transfer times the sample, t exp(-i phi) y, and the squared transfer t**2, on the half k <= 0 of the disc)
+    module subroutine accum_inputs( fx, os, planes )
+        type(recon_fixture),            intent(in)  :: fx
+        type(ori),         allocatable, intent(out) :: os(:)
+        type(fplane_type), allocatable, intent(out) :: planes(:)
+    end subroutine accum_inputs
+
+    module function fixed_volume( n, k ) result(v)
+        integer, intent(in) :: n, k
+        real(real32) :: v(n, n, n)
+    end function fixed_volume
+
+    module function rel2( a, ref ) result(e)
+        real(real64), intent(in) :: a(:), ref(:)
+        real(real64) :: e
+    end function rel2
+
+    module subroutine report( label, fx, err, limit )
+        character(len=*),    intent(in) :: label
+        type(recon_fixture), intent(in) :: fx
+        real(real64),        intent(in) :: err, limit
+    end subroutine report
+
+    module function device_name_now() result(name)
+        character(len=:), allocatable :: name
+    end function device_name_now
+
+    ! the route of a fixture's reconstructors: 'host', or the default device's name
+    module function route_name( fx ) result(name)
+        type(recon_fixture), intent(in) :: fx
+        character(len=:), allocatable :: name
+    end function route_name
+
+    ! the device forms of the operator, by the operator the reconstructor hands out (get_pcg_operator): the
+    ! product H x (P H P with a support), the preconditioner's product and the device half of the inner product
+    ! (the partial sums of the lines), each on device vectors and unevaluated
+    module function device_apply( rec, x ) result(y)
+        type(reconstructor), target, intent(inout) :: rec
+        type(mlx_array),     intent(in)            :: x
+        type(mlx_array) :: y
+    end function device_apply
+
+    module function device_precond( rec, r ) result(z)
+        type(reconstructor), target, intent(inout) :: rec
+        type(mlx_array),     intent(in)            :: r
+        type(mlx_array) :: z
+    end function device_precond
+
+    module function device_dot( rec, a, b ) result(d)
+        type(reconstructor), target, intent(inout) :: rec
+        type(mlx_array),     intent(in)            :: a, b
+        type(mlx_array) :: d
+    end function device_dot
+end interface
 
 contains
 
-    ! ---- the entries -------------------------------------------------------------------------------------------
-
     subroutine run_all_reconstructor_tests
-        type(form_dev), allocatable :: fds(:)
-        integer                     :: i, original
+        integer, allocatable :: devs(:), seeds(:)
+        type(recon_fixture)  :: fx
+        integer              :: is, id, ib
         write(*,'(a)') '**** running all reconstructor tests ****'
-        original = mlx_default_device()
-        fds = graph_forms()
-        do i = 1, size(fds)
-            call mlx_set_default_device(fds(i)%dev)
-            call test_oracle_planes(fds(i))
-            call test_ties(fds(i))
-            call test_adjoint(fds(i), N8)
+        call test_devices(devs)
+        seeds = family_seeds()
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
+            do id = 1, size(devs)
+                call mlx_set_default_device(devs(id))
+                if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_small(fx)
+                if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
+            end do
         end do
-        do i = 1, size(fds)
-            if( fds(i)%dev /= MLX_DEVICES%gpu .or. fds(i)%form /= REC_FORMS%graph ) cycle
-            call mlx_set_default_device(fds(i)%dev)
-            call test_pull_refusal(fds(i)%dev)
+        do id = 1, size(devs)
+            call mlx_set_default_device(devs(id))
+            call test_lifecycle(fx)
+            call test_repeatability(fx)
+            call test_history_controls(fx)
+            call test_host_forms(fx)
+            call test_accum_refused
         end do
-        call mlx_set_default_device(original)
-        call test_compress_on_oracle
+        if( .not. fftw_available() )then
+            call test_host_refused(fx)
+            return
+        endif
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
+            fx%l_host = .true.
+            if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_small(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
+        end do
+        call test_repeatability(fx)
+        call test_history_controls(fx)
+        call test_host_backend(fx)
+        ! the accumulation: the oracle at the calibration's box and seed until the gate is frozen, then every box and
+        ! seed; the walk against the loop; an accumulated half through the solve
+        do ib = 1, size(ACC_BOXES)
+            do is = 1, size(seeds)
+                if( any(judged_seeds(ACC_GATE, ACC_GATE) == seeds(is)) .and. (ib == 1 .or. &
+                    &RECON_PCG_TOLERANCES(ACC_GATE)%frozen > 0._real64) ) call test_accum_oracle(ACC_BOXES(ib), seeds(is))
+            end do
+        end do
+        call test_accum_walk(ACC_WALK_BOX)
+        do ib = 1, size(PIX_BOXES)
+            call test_accum_pixels(PIX_BOXES(ib))
+        end do
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
+            call accum_fixture(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
+        end do
     end subroutine run_all_reconstructor_tests
 
-    subroutine run_all_reconstructor_n16_tests
-        type(form_dev), allocatable :: fds(:)
-        integer                     :: i, original
-        write(*,'(a)') '**** running all reconstructor_n16 tests ****'
-        original = mlx_default_device()
-        fds = graph_forms()
-        do i = 1, size(fds)
-            call mlx_set_default_device(fds(i)%dev)
-            call test_seeded(fds(i))
-            if( fds(i)%form /= REC_FORMS%pull ) call test_driver(fds(i))
-            if( fds(i)%form == REC_FORMS%pull ) call test_batch_split(fds(i))
-            call test_adjoint(fds(i), N16)
-        end do
-        call mlx_set_default_device(original)
-    end subroutine run_all_reconstructor_n16_tests
-
-    subroutine run_all_reconstructor_host_tests
-        type(form_dev) :: fd
-        write(*,'(a)') '**** running all reconstructor_host tests ****'
-        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
-        call test_oracle_planes(fd)
-        call test_ties(fd)
-        call test_seeded(fd)
-        call test_driver(fd)
-        call test_adjoint(fd, N8)
-        call test_host_team
-        call test_host_slabs
-        call test_slab_worker
-        call test_slab_rule
-        call test_host_table
-    end subroutine run_all_reconstructor_host_tests
-
-    subroutine run_all_oracle_gridding_tests
-        character(len=:), allocatable :: labels(:)
-        real(real64),     allocatable :: errors(:), limits(:)
-        integer                       :: i
-        write(*,'(a)') '**** running all oracle_gridding tests ****'
-        write(*,'(a)') 'test_oracle_grid_selfcheck'
-        call oracle_grid_selfcheck(labels, errors, limits)
-        call assert_int(13, size(labels), 'the gridding oracle runs its 13 self-checks')
-        do i = 1, size(labels)
-            call assert_true(errors(i) <= limits(i), 'the gridding oracle''s check '//trim(labels(i))// &
-                &' lies within its limit')
-        end do
-    end subroutine run_all_oracle_gridding_tests
-
-    ! the graph form on every device the session tests, and the pull on the GPU
-    function graph_forms() result(fds)
-        type(form_dev), allocatable :: fds(:)
-        integer,        allocatable :: devs(:)
-        integer                     :: i
+    ! the named-only fixture: n = 32 against the oracle's matrix-free products, on every device
+    subroutine run_all_reconstructor_n32_tests
+        integer, allocatable :: devs(:), seeds(:)
+        type(recon_fixture)  :: fx
+        integer              :: is, id
+        write(*,'(a)') '**** running all reconstructor_n32 tests ****'
         call test_devices(devs)
-        allocate(fds(size(devs)))
-        do i = 1, size(devs)
-            fds(i) = form_dev('graph '//device_name(devs(i)), .true., devs(i), FIXTURE_COORD_TWO, '', REC_FORMS%graph)
-        end do
-        do i = 1, size(devs)
-            if( devs(i) /= MLX_DEVICES%gpu ) cycle
-            ! the pull where MLX builds its kernels
-            if( .not. pull_kernels_build() )then
-                write(*,'(a)') 'SKIP: MLX refuses the fused form''s kernel here: the pull'
-                cycle
-            endif
-            fds = [fds, form_dev('pull gpu', .true., devs(i), FIXTURE_COORD_FMA, 'graph gpu', REC_FORMS%pull)]
-        end do
-    end function graph_forms
-
-    ! the label of the rows a form is judged by: the pull on the GPU by the graph form's frozen rows of the GPU
-    function rl( fd ) result(lab)
-        type(form_dev), intent(in) :: fd
-        character(len=:), allocatable :: lab
-        lab = trim(fd%label)
-        if( len_trim(fd%rowlab) > 0 ) lab = trim(fd%rowlab)
-    end function rl
-
-    ! ---- the toy and the measures ------------------------------------------------------------------------------
-
-    ! the setup of a case's planes under the operators smats (one identity when absent) on a form, every plane in
-    ! the half eo when halves is false, else alternate halves (plane i in half mod(i, 2)); the reference case of the
-    ! copies, in the order plane, then copy
-    subroutine setup_of( cs, fd, halves, st, cc )
-        type(probe_case), intent(in)  :: cs
-        type(form_dev),   intent(in)  :: fd
-        logical,          intent(in)  :: halves
-        type(ins_setup),  intent(out) :: st
-        type(probe_case), intent(out) :: cc
-        real(real32), allocatable :: smats(:,:,:)
-        integer,      allocatable :: firsts(:)
-        integer                   :: i, ns, np
-        if( halves )then
-            smats = twofold_axis()
-        else
-            allocate(smats(3, 3, 1))
-            smats = 0._real32
-            smats(1, 1, 1) = 1._real32
-            smats(2, 2, 1) = 1._real32
-            smats(3, 3, 1) = 1._real32
-        endif
-        ns = size(smats, 3)
-        np = size(cs%omega)
-        cc = symmetric_case(cs, smats)
-        firsts = [(1 + ns * (i - 1), i = 1, np)]
-        st%fpls     = pack_planes(case_subset(cc, firsts))
-        st%se%nsym  = ns
-        st%se%rmats = smats
-        st%n        = cs%n
-        st%l_mlx    = fd%l_mlx
-        st%form     = fd%form
-        st%tile     = REC_PULL_TILE
-        allocate(st%os(np))
-        do i = 1, np
-            st%os(i)%rmat  = cs%rot(:, :, i)
-            st%os(i)%state = 1
-            st%os(i)%eo    = 0
-            if( halves ) st%os(i)%eo = mod(i, 2)
-            st%os(i)%w     = cs%omega(i)
-        end do
-    end subroutine setup_of
-
-    ! the copies of the case cc (from setup_of) whose plane is in half eo
-    function half_case( cc, st, eo ) result(ch)
-        type(probe_case), intent(in) :: cc
-        type(ins_setup),  intent(in) :: st
-        integer,          intent(in) :: eo
-        type(probe_case)     :: ch
-        integer, allocatable :: idx(:)
-        integer              :: i, s, ns
-        ns = st%se%nsym
-        allocate(idx(0))
-        do i = 1, size(st%os)
-            if( st%os(i)%eo /= eo ) cycle
-            do s = 1, ns
-                idx = [idx, s + ns * (i - 1)]
+        seeds = family_seeds()
+        do is = 1, size(seeds)
+            call make_fixture(RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_NAMED, seeds(is), fx)
+            do id = 1, size(devs)
+                call mlx_set_default_device(devs(id))
+                if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_n32(fx)
+                if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_n32(fx)
             end do
+            if( .not. fftw_available() ) cycle
+            fx%l_host = .true.
+            if( any(judged_seeds(1, NOP_GATES) == seeds(is)) ) call test_operator_n32(fx)
+            if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_n32(fx)
+            fx%l_host = .false.
         end do
-        ch = case_subset(cc, idx)
-    end function half_case
+    end subroutine run_all_reconstructor_n32_tests
 
-    ! the toy's expanded grids of half st%half, flat, inserted in batches of st%batch planes through
-    ! insert_planes_batch (the first plane of each batch through insert_plane_oversamp) or in one batch; rec is
-    ! left holding them; slabs, the slabs and the axis of the last batch (0: plane by plane)
-    subroutine run_toy( st, rec, gnum, gdens, slabs )
-        type(ins_setup),              intent(in)    :: st
-        type(reconstructor),          intent(inout) :: rec
-        complex(real32), allocatable, intent(out)   :: gnum(:)
-        real(real32),    allocatable, intent(out)   :: gdens(:)
-        integer, optional,            intent(out)   :: slabs(2)
-        complex(real32), allocatable :: c3(:,:,:)
-        real(real32),    allocatable :: d3(:,:,:)
-        integer,         allocatable :: idx(:)
-        integer                      :: i, b0, b1, nb, sl(2)
-        sl = 0
-        call rec%new_accumulator(parameters(box=st%n, nthr=st%nthr, l_mlx=st%l_mlx), expand=.true.)
-        if( st%l_mlx ) call rec%set_insert_form(st%form, tile=st%tile, refuse=st%refuse)
-        idx = pack([(i, i = 1, size(st%os))], st%os(:)%eo == st%half)
-        nb  = size(idx)
-        if( st%batch <= 0 )then
-            call rec%insert_planes_batch(st%se, st%os(idx), st%fpls(idx), st%os(idx)%w, nslabs=sl(1), axis=sl(2))
-        else
-            do b0 = 1, nb, st%batch
-                b1 = min(nb, b0 + st%batch - 1)
-                call rec%insert_plane_oversamp(st%se, st%os(idx(b0)), st%fpls(idx(b0)), w=st%os(idx(b0))%w)
-                if( b1 > b0 ) call rec%insert_planes_batch(st%se, st%os(idx(b0+1:b1)), st%fpls(idx(b0+1:b1)), &
-                    &st%os(idx(b0+1:b1))%w, nslabs=sl(1), axis=sl(2))
-            end do
+    ! the named-only team checks: the loop and the walk of the entry at the connected chain's teams
+    subroutine run_all_reconstructor_teams_tests
+        write(*,'(a)') '**** running all reconstructor_teams tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') '    the host backend needs FFTW: '//FFTW_MISSING
+            return
         endif
-        if( present(slabs) ) slabs = sl
-        call rec%get_exp(c3, d3)
-        gnum  = reshape(c3, [size(c3)])
-        gdens = reshape(d3, [size(d3)])
-    end subroutine run_toy
+        call test_accum_teams(ACC_WALK_BOX)
+    end subroutine run_all_reconstructor_teams_tests
 
-    ! the numerator's and the density's largest error against a reference (over the sum of |terms| scale and over
-    ! the reference density), and the voxels that hold a toy deposit where the reference has none
-    function grid_errors( gnum, gdens, rnum, rdens, scale ) result(e)
-        complex(real32), intent(in) :: gnum(:)
-        real(real32),    intent(in) :: gdens(:)
-        complex(real64), intent(in) :: rnum(:)
-        real(real64),    intent(in) :: rdens(:), scale(:)
-        real(real64) :: e(3)
-        e(1) = nan_maxval(merge(abs(cmplx(gnum, kind=real64) - rnum) / max(scale, tiny(1._real64)), 0._real64, &
-            &scale > 0._real64))
-        e(2) = nan_maxval(merge(abs(real(gdens, real64) - rdens) / max(rdens, tiny(1._real64)), 0._real64, &
-            &rdens > 0._real64))
-        e(3) = real(count((.not. (scale > 0._real64) .and. abs(gnum) > 0._real32) .or. &
-            &(.not. (rdens > 0._real64) .and. abs(gdens) > 0._real32)), real64)
-    end function grid_errors
+    ! ---- fixtures and helpers ------------------------------------------------------------------------------
 
-    ! the frozen tolerance of a row (zero when it has none)
-    function row_tol( name ) result(t)
-        character(len=*), intent(in) :: name
-        type(rec_ins_tolerance) :: t
-        integer                 :: k
-        t = rec_ins_tolerance(name, 0._real64, 0._real64)
-        do k = 1, size(REC_INS_TOLERANCES)
-            if( trim(REC_INS_TOLERANCES(k)%name) == trim(name) ) t = REC_INS_TOLERANCES(k)
-        end do
-    end function row_tol
+    ! the seeds a group of gates judges: all three once their tolerances are frozen, else the calibration seed
+    function judged_seeds( first, last ) result(seeds)
+        integer, intent(in) :: first, last
+        integer, allocatable :: seeds(:)
+        seeds = family_seeds()
+        if( any(.not. (RECON_PCG_TOLERANCES(first:last)%frozen > 0._real64)) ) seeds = seeds(1:1)
+    end function judged_seeds
 
-    ! an error judged against its row: printed; within POLAR_ROW_FACTOR times the frozen error, which lies under the
-    ! ceiling; a row not frozen fails (its seed-1 error is the calibration's record)
-    subroutine judge_row( err, row, what, seed )
-        real(real64),     intent(in) :: err
-        character(len=*), intent(in) :: row, what
-        integer,          intent(in) :: seed
-        type(rec_ins_tolerance) :: t
-        t = row_tol(row)
-        call judge_error(err, POLAR_ROW_FACTOR * t%frozen, trim(row)//' '//what, 'float32', seed)
-        call assert_true(t%frozen > 0._real64 .and. POLAR_ROW_FACTOR * t%frozen <= t%ceiling, 'row '//trim(row)// &
-            &' is frozen and its gate lies under its ceiling')
-    end subroutine judge_row
+    ! the fixture of box n and seed: 4 n planes from the seed's variates, the accumulators rounded once
+    module subroutine make_fixture( n, mskrad, seed, fx )
+        integer,             intent(in)    :: n, seed
+        real(real64),        intent(in)    :: mskrad
+        type(recon_fixture), intent(inout) :: fx
+        real(real64), allocatable :: u(:)
+        if( allocated(fx%b32) ) deallocate(fx%b32, fx%d32, fx%b64, fx%d64)
+        fx%n      = n
+        fx%seed   = seed
+        fx%mskrad = mskrad
+        allocate(fx%b64(n+1, 2*n, 2*n), fx%d64(n+1, 2*n, 2*n))
+        u = seeded_uniform(3 * RECON_PCG_PLANES_PER_N * n + 3, seed)
+        fx%u       = u
+        fx%l_accum = .false.
+        call oracle_recon_fixture_accum(n, u, fx%b64, fx%d64)
+        fx%b32 = cmplx(real(fx%b64, real32), real(aimag(fx%b64), real32), real32)
+        fx%d32 = real(fx%d64, real32)
+        fx%b64 = cmplx(real(real(fx%b32), real64), real(aimag(fx%b32), real64), real64)
+        fx%d64 = real(fx%d32, real64)
+    end subroutine make_fixture
 
-    ! whether every row of the small fixtures (T1, T2, T5, T6) of a form's prefix is frozen (else only the
-    ! calibration seed runs)
-    logical function rows_frozen( prefix )
-        character(len=*), intent(in) :: prefix
-        integer :: k
-        rows_frozen = .true.
-        do k = 1, size(REC_INS_TOLERANCES)
-            if( index(REC_INS_TOLERANCES(k)%name, trim(prefix)) == 0 ) cycle
-            if( index('T1 T2 T5 T6', REC_INS_TOLERANCES(k)%name(1:2)) == 0 ) cycle
-            if( .not. (REC_INS_TOLERANCES(k)%frozen > 0._real64) ) rows_frozen = .false.
-        end do
-    end function rows_frozen
-
-    ! T1, T2 and the stray deposits of a half's grids against the oracle and the form's reference
-    subroutine judge_grids( fd, cs_half, g, what, seed )
-        type(form_dev),   intent(in) :: fd
-        type(probe_case), intent(in) :: cs_half
-        type(grid_pair),  intent(in) :: g
-        character(len=*), intent(in) :: what
-        integer,          intent(in) :: seed
-        complex(real64), allocatable :: onum(:), rnum(:)
-        real(real64),    allocatable :: odens(:), scale(:), rdens(:)
-        real(real64)                 :: e(3)
-        call oracle_insert(cs_half, onum, odens, scale)
-        call assert_int(size(onum), size(g%gnum), trim(fd%label)//' '//what//': the grids have the oracle''s shape')
-        if( size(onum) /= size(g%gnum) ) return
-        e = grid_errors(g%gnum, g%gdens, onum, odens, scale)
-        call judge_row(e(1), 'T1 '//rl(fd)//' num', what, seed)
-        call judge_row(e(2), 'T1 '//rl(fd)//' dens', what, seed)
-        call assert_true(e(3) < 0.5_real64, trim(fd%label)//' '//what//': no deposit where the oracle has none')
-        call insert_reference(cs_half, fd%rule, rnum, rdens)
-        e = grid_errors(g%gnum, g%gdens, rnum, rdens, scale)
-        call judge_row(e(1), 'T2 '//rl(fd)//' num', what, seed)
-        call judge_row(e(2), 'T2 '//rl(fd)//' dens', what, seed)
-    end subroutine judge_grids
-
-    ! T5: the toy's stored half and its correction against the oracle's from the oracle's accumulators of the same
-    ! copies (elements whose density lies within FLOOR_MARGIN of a floor counted, not judged)
-    subroutine judge_packed( fd, cs_half, rec, what, seed )
-        type(form_dev),      intent(in)    :: fd
-        type(probe_case),    intent(in)    :: cs_half
+    ! the columns of a device operator on the n-cube, one unit vector each, NCOLS built before one evaluation
+    subroutine device_columns( rec, n, which, cols )
         type(reconstructor), intent(inout) :: rec
-        character(len=*),    intent(in)    :: what
-        integer,             intent(in)    :: seed
-        type(oracle_grid_lattice)    :: lat, lab
-        complex(real32), allocatable :: cmat(:,:,:)
-        real(real32),    allocatable :: rho(:,:,:)
-        complex(real64), allocatable :: s(:,:,:), sa(:,:,:), v(:,:,:)
-        real(real64),    allocatable :: r(:,:,:), ra(:,:,:), sc(:,:,:)
-        logical,         allocatable :: near(:,:,:)
-        real(real64)                 :: e(3)
-        integer                      :: n, p
-        n = cs_half%n
-        call lat%new(n)
-        call lab%new(n)
-        do p = 1, size(cs_half%omega)
-            call lat%insert(cs_half%oc(:, :, p), cs_half%oq(:, :, p), real(cs_half%rot(:, :, p), real64), &
-                &real(cs_half%omega(p), real64))
-            call lab%insert(cmplx(abs(cs_half%oc(:, :, p)), 0._real64, real64), cs_half%oq(:, :, p), &
-                &real(cs_half%rot(:, :, p), real64), real(cs_half%omega(p), real64))
-        end do
-        allocate(s(n / 2 + 1, n, n), r(n / 2 + 1, n, n), sa(n / 2 + 1, n, n), ra(n / 2 + 1, n, n))
-        call lat%compress(s, r)
-        call lab%compress(sa, ra)
-        call lat%kill()
-        call lab%kill()
-        sc = real(sa)
-        call rec%compress_exp()
-        call rec%get_cmat_rho(cmat, rho)
-        call assert_int(size(s), size(cmat), trim(fd%label)//' '//what//': the stored half has the oracle''s shape')
-        if( size(s) /= size(cmat) ) return
-        near = abs(r - COMPRESS_FLOOR) <= FLOOR_MARGIN * COMPRESS_FLOOR .or. &
-            &abs(r - real(REC_RHO_FLOOR, real64)) <= FLOOR_MARGIN * real(REC_RHO_FLOOR, real64)
-        e(1) = nan_maxval(merge(abs(cmplx(cmat, kind=real64) - s) / max(sc, tiny(1._real64)), 0._real64, &
-            &sc > 0._real64 .and. .not. near))
-        e(2) = nan_maxval(merge(abs(real(rho, real64) - r) / max(r, tiny(1._real64)), 0._real64, r > 0._real64 .and. &
-            &.not. near))
-        call judge_row(e(1), 'T5 '//rl(fd)//' num', what//' stored half', seed)
-        call judge_row(e(2), 'T5 '//rl(fd)//' dens', what//' stored half', seed)
-        v = oracle_grid_correct(s, r)
-        call rec%sampl_dens_correct()
-        call rec%get_cmat_rho(cmat, rho)
-        e(3) = nan_maxval(merge(abs(cmplx(cmat, kind=real64) - v) / max(abs(v) + sc / max(r, tiny(1._real64)), &
-            &tiny(1._real64)), 0._real64, sc > 0._real64 .and. r > real(REC_RHO_FLOOR, real64) .and. .not. near))
-        call judge_row(e(3), 'T5 '//rl(fd)//' corr', what//' corrected', seed)
-        write(*,'(a,i0)') '    '//trim(fd%label)//' '//what//': elements near a floor, counted: ', count(near)
-    end subroutine judge_packed
-
-    ! ---- the tests ---------------------------------------------------------------------------------------------
-
-    ! the oracle's three planes at n = 8, one half, one batch: T1, T2 and T5
-    subroutine test_oracle_planes( fd )
-        type(form_dev), intent(in) :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: gnum(:)
-        real(real32),    allocatable :: gdens(:)
-        write(*,'(a)') 'test_oracle_planes '//trim(fd%label)
-        call setup_of(oracle_case(), fd, .false., st, cc)
-        call run_toy(st, rec, gnum, gdens)
-        call assert_true(len(rec%message()) == 0, trim(fd%label)//': the oracle''s planes are inserted: '// &
-            &rec%message())
-        call judge_grids(fd, cc, grid_pair(gnum, gdens), 'oracle planes n=8', 1)
-        call judge_packed(fd, cc, rec, 'oracle planes n=8', 1)
-        call rec%kill()
-    end subroutine test_oracle_planes
-
-    ! exact ties: one plane at n = 8 under a turn of 60 degrees about z (r1 = (1/2, -sin 60, 0): the pixels (h, 0)
-    ! of odd h lie on half-integers), data on the row k = 0 only; a base rounded half to even moves their deposits
-    subroutine test_ties( fd )
-        type(form_dev), intent(in) :: fd
-        type(probe_case)             :: cs, cc
-        type(ins_setup)              :: st
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: gnum(:)
-        real(real32),    allocatable :: gdens(:)
-        real(real64)                 :: s60
-        integer                      :: h, nyq, i
-        write(*,'(a)') 'test_ties '//trim(fd%label)
-        cs  = oracle_case()
-        nyq = N8 / 2
-        cs  = case_subset(cs, [1])
-        s60 = sqrt(3._real64) / 2._real64
-        cs%rot(:, :, 1) = real(reshape([0.5_real64, -s60, 0._real64, s60, 0.5_real64, 0._real64, 0._real64, 0._real64, &
-            &1._real64], [3, 3]), real32)
-        cs%oc = (0._real64, 0._real64)
-        cs%oq = 0._real64
-        do h = -nyq, nyq
-            cs%oc(h+nyq+1, nyq+1, 1) = cmplx(real(1._real64 / (1 + abs(h)), real32), real(0.25_real64 * h, real32), real64)
-            cs%oq(h+nyq+1, nyq+1, 1) = real(real(0.5_real64 + 0.1_real64 * abs(h), real32), real64)
-        end do
-        do i = 1, cs%npix
-            call fill_case_pixel(cs, i)
-        end do
-        call setup_of(cs, fd, .false., st, cc)
-        call run_toy(st, rec, gnum, gdens)
-        call judge_grids(fd, cc, grid_pair(gnum, gdens), 'exact ties n=8', 1)
-        call rec%kill()
-    end subroutine test_ties
-
-    ! the data of disc pixel i of plane 1 from the half arrays (the conjugate of the mate where k > 0)
-    subroutine fill_case_pixel( cs, i )
-        type(probe_case), intent(inout) :: cs
-        integer,          intent(in)    :: i
-        integer :: h, k, nyq
-        nyq = cs%n / 2
-        h   = nint(cs%hk(1, i))
-        k   = nint(cs%hk(2, i))
-        if( k <= 0 )then
-            cs%c(i, 1) = cmplx(cs%oc(h+nyq+1, k+nyq+1, 1), kind=real32)
-            cs%q(i, 1) = real(cs%oq(h+nyq+1, k+nyq+1, 1), real32)
-        else
-            cs%c(i, 1) = cmplx(conjg(cs%oc(nyq+1-h, nyq+1-k, 1)), kind=real32)
-            cs%q(i, 1) = real(cs%oq(nyq+1-h, nyq+1-k, 1), real32)
-        endif
-    end subroutine fill_case_pixel
-
-    ! 64 seeded planes at n = 16 with weights, both halves, a twofold axis, inserted in batches of BATCH16 (a
-    ! batch's first plane alone): T1, T2 and T5 per half, seeds 1 to 3 (seed 1 only while a row is not frozen)
-    subroutine test_seeded( fd )
-        type(form_dev), intent(in) :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc, ch
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: gnum(:)
-        real(real32),    allocatable :: gdens(:)
-        integer,         allocatable :: seeds(:)
-        integer                      :: is, eo
-        character(len=32)            :: what
-        write(*,'(a)') 'test_seeded '//trim(fd%label)
-        seeds = family_seeds()
-        if( .not. rows_frozen(rl(fd)) ) seeds = seeds(1:1)
-        do is = 1, size(seeds)
-            call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=seeds(is)), fd, .true., st, cc)
-            st%batch = BATCH16
-            do eo = 0, 1
-                st%half = eo
-                write(what, '(a,i0)') 'seeded n=16 half ', eo
-                call run_toy(st, rec, gnum, gdens)
-                call assert_true(len(rec%message()) == 0, trim(fd%label)//' '//trim(what)//': inserted: '// &
-                    &rec%message())
-                ch = half_case(cc, st, eo)
-                call judge_grids(fd, ch, grid_pair(gnum, gdens), trim(what), seeds(is))
-                call judge_packed(fd, ch, rec, trim(what), seeds(is))
-                call rec%kill()
+        integer,             intent(in)    :: n
+        character(len=*),    intent(in)    :: which
+        real(real64),        intent(out)   :: cols(:,:)
+        type(mlx_array)           :: e, outs(NCOLS)
+        real(real32)              :: v(n, n, n), y(n**3)
+        integer                   :: j0, j, nb
+        do j0 = 1, n**3, NCOLS
+            nb = min(NCOLS, n**3 - j0 + 1)
+            do j = 1, nb
+                v = 0._real32
+                v(modulo(j0 + j - 2, n) + 1, modulo((j0 + j - 2) / n, n) + 1, (j0 + j - 2) / n**2 + 1) = 1._real32
+                e = mlx_from(v)
+                if( which == 'operator' )then
+                    outs(j) = device_apply(rec, e)
+                else
+                    outs(j) = device_precond(rec, e)
+                endif
+            end do
+            call mlx_eval(outs(1:nb))
+            do j = 1, nb
+                call mlx_to(y, outs(j))
+                cols(:, j0 + j - 1) = real(y, real64)
             end do
         end do
-    end subroutine test_seeded
+    end subroutine device_columns
 
-    ! a refused pull is a fallback, not a stop: the pull asked for with its kernels' specs forced to refuse inserts
-    ! the seeded fixture's half 0 by the graph form, judged by the graph form's frozen rows of the GPU, and makes no
-    ! pre-pass (the kernel objects are at most new_accumulator's pull)
-    subroutine test_pull_refusal( dev )
-        integer, intent(in) :: dev
-        type(form_dev)               :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc, ch
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: gnum(:)
-        real(real32),    allocatable :: gdens(:)
-        integer,         allocatable :: seeds(:)
-        write(*,'(a)') 'test_pull_refusal'
-        fd    = form_dev('pull refd', .true., dev, FIXTURE_COORD_TWO, 'graph gpu', REC_FORMS%pull)
-        seeds = family_seeds()
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=seeds(1)), fd, .true., st, cc)
-        st%batch  = BATCH16
-        st%half   = 0
-        st%refuse = .true.
-        call run_toy(st, rec, gnum, gdens)
-        call assert_true(len(rec%message()) == 0, 'the pull whose kernels MLX refuses inserts: '//rec%message())
-        call assert_true(rec%kernels_made() <= 1, 'a refused pull falls back to the graph form: no pre-pass is made')
-        ch = half_case(cc, st, 0)
-        call judge_grids(fd, ch, grid_pair(gnum, gdens), 'seeded n=16 half 0', seeds(1))
-        call rec%kill()
-    end subroutine test_pull_refusal
-
-    ! the driver on the seeded fixture (seed 1), its form the device's default (the pull on the GPU): each half's
-    ! stored numerator and density, in its own slot, against the oracle's within the T5 rows (the halves not exchanged)
-    subroutine test_driver( fd )
-        type(form_dev), intent(in) :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc, ch
-        type(builder)                :: build
-        type(rec_partial)            :: parts
-        type(oracle_grid_lattice)    :: lat, lab
-        complex(real64), allocatable :: s(:,:,:), sa(:,:,:)
-        real(real64),    allocatable :: r(:,:,:), ra(:,:,:)
-        real(real64)                 :: e
-        integer                      :: i, eo, p, n
-        write(*,'(a)') 'test_driver '//trim(fd%label)
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
-        build%pgrpsyms     = st%se
-        build%spproj_field = st%os
-        build%fpls         = st%fpls
-        call calc_3Drec(parameters(box=N16, l_mlx=fd%l_mlx), build, size(st%os), [(i, i = 1, size(st%os))], parts)
-        call assert_true(len(parts%msg) == 0, trim(fd%label)//': calc_3Drec reconstructs both halves: '//parts%msg)
-        if( len(parts%msg) > 0 ) return
-        n = N16
-        allocate(s(n / 2 + 1, n, n), r(n / 2 + 1, n, n), sa(n / 2 + 1, n, n), ra(n / 2 + 1, n, n))
-        do eo = 0, 1
-            ch = half_case(cc, st, eo)
-            call lat%new(n)
-            call lab%new(n)
-            do p = 1, size(ch%omega)
-                call lat%insert(ch%oc(:, :, p), ch%oq(:, :, p), real(ch%rot(:, :, p), real64), real(ch%omega(p), real64))
-                call lab%insert(cmplx(abs(ch%oc(:, :, p)), 0._real64, real64), ch%oq(:, :, p), &
-                    &real(ch%rot(:, :, p), real64), real(ch%omega(p), real64))
-            end do
-            call lat%compress(s, r)
-            call lab%compress(sa, ra)
-            call lat%kill()
-            call lab%kill()
-            e = nan_maxval(merge(abs(cmplx(parts%cmat(:, :, :, eo + 1), kind=real64) - s) / &
-                &max(real(sa), tiny(1._real64)), 0._real64, real(sa) > 0._real64))
-            call judge_row(e, 'T5 '//rl(fd)//' num', 'calc_3Drec half '//char(48 + eo), 1)
-            e = nan_maxval(merge(abs(real(parts%rho(:, :, :, eo + 1), real64) - r) / max(r, tiny(1._real64)), &
-                &0._real64, r > 0._real64))
-            call judge_row(e, 'T5 '//rl(fd)//' dens', 'calc_3Drec half '//char(48 + eo), 1)
-        end do
-    end subroutine test_driver
-
-    ! the adjoint identity <G z, y> = <z, W y> at box n: G the toy's insertion of seeded planes (n = 8: NP_ADJ8
-    ! planes; n = 16: the seeded fixture, both copies, one half), y a seeded volume on the accumulators, W the
-    ! explicit matrix of each copy (the projection oracle's weights on a grid too large to wrap, the halo
-    ! unwrapped), the numerator with its scale 4 and the weights and the density apart; relative to the sums of the
-    ! moduli of the terms; seeds 1 to 3
-    subroutine test_adjoint( fd, n )
-        type(form_dev), intent(in) :: fd
-        integer,        intent(in) :: n
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: gnum(:)
-        real(real32),    allocatable :: gdens(:)
-        complex(real64), allocatable :: y(:)
-        real(real64),    allocatable :: yr(:,:), yd(:)
-        integer,         allocatable :: seeds(:)
-        real(real64)                 :: lhs(2), rhs(2), mag(2), e(2)
-        integer                      :: is, nvox
-        write(*,'(a,i0)') 'test_adjoint '//trim(fd%label)//' n=', n
-        seeds = family_seeds()
-        if( .not. rows_frozen(rl(fd)) ) seeds = seeds(1:1)
-        do is = 1, size(seeds)
-            if( n == N8 )then
-                call setup_of(seeded_case('adjoint n=8', N8, NP_ADJ8, .false., seed=seeds(is)), fd, .false., st, cc)
+    ! the product of a host volume by the fixture's route, on the host: the operator's (P H P with a support) or
+    ! the preconditioner's; a volume of not-a-number where the route makes none
+    subroutine route_product( fx, rec, which, v, y )
+        type(recon_fixture), intent(in)            :: fx
+        type(reconstructor), target, intent(inout) :: rec
+        character(len=*),    intent(in)            :: which
+        real(real32),        intent(in)            :: v(:,:,:)
+        real(real32),        intent(out)           :: y(:,:,:)
+        type(mlx_array)           :: vd, yd
+        real(real32), allocatable :: yh(:,:,:)
+        if( fx%l_host )then
+            if( which == 'operator' )then
+                yh = rec%apply_normal(v)
             else
-                call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=seeds(is)), fd, .true., st, cc)
-                cc = half_case(cc, st, 0)
+                yh = rec%apply_precond(v)
             endif
-            st%half = 0
-            call run_toy(st, rec, gnum, gdens)
-            call rec%kill()
-            nvox = product(lattice_shape(n))
-            allocate(yr(nvox, 3))
-            call set_fixed_seed(ADJ_SEED + seeds(is) + n)
-            call seeded_random(yr)
-            y  = cmplx(2._real64 * yr(:, 1) - 1._real64, 2._real64 * yr(:, 2) - 1._real64, real64)
-            yd = 2._real64 * yr(:, 3) - 1._real64
-            deallocate(yr)
-            lhs(1) = sum(real(conjg(cmplx(gnum, kind=real64)) * y))
-            lhs(2) = sum(real(gdens, real64) * yd)
-            call adjoint_rhs(cc, y, yd, rhs, mag)
-            e = abs(lhs - rhs) / max(mag, tiny(1._real64))
-            call judge_row(e(1), 'T6 '//rl(fd)//' num', 'adjoint', seeds(is))
-            call judge_row(e(2), 'T6 '//rl(fd)//' dens', 'adjoint', seeds(is))
-        end do
-    end subroutine test_adjoint
+            y = huge(1._real32)
+            if( size(yh) == size(y) ) y = yh
+        else
+            vd = mlx_from(v)
+            if( which == 'operator' )then
+                yd = device_apply(rec, vd)
+            else
+                yd = device_precond(rec, vd)
+            endif
+            call mlx_to(y, yd)
+        endif
+    end subroutine route_product
 
-    ! <z, W y> of a case's copies: per copy and disc pixel with data and an h tap not negative, the explicit row of
-    ! its coordinate (double precision) on the unwrapped grid, read at the accumulators' voxels; mag the sums of
-    ! the moduli of the terms
-    subroutine adjoint_rhs( cs, y, yd, rhs, mag )
-        type(probe_case), intent(in)  :: cs
-        complex(real64),  intent(in)  :: y(:)
-        real(real64),     intent(in)  :: yd(:)
-        real(real64),     intent(out) :: rhs(2), mag(2)
-        real(real64), allocatable :: g(:,:)
-        real(real64)              :: loc(3, 1), wy, om
-        complex(real64)           :: wyc
-        integer                   :: nyq, mbig, p, i, g1, g2, g3, v, col
-        nyq  = cs%n / 2
-        mbig = cs%n + 2 * 2 + 2
-        rhs  = 0._real64
-        mag  = 0._real64
-        do p = 1, size(cs%omega)
-            om = real(cs%omega(p), real64)
-            do i = 1, cs%npix
-                if( abs(real(cs%c(i, p))) + abs(aimag(cs%c(i, p))) <= REC_DATA_TINY .and. cs%q(i, p) <= REC_DATA_TINY ) &
-                    &cycle
-                loc(:, 1) = matmul(real(cs%hk(:, i), real64), real(cs%rot(1:2, :, p), real64))
-                if( loc(1, 1) <= -1.5_real64 ) cycle
-                g   = oracle_proj_matrix(loc, mbig)
-                wyc = (0._real64, 0._real64)
-                wy  = 0._real64
-                v   = 0
-                do g3 = -(nyq + 2), nyq + 2
-                    do g2 = -(nyq + 2), nyq + 2
-                        do g1 = -3, nyq + 2
-                            v   = v + 1
-                            col = 1 + modulo(g1, mbig) + mbig * modulo(g2, mbig) + mbig * mbig * modulo(g3, mbig)
-                            if( .not. (g(1, col) > 0._real64) ) cycle
-                            wyc = wyc + g(1, col) * y(v)
-                            wy  = wy + g(1, col) * yd(v)
-                            mag(1) = mag(1) + g(1, col) * 4._real64 * om * abs(cmplx(cs%c(i, p), kind=real64)) * abs(y(v))
-                            mag(2) = mag(2) + g(1, col) * om * real(cs%q(i, p), real64) * abs(yd(v))
+    ! the columns of an operator on the n-cube by the fixture's route, one unit vector each
+    subroutine operator_columns( fx, rec, which, cols )
+        type(recon_fixture), intent(in)    :: fx
+        type(reconstructor), intent(inout) :: rec
+        character(len=*),    intent(in)    :: which
+        real(real64),        intent(out)   :: cols(:,:)
+        real(real32) :: v(fx%n, fx%n, fx%n), y(fx%n, fx%n, fx%n)
+        integer      :: j, n
+        n = fx%n
+        if( .not. fx%l_host )then
+            call device_columns(rec, n, which, cols)
+            return
+        endif
+        do j = 1, n**3
+            v = 0._real32
+            v(modulo(j - 1, n) + 1, modulo((j - 1) / n, n) + 1, (j - 1) / n**2 + 1) = 1._real32
+            call route_product(fx, rec, which, v, y)
+            cols(:, j) = real(reshape(y, [n**3]), real64)
+        end do
+    end subroutine operator_columns
+
+    ! ---- the small fixture ---------------------------------------------------------------------------------
+
+    ! O1 to O8 on one device: the mask, window and envelopes; the kernel, the spectrum and its zeros, the ridge, the
+    ! right-hand side; the operator and the preconditioner against their explicit matrices with the zeros outside
+    ! the mask; symmetry on fixed vectors
+    subroutine test_operator_small( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor)        :: rec
+        type(oracle_recon_problem) :: prob
+        real(real32), allocatable  :: supp(:,:,:), khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:)
+        real(real64), allocatable  :: hd(:,:), pd(:,:), hc(:,:), pc(:,:), kref(:,:,:), pref(:,:,:), eref(:,:,:), &
+                                      pmask(:), bref(:)
+        real(real64)               :: err, sym, e1(fx%n)
+        integer                    :: n, m, i, i1, i2, i3, nbad
+        logical,      allocatable  :: inside(:)
+        n = fx%n
+        m = 2 * n
+        write(*,'(a,i0,a,a)') 'test_operator_small seed=', fx%seed, ' ', route_name(fx)
+        call prob%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
+        call assemble(fx, rec)
+        call assert_true(len(rec%message()) == 0, 'reconstructor: the small fixture assembles: '//rec%message())
+        ! O1: the mask exactly, the window, the envelope and its reciprocal
+        call rec%get_solve_support(supp)
+        call assert_true(all(bits_equal(real(supp, real64), prob%support())), &
+            'O1: the support equals the oracle''s (window > 0) voxel for voxel')
+        err = nan_maxval(abs(real(rec%window, real64) - prob%window()))
+        call report('window', fx, err, tol('window'))
+        call assert_true(err <= tol('window'), 'O1: the soft window matches the oracle''s')
+        allocate(khat(n+1, m, m), pre(n+1, m, m), b(n, n, n), env(n, n, n), invenv(n, n, n), eref(n, n, n))
+        call rec%copy_spectra(khat, pre)
+        call rec%copy_volumes(b, env, invenv)
+        e1 = oracle_grid_envelope([(i - 1 - n / 2, i=1, n)], m)
+        do i3 = 1, n
+            do i2 = 1, n
+                do i1 = 1, n
+                    eref(i1, i2, i3) = e1(i1) * e1(i2) * e1(i3)
+                end do
+            end do
+        end do
+        err = nan_max(nan_maxval(abs(real(env, real64) - eref)), nan_maxval(abs(real(invenv, real64) - &
+                  oracle_grid_reciprocal(eref))))
+        call report('envelope', fx, err, tol('envelope'))
+        call assert_true(err <= tol('envelope'), 'O1: the envelope and its reciprocal match the oracle''s')
+        ! O2: the kernel spectrum, relative to its largest value
+        kref = prob%kernel()
+        err  = nan_maxval(abs(real(khat, real64) - kref(1:n+1, :, :))) / nan_maxval(abs(kref(1:n+1, :, :)))
+        call report('kernel', fx, err, tol('kernel'))
+        call assert_true(err <= tol('kernel'), 'O2: the kernel spectrum matches the oracle''s')
+        ! O3: the preconditioner's spectrum, its zeros exactly, its other entries relative
+        pref = prob%spectrum()
+        call assert_true(all((abs(pre) > 0._real32) .eqv. (abs(pref(1:n+1, :, :)) > 0._real64)), &
+            'O3: the preconditioner''s spectrum is zero exactly where the oracle''s is')
+        err = nan_maxval(merge(abs(real(pre, real64) - pref(1:n+1, :, :)) / max(abs(pref(1:n+1, :, :)), tiny(1._real64)), &
+                               0._real64, abs(pref(1:n+1, :, :)) > 0._real64))
+        call report('spectrum', fx, err, tol('spectrum'))
+        call assert_true(err <= tol('spectrum'), 'O3: the preconditioner''s spectrum matches the oracle''s')
+        ! O4: the relative ridge
+        err = abs(real(rec%get_effective_lambda(), real64) - prob%ridge()) / prob%ridge()
+        call report('ridge', fx, err, tol('ridge'))
+        call assert_true(err <= tol('ridge'), 'O4: the relative ridge matches the oracle''s')
+        ! O5: the right-hand side
+        bref = prob%rhs(fx%b64)
+        err  = rel2(real(reshape(b, [n**3]), real64), bref)
+        call report('rhs', fx, err, tol('rhs'))
+        call assert_true(err <= tol('rhs'), 'O5: the right-hand side matches the oracle''s')
+        ! O6 and O8: the explicit matrices, columns of unit vectors
+        allocate(hd(n**3, n**3), pd(n**3, n**3), hc(n**3, n**3), pc(n**3, n**3))
+        call oracle_recon_dense_matrices(kref, oracle_recon_reference_spectrum(fx%d64, n), prob%ridge(), hd, pd)
+        call operator_columns(fx, rec, 'operator', hc)
+        call operator_columns(fx, rec, 'precond', pc)
+        err = rel2(reshape(hc, [n**6]), reshape(hd, [n**6]))
+        call report('operator', fx, err, tol('operator'))
+        call assert_true(err <= tol('operator'), 'O6: the operator matches the explicit matrix P (K + lambda I) P')
+        pmask  = reshape(prob%support(), [n**3])
+        inside = pmask > 0._real64
+        nbad   = 0
+        do i = 1, n**3
+            if( .not. inside(i) )then
+                if( any(abs(hc(i, :)) > 0._real64) ) nbad = nbad + 1
+                if( any(abs(hc(:, i)) > 0._real64) ) nbad = nbad + 1
+            endif
+        end do
+        call assert_true(nbad == 0, 'O6: the operator''s rows and columns outside the mask are zero exactly')
+        err = rel2(reshape(pc, [n**6]), reshape(pd, [n**6]))
+        call report('precond', fx, err, tol('precond'))
+        call assert_true(err <= tol('precond'), 'O8: the preconditioner matches its explicit matrix')
+        sym = support_asymmetry(pc, inside)
+        call report('precond symmetry', fx, sym, tol('symmetry'))
+        call assert_true(sym <= tol('symmetry'), 'O8: the preconditioner is symmetric on the support')
+        ! O7: <u, H v> = <H u, v> on fixed vectors
+        err = symmetry_defect(fx, rec)
+        call report('symmetry', fx, err, tol('symmetry'))
+        call assert_true(err <= tol('symmetry'), 'O7: the operator is symmetric on fixed vectors')
+        call rec%kill()
+        call prob%kill()
+    end subroutine test_operator_small
+
+    ! |Z_s - Z_s^T| / |Z_s| of a matrix's support block, Frobenius
+    real(real64) function support_asymmetry( z, inside ) result(e)
+        real(real64), intent(in) :: z(:,:)
+        logical,      intent(in) :: inside(:)
+        real(real64) :: num, den
+        integer      :: i, j
+        num = 0._real64
+        den = 0._real64
+        do j = 1, size(z, 2)
+            if( .not. inside(j) ) cycle
+            do i = 1, size(z, 1)
+                if( .not. inside(i) ) cycle
+                num = num + (z(i, j) - z(j, i))**2
+                den = den + z(i, j)**2
+            end do
+        end do
+        e = sqrt(num / den)
+    end function support_asymmetry
+
+    ! the defect of <u, H v> = <H u, v> on two fixed vectors over |u| |H v| + |H u| |v|, in double from the
+    ! route's products
+    real(real64) function symmetry_defect( fx, rec ) result(e)
+        type(recon_fixture), intent(in)    :: fx
+        type(reconstructor), intent(inout) :: rec
+        real(real32) :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), hu_h(fx%n, fx%n, fx%n), hv_h(fx%n, fx%n, fx%n)
+        real(real64) :: a, b
+        u = fixed_volume(fx%n, 1)
+        v = fixed_volume(fx%n, 2)
+        call route_product(fx, rec, 'operator', u, hu_h)
+        call route_product(fx, rec, 'operator', v, hv_h)
+        a = sum(real(u, real64) * real(hv_h, real64))
+        b = sum(real(hu_h, real64) * real(v, real64))
+        e = abs(a - b) / (norm2(real(u, real64)) * norm2(real(hv_h, real64)) + norm2(real(hu_h, real64)) * &
+                          norm2(real(v, real64)))
+    end function symmetry_defect
+
+    ! 100 cycles of new, end_accum, one application and kill leave the live handles and the active memory as they
+    ! were. The device releases a buffer when the work that used it completes: each sample waits for the stream.
+    subroutine test_lifecycle( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor) :: rec
+        type(mlx_array)     :: v, hv
+        real(real32)        :: y(fx%n, fx%n, fx%n)
+        integer(int64)      :: mem0, mem1
+        integer             :: live0, live1, k
+        write(*,'(a,a)') 'test_lifecycle ', device_name_now()
+        call assemble(fx, rec)
+        v  = mlx_from(fixed_volume(fx%n, 3))
+        hv = device_apply(rec, v)
+        call mlx_to(y, hv)
+        call rec%kill()
+        call hv%kill()
+        call mlx_synchronize()
+        live0 = mlx_live_count()
+        mem0  = mlx_active_memory()
+        do k = 1, NCYCLES
+            call assemble(fx, rec)
+            hv = device_apply(rec, v)
+            call mlx_to(y, hv)
+            call rec%kill()
+            call hv%kill()
+        end do
+        call mlx_synchronize()
+        live1 = mlx_live_count()
+        mem1  = mlx_active_memory()
+        call assert_true(live1 == live0, 'reconstructor: 100 cycles of new, end_accum, apply and kill leave '//&
+            'the live handles as they were')
+        call assert_true(mem1 == mem0, 'reconstructor: 100 cycles of new, end_accum, apply and kill leave '//&
+            'the active memory as it was')
+    end subroutine test_lifecycle
+
+    ! the five procedures of the operator on host volumes (SIMPLE's dummy lists) against the device forms the engine
+    ! solves with, brought to the host: byte for byte, since a host form is its device form between two copies.
+    ! apply_normal_kernel, taken with the support set, is held to the operator once the support is cleared, where
+    ! the operator is the kernel's product alone, and differs from the masked operator's; mask_mul is held to the
+    ! preconditioner's product before end_accum, which is P r
+    subroutine test_host_forms( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor)           :: rec
+        type(mlx_array)               :: ud, vd, yd
+        real(real32)                  :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), ref(fx%n, fx%n, fx%n)
+        real(real32)                  :: part(fx%n * fx%n)
+        real(real32),     allocatable :: y(:,:,:), hk(:,:,:)
+        real(real64)                  :: d, dref
+        character(len=:), allocatable :: dev
+        dev = ' ('//device_name_now()//')'
+        write(*,'(a,a)') 'test_host_forms ', device_name_now()
+        u  = fixed_volume(fx%n, 7)
+        v  = fixed_volume(fx%n, 8)
+        ud = mlx_from(u)
+        vd = mlx_from(v)
+        call assemble(fx, rec)
+        y  = rec%apply_normal(u)
+        yd = device_apply(rec, ud)
+        call mlx_to(ref, yd)
+        call assert_true(same_volume(y, ref) .and. .not. same_volume(y, u), 'reconstructor%apply_normal of a host '//&
+            'volume is the device form''s product brought to the host, byte for byte'//dev)
+        hk  = rec%apply_normal_kernel(u)
+        ref = kernel_reference(rec, ud)
+        call assert_true(same_volume(hk, ref) .and. .not. same_volume(hk, y), &
+            'reconstructor%apply_normal_kernel of a host volume is the device form''s product (the operator '//&
+            'once the support is cleared), byte for byte, and not the masked operator''s'//dev)
+        call rec%kill()
+        call assemble(fx, rec)
+        y  = rec%apply_precond(u)
+        yd = device_precond(rec, ud)
+        call mlx_to(ref, yd)
+        call assert_true(same_volume(y, ref) .and. .not. same_volume(y, u), 'reconstructor%apply_precond of a '//&
+            'host volume is the device form''s product brought to the host, byte for byte'//dev)
+        d  = rec%dot_real_volume(u, v)
+        yd = device_dot(rec, ud, vd)
+        call mlx_to(part, yd)
+        dref = sum(real(part, real64))
+        call assert_true(bits_equal(d, dref) .and. abs(dref) > 0._real64, 'reconstructor%dot_real_volume of host '//&
+            'volumes is the device form''s line sums added in double, byte for byte'//dev)
+        call rec%kill()
+        call rec%new(fx%n)
+        call rec%set_window_sphere(real(fx%mskrad, real32))
+        y  = u
+        call rec%mask_mul(y)
+        yd = device_precond(rec, ud)
+        call mlx_to(ref, yd)
+        call assert_true(same_volume(y, ref) .and. .not. same_volume(y, u), 'reconstructor%mask_mul of a host '//&
+            'volume is the device form''s P v (the preconditioner before end_accum), byte for byte'//dev)
+        call rec%kill()
+    end subroutine test_host_forms
+
+    ! without FFTW the host backend is refused at new with the missing library's message, and makes no reconstructor
+    subroutine test_host_refused( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor)       :: rec
+        real(real32), allocatable :: y(:,:,:)
+        write(*,'(a)') 'test_host_refused'
+        call rec%new(fx%n, params=parameters(l_mlx=.false.))
+        call assert_true(index(rec%message(), 'reconstructor%new: refused: '//FFTW_MISSING) > 0, &
+            'without FFTW reconstructor%new on the host backend is refused: '//rec%message())
+        y = rec%apply_normal_kernel(fixed_volume(0, 1))
+        call assert_true(size(y) == 0 .and. rec%box == 0, 'without FFTW the refused host backend leaves no reconstructor')
+        call rec%kill()
+    end subroutine test_host_refused
+
+    ! the host backend's own states: the refusal of a team of no thread; before end_accum the kernel's product
+    ! refused, mask_mul and the preconditioner's product P v exactly; no operator on device vectors; the shipped
+    ! map of five iterations bit for bit under teams of one, NTEAM and NTEAM_WIDE threads
+    subroutine test_host_backend( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor) :: rec
+        class(device_work), allocatable :: op
+        real(real32)        :: u(fx%n, fx%n, fx%n), pu(fx%n, fx%n, fx%n)
+        real(real32)        :: v(fx%n, fx%n, fx%n)
+        real(real32),       allocatable :: y(:,:,:), supp(:,:,:), x1(:,:,:), x2(:,:,:), x3(:,:,:)
+        real(real64)        :: d1, d4, dref
+        integer             :: nthr0
+        write(*,'(a)') 'test_host_backend'
+        u = fixed_volume(fx%n, 7)
+        call rec%new(fx%n, params=parameters(l_mlx=.false., nthr=0))
+        call assert_true(index(rec%message(), 'new: refused: the host backend''s team has at least one thread') > 0 &
+            .and. rec%box == 0, 'reconstructor%new on the host backend refuses a team of no thread: '//rec%message())
+        call rec%new(fx%n, params=parameters(l_mlx=.false.))
+        call assert_true(rec%box == fx%n, 'reconstructor%new makes a reconstructor on the host backend: '// &
+            rec%message())
+        call rec%set_window_sphere(real(fx%mskrad, real32))
+        call rec%get_solve_support(supp)
+        pu = u * supp
+        y  = rec%apply_normal_kernel(u)
+        call assert_true(size(y) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused: no kernel has been '// &
+            'built') > 0, 'the host backend refuses the kernel''s product before end_accum: '//rec%message())
+        y = u
+        call rec%mask_mul(y)
+        call assert_true(same_volume(y, pu) .and. .not. same_volume(y, u), 'reconstructor%mask_mul on the host '// &
+            'backend is P v, bit for bit')
+        y = rec%apply_precond(u)
+        call assert_true(same_volume(y, pu), 'reconstructor%apply_precond on the host backend is P r before '// &
+            'end_accum, bit for bit')
+        call rec%get_pcg_operator(op)
+        call assert_true(.not. allocated(op) .and. index(rec%message(), 'get_pcg_operator: refused: the host backend '// &
+            'has no operator on device vectors') > 0, 'the host backend hands out no operator on device vectors: '// &
+            rec%message())
+        v     = fixed_volume(fx%n, 8)
+        nthr0 = omp_get_max_threads()
+        call omp_set_num_threads(1)
+        d1 = rec%dot_real_volume(u, v)
+        call omp_set_num_threads(NTEAM)
+        d4 = rec%dot_real_volume(u, v)
+        call omp_set_num_threads(nthr0)
+        dref = line_dot(u, v)
+        call assert_true(bits_equal(d1, dref) .and. bits_equal(d4, dref) .and. abs(dref) > 0._real64, &
+            'reconstructor%dot_real_volume on the host backend is SIMPLE''s line sums (float32 along the first '// &
+            'dimension, added in double in line order), bit for bit, under a team of one and of four threads')
+        call rec%kill()
+        call omp_set_num_threads(1)
+        call team_map(fx, x1)
+        call omp_set_num_threads(NTEAM)
+        call team_map(fx, x2)
+        call omp_set_num_threads(NTEAM_WIDE)
+        call team_map(fx, x3)
+        call omp_set_num_threads(nthr0)
+        call assert_true(same_volume(x1, x2) .and. same_volume(x1, x3) .and. nan_maxval(abs(x1)) > 0._real32, &
+            &'the host backend''s map of five iterations (its density''s shell sums layer by layer) is the same bit '// &
+            &'for bit under a team of one, of four and of ten threads')
+    end subroutine test_host_backend
+
+    ! a . b as SIMPLE's dot_real_volume sums it: each line of the first dimension in float32 in index order, the
+    ! line sums added in double in line order
+    pure real(real64) function line_dot( a, b ) result(d)
+        real(real32), intent(in) :: a(:,:,:), b(:,:,:)
+        real(real32) :: s
+        integer      :: i, j, k
+        d = 0._real64
+        do k = 1, size(a, 3)
+            do j = 1, size(a, 2)
+                s = 0._real32
+                do i = 1, size(a, 1)
+                    s = s + a(i, j, k) * b(i, j, k)
+                end do
+                d = d + real(s, real64)
+            end do
+        end do
+    end function line_dot
+
+    ! the shipped map of five fixed iterations from zero, the reconstructor made, assembled and killed under the
+    ! team in force, with as many threads asked of its transforms
+    subroutine team_map( fx, x )
+        type(recon_fixture),       intent(in)  :: fx
+        real(real32), allocatable, intent(out) :: x(:,:,:)
+        type(reconstructor) :: rec
+        call rec%new(fx%n, params=parameters(l_mlx=.false., nthr=omp_get_max_threads()))
+        call rec%set_window_sphere(real(fx%mskrad, real32))
+        call rec%set_lambda_relative(RECON_PCG_LAMBDA_REL)
+        call rec%set_raw_accum(fx%b32, fx%d32)
+        call rec%end_accum(.true.)
+        allocate(x(fx%n, fx%n, fx%n), source=0._real32)
+        call rec%solve_accum(x, maxits=5, rtol=0._real32)
+        call rec%kill()
+    end subroutine team_map
+
+    ! the kernel's product H u of a finalised reconstructor by the device form the engine solves with: the support
+    ! is cleared (a non-positive radius), which leaves the operator as the kernel's product alone
+    function kernel_reference( rec, ud ) result(ref)
+        type(reconstructor), intent(inout) :: rec
+        type(mlx_array),     intent(in)    :: ud
+        real(real32)    :: ref(rec%box, rec%box, rec%box)
+        type(mlx_array) :: yd
+        call rec%set_window_sphere(0._real32)
+        yd = device_apply(rec, ud)
+        call mlx_to(ref, yd)
+    end function kernel_reference
+
+    ! whether a host volume has the shape and the bytes of another
+    pure logical function same_volume( y, ref )
+        real(real32), intent(in) :: y(:,:,:), ref(:,:,:)
+        same_volume = .false.
+        if( any(shape(y) /= shape(ref)) ) return
+        same_volume = all(bits_equal(y, ref))
+    end function same_volume
+
+    ! ---- the accumulation on the host backend -------------------------------------------------------------
+
+    ! the fixture made to accumulate its planes on the host backend, the oracle given its own double accumulators
+    subroutine accum_fixture( fx )
+        type(recon_fixture), intent(inout) :: fx
+        fx%l_host  = .true.
+        fx%l_accum = .true.
+        call oracle_recon_fixture_accum(fx%n, fx%u, fx%b64, fx%d64)
+    end subroutine accum_fixture
+
+    ! the fixture's planes (box n, seed): the serial reference against the reconstruction oracle's lattice fed the same
+    ! planes (the packed numerator's and density's largest difference over the reference's largest magnitude, within
+    ! the accumulators' gate), then the batch walk against the oracle and against the reference's bytes
+    subroutine test_accum_oracle( n, seed )
+        integer, intent(in) :: n, seed
+        type(recon_fixture)            :: fx
+        type(reconstructor)            :: rec
+        type(oracle_recon_lattice)     :: lat
+        type(oracle_grid_plane)        :: plane
+        type(recon_fixture_plane)      :: pl
+        type(full_accum)               :: ref
+        type(sym)                      :: se
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: b(:,:,:)
+        real(real32),      allocatable :: d(:,:,:)
+        complex(real64),   allocatable :: bp(:,:,:), bo(:,:,:)
+        real(real64),      allocatable :: dp(:,:,:), dor(:,:,:), s2(:,:)
+        real(real64)                   :: e
+        integer                        :: j, hl
+        logical                        :: same
+        write(*,'(a,i0,a,i0)') 'test_accum_oracle n=', n, ' seed=', seed
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, seed, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        se = point_group(1)
+        call accum_run(fx, os, se, rec)
+        call accumulate_fullrow(rec, os, se, planes, ref)
+        call rec%accumulate_batch(planes, size(planes), 1)
+        call rec%get_raw_accum(b, d)
+        call assert_true(len(rec%message()) == 0, 'reconstructor accumulates the fixture''s planes: '//rec%message())
+        hl = rec%hlims(1)
+        call rec%kill()
+        same = same_half(b, d, ref, hl)
+        allocate(s2(n + 1, n + 1), source=1._real64)
+        call lat%new(n)
+        call plane%new(1, n)
+        do j = 1, oracle_recon_fixture_nplanes(fx%u)
+            call oracle_recon_fixture_plane(n, fx%u, j, pl)
+            call plane%set_data(pl%y, pl%t, s2)
+            call plane%set_pose(pl%rot, pl%omega, pl%sh)
+            call lat%insert(plane)
+        end do
+        bo  = lat%packed_numerator()
+        dor = lat%packed_density()
+        call plane%kill()
+        call lat%kill()
+        call pack_half(ref%b, ref%d, n, bp, dp)
+        e = huge(1._real64)
+        if( all(shape(bp) == shape(bo)) ) e = nan_max(nan_maxval(abs(bp - bo)) / nan_maxval(abs(bo)), &
+            &nan_maxval(abs(dp - dor)) / nan_maxval(abs(dor)))
+        call report('accumulators (reference)', fx, e, tol('accumulators'))
+        call assert_true(e <= tol('accumulators'), 'the serial reference''s packed accumulators agree with the '// &
+            &'reconstruction oracle''s lattice fed the same planes')
+        call pack_half(b, d, n, bp, dp)
+        e = huge(1._real64)
+        if( all(shape(bp) == shape(bo)) ) e = nan_max(nan_maxval(abs(bp - bo)) / nan_maxval(abs(bo)), &
+            &nan_maxval(abs(dp - dor)) / nan_maxval(abs(dor)))
+        call report('accumulators', fx, e, tol('accumulators'))
+        call assert_true(e <= tol('accumulators'), 'the batch walk''s packed accumulators agree with the '// &
+            &'reconstruction oracle''s lattice fed the same planes')
+        call assert_true(same, 'the batch walk has the serial reference''s bytes on the rows it stores')
+    end subroutine test_accum_oracle
+
+    ! the full-range accumulators b, d (bounds -n .. n, -n .. n - 1, -n .. n - 1 of the padded lattice of 2 n) packed
+    ! as the oracle packs: h = 0 .. n first, the Nyquist mate h = n read at -n, k and m by 1 + modulo(k, 2 n)
+    subroutine pack_half( b, d, n, bp, dp )
+        integer,                      intent(in)  :: n
+        complex(real32),              intent(in)  :: b(-n:, -n:, -n:)
+        real(real32),                 intent(in)  :: d(-n:, -n:, -n:)
+        complex(real64), allocatable, intent(out) :: bp(:,:,:)
+        real(real64),    allocatable, intent(out) :: dp(:,:,:)
+        integer :: h, k, m, hh
+        allocate(bp(n + 1, 2 * n, 2 * n), dp(n + 1, 2 * n, 2 * n))
+        do m = -n, n - 1
+            do k = -n, n - 1
+                do h = 0, n
+                    hh = h
+                    if( h == n ) hh = -n
+                    bp(h + 1, 1 + modulo(k, 2 * n), 1 + modulo(m, 2 * n)) = cmplx(b(hh, k, m), kind=real64)
+                    dp(h + 1, 1 + modulo(k, 2 * n), 1 + modulo(m, 2 * n)) = real(d(hh, k, m), real64)
+                end do
+            end do
+        end do
+    end subroutine pack_half
+
+    ! SIMPLE's cases of the batch walk on the fixture's planes at box n (seed 1), the point groups c1 and d2: every
+    ! case gives the serial reference's bytes on the rows the accumulators store, at the teams of ACC_TEAMS: the walk
+    ! by its rule; forced ranges along both indices (one range, three equal ones, one-layer ranges, two unequal
+    ! layouts, two-layer ranges at the ends, where windows wrap) with chunks of 1, 3, 7 and all particles; the batch
+    ! given in two calls. The batch in reverse order differs; the walk's refusals
+    subroutine test_accum_walk( n )
+        integer, intent(in) :: n
+        type(recon_fixture)            :: fx
+        type(reconstructor)            :: rec
+        type(full_accum)               :: ref
+        type(sym)                      :: se
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: b(:,:,:)
+        real(real32),      allocatable :: d(:,:,:)
+        integer,           allocatable :: bounds(:)
+        character(len=96)              :: label
+        integer                        :: ipg, it, idx, il, np, nl, lo, hl, nru, idxu, nthr0, chunks(4)
+        write(*,'(a,i0)') 'test_accum_walk n=', n
+        nthr0 = omp_get_max_threads()
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        np     = size(planes)
+        chunks = [1, 3, ACC_CUT, np]
+        do ipg = 1, 2
+            se = point_group(ipg)
+            call accum_run(fx, os, se, rec)
+            call accumulate_fullrow(rec, os, se, planes, ref)
+            nl = rec%wlims(2) - rec%wlims(1) + 1
+            lo = rec%wlims(1)
+            hl = rec%hlims(1)
+            call rec%kill()
+            do it = 1, size(ACC_TEAMS)
+                call omp_set_num_threads(ACC_TEAMS(it))
+                write(label,'(a,i0,a,i0)') 'point group ', ipg, ', team ', ACC_TEAMS(it)
+                call accum_run(fx, os, se, rec)
+                call rec%accumulate_batch(planes, np, 1, ranges_used=nru, index_used=idxu)
+                call rec%get_raw_accum(b, d)
+                call rec%kill()
+                call assert_true(same_half(b, d, ref, hl) .and. nru >= 1 .and. (idxu == 2 .or. idxu == 3), &
+                    &'the walk by its rule has the serial reference''s bytes ('//trim(label)//', '//int_str(nru)// &
+                    &' ranges on index '//int_str(idxu)//')')
+                do idx = 2, 3
+                    do il = 1, 6
+                        select case( il )
+                            case( 1 )
+                                bounds = [lo, lo + nl]
+                            case( 2 )
+                                bounds = equal_ranges(lo, nl, 3)
+                            case( 3 )
+                                bounds = equal_ranges(lo, nl, nl)
+                            case( 4 )
+                                bounds = [lo, lo + 1, lo + nl - 1, lo + nl]
+                            case( 5 )
+                                bounds = [lo, lo + nl / 2 - 1, lo + nl / 2, lo + nl / 2 + 1, lo + nl]
+                            case default
+                                bounds = [lo, lo + 2, lo + 4, lo + nl - 4, lo + nl - 2, lo + nl]
+                        end select
+                        call accum_run(fx, os, se, rec)
+                        call rec%accumulate_walk(planes, np, 1, idx_force=idx, bounds_force=bounds, &
+                            &chunk_max=chunks(1 + modulo(il - 1, 4)))
+                        call rec%get_raw_accum(b, d)
+                        call assert_true(same_half(b, d, ref, hl) .and. len(rec%message()) == 0, 'the walk over '// &
+                            &'forced ranges has the serial reference''s bytes ('//trim(label)//', index '// &
+                            &int_str(idx)//', layout '//int_str(il)//'): '//rec%message())
+                        call rec%kill()
+                    end do
+                end do
+                call accum_run(fx, os, se, rec)
+                call rec%accumulate_batch(planes(1:ACC_CUT), ACC_CUT, 1)
+                call rec%accumulate_batch(planes(ACC_CUT + 1:), np - ACC_CUT, ACC_CUT + 1)
+                call rec%get_raw_accum(b, d)
+                call rec%kill()
+                call assert_true(same_half(b, d, ref, hl), 'the batch given in two calls has the serial '// &
+                    &'reference''s bytes ('//trim(label)//')')
+            end do
+            ! the planted control: the batch in reverse order
+            call omp_set_num_threads(NTEAM)
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_walk(planes(np:1:-1), np, 1, idx_force=3, bounds_force=equal_ranges(lo, nl, 4))
+            call rec%get_raw_accum(b, d)
+            call rec%kill()
+            call assert_true(.not. same_half(b, d, ref, hl), 'the walk of the batch in reverse order does not have '// &
+                &'the serial reference''s bytes (the check sees the order; point group '//int_str(ipg)//')')
+        end do
+        call omp_set_num_threads(nthr0)
+        ! the refusals
+        call rec%new(n, params=parameters(l_mlx=.false.))
+        call rec%accumulate_batch(planes, np, 1)
+        call assert_true(index(rec%message(), 'begin_accum has not been called') > 0, 'the host backend accumulates '// &
+            &'nothing before begin_accum: '//rec%message())
+        call rec%get_raw_accum(b, d)
+        call assert_true(size(b) == 0 .and. index(rec%message(), 'no accumulators are open') > 0, 'get_raw_accum '// &
+            &'refuses without open accumulators: '//rec%message())
+        call rec%prep_particles(os, weights=os(:)%w)
+        call rec%begin_accum()
+        call rec%accumulate_batch(planes, np, 2)
+        call assert_true(index(rec%message(), 'outside the particles') > 0, 'the batch must lie inside the '// &
+            &'particles of prep_particles: '//rec%message())
+        call rec%accumulate_walk(planes, np, 1, idx_force=3, bounds_force=[lo + 1, lo + nl])
+        call assert_true(index(rec%message(), 'do not cover the lattice') > 0, 'forced ranges cover the lattice: '// &
+            &rec%message())
+        call rec%accumulate_walk(planes, np, 1, idx_force=1, bounds_force=[lo, lo + nl])
+        call assert_true(index(rec%message(), 'the second or the third') > 0, 'the range index is the second or the '// &
+            &'third: '//rec%message())
+        call rec%get_raw_accum(b, d)
+        call assert_true(size(b) > 0 .and. all(abs(b) <= 0._real32) .and. all(abs(d) <= 0._real32), 'refused '// &
+            &'batches add nothing')
+        call rec%kill()
+    end subroutine test_accum_walk
+
+    ! a host reconstructor of the fixture's box with its particles and point group, its accumulators open
+    subroutine accum_run( fx, os, se, rec )
+        type(recon_fixture), intent(in)    :: fx
+        type(ori),           intent(in)    :: os(:)
+        type(sym),           intent(in)    :: se
+        type(reconstructor), intent(inout) :: rec
+        call rec%new(fx%n, params=parameters(l_mlx=.false.))
+        call rec%set_sym(se)
+        call rec%prep_particles(os, weights=os(:)%w)
+        call rec%begin_accum()
+    end subroutine accum_run
+
+    ! the point groups of the walk's checks: c1 (1) and d2 (2)
+    function point_group( ipg ) result(se)
+        integer, intent(in) :: ipg
+        type(sym) :: se
+        integer   :: g
+        se%nsym = merge(1, 4, ipg == 1)
+        allocate(se%rmats(3, 3, se%nsym), source=0._real32)
+        do g = 1, 3
+            se%rmats(g, g, 1) = 1._real32
+        end do
+        if( se%nsym == 1 ) return
+        se%rmats(:, :, 2) = reshape([1._real32, 0._real32, 0._real32, 0._real32, -1._real32, 0._real32, 0._real32, &
+            &0._real32, -1._real32], [3, 3])
+        se%rmats(:, :, 3) = reshape([-1._real32, 0._real32, 0._real32, 0._real32, 1._real32, 0._real32, 0._real32, &
+            &0._real32, -1._real32], [3, 3])
+        se%rmats(:, :, 4) = reshape([-1._real32, 0._real32, 0._real32, 0._real32, -1._real32, 0._real32, 0._real32, &
+            &0._real32, 1._real32], [3, 3])
+    end function point_group
+
+    ! nr ranges of equal thickness over the n layers from lo
+    pure function equal_ranges( lo, n, nr ) result(bounds)
+        integer, intent(in) :: lo, n, nr
+        integer :: bounds(nr + 1), i
+        do i = 1, nr + 1
+            bounds(i) = lo + ((i - 1) * n) / nr
+        end do
+    end function equal_ranges
+
+    ! whether the accumulators b, d of get_raw_accum (bounds lims3) have the reference's bytes on the rows the half
+    ! stores: hl (hlims(1)) to the last row but one, and the mate at the lowest row (SIMPLE's differing_words)
+    pure logical function same_half( b, d, ref, hl )
+        complex(real32),  intent(in) :: b(:,:,:)
+        real(real32),     intent(in) :: d(:,:,:)
+        type(full_accum), intent(in) :: ref
+        integer,          intent(in) :: hl
+        integer :: i0, ilo, ihi
+        same_half = all(shape(b) == shape(ref%b)) .and. all(shape(d) == shape(ref%d))
+        if( .not. same_half ) return
+        ! b and d are 1-based here; ref keeps the lattice's bounds
+        i0  = 1 - lbound(ref%b, 1)
+        ilo = hl + i0
+        ihi = ubound(ref%b, 1) - 1 + i0
+        same_half = all(bits_equal(real(b(ilo:ihi, :, :)), real(ref%b(hl:ihi - i0, :, :)))) .and. &
+            &all(bits_equal(aimag(b(ilo:ihi, :, :)), aimag(ref%b(hl:ihi - i0, :, :)))) .and. &
+            &all(bits_equal(d(ilo:ihi, :, :), ref%d(hl:ihi - i0, :, :)))
+        if( same_half ) same_half = all(bits_equal(real(b(1, :, :)), real(ref%b(lbound(ref%b, 1), :, :)))) .and. &
+            &all(bits_equal(aimag(b(1, :, :)), aimag(ref%b(lbound(ref%b, 1), :, :)))) .and. &
+            &all(bits_equal(d(1, :, :), ref%d(lbound(ref%d, 1), :, :)))
+    end function same_half
+
+    ! SIMPLE's accumulate_fullrow: the planes of particles 1 .. size(planes), each value times its particle's weight
+    ! as the toy prepares it, accumulated serially on the full lattice lims3 of rec's geometry in the walk's order
+    ! (particle, symmetry copy, rows ascending in h, samples ascending in k, a wrapping window in its place)
+    subroutine accumulate_fullrow( rec, os, se, planes, ref )
+        type(reconstructor), intent(in)  :: rec
+        type(ori),           intent(in)  :: os(:)
+        type(sym),           intent(in)  :: se
+        type(fplane_type),   intent(in)  :: planes(:)
+        type(full_accum),    intent(out) :: ref
+        complex(real32) :: c, wv, bval
+        real(real32)    :: q, dval, loc(3), rot(3, 3), wx(3), wy(3), wz(3), wyz, w
+        integer         :: ib, g, h, k, i0(3), di, dj, dk, hh, kk, mm
+        allocate(ref%b(rec%lims3(1, 1):rec%lims3(1, 2), rec%lims3(2, 1):rec%lims3(2, 2), &
+            &rec%lims3(3, 1):rec%lims3(3, 2)), source=(0._real32, 0._real32))
+        allocate(ref%d(rec%lims3(1, 1):rec%lims3(1, 2), rec%lims3(2, 1):rec%lims3(2, 2), &
+            &rec%lims3(3, 1):rec%lims3(3, 2)), source=0._real32)
+        do ib = 1, size(planes)
+            do g = 1, se%nsym
+                rot = matmul(os(ib)%rmat, se%rmats(:, :, g))
+                do h = rec%lims2(1, 1), rec%lims2(1, 2)
+                    do k = rec%lims2(2, 1), rec%lims2(2, 2)
+                        if( h * h + k * k > rec%sqlp ) cycle
+                        if( k <= 0 )then
+                            c = planes(ib)%cmplx_plane(h, k)
+                            q = planes(ib)%ctfsq_plane(h, k)
+                        else
+                            c = conjg(planes(ib)%cmplx_plane(-h, -k))
+                            q = planes(ib)%ctfsq_plane(-h, -k)
+                        endif
+                        wv   = os(ib)%w * c
+                        dval = os(ib)%w * q
+                        if( .not. (abs(dval) > 0._real32 .or. abs(real(wv)) > 0._real32 .or. &
+                            &abs(aimag(wv)) > 0._real32) ) cycle
+                        loc = real(rec%padf, real32) * matmul(real([h, k, 0], real32), rot)
+                        i0  = nint(loc) - rec%iwinsz
+                        ! a window wholly below the fold, clear of the wrapped Nyquist mate
+                        if( i0(1) + rec%wdim - 1 < 0 .and. i0(1) > rec%wlims(1) ) cycle
+                        call window_factors(loc, i0 - nint(loc), wx, wy, wz)
+                        bval = rec%padsc * cmplx(real(wv), aimag(wv), kind=real32)
+                        do dk = 1, rec%wdim
+                            mm = rec%wrap(i0(3) + dk - 1)
+                            do dj = 1, rec%wdim
+                                kk  = rec%wrap(i0(2) + dj - 1)
+                                wyz = wy(dj) * wz(dk)
+                                do di = 1, rec%wdim
+                                    hh = rec%wrap(i0(1) + di - 1)
+                                    w  = wx(di) * wyz
+                                    ref%b(hh, kk, mm) = ref%b(hh, kk, mm) + w * bval
+                                    ref%d(hh, kk, mm) = ref%d(hh, kk, mm) + w * dval
+                                end do
+                            end do
                         end do
                     end do
                 end do
-                rhs(1) = rhs(1) + 4._real64 * om * real(conjg(cmplx(cs%c(i, p), kind=real64)) * wyc)
-                rhs(2) = rhs(2) + om * real(cs%q(i, p), real64) * wy
             end do
         end do
-    end subroutine adjoint_rhs
+    end subroutine accumulate_fullrow
 
-    ! the stored half and the correction of the host route on the oracle's own accumulators (its three planes at
-    ! n = 4 and 8, rounded once to single precision): the compression a permutation with the conjugate on h = 0,
-    ! so the oracle's stored half rounded once, bit for bit; the correction within the rounding of a quotient
-    subroutine test_compress_on_oracle
-        type(oracle_grid_lattice)    :: lat
-        type(oracle_grid_plane)      :: pl
-        type(reconstructor)          :: rec
-        complex(real64), allocatable :: acc(:,:,:), s(:,:,:), v(:,:,:), c(:,:)
-        real(real64),    allocatable :: den(:,:,:), r(:,:,:), q(:,:)
-        complex(real32), allocatable :: cmat(:,:,:)
-        real(real32),    allocatable :: rho(:,:,:)
-        integer                      :: in, n, p, ndiff
-        real(real64)                 :: e
-        integer, parameter           :: NS(2) = [4, 8]
-        write(*,'(a)') 'test_compress_on_oracle'
-        do in = 1, size(NS)
-            n = NS(in)
-            allocate(c(n+1, n+1), q(n+1, n+1), s(n / 2 + 1, n, n), r(n / 2 + 1, n, n))
-            call lat%new(n)
-            do p = 1, 3
-                call pl%new(p, n)
-                call pl%samples(c, q)
-                c = cmplx(cmplx(c, kind=real32), kind=real64)
-                q = real(real(q, real32), real64)
-                call lat%insert(c, q, real(real(pl%rotation(), real32), real64), real(real(pl%weight(), real32), real64))
-                call pl%kill()
+    ! SIMPLE's separable window factors of a location (kbinterpol's apod_vecs_3d_fast): the fast polynomial of each of
+    ! the three taps per axis from nint(loc) + off (off = -1), each axis normalised by the reciprocal of its sum
+    pure subroutine window_factors( loc, off, wx, wy, wz )
+        real(real32), intent(in)  :: loc(3)
+        integer,      intent(in)  :: off(3)
+        real(real32), intent(out) :: wx(3), wy(3), wz(3)
+        real(real32) :: base(3), x(3), p(3), qq(3), u(3)
+        integer      :: i, j
+        base = real(nint(loc) + off, real32) - loc
+        do i = 1, 3
+            x = base + real(i - 1, real32)
+            qq = (2._real32 / (2._real32 * KBWINSZ)) * x
+            u  = max(0._real32, 1._real32 - qq * qq)
+            p  = PCG_KB_FAST_COEFFS(14)
+            do j = 13, 0, -1
+                p = p * u + PCG_KB_FAST_COEFFS(j)
             end do
-            acc = lat%numerator()
-            den = lat%density()
-            call lat%compress(s, r)
-            call lat%kill()
-            call rec%new_accumulator(parameters(box=n, l_mlx=.false.), expand=.true.)
-            rec%cmat_exp = cmplx(acc, kind=real32)
-            rec%rho_exp  = real(den, real32)
-            call rec%compress_exp()
-            call rec%get_cmat_rho(cmat, rho)
-            ndiff = count(.not. (bits_equal(cmat, cmplx(s, kind=real32)) .and. bits_equal(rho, real(r, real32))))
-            call assert_int(0, ndiff, 'host compress_exp at n='//char(48 + n)//': the oracle''s stored half rounded '// &
-                &'once, bit for bit (the conjugate rule of h = 0 at the mate)')
-            v = oracle_grid_correct(cmplx(cmplx(s, kind=real32), kind=real64), real(real(r, real32), real64))
-            call rec%sampl_dens_correct()
-            call rec%get_cmat_rho(cmat, rho)
-            e = nan_maxval(abs(cmplx(cmat, kind=real64) - v) / max(abs(v), tiny(1._real64)))
-            call assert_true(e <= CORRECT_ROUNDING, 'host sampl_dens_correct at n='//char(48 + n)// &
-                &': the oracle''s correction within four float32 units')
-            call rec%kill()
-            deallocate(c, q, s, r)
+            p = (1._real32 / (2._real32 * KBWINSZ)) * p
+            where( abs(x) > KBWINSZ ) p = 0._real32
+            wx(i) = p(1)
+            wy(i) = p(2)
+            wz(i) = p(3)
         end do
-    end subroutine test_compress_on_oracle
+        wx = wx * (1._real32 / sum(wx))
+        wy = wy * (1._real32 / sum(wy))
+        wz = wz * (1._real32 / sum(wz))
+    end subroutine window_factors
 
-    ! the host route's team: NTEAM threads give the bits of one (a voxel has one owner, or the colours keep two
-    ! threads off it)
-    subroutine test_host_team
-        type(form_dev)               :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc
+    ! through the entry (accumulate_batch), the pixels of the gridding oracle's fixture planes 1 and 2 at box n, the
+    ! first in the even half's reconstructor, the second in the odd half's: each stored pixel (h, k < 0) is
+    ! accumulated alone, with its Friedel mate, a pixel of its own on the full plane; a pixel (h, 0) with its mate (-h,
+    ! 0), stored apart (the accumulators keep the half h >= 0, so one of a pair may deposit for both). A probe is taken
+    ! when the accumulators change. Taken: the full disc h**2 + k**2 <= (n/2)**2, each pixel of it, none beyond
+    subroutine test_accum_pixels( n )
+        integer, intent(in) :: n
         type(reconstructor)          :: rec
-        complex(real32), allocatable :: g1(:), g4(:)
-        real(real32),    allocatable :: d1(:), d4(:)
-        write(*,'(a)') 'test_host_team'
-        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
-        st%nthr = 1
-        call run_toy(st, rec, g1, d1)
-        call rec%kill()
-        st%nthr = NTEAM
-        call run_toy(st, rec, g4, d4)
-        call rec%kill()
-        call assert_int(0, count(.not. (bits_equal(g1, g4) .and. bits_equal(d1, d4))), 'host route: a team of four '// &
-            &'inserts the bits of one thread')
-    end subroutine test_host_team
-
-    ! the host route's batch entry against SIMPLE's loop: the seeded fixture at n = 16 (seed 1, a twofold axis)
-    ! inserted plane by plane through insert_plane_oversamp by one thread is the reference; one batch, and batches of
-    ! BATCH16 planes, give its bits with every team of SLAB_TEAMS, in both halves; the negative control, the same
-    ! planes in reverse order, does not
-    subroutine test_host_slabs
-        type(form_dev)               :: fd
-        type(ins_setup)              :: st, sr
-        type(probe_case)             :: cc
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: g1(:), g(:)
-        real(real32),    allocatable :: d1(:), d(:)
-        integer                      :: it, half, np, sl(2)
-        write(*,'(a)') 'test_host_slabs'
-        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
-        np = size(st%os)
-        do half = 0, 1
-            st%half  = half
-            st%nthr  = 1
-            st%batch = 1
-            call run_toy(st, rec, g1, d1)
-            call assert_true(len(rec%message()) == 0, 'host route: the planes insert one by one: '//rec%message())
-            call rec%kill()
-            do it = 1, size(SLAB_TEAMS)
-                st%nthr  = SLAB_TEAMS(it)
-                st%batch = 0
-                call run_toy(st, rec, g, d, slabs=sl)
-                call rec%kill()
-                write(*,'(a,i0,a,i0,a,i0,a,i0)') '    half ', half, ', team ', SLAB_TEAMS(it), ': slabs ', sl(1), &
-                    &', axis ', sl(2)
-                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: one batch with '// &
-                    &'a team of '//int_str(SLAB_TEAMS(it))//' has the bits of the planes inserted one by one by one thread')
-                st%batch = BATCH16
-                call run_toy(st, rec, g, d)
-                call rec%kill()
-                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: batches of '// &
-                    &'seven planes with a team of '//int_str(SLAB_TEAMS(it))//' have the bits of the planes inserted '// &
-                    &'one by one by one thread')
-            end do
-            sr       = st
-            sr%os    = st%os(np:1:-1)
-            sr%fpls  = st%fpls(np:1:-1)
-            sr%nthr  = REVERSE_TEAM
-            sr%batch = 0
-            call run_toy(sr, rec, g, d, slabs=sl)
-            call rec%kill()
-            call assert_true(sl(1) > 0, 'host route: the reversed batch is inserted by slabs')
-            call assert_true(count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))) > 0, 'host route: the batch in '// &
-                &'reverse order does not have the bits of the planes in order (the check sees the order)')
-        end do
-    end subroutine test_host_slabs
-
-    ! SIMPLE's cases of the slab worker at one thread, on the seeded fixture at n = 16 (seed 1, a twofold axis, half
-    ! 0): forced on the second and the third index with 1, 2, max(3, n/6), n/3 and n slabs and two unequal layouts
-    ! (one-layer slabs at both ends, and in the middle), the bits of the plane by plane loop; the batch in reverse
-    ! on an unequal layout differs; the worker's refusals
-    subroutine test_slab_worker
-        type(form_dev)               :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc
-        type(reconstructor)          :: rec
-        type(slab_layout)            :: lay(7)
-        complex(real32), allocatable :: g1(:), g(:)
-        real(real32),    allocatable :: d1(:), d(:)
-        integer,         allocatable :: idx(:), counts(:)
-        integer                      :: ax, il, n, n0, i, nb
-        write(*,'(a)') 'test_slab_worker'
-        fd = form_dev('host', .false., mlx_default_device(), FIXTURE_COORD_FMA)
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
-        st%half  = 0
-        st%nthr  = 1
-        st%batch = 1
-        call run_toy(st, rec, g1, d1)
-        call rec%kill()
-        idx   = pack([(i, i = 1, size(st%os))], st%os(:)%eo == 0)
-        nb    = size(idx)
-        do ax = 2, 3
-            call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
-            n0 = rec%ldim_exp(ax, 1)
-            n  = rec%ldim_exp(ax, 2) - n0 + 1
-            call rec%kill()
-            counts = [1, 2, max(3, n / 6), n / 3, n]
-            do il = 1, size(counts)
-                lay(il)%axis    = ax
-                lay(il)%slab_lo = [(n0 + ((i - 1) * n) / counts(il), i = 1, counts(il) + 1)]
-            end do
-            lay(6)%axis    = ax
-            lay(6)%slab_lo = [n0, n0 + 1, n0 + n - 1, n0 + n]
-            lay(7)%axis    = ax
-            lay(7)%slab_lo = [n0, n0 + n / 2 - 1, n0 + n / 2, n0 + n / 2 + 1, n0 + n]
-            do il = 1, size(lay)
-                call worker_grids(st, idx, lay(il), g, d)
-                call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: the slab '// &
-                    &'worker on index '//int_str(ax)//' with '//int_str(size(lay(il)%slab_lo) - 1)//' slabs (layout '// &
-                    &int_str(il)//') has the bits of the planes inserted one by one by one thread')
-            end do
-            call worker_grids(st, idx(nb:1:-1), lay(7), g, d)
-            call assert_true(count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))) > 0, 'host route: the slab '// &
-                &'worker on the batch in reverse order does not have the bits of the planes in order (index '// &
-                &int_str(ax)//')')
-        end do
-        ! the refusals: the first index, slabs that leave a layer out, a slab without a layer, weights of another
-        ! count; nothing is added
-        lay(1)%axis = 1
-        call worker_refused(st, idx, lay(1), 'the slab axis')
-        lay(1)%axis    = 3
-        lay(1)%slab_lo = [n0 + 1, n0 + n]
-        call worker_refused(st, idx, lay(1), 'the slabs do not cover')
-        lay(1)%slab_lo = [n0, n0, n0 + n]
-        call worker_refused(st, idx, lay(1), 'a slab without a layer')
-        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
-        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx(2:))%w, lay(7))
-        call assert_true(index(rec%message(), 'do not agree in number') > 0, 'host route: the slab worker refuses '// &
-            &'weights of another count: '//rec%message())
-        call rec%kill()
-    end subroutine test_slab_worker
-
-    ! the copies' rotations of the setup's planes idx as the class makes them: the particle's matrix times each
-    ! operator in double precision, rounded once
-    function batch_rmats( st, idx ) result(rmats)
-        type(ins_setup), intent(in) :: st
-        integer,         intent(in) :: idx(:)
-        real(real32), allocatable :: rmats(:,:,:,:)
-        integer                   :: i, s
-        allocate(rmats(3, 3, st%se%nsym, size(idx)))
-        do i = 1, size(idx)
-            do s = 1, st%se%nsym
-                rmats(:, :, s, i) = real(matmul(real(st%os(idx(i))%rmat, real64), real(st%se%rmats(:, :, s), real64)), &
-                    &real32)
+        type(oracle_grid_plane)      :: plane
+        type(ori)                    :: os(1)
+        type(fplane_type)            :: pl(1)
+        complex(real64), allocatable :: c(:,:)
+        real(real64),    allocatable :: q(:,:)
+        complex(real32), allocatable :: b(:,:,:)
+        real(real32),    allocatable :: d(:,:,:)
+        integer                      :: ip, h, k, r, ntaken, nbeyond, ndisc, nempty
+        write(*,'(a,i0)') 'test_accum_pixels n=', n
+        r = n / 2
+        allocate(c(n + 1, n + 1), q(n + 1, n + 1), pl(1)%cmplx_plane(-r:r, -r:0), pl(1)%ctfsq_plane(-r:r, -r:0))
+        pl(1)%nyq = r
+        ndisc     = 0
+        do k = -r, r
+            do h = -r, r
+                if( h * h + k * k <= r * r ) ndisc = ndisc + 1
             end do
         end do
-    end function batch_rmats
-
-    ! the expanded grids, flat, of the setup's planes idx in that order, with their weights, inserted by the slab
-    ! worker with one thread over the layout
-    subroutine worker_grids( st, idx, lay, g, d )
-        type(ins_setup),              intent(in)  :: st
-        integer,                      intent(in)  :: idx(:)
-        type(slab_layout),            intent(in)  :: lay
-        complex(real32), allocatable, intent(out) :: g(:)
-        real(real32),    allocatable, intent(out) :: d(:)
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: c3(:,:,:)
-        real(real32),    allocatable :: d3(:,:,:)
-        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
-        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx)%w, lay)
-        call assert_true(len(rec%message()) == 0, 'host route: the slab worker inserts: '//rec%message())
-        call rec%get_exp(c3, d3)
-        g = reshape(c3, [size(c3)])
-        d = reshape(d3, [size(d3)])
-        call rec%kill()
-    end subroutine worker_grids
-
-    ! the slab worker refuses the layout with a message holding what, and adds nothing
-    subroutine worker_refused( st, idx, lay, what )
-        type(ins_setup),   intent(in) :: st
-        integer,           intent(in) :: idx(:)
-        type(slab_layout), intent(in) :: lay
-        character(len=*),  intent(in) :: what
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: c3(:,:,:)
-        real(real32),    allocatable :: d3(:,:,:)
-        call rec%new_accumulator(parameters(box=st%n, nthr=1, l_mlx=.false.), expand=.true.)
-        call rec%insert_planes_slabs(batch_rmats(st, idx), st%fpls(idx), st%os(idx)%w, lay)
-        call assert_true(index(rec%message(), what) > 0, 'host route: the slab worker refuses ('//what//'): '// &
-            &rec%message())
-        call rec%get_exp(c3, d3)
-        call assert_true(all(abs(c3) <= 0._real32) .and. all(abs(d3) <= 0._real32), 'host route: a refused layout '// &
-            &'adds nothing ('//what//')')
-        call rec%kill()
-    end subroutine worker_refused
-
-    ! the slab rule through the entry (SLAB_CASES): each batch's slabs and axis as the rule gives them, and its bits
-    ! those of the planes inserted one by one by one thread; every team above one meets both branches
-    subroutine test_slab_rule
-        type(builder)                :: build
-        complex(real32), allocatable :: g1(:), g(:)
-        real(real32),    allocatable :: d1(:), d(:)
-        integer                      :: ic, sl(2), sl1(2)
-        write(*,'(a)') 'test_slab_rule'
-        do ic = 1, size(SLAB_CASES)
-            build = make_slab_batch(SLAB_CASES(ic)%box, trim(SLAB_CASES(ic)%kind), NP_SLAB)
-            call rule_grids(build, 1, g1, d1, sl1)
-            call rule_grids(build, SLAB_CASES(ic)%team, g, d, sl)
-            write(*,'(a,i0,a,a,a,i0,a,i0,a,i0)') '    box ', SLAB_CASES(ic)%box, ', ', trim(SLAB_CASES(ic)%kind), &
-                &', team ', SLAB_CASES(ic)%team, ': slabs ', sl(1), ', axis ', sl(2)
-            call assert_true(all(sl1 == 0), 'host route: a team of one inserts plane by plane')
-            call assert_true(sl(1) == SLAB_CASES(ic)%nsl .and. sl(2) == SLAB_CASES(ic)%ax, 'host route: the slab '// &
-                &'rule gives '//int_str(SLAB_CASES(ic)%nsl)//' slabs on index '//int_str(SLAB_CASES(ic)%ax)//' to '// &
-                &trim(SLAB_CASES(ic)%kind)//' views at box '//int_str(SLAB_CASES(ic)%box)//' and a team of '// &
-                &int_str(SLAB_CASES(ic)%team))
-            call assert_int(0, count(.not. (bits_equal(g1, g) .and. bits_equal(d1, d))), 'host route: '// &
-                &trim(SLAB_CASES(ic)%kind)//' views at box '//int_str(SLAB_CASES(ic)%box)//' with a team of '// &
-                &int_str(SLAB_CASES(ic)%team)//' have the bits of the planes inserted one by one by one thread')
-        end do
-    end subroutine test_slab_rule
-
-    ! the expanded grids, flat, of the builder's batch inserted by the entry with a team, and its slabs and axis
-    subroutine rule_grids( build, team, g, d, sl )
-        type(builder),                intent(in)  :: build
-        integer,                      intent(in)  :: team
-        complex(real32), allocatable, intent(out) :: g(:)
-        real(real32),    allocatable, intent(out) :: d(:)
-        integer,                      intent(out) :: sl(2)
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: c3(:,:,:)
-        real(real32),    allocatable :: d3(:,:,:)
-        call rec%new_accumulator(parameters(box=2 * build%fpls(1)%nyq, nthr=team, l_mlx=.false.), expand=.true.)
-        call rec%insert_planes_batch(build%pgrpsyms, build%spproj_field, build%fpls, build%spproj_field(:)%w, &
-            &nslabs=sl(1), axis=sl(2))
-        call assert_true(len(rec%message()) == 0, 'host route: the batch inserts: '//rec%message())
-        call rec%get_exp(c3, d3)
-        g = reshape(c3, [size(c3)])
-        d = reshape(d3, [size(d3)])
-        call rec%kill()
-    end subroutine rule_grids
-
-    ! the host route's table of the host fixture (what the off-state program writes, byte for byte)
-    subroutine test_host_table
-        type(builder)     :: build
-        type(rec_partial) :: parts
-        integer           :: i
-        write(*,'(a)') 'test_host_table'
-        build = make_reconstructor_host_builder()
-        call calc_3Drec(parameters(box=RH_BOX, nthr=1, l_mlx=.false.), build, RH_NPTCLS, [(i, i = 1, RH_NPTCLS)], parts)
-        call assert_true(len(parts%msg) == 0, 'host route: calc_3Drec on the host fixture: '//parts%msg)
-        if( len(parts%msg) == 0 ) call write_reconstructor_host_table(parts)
-    end subroutine test_host_table
-
-    ! the pull's batch-split identity on the seeded fixture at n = 16 (seed 1, half 0, a twofold axis): one batch,
-    ! batches of 16 planes and of one plane give the same bits; the host route's batch by slabs (SIMPLE's order in
-    ! single precision) gives them word for word; reported, not judged: the voxels that differ from the graph form's
-    subroutine test_batch_split( fd )
-        type(form_dev), intent(in) :: fd
-        type(ins_setup)              :: st
-        type(probe_case)             :: cc
-        type(reconstructor)          :: rec
-        complex(real32), allocatable :: g1(:), g(:)
-        real(real32),    allocatable :: d1(:), d(:)
-        integer,         parameter   :: BATCHES(2) = [16, 1]
-        integer                      :: ib, nd, sl(2)
-        write(*,'(a)') 'test_batch_split '//trim(fd%label)
-        call setup_of(seeded_case('seeded n=16', N16, NP16, .false., seed=1), fd, .true., st, cc)
-        st%half  = 0
-        st%batch = 0
-        call run_toy(st, rec, g1, d1)
-        call rec%kill()
-        do ib = 1, size(BATCHES)
-            st%batch = BATCHES(ib)
-            call run_toy(st, rec, g, d)
+        do ip = 1, 2
+            call plane%new(ip, n)
+            call plane%samples(c, q)
+            os(1)%rmat = real(plane%rotation(), real32)
+            call rec%new(n, params=parameters(l_mlx=.false.))
+            call rec%prep_particles(os)
+            ntaken  = 0
+            nbeyond = 0
+            nempty  = 0
+            do k = -r, 0
+                do h = -r, r
+                    if( k == 0 .and. h < 0 ) cycle
+                    pl(1)%cmplx_plane = (0._real32, 0._real32)
+                    pl(1)%ctfsq_plane = 0._real32
+                    pl(1)%cmplx_plane(h, k) = cmplx(c(h + r + 1, k + r + 1), kind=real32)
+                    pl(1)%ctfsq_plane(h, k) = real(q(h + r + 1, k + r + 1), real32)
+                    if( k == 0 )then
+                        pl(1)%cmplx_plane(-h, k) = cmplx(c(-h + r + 1, k + r + 1), kind=real32)
+                        pl(1)%ctfsq_plane(-h, k) = real(q(-h + r + 1, k + r + 1), real32)
+                    endif
+                    if( q(h + r + 1, k + r + 1) <= 0._real64 )then
+                        if( h * h + k * k <= r * r ) nempty = nempty + merge(1, 2, k == 0 .and. h == 0)
+                        cycle
+                    endif
+                    call rec%begin_accum()
+                    call rec%accumulate_batch(pl, 1, 1)
+                    call rec%get_raw_accum(b, d)
+                    if( .not. (any(abs(b) > 0._real32) .or. any(d > 0._real32)) ) cycle
+                    if( h * h + k * k > r * r )then
+                        nbeyond = nbeyond + 1
+                    else
+                        ntaken = ntaken + merge(1, 2, k == 0 .and. h == 0)
+                    endif
+                end do
+            end do
+            call assert_true(len(rec%message()) == 0, 'the entry accumulates the plane''s pixels: '//rec%message())
             call rec%kill()
-            nd = count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1)))
-            call assert_int(0, nd, trim(fd%label)//': batches of '//trim(int_str(BATCHES(ib)))//' planes give the '// &
-                &'bits of one batch')
+            call plane%kill()
+            write(*,'(a,i0,a,a,a,i0,a,i0,a,i0,a,i0)') '    plane ', ip, ' (', trim(merge('even', 'odd ', ip == 1)), &
+                &' half): pixels taken ', ntaken, ' of the disc''s ', ndisc, ', beyond it ', nbeyond, &
+                &', empty samples in it ', nempty
+            call assert_true(ntaken == ndisc .and. nbeyond == 0 .and. nempty == 0, 'the entry takes every pixel of '// &
+                &'the full disc h**2 + k**2 <= (n/2)**2 of the plane, each Friedel mate its own, and none beyond it')
         end do
-        call tiles_equal(fd, st, g1, d1)
-        ! the host route by slabs (a team the slab rule gives slabs at this size): the pull's bits, word for word
-        st%l_mlx = .false.
-        st%batch = 0
-        st%nthr  = REVERSE_TEAM
-        call run_toy(st, rec, g, d, slabs=sl)
-        call rec%kill()
-        nd = count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1)))
-        write(*,'(a,i0,a,i0,a,i0,a,i0,a,i0)') '    '//trim(fd%label)//': the host route''s batch with a team of ', &
-            &st%nthr, ' takes ', sl(1), ' slabs on index ', sl(2), '; voxels whose bits differ from it: ', nd
-        call assert_true(sl(1) > 0, trim(fd%label)//': the host route''s batch takes slabs at this size and team')
-        call assert_int(0, nd, trim(fd%label)//': the pull has the bits of the host route''s batch by slabs, word for '// &
-            &'word')
-        st%nthr  = 1
-        st%l_mlx = .true.
-        st%form  = REC_FORMS%graph
-        call run_toy(st, rec, g, d)
-        call rec%kill()
-        write(*,'(a,i0,a,i0)') '    '//trim(fd%label)//': voxels whose bits differ from the graph form''s: ', &
-            &count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1))), ' of ', size(d1)
-    end subroutine test_batch_split
+    end subroutine test_accum_pixels
 
-    ! the pull with threadgroups of 4 x 8 x 8 and 4 x 4 x 4 gives the bits of the default tiles on the same
-    ! insertion
-    subroutine tiles_equal( fd, st, g1, d1 )
-        type(form_dev),  intent(in)    :: fd
-        type(ins_setup), intent(inout) :: st
-        complex(real32), intent(in)    :: g1(:)
-        real(real32),    intent(in)    :: d1(:)
-        type(reconstructor)           :: rec
-        complex(real32),  allocatable :: g(:)
-        real(real32),     allocatable :: d(:)
-        integer,          parameter   :: VFORMS(2) = [REC_FORMS%pull, REC_FORMS%pull]
-        integer,          parameter   :: VTILES(3, 2) = reshape([4, 8, 8, 4, 4, 4], [3, 2])
-        character(len=*), parameter   :: VNAMES(2) = [character(len=16) :: 'tiles of 4x8x8', 'tiles of 4x4x4']
-        integer                       :: iv, form0, tile0(3), batch0
-        form0  = st%form
-        tile0  = st%tile
-        batch0 = st%batch
-        do iv = 1, size(VFORMS)
-            st%batch = 0
-            st%form  = VFORMS(iv)
-            st%tile  = VTILES(:, iv)
-            call run_toy(st, rec, g, d)
-            call assert_true(len(rec%message()) == 0, trim(fd%label)//': '//trim(VNAMES(iv))//' inserts: '// &
-                &rec%message())
+    ! the fixture's planes at box n (seed 1, point group c1): at each of the chain's teams the batch walk by its rule,
+    ! and a particle at a time, give the serial reference's bytes
+    subroutine test_accum_teams( n )
+        integer, intent(in) :: n
+        type(recon_fixture)            :: fx
+        type(reconstructor)            :: rec
+        type(full_accum)               :: ref
+        type(sym)                      :: se
+        type(ori),         allocatable :: os(:)
+        type(fplane_type), allocatable :: planes(:)
+        complex(real32),   allocatable :: b(:,:,:)
+        real(real32),      allocatable :: d(:,:,:)
+        integer                        :: it, np, nthr0, nru, hl, i
+        character(len=8)               :: t
+        write(*,'(a,i0)') 'test_accum_teams n=', n
+        nthr0 = omp_get_max_threads()
+        call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
+        call accum_fixture(fx)
+        call accum_inputs(fx, os, planes)
+        np = size(planes)
+        se = point_group(1)
+        call accum_run(fx, os, se, rec)
+        call accumulate_fullrow(rec, os, se, planes, ref)
+        hl = rec%hlims(1)
+        call rec%kill()
+        do it = 1, size(CHAIN_TEAMS)
+            call omp_set_num_threads(CHAIN_TEAMS(it))
+            write(t, '(i0)') CHAIN_TEAMS(it)
+            call accum_run(fx, os, se, rec)
+            do i = 1, np
+                call rec%accumulate_batch(planes(i:i), 1, i)
+            end do
+            call rec%get_raw_accum(b, d)
             call rec%kill()
-            call assert_int(0, count(.not. (bits_equal(g, g1) .and. bits_equal(d, d1))), trim(fd%label)//': '// &
-                &trim(VNAMES(iv))//' gives the bits of the default tiles')
+            call assert_true(same_half(b, d, ref, hl), 'the walk a particle at a time at a team of '//trim(t)// &
+                &' has the serial reference''s bytes')
+            call accum_run(fx, os, se, rec)
+            call rec%accumulate_batch(planes, np, 1, ranges_used=nru)
+            call rec%get_raw_accum(b, d)
+            call rec%kill()
+            write(*,'(a,a,a,i0,a)') '    team ', trim(t), ': the walk took ', nru, ' ranges'
+            call assert_true(same_half(b, d, ref, hl), 'the batch walk at a team of '//trim(t)// &
+                &' has the serial reference''s bytes')
         end do
-        st%form  = form0
-        st%tile  = tile0
-        st%batch = batch0
-    end subroutine tiles_equal
+        call omp_set_num_threads(nthr0)
+    end subroutine test_accum_teams
 
+    ! the MLX backend refuses the accumulation with its reason
+    subroutine test_accum_refused
+        type(reconstructor) :: rec
+        type(ori)           :: os(1)
+        write(*,'(a,a)') 'test_accum_refused ', device_name_now()
+        os(1)%rmat = reshape([1._real32, 0._real32, 0._real32, 0._real32, 1._real32, 0._real32, 0._real32, 0._real32, &
+            &1._real32], [3, 3])
+        call rec%new(RECON_PCG_N_SMALL)
+        call rec%prep_particles(os)
+        call rec%begin_accum()
+        call assert_true(index(rec%message(), 'begin_accum: refused: the accumulation is the host backend''s') > 0, &
+            &'the MLX backend refuses begin_accum with its reason: '//rec%message())
+        call rec%kill()
+    end subroutine test_accum_refused
+
+    ! a whole number as text
     function int_str( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
-        write(b, '(i0)') i
-        s = trim(b)
+        character(len=16)             :: buf
+        write(buf, '(i0)') i
+        s = trim(buf)
     end function int_str
+
+    ! ---- the named-only fixture ----------------------------------------------------------------------------
+
+    ! O10 at n = 32: O2 to O5 against the oracle; the operator and the preconditioner on fixed vectors against the
+    ! oracle's apply and precond; O7
+    subroutine test_operator_n32( fx )
+        type(recon_fixture), intent(in) :: fx
+        type(reconstructor)        :: rec
+        type(oracle_recon_problem) :: prob
+        real(real32), allocatable  :: khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:), y(:,:,:)
+        real(real64), allocatable  :: kref(:,:,:), pref(:,:,:), ref(:)
+        real(real64)               :: err, eop, epc
+        integer                    :: n, m, k
+        n = fx%n
+        m = 2 * n
+        write(*,'(a,i0,a,a)') 'test_operator_n32 seed=', fx%seed, ' ', route_name(fx)
+        call prob%new(fx%d64, fx%mskrad, real(RECON_PCG_LAMBDA_REL, real64), .true.)
+        call assemble(fx, rec)
+        call assert_true(len(rec%message()) == 0, 'reconstructor_n32: the fixture assembles: '//rec%message())
+        allocate(khat(n+1, m, m), pre(n+1, m, m), b(n, n, n), env(n, n, n), invenv(n, n, n), y(n, n, n), ref(n**3))
+        call rec%copy_spectra(khat, pre)
+        call rec%copy_volumes(b, env, invenv)
+        kref = prob%kernel()
+        err  = nan_maxval(abs(real(khat, real64) - kref(1:n+1, :, :))) / nan_maxval(abs(kref(1:n+1, :, :)))
+        call report('kernel', fx, err, tol('kernel'))
+        call assert_true(err <= tol('kernel'), 'O10: the kernel spectrum matches the oracle''s at n = 32')
+        pref = prob%spectrum()
+        call assert_true(all((abs(pre) > 0._real32) .eqv. (abs(pref(1:n+1, :, :)) > 0._real64)), &
+            'O10: the preconditioner''s spectrum is zero exactly where the oracle''s is, at n = 32')
+        err = nan_maxval(merge(abs(real(pre, real64) - pref(1:n+1, :, :)) / max(abs(pref(1:n+1, :, :)), tiny(1._real64)), &
+                               0._real64, abs(pref(1:n+1, :, :)) > 0._real64))
+        call report('spectrum', fx, err, tol('spectrum'))
+        call assert_true(err <= tol('spectrum'), 'O10: the preconditioner''s spectrum matches the oracle''s at n = 32')
+        err = abs(real(rec%get_effective_lambda(), real64) - prob%ridge()) / prob%ridge()
+        call report('ridge', fx, err, tol('ridge'))
+        call assert_true(err <= tol('ridge'), 'O10: the relative ridge matches the oracle''s at n = 32')
+        err = rel2(real(reshape(b, [n**3]), real64), prob%rhs(fx%b64))
+        call report('rhs', fx, err, tol('rhs'))
+        call assert_true(err <= tol('rhs'), 'O10: the right-hand side matches the oracle''s at n = 32')
+        eop = 0._real64
+        epc = 0._real64
+        do k = 1, NVEC_N32
+            call route_product(fx, rec, 'operator', fixed_volume(n, k), y)
+            call prob%apply(real(reshape(fixed_volume(n, k), [n**3]), real64), ref)
+            eop = max(eop, rel2(real(reshape(y, [n**3]), real64), ref))
+            call route_product(fx, rec, 'precond', fixed_volume(n, k), y)
+            call prob%precond(real(reshape(fixed_volume(n, k), [n**3]), real64), ref)
+            epc = max(epc, rel2(real(reshape(y, [n**3]), real64), ref))
+        end do
+        call report('operator', fx, eop, tol('operator'))
+        call assert_true(eop <= tol('operator'), 'O10: the operator matches the oracle''s apply on fixed vectors')
+        call report('precond', fx, epc, tol('precond'))
+        call assert_true(epc <= tol('precond'), 'O10: the preconditioner matches the oracle''s on fixed vectors')
+        err = symmetry_defect(fx, rec)
+        call report('symmetry', fx, err, tol('symmetry'))
+        call assert_true(err <= tol('symmetry'), 'O7: the operator is symmetric on fixed vectors at n = 32')
+        call rec%kill()
+        call prob%kill()
+    end subroutine test_operator_n32
 
 end module mlxf_toy_reconstructor_tester

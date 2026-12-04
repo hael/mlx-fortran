@@ -167,7 +167,7 @@ run_step build "Debug from scratch" debug.log build_tree Debug "$DEBUG" || FAILE
 if [[ $FAILED_E1 -eq 0 ]]; then
     run_step E1 "fast gate, Release" gate_release.log "$ROOT/scripts/run_fast_gate.sh" "$RELEASE" || FAILED_E1=1
     run_step E1 "fast gate, Debug" gate_debug.log "$ROOT/scripts/run_fast_gate.sh" "$DEBUG" || FAILED_E1=1
-    for pair in unit_core:recovery_half unit_kernels:polar_shiftmap_accuracy unit_kernels:reconstructor_pcg_n32 \
+    for pair in unit_core:recovery_half unit_kernels:polar_shiftmap_accuracy unit_kernels:reconstructor_n32 \
             unit_fast:kernel_sources; do
         run_step E1 "${pair%%:*} suite=${pair#*:}, Release" "named_${pair#*:}.log" env OMP_NUM_THREADS=1 \
             "$EXE" "test=${pair%%:*}" "suite=${pair#*:}" || FAILED_E1=1

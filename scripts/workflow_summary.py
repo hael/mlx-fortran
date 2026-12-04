@@ -31,8 +31,8 @@ import re
 import sys
 
 HEADER = '*** BENCHMARK RECORD ***'
-# the spread allowed between a mode's invocations: twice the spread of the insertion at three parts measured on the
-# M5 Ultra, and not under 2 %
+# the spread allowed between a mode's invocations: twice the spread measured on the M5 Ultra for the gridding
+# insertion's workflow at three parts (that workflow is gone; its spread stands as the allowance), and not under 2 %
 WORKFLOW_SPREAD = 0.023
 # a stage scales weakly when 10 threads give less than this many times the rate of one
 WEAK_SCALING = 6.0

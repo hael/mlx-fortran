@@ -100,8 +100,9 @@ implementations. Each one decides how a kernel is written.
   kept), and was within 5 % across 128 to 512 threads for the pose kernel of [page 8](08_pose_refinement.md).
 - **An edge threadgroup is smaller, and says so.** On a grid that is not a multiple of the threadgroup, MLX launches the
   grid's exact extents, and Metal reports the smaller `threads_per_threadgroup` of a group at the grid's edge. A kernel
-  that places a tile as "group index times group size" misplaces the edge tiles; the insertion's pull takes its tile's
-  origin from `thread_position_in_grid − thread_position_in_threadgroup` and its size from an input. A small fixture
+  that places a tile as "group index times group size" misplaces the edge tiles; the insertion's pull (a kernel since
+  removed with the gridding reconstructor's miniature) took its tile's origin from `thread_position_in_grid −
+  thread_position_in_threadgroup` and its size from an input. A small fixture
   hid the defect (n = 16); SIMPLE's size showed it (n = 160, errors of 1.0 in 4,864 voxels).
 - **An explicit `fma` is honoured and nothing is contracted on its own.** Over a million coordinates the kernel's
   `fma(k, r2, h·r1)` equalled the host's `ieee_fma` bit for bit, and a plain `h·r1 + k·r2` equalled the host's two

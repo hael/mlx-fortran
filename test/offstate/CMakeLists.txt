@@ -61,7 +61,6 @@ endif()
 # MLXF_HAVE_FFTW here, so no FFTW), plain Fortran all
 add_executable(mlxf_offstate_exec "${CMAKE_CURRENT_LIST_DIR}/mlxf_offstate_exec.f90" ${_sources}
     "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_defs.f90" "${MLXF_OFFSTATE_ROOT}/src/test/toys/polar/mlxf_polarft_host_fixture.f90"
-    "${MLXF_OFFSTATE_ROOT}/src/test/toys/recon/mlxf_reconstructor_host_fixture.f90"
     "${MLXF_OFFSTATE_ROOT}/src/test/framework/mlxf_test_fftw.f90")
 set_target_properties(mlxf_offstate_exec PROPERTIES
     LINKER_LANGUAGE          Fortran

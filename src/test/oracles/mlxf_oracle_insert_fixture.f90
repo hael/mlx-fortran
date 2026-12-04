@@ -1,43 +1,21 @@
-!@descr: the insertion's fixture: planes of the gridding oracle and seeded planes, symmetry copies, SIMPLE's packing, references
-! Plain Fortran over the gridding and projection oracles; it imports no MLX name and no toy. A case holds the disc's
-! pixels in the oracle's loop order and, per plane copy, the rotation, the weight and every disc pixel's data (the
-! conjugate of the mate where k > 0); a pixel within PROJ_TIE_MARGIN of a half-integer coordinate under a copy's
-! rotation carries no data. The references: the oracle's accumulators in double precision, and the same deposits
-! in double precision from the single-precision coordinates a form computes (an fma, or two roundings).
+!@descr: the insertion's fixture: seeded planes of a box on the disc, as the kernel-forms benchmark's insertion probe takes them
+! Plain Fortran; it imports no MLX name and no toy. A case holds the disc's pixels in the loop order of the gridding
+! insertion and, per plane, the rotation, the weight and every disc pixel's data (the conjugate of the mate where
+! k > 0); a pixel within PROJ_TIE_MARGIN of a half-integer coordinate under a plane's rotation carries no data.
 module mlxf_oracle_insert_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_fma
-use mlxf_test_defs,         only: PROJ_TIE_MARGIN, INSERT_PROBE_SEED, FIXTURE_COORD_FMA, probe_case, fplane_type
-use mlxf_oracle_gridding,   only: oracle_grid_plane, oracle_grid_lattice
-use mlxf_oracle_projection, only: oracle_proj_stencil
-use mlxf_test_reduce,       only: nan_maxval
-use mlxf_test_random,       only: set_fixed_seed, seeded_random
+use mlxf_test_defs,   only: PROJ_TIE_MARGIN, INSERT_PROBE_SEED, probe_case
+use mlxf_test_random, only: set_fixed_seed, seeded_random
 implicit none
 
-public :: disc_pixels, fill_pixels, drop_ties, oracle_case, seeded_case, oracle_insert, coordinate_floor
-public :: symmetric_case, twofold_axis, pack_planes, case_subset, insert_reference, lattice_shape
+public :: seeded_case
 private
 
-real(real64), parameter :: PI         = acos(-1._real64)
-! the oracle's accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO; the
-! numerator's scale; the floor under which a pixel's data count as nothing
-integer,      parameter :: HALO_LOW   = 3
-integer,      parameter :: HALO       = 2
-real(real64), parameter :: NUM_SCALE  = 4._real64
-real(real32), parameter :: DATA_FLOOR = 1.e-10_real32
-! the oracle's box of its three planes
-integer,      parameter :: N_ORACLE   = 8
+real(real64), parameter :: PI = acos(-1._real64)
 
 contains
 
     ! ---- the cases ---------------------------------------------------------------------------------------------
-
-    ! the accumulators' extents of a box n: (n/2 + 6, n + 5, n + 5)
-    pure function lattice_shape( n ) result(d)
-        integer, intent(in) :: n
-        integer :: d(3)
-        d = [n / 2 + HALO_LOW + HALO + 1, n + 2 * HALO + 1, n + 2 * HALO + 1]
-    end function lattice_shape
 
     ! the disc's pixels of a box n, in the oracle's loop order (k from -nyq to nyq - 1, h from -nyq to nyq)
     function disc_pixels( n ) result(hk)
@@ -105,32 +83,6 @@ contains
             end do
         end do
     end subroutine drop_ties_under
-
-    ! the oracle's three planes at n = 8 (their own rotations, weights and data)
-    function oracle_case() result(cs)
-        type(probe_case)             :: cs
-        type(oracle_grid_plane)      :: pl
-        complex(real64), allocatable :: c(:,:)
-        real(real64),    allocatable :: q(:,:)
-        integer                      :: p
-        cs%name = 'the oracle''s three planes, n=8'
-        cs%n    = N_ORACLE
-        cs%hk   = disc_pixels(cs%n)
-        cs%npix = size(cs%hk, 2)
-        allocate(cs%rot(3, 3, 3), cs%omega(3), cs%c(cs%npix, 3), cs%q(cs%npix, 3), cs%oc(cs%n+1, cs%n+1, 3), &
-            &cs%oq(cs%n+1, cs%n+1, 3), c(cs%n+1, cs%n+1), q(cs%n+1, cs%n+1))
-        do p = 1, 3
-            call pl%new(p, cs%n)
-            call pl%samples(c, q)
-            cs%oc(:, :, p)  = c
-            cs%oq(:, :, p)  = q
-            cs%rot(:, :, p) = real(pl%rotation(), real32)
-            cs%omega(p)     = real(pl%weight(), real32)
-            call pl%kill()
-            call drop_ties(cs, p)
-            call fill_pixels(cs, p)
-        end do
-    end function oracle_case
 
     ! np seeded planes of box n: data rounded once to single precision (decaying with the radius), weights in
     ! [0.5, 1.5), rotations uniform on the sphere, or all the first one (one); the stream starts from seed + n
@@ -201,226 +153,5 @@ contains
         s = sin(a * PI / 180._real64)
         r = reshape([c, 0._real64, s, 0._real64, 1._real64, 0._real64, -s, 0._real64, c], [3, 3])
     end function rot_y
-
-    ! the point group of a twofold axis along z, as get_sym_rmat gives it: the identity, then the half turn
-    pure function twofold_axis() result(smats)
-        real(real32) :: smats(3, 3, 2)
-        smats(:, :, 1) = reshape([1._real32, 0._real32, 0._real32, 0._real32, 1._real32, 0._real32, 0._real32, 0._real32, &
-            &1._real32], [3, 3])
-        smats(:, :, 2) = reshape([-1._real32, 0._real32, 0._real32, 0._real32, -1._real32, 0._real32, 0._real32, &
-            &0._real32, 1._real32], [3, 3])
-    end function twofold_axis
-
-    ! the composite rotation of copy s of a particle's matrix r: r times the operator, the product in double
-    ! precision rounded once to single precision (as the toy forms it)
-    pure function composite( r, smat ) result(rc)
-        real(real32), intent(in) :: r(3, 3), smat(3, 3)
-        real(real32) :: rc(3, 3)
-        rc = real(matmul(real(r, real64), real(smat, real64)), real32)
-    end function composite
-
-    ! the case of every plane's copies under the operators smats, in the order plane, then copy: a pixel near a
-    ! tie under any copy's rotation loses its data in the plane and so in all its copies
-    function symmetric_case( cs, smats ) result(cc)
-        type(probe_case), intent(in) :: cs
-        real(real32),     intent(in) :: smats(:,:,:)
-        type(probe_case) :: cc, base
-        integer          :: p, s, ns, np, j
-        base = cs
-        ns   = size(smats, 3)
-        np   = size(cs%omega)
-        do p = 1, np
-            do s = 2, ns
-                call drop_ties_under(base, p, composite(cs%rot(:, :, p), smats(:, :, s)))
-            end do
-            call fill_pixels(base, p)
-        end do
-        cc%name = trim(cs%name)//', copies'
-        cc%n    = cs%n
-        cc%npix = cs%npix
-        cc%ntie = base%ntie
-        cc%hk   = cs%hk
-        allocate(cc%rot(3, 3, np * ns), cc%omega(np * ns), cc%c(cs%npix, np * ns), cc%q(cs%npix, np * ns), &
-            &cc%oc(cs%n+1, cs%n+1, np * ns), cc%oq(cs%n+1, cs%n+1, np * ns))
-        do p = 1, np
-            do s = 1, ns
-                j = s + ns * (p - 1)
-                cc%rot(:, :, j) = composite(cs%rot(:, :, p), smats(:, :, s))
-                cc%omega(j)     = base%omega(p)
-                cc%c(:, j)      = base%c(:, p)
-                cc%q(:, j)      = base%q(:, p)
-                cc%oc(:, :, j)  = base%oc(:, :, p)
-                cc%oq(:, :, j)  = base%oq(:, :, p)
-            end do
-        end do
-    end function symmetric_case
-
-    ! the planes idx(:) of a case, in that order
-    function case_subset( cs, idx ) result(cc)
-        type(probe_case), intent(in) :: cs
-        integer,          intent(in) :: idx(:)
-        type(probe_case) :: cc
-        cc%name  = cs%name
-        cc%n     = cs%n
-        cc%npix  = cs%npix
-        cc%ntie  = cs%ntie
-        cc%hk    = cs%hk
-        cc%rot   = cs%rot(:, :, idx)
-        cc%omega = cs%omega(idx)
-        cc%c     = cs%c(:, idx)
-        cc%q     = cs%q(:, idx)
-        cc%oc    = cs%oc(:, :, idx)
-        cc%oq    = cs%oq(:, :, idx)
-    end function case_subset
-
-    ! the case's planes as SIMPLE prepares them: on the native lattice for k <= 0, h = -nyq .. nyq, k = -nyq .. 0,
-    ! in single precision, with the padded limits of the disc the insertion reads (k up to nyq - 1 through mates)
-    function pack_planes( cs ) result(fpls)
-        type(probe_case), intent(in) :: cs
-        type(fplane_type), allocatable :: fpls(:)
-        integer                        :: p, nyq, h, k
-        nyq = cs%n / 2
-        allocate(fpls(size(cs%omega)))
-        do p = 1, size(cs%omega)
-            allocate(fpls(p)%cmplx_plane(-nyq:nyq, -nyq:0), fpls(p)%ctfsq_plane(-nyq:nyq, -nyq:0))
-            do k = -nyq, 0
-                do h = -nyq, nyq
-                    fpls(p)%cmplx_plane(h, k) = cmplx(cs%oc(h+nyq+1, k+nyq+1, p), kind=real32)
-                    fpls(p)%ctfsq_plane(h, k) = real(cs%oq(h+nyq+1, k+nyq+1, p), real32)
-                end do
-            end do
-            fpls(p)%nyq       = nyq
-            fpls(p)%frlims    = 0
-            fpls(p)%frlims(1, :) = [-2 * nyq, 2 * nyq]
-            fpls(p)%frlims(2, :) = [-2 * nyq, 2 * (nyq - 1)]
-        end do
-    end function pack_planes
-
-    ! ---- the references ----------------------------------------------------------------------------------------
-
-    ! the oracle's numerator and density of a case (the accumulators before compression, widened from the toy's
-    ! single-precision inputs), and the sum of the numerator's |terms| per voxel (the data's moduli inserted)
-    subroutine oracle_insert( cs, num, dens, scale )
-        type(probe_case),             intent(in)  :: cs
-        complex(real64), allocatable, intent(out) :: num(:)
-        real(real64),    allocatable, intent(out) :: dens(:), scale(:)
-        type(oracle_grid_lattice)    :: lat, lab
-        complex(real64), allocatable :: acc(:,:,:)
-        real(real64),    allocatable :: den(:,:,:), mags(:,:)
-        integer                      :: p, nh, nk
-        nh = cs%n / 2 + HALO_LOW + HALO + 1
-        nk = cs%n + 2 * HALO + 1
-        call lat%new(cs%n)
-        call lab%new(cs%n)
-        allocate(mags(cs%n+1, cs%n+1), acc(nh, nk, nk), den(nh, nk, nk))
-        do p = 1, size(cs%omega)
-            call lat%insert(cs%oc(:, :, p), cs%oq(:, :, p), real(cs%rot(:, :, p), real64), real(cs%omega(p), real64))
-            mags = abs(cs%oc(:, :, p))
-            call lab%insert(cmplx(mags, 0._real64, real64), cs%oq(:, :, p), real(cs%rot(:, :, p), real64), &
-                &real(cs%omega(p), real64))
-        end do
-        acc   = lat%numerator()
-        num   = reshape(acc, [size(acc)])
-        den   = lat%density()
-        dens  = reshape(den, [size(den)])
-        acc   = lab%numerator()
-        scale = reshape(real(acc), [size(acc)])
-        call lat%kill()
-        call lab%kill()
-    end subroutine oracle_insert
-
-    ! the density with the oracle's rule in double precision, but from coordinates rounded to single precision
-    ! (h R(1, a) + k R(2, a) in float32, as a float32 kernel forms them): against the oracle's density, the floor
-    ! that single-precision coordinates alone set on a voxel's error (reported, not judged)
-    function coordinate_floor( cs, dens ) result(err)
-        type(probe_case), intent(in) :: cs
-        real(real64),     intent(in) :: dens(:)
-        real(real64)              :: err
-        real(real64), allocatable :: ref(:)
-        real(real32)              :: l32
-        real(real64)              :: w(3, 3), ww
-        integer                   :: tap(3, 3), p, i, a, j1, j2, j3, nh, nk, hk2, v
-        nh  = cs%n / 2 + HALO_LOW + HALO + 1
-        nk  = cs%n + 2 * HALO + 1
-        hk2 = cs%n / 2 + HALO
-        allocate(ref(size(dens)), source=0._real64)
-        do p = 1, size(cs%omega)
-            do i = 1, cs%npix
-                if( abs(real(cs%c(i, p))) + abs(aimag(cs%c(i, p))) <= DATA_FLOOR .and. cs%q(i, p) <= DATA_FLOOR ) cycle
-                do a = 1, 3
-                    l32 = cs%hk(1, i) * cs%rot(1, a, p)
-                    l32 = l32 + cs%hk(2, i) * cs%rot(2, a, p)
-                    call oracle_proj_stencil(real(l32, real64), tap(:, a), w(:, a))
-                end do
-                if( all(tap(:, 1) < 0) ) cycle
-                do j3 = 1, 3
-                    do j2 = 1, 3
-                        do j1 = 1, 3
-                            ww = w(j1, 1) * w(j2, 2) * w(j3, 3)
-                            v  = 1 + (tap(j1, 1) + HALO_LOW) + nh * ((tap(j2, 2) + hk2) + nk * (tap(j3, 3) + hk2))
-                            ref(v) = ref(v) + ww * real(cs%omega(p), real64) * real(cs%q(i, p), real64)
-                        end do
-                    end do
-                end do
-            end do
-        end do
-        err = nan_maxval(merge(abs(ref - dens) / max(dens, tiny(1._real64)), 0._real64, dens > 0._real64))
-    end function coordinate_floor
-
-    ! the oracle's deposits in double precision from the single-precision coordinates a form computes (rule:
-    ! FIXTURE_COORD_FMA or FIXTURE_COORD_TWO, each operation rounded as stated, nothing left to the compiler); the
-    ! numerator and the density on the accumulators, flat in Fortran order
-    subroutine insert_reference( cs, rule, num, dens )
-        type(probe_case),             intent(in)  :: cs
-        integer,                      intent(in)  :: rule
-        complex(real64), allocatable, intent(out) :: num(:)
-        real(real64),    allocatable, intent(out) :: dens(:)
-        real(real32) :: l32
-        real(real64) :: w(3, 3), ww, om
-        integer      :: tap(3, 3), d(3), p, i, a, j1, j2, j3, hk2, v
-        d   = lattice_shape(cs%n)
-        hk2 = cs%n / 2 + HALO
-        allocate(num(product(d)), dens(product(d)))
-        num  = (0._real64, 0._real64)
-        dens = 0._real64
-        do p = 1, size(cs%omega)
-            om = real(cs%omega(p), real64)
-            do i = 1, cs%npix
-                if( abs(real(cs%c(i, p))) + abs(aimag(cs%c(i, p))) <= DATA_FLOOR .and. cs%q(i, p) <= DATA_FLOOR ) cycle
-                do a = 1, 3
-                    l32 = coordinate(cs%hk(1, i), cs%hk(2, i), cs%rot(1, a, p), cs%rot(2, a, p), rule)
-                    call oracle_proj_stencil(real(l32, real64), tap(:, a), w(:, a))
-                end do
-                if( all(tap(:, 1) < 0) ) cycle
-                do j3 = 1, 3
-                    do j2 = 1, 3
-                        do j1 = 1, 3
-                            ww = w(j1, 1) * w(j2, 2) * w(j3, 3)
-                            v  = 1 + (tap(j1, 1) + HALO_LOW) + d(1) * ((tap(j2, 2) + hk2) + d(2) * (tap(j3, 3) + hk2))
-                            num(v)  = num(v) + ww * NUM_SCALE * om * cmplx(cs%c(i, p), kind=real64)
-                            dens(v) = dens(v) + ww * om * real(cs%q(i, p), real64)
-                        end do
-                    end do
-                end do
-            end do
-        end do
-    end subroutine insert_reference
-
-    ! h r1 + k r2 in single precision by a form's rule: the products exact in double precision, each rounding
-    ! stated (the fma's one rounding of the exact sum of the second product and the rounded first)
-    real(real32) function coordinate( h, k, r1, r2, rule )
-        real(real32), intent(in) :: h, k, r1, r2
-        integer,      intent(in) :: rule
-        ! volatile: an optimiser that folds the round-once forms back to single precision would contract the sum
-        ! of two products into an fma
-        real(real32), volatile :: p1, p2
-        p1 = real(real(h, real64) * real(r1, real64), real32)
-        if( rule == FIXTURE_COORD_FMA )then
-            coordinate = ieee_fma(k, r2, p1)
-        else
-            p2         = real(real(k, real64) * real(r2, real64), real32)
-            coordinate = real(real(p1, real64) + real(p2, real64), real32)
-        endif
-    end function coordinate
 
 end module mlxf_oracle_insert_fixture

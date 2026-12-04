@@ -102,7 +102,7 @@ The same 30 % rule decided the families' fused forms on their whole drivers:
 | Polar fused map reductions, four kernels | removed | 1.23, below 1.30 |
 | Projection, one thread per sample | kept | 24 times the graph form |
 | Pose evaluation, a threadgroup per entry | kept | 6.5 at one process, about 9 at three |
-| Insertion, a pull with a stencil pre-pass, one thread per voxel in 8 × 8 × 8 tiles | kept | kept on its accuracy and repeatability checks as the GPU's one repeatable form, not by a speed rule; the pre-pass by the 30 % rule, 1.34 over the plain pull at one process and 1.48 to 1.52 at three; 0.69 to 0.70 times the atomic kernel's seconds |
+| Insertion, a pull with a stencil pre-pass, one thread per voxel in 8 × 8 × 8 tiles | kept, then removed with the gridding reconstructor's miniature when SIMPLE dropped that reconstructor | kept on its accuracy and repeatability checks as the GPU's one repeatable form, not by a speed rule; the pre-pass by the 30 % rule, 1.34 over the plain pull at one process and 1.48 to 1.52 at three; 0.69 to 0.70 times the atomic kernel's seconds |
 | Insertion, tile lists made on the host | removed | 0.92 to 0.93 against the pre-pass |
 | Insertion, tiles of 4 × 8 × 8 and 4 × 4 × 4 | removed | 1.09 to 1.21 against the pre-pass |
 | Insertion, a plain wait instead of an asynchronous submission | not kept | 0.0418 against 0.0367 s a batch |

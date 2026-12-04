@@ -1,46 +1,41 @@
 !@descr: the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
 ! It imports the toys' host modules only. It fills the polar host route's table on the fixture of sub-suite
-! polarft_host and writes its lines (scripts/check_toy_offstate.sh compares them with mlxf_test_exec's), checks that
-! a team of four fills the same bytes, writes the neighbourhood tables (the cone and the state fill) of the
+! polarft_host and writes its lines (scripts/check_toy_offstate.sh compares them with mlxf_test_exec's), checks
+! that a team of four fills the same bytes, writes the neighbourhood tables (the cone and the state fill) of the
 ! same fixture on the host route, asks each toy class for the MLX backend: every one must refuse with "built
-! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's
-! calculator for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports
-! the refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The
-! gridding reconstructor refuses the MLX backend and writes the table of its host route (calc_3Drec on the host
-! fixture), which a team of four fills with the same bytes. The classic strategies run on the host route for both
-! objectives and every reduction, write their lines, find a team's bytes, and the MLX backend's batch reports its
-! calculator's refusal. The host transform's stub refuses a plan, the polar calculator FFTW's transform (l_fft), and
-! the projector its host backend, for want of FFTW alone. The polar continuous solve's sections and searches report
-! their calculators' refusals and evaluate nothing. The connected chain's driver reports its calculators' refusals: of
-! the MLX backend, and on the host route for want of FFTW; its stages then do nothing.
+! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's calculator
+! for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports the
+! refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The classic
+! strategies run on the host route for both objectives and every reduction, write their lines, find a team's bytes,
+! and the MLX backend's batch reports its calculator's refusal. The host transform's stub refuses a plan, the polar
+! calculator FFTW's transform (l_fft), and the projector its host backend, for want of FFTW alone. The polar
+! continuous solve's sections and searches report their calculators' refusals and evaluate nothing. The connected
+! chain's driver reports its calculators' refusals: of the MLX backend, and on the host route for want of FFTW; its
+! stages then do nothing.
 ! Exit status 1 when a check fails.
 program mlxf_offstate_exec
-use, intrinsic :: iso_fortran_env,   only: int32, real32, real64
-use, intrinsic :: ieee_arithmetic,   only: ieee_is_nan
-use mlxf_test_defs,                  only: polar_cont_round, POLAR_CONT_SOLVES, PH_PFTSZ, PH_CONES, NEIGH_ORDERS, &
-                                           LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, &
-                                           parameters, polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
-                                           lm_options, cartft_pose_batch, RH_BOX, RH_NPTCLS, builder, rec_partial, &
-                                           strategy3D_fixture, strategy3D_table, FFTW_MISSING, fftw_rows_spec, &
-                                           hybrid_fixture, hybrid_fixture_spec, hybrid_cycle_spec
-use mlxf_test_fftw,                  only: fftw_plan, fftw_available
-use mlxf_toy_polarft_calc,           only: polarft_calc
-use mlxf_toy_projector,              only: projector
-use mlxf_toy_reconstructor_pcg,      only: reconstructor_pcg
-use mlxf_toy_cartft_calc,            only: cartft_calc
-use mlxf_toy_cartft_pose_opt,        only: cartft_pose_opt
-use mlxf_toy_lm_solver,              only: lm_state, lm_begin, lm_advance, lm_answer
-use mlxf_toy_cartft_lm_quadratic,    only: cartft_lm_quadratic
-use mlxf_toy_polarft_cont_calc,      only: polarft_cont_calc
-use mlxf_toy_pftc_shsrch_grad,       only: pftc_shsrch_grad
-use mlxf_toy_reconstructor,          only: reconstructor
-use mlxf_toy_matcher_3drec,          only: calc_3Drec
-use mlxf_toy_hybrid_cycle,           only: hybrid_cycle
-use mlxf_reconstructor_host_fixture, only: make_reconstructor_host_builder, write_reconstructor_host_table
-use mlxf_polarft_host_fixture,       only: make_polarft_host_fixture, fill_polarft_host_table, &
-                                           write_polarft_host_table, fill_polarft_neigh_table, &
-                                           write_polarft_neigh_table, make_strategy3D_fixture, fill_strategy3D_table, &
-                                           write_strategy3D_table
+use, intrinsic :: iso_fortran_env, only: int32, real32, real64
+use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
+use mlxf_test_defs,               only: polar_cont_round, POLAR_CONT_SOLVES, PH_PFTSZ, PH_CONES, NEIGH_ORDERS, &
+                                        LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, &
+                                        parameters, polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
+                                        lm_options, cartft_pose_batch, strategy3D_fixture, strategy3D_table, &
+                                        FFTW_MISSING, fftw_rows_spec, hybrid_fixture, hybrid_fixture_spec, &
+                                        hybrid_cycle_spec
+use mlxf_test_fftw,               only: fftw_plan, fftw_available
+use mlxf_toy_polarft_calc,        only: polarft_calc
+use mlxf_toy_projector,           only: projector
+use mlxf_toy_reconstructor,       only: reconstructor
+use mlxf_toy_cartft_calc,         only: cartft_calc
+use mlxf_toy_cartft_pose_opt,     only: cartft_pose_opt
+use mlxf_toy_lm_solver,           only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_cartft_lm_quadratic, only: cartft_lm_quadratic
+use mlxf_toy_polarft_cont_calc,   only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,    only: pftc_shsrch_grad
+use mlxf_toy_hybrid_cycle,        only: hybrid_cycle
+use mlxf_polarft_host_fixture,    only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
+                                        fill_polarft_neigh_table, write_polarft_neigh_table, make_strategy3D_fixture, &
+                                        fill_strategy3D_table, write_strategy3D_table
 implicit none
 integer,              parameter   :: SEEDS(3) = [1, 2, 3]
 integer,              parameter   :: NTEAM = 4
@@ -56,7 +51,7 @@ type(polarft_host_table)          :: one, team
 type(polarft_neigh_table)         :: nt
 type(polarft_calc)                :: pftc
 type(projector)                   :: vol
-type(reconstructor_pcg)           :: rec
+type(reconstructor)               :: rec
 real(real32)                      :: u(4, 4, 4)
 real(real32),         allocatable :: hu(:,:,:)
 type(cartft_calc)                 :: cftc
@@ -74,9 +69,6 @@ type(lm_state)                    :: lst
 type(lm_options)                  :: lopt
 real(real64)                      :: qa(5, 5), qf, qg(5)
 integer                           :: is, nfailed, req, i
-type(reconstructor)               :: grec
-type(builder)                     :: gbuild
-type(rec_partial)                 :: gone, gteam
 type(strategy3D_fixture)          :: sfx
 type(strategy3D_table)            :: sone, steam
 integer                           :: io, ired
@@ -160,17 +152,17 @@ call check(index(vol%message(), 'projector%new: refused: '//FFTW_MISSING) > 0, '
     &'refused only for want of FFTW: '//vol%message())
 call vol%kill()
 call rec%new(4)
-call check(index(rec%message(), 'built without MLX') > 0, 'reconstructor_pcg refuses the MLX backend: '//rec%message())
+call check(index(rec%message(), 'built without MLX') > 0, 'reconstructor refuses the MLX backend: '//rec%message())
 call rec%new(4, params=parameters(l_mlx=.false.))
-call check(index(rec%message(), 'reconstructor_pcg%new: refused: '//FFTW_MISSING) > 0, 'reconstructor_pcg on the host '// &
+call check(index(rec%message(), 'reconstructor%new: refused: '//FFTW_MISSING) > 0, 'reconstructor on the host '// &
     &'backend is refused only for want of FFTW: '//rec%message())
 u  = 1._real32
 hu = rec%apply_normal_kernel(u(1:0, 1:0, 1:0))
 call check(size(hu) == 0 .and. index(rec%message(), 'apply_normal_kernel: refused') > 0, &
-    &'reconstructor_pcg applies no operator without a reconstructor: '//rec%message())
+    &'reconstructor applies no operator without a reconstructor: '//rec%message())
 call rec%begin_accum()
 call check(index(rec%message(), 'begin_accum: refused: no reconstructor') > 0, &
-    &'reconstructor_pcg opens no accumulators without a reconstructor: '//rec%message())
+    &'reconstructor opens no accumulators without a reconstructor: '//rec%message())
 call rec%kill()
 ! the Cartesian calculator refuses the MLX backend, and the host backend only for want of FFTW; its optimizer
 ! evaluates nothing on a refused calculator
@@ -254,20 +246,6 @@ do
 end do
 call check(lst%outcome%status == LM_ACCEPTED .and. all(abs(quad%x - QMIN) < QTOL), &
     &'the resumable solve reaches the quadratic''s minimum without MLX')
-! the gridding reconstructor: the MLX backend refused; the host route's table, and a team's bytes
-call grec%new_accumulator(parameters(box=8), expand=.true.)
-call check(index(grec%message(), 'built without MLX') > 0, 'reconstructor refuses the MLX backend: '//grec%message())
-call grec%kill()
-gbuild = make_reconstructor_host_builder()
-call calc_3Drec(parameters(box=RH_BOX, nthr=1, l_mlx=.false.), gbuild, RH_NPTCLS, [(i, i = 1, RH_NPTCLS)], gone)
-call check(len(gone%msg) == 0, 'calc_3Drec runs the host route: '//gone%msg)
-if( len(gone%msg) == 0 ) call write_reconstructor_host_table(gone)
-call calc_3Drec(parameters(box=RH_BOX, nthr=NTEAM, l_mlx=.false.), gbuild, RH_NPTCLS, [(i, i = 1, RH_NPTCLS)], gteam)
-call check(len(gteam%msg) == 0, 'a team of four runs the host route: '//gteam%msg)
-if( len(gone%msg) == 0 .and. len(gteam%msg) == 0 ) call check(all(transfer(gone%cmat, 1, 2 * size(gone%cmat)) == &
-    &transfer(gteam%cmat, 1, 2 * size(gteam%cmat))) .and. all(transfer(gone%rho, 1, size(gone%rho)) == &
-    &transfer(gteam%rho, 1, size(gteam%rho))), 'a team of four fills the gridding reconstructor''s stored halves '// &
-    &'with the bytes of one thread')
 ! the connected chain on a minimal fixture: the GPU's setting reports the polar calculator's refusal of the MLX
 ! backend, the CPU route's a refusal for want of FFTW; a stage after a refused new does nothing
 hfx%spec = hybrid_fixture_spec(box=8, nptcls=2, nrefs=2, pftsz=8, kfromto=[2, 3])

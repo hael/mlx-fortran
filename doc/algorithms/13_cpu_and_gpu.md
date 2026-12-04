@@ -11,9 +11,11 @@ command is [`scripts/run_workflow.sh`](../../scripts/run_workflow.sh);
 
 Each workflow is a toy's calls in SIMPLE's order, with SIMPLE's split of the work among processes:
 
-- **`insert`** reconstructs a part's share of 6,000 particle planes at box 160 into its two halves of the Fourier
+- **`insert`** reconstructed a part's share of 6,000 particle planes at box 160 into its two halves of the Fourier
   volume ([page 7](07_projection_and_insertion.md)): per half the planes gathered in batches of 500, the
-  insertion, the compression of the stored half and its density correction.
+  insertion, the compression of the stored half and its density correction. It left with SIMPLE's gridding
+  reconstructor, which SIMPLE replaced by its PCG reconstruction; its rows below are the record of what it
+  measured.
 - **`match`** fills the dense table of a part's share of 6,000 particles against 2,500 references per half
   ([page 6](06_polar_matching.md)): the particles set and memoized, the table filled (every pair's posterior draw
   over 364 in-plane rotations, shells 2 to 62), and each particle's best pair taken.
@@ -32,7 +34,8 @@ Each workflow is a toy's calls in SIMPLE's order, with SIMPLE's split of the wor
 The **CPU route** is plain Fortran in single precision under OpenMP, written after SIMPLE's loops, with FFTW where
 SIMPLE transforms:
 
-- the insertion adds a batch of planes in SIMPLE's order with each thread owning slabs of the volume;
+- the insertion (while it was here) added a batch of planes in SIMPLE's order with each thread owning slabs of the
+  volume;
 - the table is SIMPLE's block kernel, one block of particles per thread, with FFTW's inverse transforms of a
   particle's tile of rows, and the particles are memoized with FFTW's batched transforms;
 - the reprojection transforms the padded volume with FFTW, expands it, and gathers each section's samples from
@@ -42,13 +45,13 @@ SIMPLE transforms:
 - the reconstruction applies its operator with FFTW's threaded 3D transforms of the padded cube and sums its inner
   products in double.
 
-A CPU route makes no MLX array (its record would be refused). The **GPU route** is the toys' kept forms: the
-deterministic pull for the insertion, which gives the CPU route's bits; the fused tail for the table; the fused
-gather with the sections handed to the calculator on the device; the fused pose kernel with the solves of a batch
-in step; the reconstruction's operator as MLX operations. Before anything was timed, each CPU route was held to
-its toy's double-precision reference at the bound already frozen for the GPU route, and the two routes' outputs
-were compared with each other at the small sizes: the same bits for the insertion, and within the sum of the two
-routes' bounds for the table's rows, the sections, the refined poses and the maps.
+A CPU route makes no MLX array (its record would be refused). The **GPU route** is the toys' kept forms: for the
+insertion, while it was here, the deterministic pull, which gave the CPU route's bits; the fused tail for the
+table; the fused gather with the sections handed to the calculator on the device; the fused pose kernel with the
+solves of a batch in step; the reconstruction's operator as MLX operations. Before anything was timed, each CPU
+route was held to its toy's double-precision reference at the bound already frozen for the GPU route, and the two
+routes' outputs were compared with each other at the small sizes: the same bits for the insertion, and within the
+sum of the two routes' bounds for the table's rows, the sections, the refined poses and the maps.
 
 Both runs use the same `nparts` processes of `nthr` threads, here 3 of 10 on a 30-core M5 Ultra, gated on one go
 file so that the processes work at once. The GPU run adds the one GPU, shared by the three processes. A number on
@@ -262,16 +265,16 @@ solves are a sound baseline by their scaling (6.7 and 6.9 times on ten threads);
 assembly is flagged (5.0), because the density's statistics and its divisions are not threaded. Two and
 five iterations are a cost, not a converged map: the residual after five is 0.0045 of the right-hand side.
 
-**The insertion does not gain from the GPU.** Three processes of ten threads insert 24,600 plane copies a second
-on the CPU route, by slabs of the volume with one owner each under SIMPLE's slab rule
-([page 7](07_projection_and_insertion.md)); the one GPU they share inserts 19,300, so the pass is 1.3 times faster
-without the GPU, and more so at six processes and at box 64. One process of 30 threads, whose batches now take 55
-slabs each, is 1.3 times faster than the same process with the GPU to itself (the first measurement had the GPU
-1.2 times faster than 30 threads under the toy's earlier rule). The two routes give the same sum bit for bit, so
-which one inserts is a question of
-speed alone. The CPU route's insertion is flagged for its scaling (ten threads are 5.4 times faster
-than one thread of the plane by plane loop) but not for its cost: 0.85 thread-milliseconds per plane copy, under a
-tenth of the limit of 9.
+**The insertion did not gain from the GPU.** Three processes of ten threads inserted 24,600 plane copies a second
+on the CPU route, by slabs of the volume with one owner each under SIMPLE's slab rule ([page
+7](07_projection_and_insertion.md)); the one GPU they shared inserted 19,300, so the pass was 1.3 times faster
+without the GPU, and more so at six processes and at box 64. One process of 30 threads, whose batches took 55 slabs
+each, was 1.3 times faster than the same process with the GPU to itself (the first measurement had the GPU 1.2
+times faster than 30 threads under the toy's earlier rule). The two routes gave the same sum bit for bit, so which
+one inserted was a question of speed alone. The CPU route's insertion was flagged for its scaling (ten threads were
+5.4 times faster than one thread of the plane by plane loop) but not for its cost: 0.85 thread-milliseconds per
+plane copy, under a tenth of the limit of 9. The workflow left with SIMPLE's gridding reconstructor; the PCG
+reconstruction accumulates its planes on the host ([page 9](09_pcg_reconstruction.md)).
 
 **At 2D sizes the GPU gains less, and more with more processes.** Against a bank of 100 to 500 classes the GPU
 makes a pass 2.7 to 7.2 times faster at three processes, more with a larger bank: the fill alone is 5.5 to 13
@@ -292,7 +295,7 @@ The CPU route is the toy's, written after SIMPLE's loops in single precision; it
 page is SIMPLE's. Where a flag marks a stage, the ratio beside it flatters the GPU by as much as the baseline is
 weak. The table is for the M5 Ultra at the built-in sizes; a smaller machine gets the `small` sizes (box 64), which
 change the shares. The ratio is capacity added to a number of processes and threads; the third table shows how it
-moves when the same threads are cut differently. The insertion's batch entry over slabs and its slab rule are
+moves when the same threads are cut differently. The insertion's batch entry over slabs and its slab rule were
 SIMPLE's; SIMPLE's own insertion was not measured here. The workflows are stages, not a job: an iteration that chains
 reprojection, matching, insertion and the solve would weigh them as a job does, and was not run.
 

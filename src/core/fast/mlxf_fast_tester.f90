@@ -681,11 +681,10 @@ contains
     ! records=<dir> for scripts/check_cuda_sources.sh, which compiles it as MLX does without a GPU; and a spec without
     ! the source of the backend MLX was built with is refused
     subroutine run_all_kernel_sources_tests
-        use mlxf_test_defs,                   only: polarft_tile_spec, cartft_fused_launch
-        use mlxf_toy_polarft_workspace,       only: tail_spec, pair_spec
-        use mlxf_toy_projector_workspace,     only: gather_spec
-        use mlxf_toy_cartft_workspace_fused,  only: cartft_fused_spec
-        use mlxf_toy_reconstructor_workspace, only: pull_spec, prepass_spec
+        use mlxf_test_defs,                  only: polarft_tile_spec, cartft_fused_launch
+        use mlxf_toy_polarft_workspace,      only: tail_spec, pair_spec
+        use mlxf_toy_projector_workspace,    only: gather_spec
+        use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec
         integer, parameter           :: F32 = MLX_DTYPES%float32, C64 = MLX_DTYPES%complex64, I32 = MLX_DTYPES%int32
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_custom_kernel)      :: k
@@ -715,7 +714,7 @@ contains
         call record_kernel(broken_spec([5, 3]), [MLX_DTYPES%float32], [-2], dir, n)
         ! the toys' kept kernels, at small sizes: the polar tail (entries, rows) and the pair-list kernel, the
         ! projector's gather, the pose evaluation (Euclidean compensated, correlation plain with a partial per SIMD
-        ! group), the reconstructor's pull and its pre-pass
+        ! group)
         tile = polarft_tile_spec(pftsz=8, nk=4, rt=2, bt=3)
         call record_kernel(tail_spec(tile, .false.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)
         call record_kernel(tail_spec(tile, .true.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)
@@ -729,9 +728,6 @@ contains
             &compensated=.false., n=5, nq=8)
         call record_kernel(cartft_fused_spec(launch), [C64, C64, F32, F32, F32, I32, I32, I32, F32], &
             &[1, 2, 2, 2, 2, 1, 1, 1, 1], dir, n)
-        call record_kernel(pull_spec(16, [8, 8, 8]), [C64, F32, C64, F32, F32, F32, F32, I32, I32, F32], &
-            &[1, 1, 3, 3, 3, 1, 1, 1, 1, 1], dir, n)
-        call record_kernel(prepass_spec(16, 4), [F32, F32, I32], [3, 1, 1], dir, n)
         write(*,'(a,i0,a)') '    ', n, ' kernel applications recorded'
         spec = column_spec([5, 3])
         if( mlx_cuda_is_available() )then

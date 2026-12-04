@@ -1,1 +1,1 @@
-!@descr: the reconstruction toys: reconstructor_pcg with its host accumulation of prepared planes and its GPU workspace, the PCG engine's record and its device engine; the gridding reconstructor with its driver calc_3Drec, its GPU workspace (the graph form and the pull with its stencil pre-pass) and host fixture; and their testers
+!@descr: the reconstruction toys: reconstructor with its host accumulation of prepared planes and its GPU workspace, the PCG engine's record and its device engine; and their testers

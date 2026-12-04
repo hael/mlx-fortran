@@ -678,7 +678,8 @@ contains
     ! the transaction's branches on handmade cases of seed 1's joint fixture, each returning the seed's cell, shift and
     ! score bit for bit: a seed no solve improves materially (a prior so heavy that any gain is below the material
     ! one), a solution pinned to a shift bound, a minimum beyond the rotation's bound two cells from the seed, a
-    ! non-finite cost (a particle with a NaN sample), a solution at or beyond the disk's rim (valid, not improved)
+    ! non-finite cost (a particle with a NaN sample), a solution at or beyond the disk's rim (valid, not improved); and
+    ! a collapsed angular domain, which keeps the seed's rotation
     subroutine test_transaction
         type(oracle_polar_cont)             :: prob
         type(polar_cont_fixture)            :: fx
@@ -740,6 +741,25 @@ contains
             &initial_cost_out=cost0, irot_in=irot_in, disk_radius=SMALL_DISK)
         call assert_true(valid .and. .not. improved .and. seed_returned(cxy, xy, [irot, irot_in], &
             &rotind_frac, cost0), 'a solution at or beyond the disk''s rim is valid and not improved: the seed returns')
+        ! a collapsed angular domain asks for the shifts alone: from a seed one cell off the planted rotation the solve
+        ! keeps the seed's rotation; over the whole domain the same start moves it
+        irot_in = 1 + modulo(nint(fx%planted(3, i)), 2 * fx%pftsz)
+        xy      = real(fx%planted(1:2, i) + START_SHIFT, real32)
+        lims(3, :) = [1._real32, real(2 * fx%pftsz, real32)]
+        call obj%new_joint(pftc, lims, POLAR_CONT_MAXITS)
+        call obj%set_indices(fx%iref(i), i)
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &irot_in=irot_in)
+        call assert_true(valid .and. improved .and. abs(rotind_frac - real(irot_in, real64)) > 0._real64, &
+            &'over the whole angular domain the joint solve from a seed one cell off moves the rotation')
+        lims(3, :) = [1._real32, 1._real32]
+        call obj%new_joint(pftc, lims, POLAR_CONT_MAXITS)
+        call obj%set_indices(fx%iref(i), i)
+        cxy = obj%minimize_joint(irot, xy, .false., rotind_frac, evaluation_valid=valid, improved=improved, &
+            &irot_in=irot_in)
+        call assert_true(valid .and. irot == irot_in .and. bits_equal(rotind_frac, real(irot_in, real64)), &
+            &'a collapsed angular domain keeps the seed''s rotation: the shifts alone are refined')
+        lims(3, :) = [1._real32, real(2 * fx%pftsz, real32)]
         ! a particle with a NaN sample: the costs are not finite, the solve is invalid, the seed's score is zero
         ring = fx%ptcls(:, :, i)
         ring(1, fx%kfromto(1)) = cmplx(ieee_value(1._real32, ieee_quiet_nan), 0._real32, real32)

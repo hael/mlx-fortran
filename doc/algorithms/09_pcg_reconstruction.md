@@ -6,7 +6,7 @@ or a reduction, on volumes that never need to leave the GPU, and only a few scal
 the host. It is the computation the library's design fits most directly, and the one where the absence of
 double precision on the GPU had to be answered first, because SIMPLE forms its inner products and step sizes in
 double. This page gives the operator, the solve, the split between host and device, and the measurements. The
-implementation is `reconstructor_pcg` and the engine `pcg_solve` under
+implementation is `reconstructor` and the engine `pcg_solve` under
 [`src/test/toys/recon/`](../../src/test/toys/recon/).
 
 Why it matters: in one recorded SIMPLE refinement (37,502 particles at box 240, on another machine) the PCG
@@ -18,18 +18,23 @@ The inputs are the master process's raw packed accumulators of one half of the d
 processes: B, the inserted numerator (CTF times data), and D, the inserted density (CTF squared), both on the
 padded Fourier lattice of side M = 2N, in SIMPLE's packed layout (M/2 + 1, M, M). On the host the toy can also
 make them itself, as SIMPLE's workers do: prepared planes (the CTF times the particle, and the CTF squared) go into
-the padded lattice through the three-tap window, by SIMPLE's per-particle loop over slabs or by its batch walk, in
-which each thread owns a range of layers for a whole chunk of the batch. Both give the same words at every team,
-and the assembly folds the open accumulators first. Against the lattice oracle fed the same planes they agree
-within 1.5e-6 of the largest magnitude at N = 8, 16 and 32. The assembly (`end_accum`)
-turns them into:
+the padded lattice through the three-tap window by SIMPLE's batch walk, in which each thread owns a range of
+layers for a whole chunk of the batch and adds only the taps inside it. Per particle and symmetry copy the walk
+makes one sweep, rows ascending in h and samples ascending in k, with a window that wraps around the lattice
+deposited in its place, so every element receives its additions in that one order whatever the ranges and the
+team. The accumulators keep only the half of the lattice their readers take (the rows h >= 0, the rows a window
+reaches just below them, the wrapped Nyquist row, and one row that collects the taps nothing reads). The walk's
+words equal those of a serial reference written after SIMPLE's own at every team and range layout, and against
+the lattice oracle fed the same planes they agree within 1.6e-6 of the largest magnitude at N = 8, 16 and 32. The
+assembly (`end_accum`) folds the open accumulators first and turns them into:
 
 - the **kernel spectrum** K̂: D inside a cut-off (N + 3), inverse-transformed, divided by the window's
   apodisation on the lattice, transformed back, the real part;
 - the **right-hand side** b: the inverse transform of B, centred, cropped to the N-cube, divided by the
   envelope, masked;
 - the **preconditioner's spectrum**, from the density's shell statistics (a floor per shell, thresholds), and the
-  ridge λ.
+  ridge λ. The statistics are sums in double, each layer of the lattice summed by one thread and the layers added
+  in order, so they do not depend on the team.
 
 The **operator** applied to a volume p of side N is
 
@@ -135,7 +140,9 @@ resident set of 1.08e9 bytes at N = 256 (counted from the arrays one half's solv
 need much working memory, and one forward and inverse pair at 512³ alone peaks at 6.0e9 bytes.
 
 **Against a CPU route.** The assembly and the solve on host arrays with FFTW's threaded transforms, and with the
-GPU, on the same threads, are the workflow `pcg` of [page 13](13_cpu_and_gpu.md).
+GPU, on the same threads, are the workflow `pcg` of [page 13](13_cpu_and_gpu.md). The host route plans its
+transforms as SIMPLE does: by measurement only for a padded side of 200 or more with a prime factor above 5, and by
+FFTW's estimate otherwise, where a measured plan gains less than it costs.
 
 ## A finding for SIMPLE
 

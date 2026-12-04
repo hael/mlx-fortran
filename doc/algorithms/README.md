@@ -106,8 +106,10 @@ In full: [Fortran callbacks, compilation and custom GPU kernels](04_compilation_
 
 ## The reference implementations
 
-To learn what the library is worth on real science, the repository carries GPU implementations of four
-computations that carry SIMPLE's time: polar matching, projection, insertion and the PCG reconstruction. They are
+To learn what the library is worth on real science, the repository carries GPU implementations of the
+computations that carry SIMPLE's time: polar matching, projection, continuous pose refinement and the PCG
+reconstruction (an insertion of planes for SIMPLE's gridding reconstructor was carried too, until SIMPLE replaced
+that reconstructor). They are
 **worked reference implementations in the test tree, not library API**: they compile only into the test executable
 and use the public module as any program does. Each mirrors SIMPLE's classes, method names and call order, with the
 file layout SIMPLE's class would have on MLX (host files that compile without the library, a glue layer, device
@@ -156,13 +158,15 @@ one process), and a device route takes the projections to the polar matching's r
 
 Insertion, the adjoint, adds each particle plane's values and weights into the 27 voxels around each sample, and
 planes overlap everywhere. A probe with atomic float32 additions was fast (0.037 s per 500 planes at n = 160) and
-accurate to 1.07e-4 of a voxel's terms, but the same deposits computed in double from the same float32 coordinates were
-1.09e-4 off: the coordinates' rounding sets that floor, not the additions. Atomics are not bit-repeatable, so the
-kept GPU form is a pull: a pre-pass computes each pixel's window once per plane copy, then one thread per voxel, in
-tiles of 8 × 8 × 8, adds the terms that reach it in SIMPLE's order and writes the voxel once. It inserts a batch of
-500 planes at n = 160 in 0.026 s (0.037 s a batch with the host's packing and the upload), 0.69 to 0.70 times the
-atomic kernel's time and about 12 times faster than the graph form on the GPU (0.43 to 0.48 s a batch), and it reproduces SIMPLE's CPU sum bit for bit, because every `a·b + c` is pinned to one rounding on
-both sides and the terms are added in the same order.
+accurate to 1.07e-4 of a voxel's terms, but the same deposits computed in double from the same float32 coordinates
+were 1.09e-4 off: the coordinates' rounding sets that floor, not the additions. Atomics are not bit-repeatable, so
+the repeatable GPU form of SIMPLE's gridding insertion was a pull: a pre-pass computed each pixel's window once per
+plane copy, then one thread per voxel added the terms that reach it in SIMPLE's order and wrote the voxel once. It
+inserted a batch of 500 planes at n = 160 in 0.026 s, 0.69 to 0.70 times the atomic kernel's time, and reproduced
+SIMPLE's CPU sum bit for bit, because every a·b + c was pinned to one rounding on both sides and the terms were
+added in the same order. Yet the whole workflow was no faster than the CPU route (0.83), and the miniature left
+with SIMPLE's gridding reconstructor. The PCG reconstruction accumulates its planes on the host, in SIMPLE's order,
+to a serial reference's bits at every team ([page 9](09_pcg_reconstruction.md)).
 
 In full: [projection and insertion in 3D Fourier space](07_projection_and_insertion.md).
 
@@ -205,7 +209,7 @@ result was faster with a SIMD group or a threadgroup than with one thread, in th
 to 4 times); sizes that change per call are equal in an input and far cheaper to change; one host wait per pass beat one
 per tile 2.4 times; compensated sums were free where other work bounds the kernel and cost 14 % where the sums are the
 kernel; the pull form of insertion was 14.5 times slower than the atomic push at n = 64, but at SIMPLE's n = 160,
-with its stencil computed once in a pre-pass, it is the faster one.
+with its stencil computed once in a pre-pass, it was the faster one.
 
 In full: [ways of writing a kernel, measured](10_kernel_forms.md).
 
@@ -239,28 +243,30 @@ In full: [precision](11_precision.md).
 ## Determinism
 
 Repeatability is judged apart from accuracy: a form that is accurate but not repeatable is not kept. Kernels write
-each output from one thread, reduce in fixed orders, and take random variates from keys; the tiles are always full, so
-results do not depend on batching. The polar score and its classic reductions, the projection, the pose refinement,
-the insertion and the PCG reconstruction are bit for bit repeatable across evaluations and invocations; the pose
-refinement across batch sizes and thread teams; the insertion across batch splits and tile shapes, and equal to SIMPLE's CPU order of summation.
-Bits do move where products block by shape: with the GPU's tile shape, and with OpenBLAS on a Linux CPU, where
-tolerances replace bit identity. Atomic additions are accurate but not repeatable (49 % of the voxels differ between two
-runs of the insertion probe), and so is MLX's `scatter_add` on the GPU (1.16e6 to 1.17e6 of 2.34e6 voxels), though not on the CPU:
-which is why the insertion's GPU form is a pull.
+each output from one thread, reduce in fixed orders, and take random variates from keys; the tiles are always full,
+so results do not depend on batching. The polar score and its classic reductions, the projection, the pose
+refinement and the PCG reconstruction are bit for bit repeatable across evaluations and invocations; the pose
+refinement across batch sizes and thread teams; the PCG reconstruction's host accumulation across teams and range
+layouts, equal to a serial reference written after SIMPLE's. Bits do move where products block by shape: with the
+GPU's tile shape, and with OpenBLAS on a Linux CPU, where tolerances replace bit identity. Atomic additions are
+accurate but not repeatable (49 % of the voxels differed between two runs of the insertion probe), and so is MLX's
+`scatter_add` on the GPU (1.16e6 to 1.17e6 of 2.34e6 voxels), though not on the CPU: which is why the repeatable
+GPU form of the gridding insertion was a pull.
 
 In full: [determinism and repeatability](12_determinism.md).
 
 ## The CPU and the GPU, side by side
 
-Five of the toys' workflows run as SIMPLE runs them, with the same processes and threads, once on the toy's own CPU
-route (plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by those processes. On an
-M5 Ultra with three processes of ten threads, at box 160, the GPU makes the dense table of particles against
-references 15 times faster (its fill 17 times), the preparation of a state's references 5.8 times (the gather of the
-sections alone 70 times), the continuous pose refinement 4.5 times and the assembly and solve of a reconstruction
-2.4 times (the solve 3 to 4 times). The insertion of particle planes is 1.3 times faster on the CPU route, both when
-three processes share the one GPU and when one process of 30 threads has it to itself. Flags mark
-the stages whose CPU baseline is weak. The numbers are capacity added to that CPU allocation, not a comparison with
-SIMPLE; one command reproduces them on another machine.
+The toys' workflows run as SIMPLE runs them, with the same processes and threads, once on the toy's own CPU route
+(plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by those processes. On an M5
+Ultra with three processes of ten threads, at box 160, the GPU makes the dense table of particles against
+references 15 times faster (its fill 17 times), the preparation of a state's references 5.8 times (the gather of
+the sections alone 70 times), the continuous pose refinement 4.5 times and the assembly and solve of a
+reconstruction 2.4 times (the solve 3 to 4 times). The insertion of particle planes for the gridding reconstructor,
+while its miniature was here, was 1.3 times faster on the CPU route, both when three processes shared the one GPU
+and when one process of 30 threads had it to itself. Flags mark the stages whose CPU baseline is weak. The numbers
+are capacity added to that CPU allocation, not a comparison with SIMPLE; one command reproduces them on another
+machine.
 
 In full: [the CPU and the GPU, side by side](13_cpu_and_gpu.md).
 

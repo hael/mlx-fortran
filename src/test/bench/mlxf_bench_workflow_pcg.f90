@@ -1,4 +1,4 @@
-!@descr: the workflow benchmark's pcg workflow: a state's half maps reconstructed from their raw accumulators by the toy reconstructor_pcg (set_raw_accum, end_accum, the solve at two and at five iterations), on the host route (FFTW's threaded transforms) or with the GPU
+!@descr: the workflow benchmark's pcg workflow: a state's half maps reconstructed from their raw accumulators by the toy reconstructor (set_raw_accum, end_accum, the solve at two and at five iterations), on the host route (FFTW's threaded transforms) or with the GPU
 ! The data are the reconstruction fixture's, as the PCG benchmark's: per parity the accumulators of 4 box seeded
 ! planes of full coverage, made once in double precision and rounded once. The two reconstructors (even, odd) are
 ! made once with production's absolute ridge and a spherical support; a pass takes each half map through

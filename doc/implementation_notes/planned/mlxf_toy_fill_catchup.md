@@ -72,7 +72,7 @@ their part edits, and a premise the code contradicts is a stop.
 | SIMPLE | Commits | What changed | Toy | Kind |
 | --- | --- | --- | --- | --- |
 | the gridding reconstructor and its driver's entries, `rec_backend` | `f2d47c6ac` | removed: `rg` finds none of `insert_planes_batch`, `insert_planes_slabs`, `insert_plane_oversamp`, `compress_exp`, `sampl_dens_correct`, `new_accumulator`, `calc_3Drec`, `init_state_half_rec`, `update_state_half_rec` | 11 files: `recon/mlxf_toy_reconstructor{,_mlx,_workspace,_workspace_graph,_workspace_pull,_tester}.f90`, `mlxf_toy_matcher_3drec.f90`, `mlxf_reconstructor_host_fixture.f90`, `bench/mlxf_bench_reconstructor.f90`, `mlxf_bench_insert_probe.f90`, `mlxf_bench_workflow_insert.f90` | obsolete |
-| the PCG's names | `f2d47c6ac` | `simple_reconstructor_pcg.f90` is `simple_reconstructor.f90`: type `reconstructor`, extending `rec_lattice` of `simple_rec_lattice.f90`, which owns `set_window_sphere` and `mask_mul`; `volassemble` and `simple_pcg_lattice.f90` gone | every line of the ledger's PCG block, its header and comments | rename only |
+| the PCG's names | `f2d47c6ac` | `simple_reconstructor_pcg.f90` is `simple_reconstructor.f90`: type `reconstructor`, extending `rec_lattice` of `simple_rec_lattice.f90`, which owns `set_window_sphere` and `mask_mul`; `volassemble` and `simple_pcg_lattice.f90` gone | every line of the ledger's PCG block, its header and comments; by the maintainer's ruling of 2026-12-04 (Phase 3's stop) the toy itself: rule `mirror` ties a mirrored line to the toy module's stem, so the family `mlxf_toy_reconstructor_pcg*` is `mlxf_toy_reconstructor*`, the type `reconstructor`, the suite `reconstructor` | rename (the toy follows SIMPLE's) |
 | `accumulate_batch`, `walk_range` | `bf3de7ae8` | `accumulate_batch(self, y_batch, nb, ifrom, ranges_used, index_used)`: `nranges` removed, the per-particle slab loop removed. One sweep per particle and symmetry copy, rows ascending in h, samples ascending in k, wrapping windows deposited in place; an end range visits rim, range, rim and repeats no k | `recon/mlxf_toy_reconstructor_pcg_accum.f90`: `nranges`, the slab loop at `nranges=0`, the walk replaying the slab order through `walk_bufs` | signature; result-changing bytes |
 | the half accumulators | `bf3de7ae8` | accumulators over `hlims` (margin rows, h >= 0, a mate row, a sink row), taps indexed through `hrow`, `fold_half_accum`; `get_raw_accum` returns a full-lattice copy, zero outside the half | full-lattice accumulators, the fold reading `full(wrap(h))` | layout; result-changing for `get_raw_accum`'s rows |
 | `prepare_chunk`, `plane_values` | `bf3de7ae8` | a plane whole to one thread, one record `pv(3,k,h)` per sample (the weighted value and the squared transfer) | separate value and transfer arrays | performance only |
@@ -605,7 +605,8 @@ Exit: every gate of section 5; the report.
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py`, `scripts/check_toy_offstate.sh` | `insert` out; `refine=` passed on | 1, 13 |
 | `src/test/toys/recon/recon.inf`, `src/test/bench/bench.inf` | the directories as they are | 1 |
 | `src/test/toys/recon/mlxf_toy_reconstructor_pcg.f90`, `mlxf_toy_reconstructor_pcg_accum.f90`, `mlxf_toy_reconstructor_pcg_tester.f90`, `mlxf_toy_reconstructor_pcg_tester_solve.f90` | the accumulation, the sums, the plan rule, their tests | 2, 3 |
-| `src/test/toys/recon/mlxf_toy_reconstructor_pcg_mlx.f90`, `mlxf_toy_reconstructor_pcg_workspace.f90` | `get_raw_accum`'s layout where the device route reads it, if needed | 2 |
+| `src/test/toys/recon/mlxf_toy_reconstructor_pcg_mlx.f90`, `mlxf_toy_reconstructor_pcg_workspace.f90` | `get_raw_accum`'s layout where the device route reads it, if needed (2); renamed (3) | 2, 3 |
+| `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_reconstructor_accum.f90`, `mlxf_toy_reconstructor_mlx.f90`, `mlxf_toy_reconstructor_workspace.f90`, `mlxf_toy_reconstructor_tester.f90`, `mlxf_toy_reconstructor_tester_solve.f90` (the PCG family moved from `mlxf_toy_reconstructor_pcg*.f90`); `src/test/toys/mlxf_toy_hybrid_cycle.f90`, `mlxf_toy_hybrid_cycle_tester.f90`, `mlxf_toy_seam_tester.f90`; `src/test/framework/mlxf_test_registry.f90`, `mlxf_test_defs.f90`; `src/test/bench/mlxf_bench_recon_pcg.f90`, `mlxf_bench_workflow_pcg.f90`, `mlxf_bench_workflow.f90`; `test/offstate/mlxf_offstate_exec.f90`; `scripts/toy_mirror.txt`, `scripts/toy_seam.txt`, `scripts/cuda_session.sh`; `src/test/toys/recon/recon.inf`; `doc/how2s/how2use_from_simple.md`, `doc/algorithms/09_pcg_reconstruction.md`, `doc/code_base_map.md` | ruling 2026-12-04: the PCG toy takes SIMPLE's names | 3 |
 | `src/test/toys/mlxf_toy_hybrid_cycle.f90`, `mlxf_toy_hybrid_cycle_tester.f90`, `src/test/bench/mlxf_bench_workflow_hybrid.f90` | `accumulate_batch`'s callers (2); the chain's `refine=` (13) | 2, 13 |
 | `src/test/bench/mlxf_bench_workflow_pcg.f90`, `mlxf_bench_recon_pcg.f90` | a caller of a changed dummy list, if needed | 2 |
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90`, `mlxf_toy_pftc_shsrch_grad_tester.f90` | `set_limits`, the collapsed domain (3); the frame (11); the forms (21, 22) | 3, 11, 21, 22 |
@@ -622,11 +623,620 @@ Exit: every gate of section 5; the report.
 | `src/test/toys/polar/polar.inf` | the directory as it is | 11, 12 |
 | `README.md`, `doc/how2s/how2run_workflows.md`, `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md` | the workflows and the forms as they are | 4, 24 |
 | `doc/algorithms/04_compilation_and_kernels.md`, `05_reference_implementations.md`, `07_projection_and_insertion.md`, `09_pcg_reconstruction.md`, `10_kernel_forms.md`, `11_precision.md`, `12_determinism.md`, `13_cpu_and_gpu.md`, `doc/algorithms/README.md` | Part A | 4 |
+| `doc/algorithms/07_projection_and_insertion.md` | the insertion's sections shrunk to what was learned, since acceptance 1 holds `doc/algorithms` to the retired names (added in Phase 1) | 1 |
 | `doc/algorithms/06_polar_matching.md`, `13_cpu_and_gpu.md`, `14_polar_continuous_solve.md` | Parts B and C | 24 |
-| `doc/code_base_map.md` | regenerated | 4, 24 |
+| `doc/code_base_map.md` | regenerated (1, 2: the static gate holds it to the files and descriptions those phases change) | 1, 2, 4, 24 |
 | `doc/implementation_notes/completed/mlxf_toy_fill_catchup_a_report.md` (new) | run `mlxf_fill_a`'s report | 4 |
 | `doc/implementation_notes/completed/mlxf_toy_fill_catchup_report.md` (new) | the report | 24 |
 
 ## Progress
 
 (one entry per phase, written by the run)
+
+### Phase 0: the base (2026-12-04, 01:32 to 01:45 EST, the M5 Ultra; run `mlxf_fill_a`)
+
+Base `f72822d` (the commit that holds this plan with its rulings), working tree clean at the start. SIMPLE read by
+commit only: `ffe9b60a9`, `5cab4f524` and `3af1a77c8` all exist (`git cat-file -t`: commit). Files changed: this
+section only. Every path below is under `/Users/hael/agent_runs/mlxf_fill_a/scratch/keep`;
+`records/SHA256SUMS_phase0.txt` holds the SHA-256 of each record (its own:
+`e91a40e7d3e0ad1052c0cd4161b1d0f42079e411e185dfaa9103de996b176034`), and `records/commands_phase0.txt` holds the
+command lines.
+
+**Rulings applied.** The 24 decisions stand as recommended (section 3 records it). The plan's "Depends on":
+the maintainer confirmed at launch (2026-12-04) that rank 5c's Blackwell checkout holds no uncommitted work on
+the files Phase 1 deletes ("Yes, launch it"). That dependency is validated. The other dependency (SIMPLE's
+benchmark record) stays as the header says: not validated, and Part A does not use it.
+
+**How the project is built here** (*read* from the maintainer's `~/src/mlx-fortran/build/CMakeCache.txt`, which
+is read only): Homebrew's `gfortran-16` (GCC 16.2.0), CMake 4.5.1, mlx-c through `/opt/homebrew/share/cmake/MLXC`,
+FFTW 3.3.11, `MLXF_REQUIRE_GPU=ON`. The run's trees are `scratch/build_debug` and `scratch/build_release`
+(`-DBUILD_TESTS=ON -DFORTLS=OFF -DMLXF_WERROR=ON`, installed into themselves).
+
+**The gate** (*measured*):
+- Debug and Release built from scratch with zero warnings under `MLXF_WERROR=ON`
+  (`records/p0_build_{debug,release}.log`).
+- The fast gate passed in both with the GPU, 15 of 15 entries, `check_tree` passed
+  (`records/p0_gate_{debug,release}.log`).
+- `scripts/check_toy_offstate.sh --exec` passed: Debug and Release without MLX. Its tables equal `mlxf_test_exec`'s
+  byte for byte: polar host 135 lines, neighbourhood 402, gridding reconstructor 3,744, strategies 810
+  (`records/p0_offstate.log`, `records/offstate_base/`).
+- `mlxf_test_exec test=unit_core` reports one GPU device, the Apple M5 Ultra.
+- No Fortran file was touched, so neither formatter had anything to run on.
+
+**The base's Release executable:** `exe/mlxf_test_exec_base_release`, SHA-256
+`7d5a892a43531d8a9853199f6ab2cb1bcf3d60b7bde9e933b969f89db1948706`.
+
+**Assertion counts** (*measured*, `MLX_ENABLE_TF32=0`):
+- `records/counts_base_all_table.tsv` has every suite's count at `device=all`, the gate's form. It covers every unit
+  area and each named-only sub-suite except `distributed_ring`, which needs two processes. These are the counts
+  every later gate is compared with.
+- The areas' totals are: core 268, array 262, ops 3,518, linalg 724, fft 256, compile 67, transforms 389, fast 153,
+  random 494, io 1,475, distributed 55, kernels 7,856.
+- The named-only sub-suites' totals are: `recovery_half` 14, `polar_shiftmap_accuracy` 48, `reconstructor_pcg_n32`
+  144, `kernel_sources` 20, `cartft_calc_n64` 182, `pftc_shsrch_grad_n64` 104, `pftc_shsrch_grad_n64_device` 208,
+  `reconstructor_pcg_teams` 4, `hybrid_cycle_checks` 24.
+- Every assertion passed, and the two runs gave the same suites and counts (`records/counts_base_all/*_r{1,2}.log`).
+- `records/counts_base_table.tsv` splits the counts by device (`device=cpu` and `device=gpu`, from
+  `records/counts_base/`).
+- One failure there is the base's own and is not caused by this run: under `device=cpu`, `unit_kernels`'
+  `hybrid_cycle` fails 1 of 48 checks. Its `test_chain gpu` builds the GPU chain whatever `device=` says, and with
+  the CPU as the default device, `cartft_calc%set_eval_form` refuses the fused form. At `device=gpu` the suite
+  passes 76 of 76, and at `device=all` it passes. A later gate compares like with like.
+
+**The PCG's digests** (*measured*):
+- They come from a scratch probe: `records/probe/pcg_digest_probe.f90`, inserted by `records/probe/apply_probe.sh`
+  into a scratch copy of the tester. It is never part of the repository; Phase 2 reapplies it to its own tree.
+- The probe covers the tester's boxes 8, 16 and 32 at seeds 1 to 3, all on the host backend with the team in
+  force (30 threads). It takes the accumulators of the fixture's planes after one `accumulate_batch` (the walk by
+  its rule), and the solved map of `assemble` (system R) after 2 and after 5 iterations with `rtol = 0`.
+- 27 digests are in `records/pcg_base_digests_run1.txt`; run 2 is identical (`records/pcg_base_digests_run2.txt`).
+  For example, n = 8 seed 1 gives accumulators `b=87B8069BF131C64A d=F87500AFD8E7BEB9` and maps
+  `3A6477996C1355D0` (2 iterations) and `78B47A61074E84C3` (5 iterations).
+- The raw arrays are kept for Phase 2's largest relative difference in `records/pcg_base_run1/*.bin`. Accumulators
+  are stored as lbound(3), ubound(3), b as complex32, d as real32, over the full lattice (17 x 16 x 16 at n = 8);
+  maps as real32 n**3.
+
+**The chain's digests** (*measured*, `records/chain_base/`, `records/p0_chain_base.log`):
+- Command: `test=bench_workflow suite=hybrid size=small passes=1 nthr=10`.
+- `pcg_iters=2` gives assignments `D8FA440FF01B17B8` in both modes. Poses and maps are `35D5303ECC257757` and
+  `B4A96E3AD881698A` under `mode=cpu`, and `B5D61F0960C143C1` and `7EB1A4EF7C664E8C` under `mode=hybrid`.
+- `pcg_iters=5` gives assignments `5CD36F765161F85E` in both modes. Poses and maps are `AE3D319EE38D6108` and
+  `923875B7CE1F9B6F` under `cpu`, and `88A2BD1C15604087` and `2308DF6372F6801E` under `hybrid`.
+- A second run of all four gave the same 12 digests.
+
+**The identity cases twice:**
+- The PCG tester's walk-equals-loop cases ran twice and passed both times: the unit suite at teams 1, 2, 4 and 16,
+  and the named-only `reconstructor_pcg_teams` at 30 and 8.
+- The hybrid cycle's (`hybrid_cycle_checks`, teams 30 and 8) also ran twice and passed both times.
+- The PCG probe and the chain gave the same bytes twice.
+
+**The teams the PCG tester runs** (*read*, `mlxf_toy_reconstructor_pcg_tester.f90`):
+- `ACC_TEAMS = [1, 2, 4, 16]`: the walk against the loop, at box `ACC_WALK_BOX = 16`.
+- `NTEAM = 4`: the host solve's map at teams 1 and 4.
+- `CHAIN_TEAMS = [30, 8]`: named-only, `reconstructor_pcg_teams`.
+- The hybrid cycle's tester uses `TEAMS = [30, 8]`.
+
+**What `bench_kernel_forms suite=sizes` takes from the probe** (*exact*, from `nm -u` of the Release objects and
+the source):
+- `probe_spec` and `window_coefficients` of `mlxf_bench_insert_probe`, used in `sizes_prepare`, `sizes_sparse` and
+  `sizes_compile`.
+- `seeded_case` of `mlxf_oracle_insert_fixture`, used in `sizes_prepare`.
+- Its suite `insert` uses the same three, in `bench_insert` and `insert_prepare`.
+- So decision 5's condition holds: `sizes` stays, and the two procedures move unchanged into
+  `mlxf_bench_kernel_forms_src.f90`.
+
+**The compiler probe** (*exact*):
+
+`builder`:
+- In a scratch copy with the type removed, `make -k` failed in `mlxf_bench_workflow.f90` (the type `wf_insert`),
+  `mlxf_reconstructor_host_fixture.f90` and `mlxf_toy_matcher_3drec.f90` (`records/p0_probe_builder.log`).
+- Its other users are `mlxf_toy_reconstructor_tester.f90` and `mlxf_bench_reconstructor.f90`, which were not
+  reached because their modules depend on the failed ones, and `test/offstate/mlxf_offstate_exec.f90` (its
+  reconstructor block, lines 78 and 261 to 265), which is a separate project. All of these are Phase 1's.
+- So `builder` has no user once the family is gone: the unknown of section 2 is settled.
+
+Object references to the gridding oracle (`nm -u`, base Release):
+- `oracle_grid_plane`: used by `mlxf_oracle_recon_pcg`, `mlxf_oracle_recon_fixture`, the PCG tester,
+  `mlxf_oracle_insert_fixture` and the reconstructor tester.
+- `oracle_grid_envelope`, `_reciprocal`: used by `mlxf_oracle_recon_pcg` and the PCG tester.
+- `oracle_grid_half_inverse`: used by `mlxf_oracle_recon_pcg`.
+- `oracle_grid_lattice`: used by `mlxf_oracle_insert_fixture` and the reconstructor tester.
+- `oracle_grid_correct`: used by the reconstructor tester.
+- `oracle_grid_selfcheck`: used by the reconstructor tester and `mlxf_bench_insert_probe`.
+- `oracle_grid_volume`, `_transform` and `_map` have no user outside the module.
+
+**Finding for Phase 1, about decision 4.** Inside the module, `oracle_grid_selfcheck` itself calls
+`oracle_grid_volume`, `_transform`, `_correct`, `_map` and the lattice (`check_fixture`, `check_identity`,
+`check_deposits`, `check_pixel_rules`, `check_correction`, `check_map`). Decision 4's "expected" deletions are
+without a user only if a self-check's check of an entry goes with the entry. This report does not decide it. The
+reading that keeps decision 4 consistent is: the checks of the deleted entries go with them, and those of the kept
+entries (the plane, the envelope, the reciprocal, the half inverse) stay in the new tester.
+
+Of `mlxf_oracle_insert_fixture`, outside the family only `seeded_case` is used (`bench_kernel_forms`).
+`mlxf_bench_insert_probe` is used by `bench_kernel_forms` (the two procedures) and by the registry.
+
+**Section 2's first table at `ffe9b60a9`, for the rows Part A edits** (read by two read-only readers and checked by
+the run at the lines cited; *read*). No row is contradicted. The precisions below are recorded, not stops:
+- *The gridding family.* None of the nine names is in `src` at `ffe9b60a9`. `rec_backend` occurs once, as a
+  string in `simple_solve3D_manifest_tester.f90:553` asserting that the key is gone.
+- *The PCG's names.* `simple_reconstructor.f90:59` has `type, extends(rec_lattice) :: reconstructor`.
+  `set_window_sphere` and `mask_mul` are bound in `simple_rec_lattice.f90`. `simple_reconstructor_pcg.f90`,
+  `simple_pcg_lattice.f90` and the volassemble strategy are gone. `PCG_RHO_SAMPLED_FRAC = 0.1` is in
+  `simple_pcg_solver.f90:17`.
+- *`accumulate_batch`, `walk_range`, the half accumulators, `prepare_chunk`, the shell sums, `apod_vecs_3d_fast`:*
+  as the table says.
+  - SIMPLE's `accumulate_walk` (private, `simple_reconstructor.f90:1615`) keeps its `nranges`; only
+    `accumulate_batch` lost it.
+- *`rec_fft_measured`* (`simple_rec_lattice.f90:80` to 93): measured at a padded box of 200 or more with a prime
+  factor above 5.
+  - Precision: its caller `ensure_wimg` (`simple_reconstructor.f90:597`) also requires `.not. has_global_seed()`.
+  - The rule entered in `f903ce7e2` as `pcg_fft_measured`; `f2d47c6ac` renamed it.
+  - At the testers' padded boxes (16 to 64) the rule plans by estimate, which is the toy's default
+    (`l_fftw_measure = .false.`), so the testers' bytes do not move by it. The workflows' sizes are Phase 3's.
+- *`pftc_shsrch_grad`:* `80800cae2` changed `set_limits` to `lims(:,:)`, and `cc9570196` keeps the angle
+  (`joint_lims(3,:) = seed_coord`) when the angular domain is collapsed (`simple_pftc_shsrch_grad.f90:1003` to 1009).
+  - Precision: the toy's `set_limits` has taken `lims(:,:)` since `c4b6c88`, so of decision 9's polar items only
+    the collapsed domain is left: the toy sets `[seed - 2, seed + 2]` unconditionally,
+    `mlxf_toy_pftc_shsrch_grad.f90:480`.
+- *`ffe9b60a9`'s noise weights:* `simple_rec3D_exec.f90:477` to 487 passes `use_ctf=.true.` and no `inv_sig2` on
+  every branch. `REC_RAW_ACCUM_VERSION = 5`.
+
+The dummy lists side by side (toy; SIMPLE at `ffe9b60a9`, where R = `simple_reconstructor.f90`, L =
+`simple_rec_lattice.f90`, G = `simple_pftc_shsrch_grad.f90`):
+
+| Member | Toy | SIMPLE | Difference, and whether the ledger declares it |
+| --- | --- | --- | --- |
+| `new` | (self, box, lambda, params) | (self, box, smpd, lambda, fft_nthreads), R:253 | declared (params); smpd and fft_nthreads are not named by the ledger's comment (Phase 4's comment) |
+| `kill`, `begin_accum`, `set_lambda_relative`, `get_effective_lambda`, `get_solve_support`, `apply_normal`, `apply_normal_kernel` | as SIMPLE | R | none |
+| `set_window_sphere`, `mask_mul` | (self, mskrad), (self, v) | the same, on `rec_lattice`, L:176, L:222 | the owner (Phase 4's rename); `mask_mul`'s intent declared |
+| `prep_particles` | (self, orientations, weights) | (self, orientations, use_ctf, inv_sig2, weights), R:712 | declared (decision 7) |
+| `set_sym` | (self, pgrpsyms) | the same, R:761 | the type, declared |
+| `accumulate_batch` | (self, y_batch, nb, ifrom, nranges, ranges_used, index_used) | (self, y_batch, nb, ifrom, ranges_used, index_used), R:1179 | `nranges`: Phase 2's change; y_batch's type declared |
+| `accumulate_walk` | (self, y_batch, nb, ifrom, nranges, idx_force, bounds_force, chunk_max, nr_used, idx_used) | the same list, private, R:1615 | the type declared; public in the toy |
+| `get_raw_accum` | (self, b, d) | the same, R:335 | intent declared; the rows outside the half: Phase 2 |
+| `end_accum` | (self, l_kernel) | (self, l_kernel, d_raw), R:1890 | declared |
+| `apply_precond` | (self, r), public | (self, r), private, R:2443; public route `apply_preconditioner`, R:2784 | not declared (so at the pin already): Phase 4's comment |
+| `dot_real_volume` | (self, a, b) | the same, R:866 | intent declared |
+| `solve_accum` | (self, x(:,:,:), maxits, rtol, rel_res_hist, niters, outcome, start_max_rel_resid) | (..., start_max_rel_resid, mres_at_exit), x(box,box,box), R:2552 | `mres_at_exit` declared; x's shape not declared: Phase 4's comment |
+| `set_limits` | (self, lims(:,:)) | the same, G:306 | none |
+| `minimize_joint` | the twelve of SIMPLE | the same, G:956 | none in the list; the collapsed domain: Phase 3 |
+| `new_fixed`, `new_joint`, `new_joint_view` | (self, pftc, lims, maxits), view with `cont` | with `build`, `lims_init`, `coarse_init`, `solver` (view's `solver` required), G:169, 236, 271 | in the toy module's comments, not the ledger's: Phase 4 |
+
+**Settled before Phase 2: SIMPLE's `accumulate_fullrow` deposits what `oracle_recon_lattice` deposits** (*read*,
+checked by hand on one plane at N = 8).
+- Sources: SIMPLE `simple_reconstructor_tester.f90:904` to 960, `plane_values` in R:2380 to 2404, and
+  `win_below_fold` in L:675; the oracle `mlxf_oracle_recon_pcg.f90:207` to 247.
+- The full disc: both walk h and k over -n/2 to n/2 and skip h**2 + k**2 > (n/2)**2. Both skip exactly the window
+  whose three h taps lie strictly between -m/2 and 0.
+- Each Friedel mate is its own pixel: neither side forms a conjugate or folds, and the h = 0 row is walked whole.
+- The wrap: SIMPLE's `cyci_1d` over [-m/2, m/2 - 1] and the oracle's `1 + modulo(q, m)` are the same period.
+- The numerator's factor: `padsc = padf**3 = 8` and the oracle's `NUM_SCALE = 8`. The numerator is
+  8 t omega exp(-i phi) y / s2 and the density t**2 omega / s2, both with the window's product, and neither has a 2
+  or a 0.5.
+- On the hand plane (identity rotation, m = 16) the samples (0, 0), (4, 0), (-4, 0), (0, 4), (-1, 0) and (-3, 0)
+  land on the same voxels with the same weights (w0 = 0.6906488, w1 = 0.1546756, *derived*).
+- What differs is rounding only:
+  - the product order `wx*(wy*wz)` against `(w1*w2)*w3`;
+  - SIMPLE's float32 position and Bessel polynomial, which can flip a three-tap stencil only where a coordinate
+    lies within float32 rounding of a half integer.
+- One difference is real but not production's path: `use_ctf=.false.`, which drops the weight and the shift.
+  Production passes `use_ctf=.true.` (above), and the toy trims `use_ctf` as production's `.true.`.
+- No stop.
+
+Also for Phase 2 (*read*): the toy's `accumulate_batch` takes the plane's k <= 0 half and forms the k > 0 samples
+as conjugates of their mates (`mlxf_toy_reconstructor_pcg_accum.f90:659` to 665), where SIMPLE's `y_batch` is
+the full plane. The two are the same for a Hermitian plane with a transfer of one sign, which the fixture's is, and
+the ledger declares `y_batch`'s type.
+
+**Exit.** The gate's result, the counts, the digests and the probe's lists are above; no premise failed.
+**Decisions taken under delegation:**
+- The PCG and chain digests come from a scratch probe and from the existing `bench_workflow suite=hybrid`, not from
+  a tree change, because Phase 0 changes nothing but this section.
+- The base's counts are taken at `device=all` (the gate's form) and, for the record, per device.
+
+*What it means, in short:* the base builds clean and passes everything on both devices; the numbers every later
+gate compares with are kept; SIMPLE's new serial accumulation and the oracle agree, so Phase 2 can judge the
+walk's bytes against a reference built after `accumulate_fullrow` without touching the oracle.
+
+### Phase 1: the gridding family leaves (2026-12-04, 01:44 to 01:58 EST, the M5 Ultra; run `mlxf_fill_a`)
+
+On the tree Phase 0 left (base `f72822d`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_a/scratch/keep/records/phase1`.
+
+**Deleted** (with `rm`):
+- the toys `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_reconstructor_mlx.f90`,
+  `mlxf_toy_reconstructor_workspace.f90`, `mlxf_toy_reconstructor_workspace_graph.f90`,
+  `mlxf_toy_reconstructor_workspace_pull.f90`, `mlxf_toy_reconstructor_tester.f90`, `mlxf_toy_matcher_3drec.f90`
+  and `mlxf_reconstructor_host_fixture.f90`;
+- the benchmarks `src/test/bench/mlxf_bench_reconstructor.f90`, `mlxf_bench_insert_probe.f90` and
+  `mlxf_bench_workflow_insert.f90`.
+
+**New:** `src/test/oracles/mlxf_oracle_gridding_tester.f90`, sub-suite `oracle_gridding`.
+
+**Changed:**
+- *Benchmarks.* `mlxf_bench_kernel_forms.f90` lost its suite `insert`: the type, the constants, the procedures,
+  the import of `FORMS_INSERT_TOL` and of the pulls' spec. `mlxf_bench_kernel_forms_src.f90` lost the pulls'
+  sources and `insert_pull_spec`, and took `probe_spec` and `window_coefficients` unchanged, with their sources and
+  constants. `mlxf_bench_workflow.f90` lost the type `wf_insert`, `plane_batch`, the interfaces, the case and the
+  suite's name.
+- *Testers.* `src/core/fast/mlxf_fast_tester.f90` lost the pull's and pre-pass's records and nothing else.
+  `mlxf_toy_seam_tester.f90` lost the gridding reconstructor's section.
+- *Registry.* `mlxf_test_registry.f90` dropped the benchmarks `insert_probe` and `reconstructor` and the suites
+  `reconstructor`, `reconstructor_n16` and `reconstructor_host`. `oracle_gridding` is re-homed to the new tester.
+- *Oracles.* `mlxf_oracle_gridding.f90` and `mlxf_oracle_insert_fixture.f90` follow decision 4, as below.
+- *Test definitions.* `mlxf_test_defs.f90` dropped the entities that lost their last user, found by comparing the
+  code users (comments stripped) at `HEAD` and now: `builder`, `rec_partial`, `slab_layout`, `rec_ins_tolerance`,
+  `REC_INS_TOLERANCES`, `rec_form_codes`, `REC_FORMS`, `REC_PULL_TILE`, `REC_DATA_TINY`, `REC_RHO_FLOOR`,
+  `REC_ROT_TOL`, `REC_GRAPH_TILE`, `REC_SLABS_PER_THR`, `REC_SLAB_MAX_LOAD`, `REC_SLAB_MIN_THR`,
+  `FIXTURE_COORD_FMA`, `FIXTURE_COORD_TWO`, `RH_BOX`, `RH_NPTCLS`, `PROBE_ERR_CAP`, `FORMS_INSERT_TOL`,
+  `WORKFLOW_INSERT_SEED`, `WORKFLOW_REF_INSERT` and `WORKFLOW_REF_INSERT_BOX`. It also dropped the two `insert`
+  rows of `WORKFLOW_SIZES`. `INSERT_PROBE_SEED`, `probe_case`, `KBWINSZ`, `KBALPHA` and `MAXIMGBATCHSZ` keep users.
+- *Off state.* `test/offstate/mlxf_offstate_exec.f90`, `CMakeLists.txt` and `offstate.inf` lost the reconstructor's
+  block and the fixture's source line.
+- *Ledgers.* `scripts/toy_mirror.txt` lost the family's lines and the header's clause on them; the pin stays for
+  Phase 4. `scripts/toy_seam.txt` lost the six stems.
+- *Scripts.* `scripts/run_workflow.sh` no longer has `insert` in `all`. `scripts/workflow_summary.py` rewords the
+  comment of `WORKFLOW_SPREAD`; the value is unchanged. `scripts/check_toy_offstate.sh` lost the reconstructor's
+  table.
+- *Directory descriptions.* `recon.inf`, `bench.inf` and `oracles.inf`.
+- *Added to Phase 1's rows* (see the decisions below): `doc/algorithms/07_projection_and_insertion.md` and
+  `doc/code_base_map.md`, regenerated.
+
+**Exit items** (acceptance 1):
+- *The retired names.* The acceptance's `rg` over `src`, `test`, `scripts`, the README, `doc/how2s`,
+  `doc/policies` and `doc/algorithms` finds nothing (*exact*; `acceptance1_rg.txt`, empty). Its first run found
+  three lines of page 7 (`acceptance1_rg_first.txt`), which led to the page's row below.
+- *The eleven files.* All are gone (`git status`).
+- *Every suite that stays* passes, with the base's count except where the plan deletes what a suite asserted.
+  `counts_all/` holds two runs at `device=all`; `counts_diff_vs_base.txt` lists every difference (*exact*):
+  - `unit_kernels` totals 6,979 against 7,856, a drop of 877:
+    - the removed suites `reconstructor` (136), `reconstructor_n16` (386) and `reconstructor_host` (323);
+    - `seam` 200 against 224: the gridding reconstructor's section, 12 checks on each of the two devices;
+    - `oracle_gridding` 6 against 14: the 8 checks of the deleted entries.
+  - The named-only `kernel_sources` has 18 against 20: the two deleted kernels' records.
+  - Every other suite equals Phase 0's count.
+  - One count varies in the base too: `unit_core`'s `registry` counts 37 or 35 by whether the allocator reuses a
+    freed address (it printed `T` in run 1 and `F` in run 2). Run 1 equals the base's 268.
+- *`run_workflow.sh all`.* It runs no `insert`: `ALL_WORKFLOWS` is `match reproject pose pcg shift joint view
+  hybrid`.
+- *Retired names are refused.* `test=bench_workflow suite=insert`, `test=bench_insert_probe` and
+  `test=bench_kernel_forms suite=insert` are refused with the usage message (exit 2, `insert.log`, `probe.log`,
+  `kfi.log`).
+- *The moved procedures.* `bench_kernel_forms suite=sizes mode=agree` passes 16 of 16 with the moved procedures,
+  as on the base executable (`sizes_now.log`, `sizes_base.log`).
+- *The common gate.* Debug and Release from scratch with `MLXF_WERROR=ON` gave zero warnings. The fast gate passed
+  15 of 15 in both with the GPU (`p1_build_{release,debug}.log`). `check_tree` passed; its only warning is the new
+  tester, untracked because nothing is committed. Both formatters ran on every Fortran file touched.
+  `check_toy_offstate.sh --exec` passed (`p1_offstate.log`), and its kept tables (polar 135 lines, neighbourhood
+  402, strategies 810) equal Phase 0's byte for byte (`offstate/`).
+- *Compiler evidence for decision 4* (`object_refs_after.txt`, `nm -u` of the Release objects): every public
+  entry kept has a user outside its module.
+  - The plane, the envelope, the reciprocal and the half inverse are used by `mlxf_oracle_recon_pcg`,
+    `mlxf_oracle_recon_fixture` and the PCG tester.
+  - `oracle_grid_selfcheck` is used by the new tester; `seeded_case` by `bench_kernel_forms`; the two moved
+    procedures by `bench_kernel_forms`.
+
+**Decisions taken under delegation:**
+
+1. **Decision 4 read through the compiler.**
+   - `oracle_grid_volume` and `oracle_grid_transform` stay, made private: the kept `oracle_grid_plane%new` builds a
+     plane from them. So the plan's expectation that they leave does not hold.
+   - `oracle_grid_correct`, `oracle_grid_map` and `oracle_grid_lattice` leave. After the family their only users
+     were the self-check's own checks of them, and the plan's reason for the oracle ("keeps what the PCG uses")
+     covers none of them.
+   - With them go the self-checks that only check them: `check_identity`, `check_deposits`, `check_pixel_rules`,
+     `check_disc`, `check_correction`, `check_map`, and the map's half of `check_half_inverse`. The private helpers
+     and constants that lost their last use go too.
+   - The self-check now runs 5 checks against 13: fixture counts, fixture transform, fixture planes, half inverse,
+     guards. The checks kept have their limits unchanged, and no formula changed.
+   - Of `mlxf_oracle_insert_fixture`, only `seeded_case` stays public; its helpers stay private.
+2. **Page 7 added to Phase 1's row.** Acceptance 1, this phase's exit, holds `doc/algorithms` to the retired names,
+   and page 7 named three of them. So its insertion sections were shrunk now to what was learned, as decision 3
+   asks: the GPU did not win the insertion (0.83, *read* from the README's table); the page points to `20c2cf1` for
+   the code.
+   - Phase 4 keeps the page in its row for anything further.
+   - The row was added after the page's edit, not before; the edit is within the phase's own scope.
+3. **The code map added to Phase 1's row.** The static gate fails while it names the deleted files, and the
+   common gate is this phase's.
+4. **Small choices.**
+   - The chain's key `insert=cpu` of `run_workflow.sh` and `bench_workflow suite=hybrid` stays: it names the
+     chain's host insertion, not the deleted workflow.
+   - The sizes suite keeps its form names `insert g0` and `insert g1`.
+   - The orphaned comment of the null workflow moved onto its type.
+
+*What it means, in short:* the gridding reconstructor and everything that existed only for it are gone; what the
+PCG and the kernel-forms benchmark still use stays, with the compiler showing a user for every kept entry; every
+surviving suite counts as before, less exactly the assertions of what left.
+
+### Phase 2: the PCG toy accumulates as SIMPLE does (2026-12-04, 01:59 to 02:17 EST, the M5 Ultra; run `mlxf_fill_a`)
+
+On the tree Phase 1 left (base `f72822d`). SIMPLE was read at `ffe9b60a9`: `simple_reconstructor.f90`,
+`simple_rec_lattice.f90`, `simple_kbinterpol.f90`, the reconstructor's tester and the plan
+`completed/pcg_worker_accumulation.md`. Records are under
+`/Users/hael/agent_runs/mlxf_fill_a/scratch/keep/records/phase2`.
+
+**Changed:**
+- *The accumulation* (`src/test/toys/recon/mlxf_toy_reconstructor_pcg_accum.f90`):
+  - `accumulate_batch` without `nranges` and without the per-particle loop.
+  - `walk_range` makes SIMPLE's one sweep per particle and symmetry copy: rows ascending in h and samples in k, a
+    wrapping window deposited in place, and an end range visiting rim, range and rim with `knext`, so no k is
+    repeated. Wrapping windows are tested for reach along the index.
+  - The half accumulators run over `hlims`, with `hrow` sending a wrapped tap to the mate or the sink.
+    `get_raw_accum` returns the full-lattice copy, zero outside the half. The fold reads rows 0 to `lims3(1, 2)`.
+  - `prepare_chunk` builds the `pv(3, k, h)` records one plane per task, with the window's separable factors.
+  - Gone: `accumulate_rhs_density`, the slab helpers, `walk_bufs`, the full-window weights, and the non-range
+    scatters.
+  - SIMPLE's chunk constant (268,435,456 bytes) equals the toy's `PCG_ACC_CHUNK_BYTES` (*read*); it is unchanged.
+- *The reconstructor* (`mlxf_toy_reconstructor_pcg.f90`): the public lattice members `hlims` and `hrow`, the
+  interface of `accumulate_batch`, the comments.
+- *Its tester* (`mlxf_toy_reconstructor_pcg_tester.f90`) gained the serial reference `accumulate_fullrow`
+  (SIMPLE's tester's routine) with its window factors, and `same_half` (SIMPLE's `differing_words`: the half's
+  rows from `hlims(1)` to the last but one, and the mate). The tests judge as follows:
+  - `test_accum_oracle`: the reference against the oracle, then the walk against the oracle and against the
+    reference's bytes.
+  - `test_accum_walk`: the walk against the reference at every team and forced layout, with a sixth layout
+    (two-layer ranges at the ends) taken from SIMPLE's tester.
+  - `test_accum_teams`: the walk by its rule and a particle at a time, at the chain's teams.
+- *The chain.* `mlxf_toy_hybrid_cycle.f90` and its tester: the plain composition is the walk a particle at a time;
+  the edges' checks compare against the walk.
+- *Other files.* `mlxf_test_defs.f90` (the comment of `l_plain`) and `scripts/toy_mirror.txt` (the accumulation's
+  comment, with decision 7's note on `inv_sig2`). `doc/code_base_map.md` is regenerated, because the static gate
+  holds it to the changed description; its row now names Phase 2.
+
+**Exit items** (acceptance 2 and its two plants):
+- *The oracle* (decision 8's first judgment; *measured*): plane by plane, the serial reference's packed
+  accumulators agree with the double-precision lattice oracle within today's tolerance (`accumulators`, frozen
+  3.013e-6). They are 4.11e-7 to 5.92e-7 at N = 8, 5.32e-7 to 1.017e-6 at N = 16 and 1.41e-6 to 1.51e-6 at N = 32
+  over seeds 1 to 3, and the walk's are the same (`reconstructor_pcg_first.log`).
+  - No number moved under contract 3.
+  - Settled before this phase: `accumulate_fullrow` deposits what the oracle deposits (Phase 0).
+- *The bytes* (*exact*): the walk equals the reference word for word on the rows it stores:
+  - at teams 1, 2, 4 and 16, in point groups c1 and d2;
+  - on six forced layouts along both indices, with chunks of 1, 3, 7 and all particles, and the batch in two calls;
+  - at the chain's teams 30 and 8 (`reconstructor_pcg_teams`, named-only).
+  - In Debug and in Release: the fast gate's `unit_kernels_recon` runs the suite.
+  - The batch in reverse order differs, as before.
+- *The solve* (decision 8's third judgment; *measured*): the carried solve stays inside `RECON_PCG_TOLERANCES` at
+  2 and 5 iterations on the accumulated fixture. The `reconstructor_pcg` suite passes 471 of 471
+  (`reconstructor_pcg_final.log`).
+- *The plants* (*measured*), each shown to fail and then removed; they were in a scratch copy only.
+  - A walk whose range visits its rim after its range fails the bytes, 136 of 479 checks (`plantA.log`).
+  - The tap at the lattice's lower edge sent to the sink row fails the oracle, 156 of 479 (`plantB.log`).
+- *`rg` for `nranges=` and `walk_bufs` under `src/test`* finds nothing (`acceptance2_rg.txt`, empty).
+- *The chain's suites.* `hybrid_cycle` passes 76 of 76 and `hybrid_cycle_checks` 24 of 24.
+- *The common gate.*
+  - Release and Debug from scratch with `MLXF_WERROR=ON`: zero warnings, and the fast gate 15 of 15 in both
+    (`p2_build_{release,debug}.log`).
+  - After a tester-only edit removing one case (below), both trees were rebuilt incrementally and passed again
+    (`p2_build_{release,debug}2.log`).
+  - `check_tree` passed, and both formatters ran on every file touched. `check_toy_offstate.sh --exec` passed,
+    with the kept tables byte-identical to Phase 0's (`p2_offstate.log`, `offstate/`).
+- *The counts* (`counts_all/`, two runs; `counts_diff_vs_phase1.txt`). Everything equals Phase 1 except
+  `reconstructor_pcg`, 471 against 453. The suite gained:
+  - the reference's oracle check and the bytes check on each of the 9 oracle cases (18);
+  - the sixth layout at each team and point group (16);
+  - and lost the rule-against-loop and the second rule case of the old walk test (16).
+  - `unit_core`'s `registry` varied 37/35 again, by allocator reuse.
+
+**Reported, not gated** (decision 8):
+- *The accumulators changed bytes once* (*measured*, `pcg_base_vs_phase2.txt`, probe of Phase 0 reapplied):
+  - In the packed half, 317 to 396 of 6,912 words differ at N = 8, 2,458 to 2,776 of 52,224 at N = 16 and 21,899 to
+    22,200 of 405,504 at N = 32.
+  - The largest difference is at most 3.2e-8 of the largest value: the order of the sums alone.
+- *The largest relative difference of the solved map* is 1.906e-6 (N = 16, seed 1, 5 iterations). Over all boxes
+  and seeds it is 4.6e-7 to 1.3e-6 at 2 iterations and 7.4e-7 to 1.9e-6 at 5.
+- *The new digests repeat over two runs* (`pcg_digests_run{1,2}.txt`).
+- *The chain's digests* (`chain/`, `p2_chain.log`, two runs, identical; *measured*):
+  - The assignments are unchanged.
+  - The poses and maps moved, as the accumulators did:
+    - `cpu`: poses `166CC2CF94BAAC78`, maps `81FF8DB80CACAD7E` (2 iterations); `D4B106D50C355CBA`,
+      `410A26A305E6ECD5` (5).
+    - `hybrid`: `BD14021259F69BE2`, `DC8105D5A1F4ABDD` (2); `86804297B49135FA`, `31D3B745A9D5D2E0` (5).
+- *An independent read of the walk against SIMPLE's code* found no difference in which element receives which
+  addition, in what order, or in the arithmetic. One difference is real: a sample counts as empty when no field
+  of its record is above zero in magnitude, the house's form without `==` on reals. So a record of NaNs is skipped
+  where SIMPLE deposits it. The ledger declares it.
+
+**Decisions taken under delegation:**
+1. **The serial reference uses the toy's own plane values.** The weight times the prepared value, as
+   `plane_values` forms them. A reference of SIMPLE's CTF arithmetic would compare something the toy trims
+   (decision 7).
+2. **The walk's sixth forced layout is added from SIMPLE's tester.** Its test of the rule with three ranges was
+   removed, because acceptance 2 forbids `nranges=` under `src/test`. The rule's range count is still exercised:
+   it defaults to the team, at 1, 2, 4 and 16.
+3. **`walk_range`'s arguments.** SIMPLE's nine arguments stay in records: the chunk with its `pv`, and `[index, lo,
+   hi]`. Rule `arity` holds private procedures to five.
+4. **The code map joins Phase 2's row** (static gate).
+
+*What it means, in short:* the PCG toy now accumulates as SIMPLE does at `ffe9b60a9`. It makes one serial-order
+sweep into half accumulators, and its bytes equal a serial reference that the oracle vouches for, at every team
+and layout. The map moved by 2e-6 at most, which is the reordering of float32 sums.
+
+### Phase 3: the sums and the small items (2026-12-04, M5 Ultra, `mlxf_fill_a`): stopped, resumed by the ruling, done
+
+From 02:17 to 02:45 EST, and after the ruling from 07:21 EST.
+
+On the tree Phase 2 left (base `f72822d`). SIMPLE was read at `ffe9b60a9`: `density_shell_sums`,
+`layer_shell_sums`, `rec_fft_measured`, `ensure_wimg` and `minimize_joint`. Records are under
+`/Users/hael/agent_runs/mlxf_fill_a/scratch/keep/records/phase3`.
+
+**Done and verified:**
+- *The shell sums* (decision 6), in `mlxf_toy_reconstructor_pcg.f90`. The density's statistics (the ridge's scale
+  and the floors) now go through `density_shell_sums` and `layer_shell_sums`, private procedures under SIMPLE's
+  names. Each layer of the third index is summed in double by one thread in the order k, h, and the layers are
+  added in ascending signed index. This is SIMPLE's order at every team, so the catch-up's declared difference is
+  withdrawn.
+- *The transform rule* (decision 9). The host backend plans by measurement only where `l_fftw_measure` asks *and*
+  SIMPLE's `rec_fft_measured` takes the padded box: 200 and up (`PCG_FFT_MEASURE_MIN_BOXPD`, *read*, new in
+  `mlxf_test_defs.f90`) with a prime factor above 5. The toy's flag stands for SIMPLE's run without a fixed global
+  seed.
+- *The collapsed angular domain* (decision 9), in `mlxf_toy_pftc_shsrch_grad.f90`. The joint solve's box keeps the
+  seed's rotation alone when the limits' angular domain is collapsed, and otherwise is the seed cell two cells
+  either side.
+  - The new case of `test_transaction` asserts it, beside a control showing that over the whole domain the same
+    start moves the rotation.
+  - It fails on the previous code (`plant_old_joint.log`: 1 of 139) and passes now.
+  - `set_limits` already took `lims(:,:)` (Phase 0).
+- *Teams 1, 4 and 10.* The PCG tester holds the host solve's map of five iterations at teams 1, 4 and 10
+  (`NTEAM_WIDE`, new). Acceptance 3 names 10; the tester had 1 and 4.
+- *The ledger's comments* (`scripts/toy_mirror.txt`):
+  - the PCG block's heading names SIMPLE's `reconstructor` and `rec_lattice`;
+  - the shell sums' and the transform rule's comment;
+  - the differences Phase 0 found undeclared: `new` without `smpd` and `fft_nthreads`, `solve_accum`'s
+    assumed-shape `x`, and `apply_precond` public where SIMPLE's is private;
+  - the search object's collapsed domain, and its set-ups' dummy lists.
+
+**Exit items met** (acceptance 3, *measured*):
+- *The frozen values.* The host route's dot, iterate, residual history and step stay inside their frozen values on
+  seeds 1 to 3. Every one of the 192 error lines of `reconstructor_pcg` (n = 8) and the 108 of
+  `reconstructor_pcg_n32` (n = 32), on every route and device, is unchanged from Phase 2 at the printed precision
+  (`pcg_errors_before_after.txt`). No number moved by contract 3.
+- *The host solve is the same at teams 1, 4 and 10* (`reconstructor_pcg.log`, 471 of 471).
+- *The two polar items* pass their testers on both devices: `pftc_shsrch_grad` 139 of 139 and
+  `pftc_shsrch_grad_device` 252 of 252.
+- *Rule `mirror` passes* (`check_rules`), with the ledger's owner lines left as they were (below).
+- *The common gate.* Release and Debug from scratch with `MLXF_WERROR=ON` gave zero warnings, and the fast gate
+  passed 15 of 15 in both (`p3_build_{release,debug}.log`). `check_tree` passed, and both formatters ran on every
+  file touched. `check_toy_offstate.sh --exec` passed (`p3_offstate.log`).
+- *Counts* (`counts_all/`, two runs, no failure; `counts_diff_vs_phase2.txt`). Everything equals Phase 2's final
+  run, except `pftc_shsrch_grad` at 139 against 137 (the new case and its control). The `reconstructor_pcg` line of
+  the diff compares with Phase 2's count run, which predates its last tester edit; Phase 2's final count is 471,
+  the same as now. `registry` varied by allocator reuse, as before.
+- *The chain's digests* are unchanged from Phase 2 (`chain/`, `p3_chain.log`, two runs; *measured*). The new shell
+  sums and the transform rule moved no bit of the chain at the small size, whose padded box (128) plans by the
+  estimate under both rules.
+
+**The stop** (section 7: a premise of section 2 that the code contradicts; the plan's fixed acceptance against what
+the code needs).
+
+Section 2's second row says of the PCG's names, toy side: "every line of the ledger's PCG block, its header and
+comments", kind "rename only". Decision 9 asks for "the ledger's owners". Acceptance 4 requires that `rg` find no
+`simple_reconstructor_pcg` in `scripts/toy_mirror.txt`.
+
+Rule `mirror` of `scripts/check_rules.py` ties a mirrored line to the toy module's own stem. The smallest case is
+the first line rewritten to SIMPLE's owner:
+`mlxf_toy_reconstructor_pcg reconstructor_pcg%get_solve_support simple_reconstructor reconstructor%get_solve_support`.
+The rule refuses it twice:
+- "a mirrored name is SIMPLE's" (the toy's type is still `reconstructor_pcg`);
+- "the module of a mirrored name is mlxf_toy_<stem> beside simple_<stem>".
+
+So SIMPLE's owner can be named only if the toy class itself is renamed: module `mlxf_toy_reconstructor` (a name
+Phase 1 freed), type `reconstructor`, glue `mlxf_toy_reconstructor_mlx`. That rename touches 18 files and about
+290 occurrences in Fortran (*exact*, `rg -w reconstructor_pcg`):
+- the four PCG files, the glue and the workspace;
+- the hybrid cycle and its tester, the seam tester and the registry;
+- `mlxf_bench_recon_pcg.f90`, `mlxf_bench_workflow_pcg.f90` and `mlxf_bench_workflow.f90`;
+- the off-state program and both ledgers;
+- `doc/algorithms/09_pcg_reconstruction.md`, the code map, and `doc/how2s/how2use_from_simple.md`, which no row
+  of the file table holds.
+
+The ledger's owner lines were therefore restored to `simple_reconstructor_pcg`. The tree is sound as it stands:
+every gate above passes.
+
+Options:
+1. **Rename the toy class to SIMPLE's names** in a phase of its own (or in Phase 3, its rows extended), the
+   testers' and the suites' names kept. Contract 2's first form; acceptance 4 then holds as written.
+2. **Keep the toy's names and declare the difference** in the ledger: SIMPLE renamed its module and type at
+   `f2d47c6ac`, and the toy keeps `reconstructor_pcg` beside the name of the pin it was mirrored at. Acceptance 4
+   is then amended to allow `simple_reconstructor_pcg` on the PCG block's mirrored lines.
+
+Recommendation: option 1, because it is mechanical and Parts B and C will build on these names. But it renames a
+class that rank 5c's Blackwell sessions and the how-to name, so the choice is the maintainer's.
+
+**Resumed under the maintainer's ruling of 2026-12-04** ("Rename it", the stop's option 1; recorded in section 2's
+row and in the file table, whose new row gives Phase 3 the files below with the reason "ruling 2026-12-04: the PCG
+toy takes SIMPLE's names"). Records are under `/Users/hael/agent_runs/mlxf_fill_a/scratch/keep/records/phase3`.
+
+**The rename:**
+- *The files.* The family's six files were moved with `mv`: version control is read-only in this run, and the
+  run's instructions prescribe `mv` where the ruling names a move under version control. They are now
+  `mlxf_toy_reconstructor.f90`, `_accum`, `_mlx`, `_workspace`, `_tester` and `_tester_solve`.
+- *The names.* Every token `reconstructor_pcg` became `reconstructor` in the files of the new row: 594 occurrences
+  (*exact*). That covers the module and the type (SIMPLE's `reconstructor`), the companions, SIMPLE's adapter
+  (`reconstructor_adapter`, SIMPLE's name at `ffe9b60a9`), the procedures named after the type (its finaliser,
+  the host adapter, the workspace type), the tester's entries, the suite `reconstructor`, the named-only
+  `reconstructor_n32` and `reconstructor_teams`, the test names and messages, and the owners
+  `simple_reconstructor reconstructor%...`.
+- *The ledger's header* names `simple_reconstructor.f90` and `simple_rec_lattice.f90` as read at `ffe9b60a9`. It
+  was rewritten by hand, because the blind replacement would have described the old pin wrongly. The PCG block
+  lists `set_window_sphere` and `mask_mul` as `reconstructor`'s, which inherits them from `rec_lattice`.
+- *Not edited, by the ruling.* The dated records, this plan's Progress, and the planned notes other than this plan.
+  The notes' index is the controller's. Each note that names the old names is listed in
+  `old_names_in_planned_notes.txt`, with the names, for the report.
+
+**Exit (the ruling's and acceptance 3's):** the rename changes no behaviour (*measured*):
+- *Counts.* Every suite passes with the count it had before the rename, the PCG suite under its new name
+  (`counts_all_renamed/` against `counts_all/`, the old names mapped; `counts_diff_rename.txt` is empty).
+- *Errors.* The 192 error lines of `reconstructor` (n = 8) and the 108 of `reconstructor_n32` equal those before
+  the rename.
+- *Digests.* The chain's digests are identical (`p3r_chain.log` against `p3_chain.log`).
+- *Builds.* Release and Debug from scratch with `MLXF_WERROR=ON`: zero warnings, and the fast gate 15 of 15 in
+  both (`p3r_build_{release,debug}.log`).
+- *Rule `mirror`.* `check_rules.py` passes with the new owner lines, and `rg` finds no `simple_reconstructor_pcg`
+  in the ledger. Acceptance 4's other half, the pin `5cab4f524` in the header, is Phase 4's.
+- *Static gate and off state.* `check_tree` passed, and both formatters ran on every Fortran file touched.
+  `check_toy_offstate.sh --exec` passed, with its tables byte-identical to Phase 0's (`p3r_offstate.log`).
+
+**Decisions taken under delegation:**
+1. **What "invent nothing" covers.** The names derived from the type follow it: the workspace type, the
+   finaliser, the host adapter, the tester's entries and the named-only sub-suites (`reconstructor_n32`,
+   `reconstructor_teams`). No other binding changed, since SIMPLE's mirrored binding names are the toy's.
+2. **The move under version control became `mv`,** as above.
+
+*What it means, in short:* the PCG toy now carries SIMPLE's names at `ffe9b60a9`, and the ledger names SIMPLE's
+owner. Every byte, count and error is the same as before the rename, and Phase 3's own items (the layered shell
+sums, the transform rule, the collapsed joint domain, teams 1, 4 and 10) stand as verified above.
+
+### Phase 4: Part A's record and the pin (2026-12-04, from 07:30 EST, the M5 Ultra; run `mlxf_fill_a`)
+
+On the tree Phase 3 left (base `f72822d`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_a/scratch/keep/records/phase4`.
+
+**Changed:**
+- *The ledger* (`scripts/toy_mirror.txt`). The header is read from SIMPLE commit `ffe9b60a9` and says which items
+  were taken there. The comments that named the commit now say "read at the header's commit".
+- *The README.* The workflow table drops `insert`; the text gives the insertion's 0.83 and points to page 7.
+- *The how-to and the policy.* `doc/how2s/how2run_workflows.md` lists the workflows as they are. The toy policy's
+  ordering contract names the PCG walk's serial reference and the layered shell sums.
+- *The pages.*
+  - Page 4: the pull's tile, in the past.
+  - Page 5: the insertion's kernel family, removed, with its 0.83; the PCG page linked.
+  - Page 9: the walk, the half accumulators, the layered shell sums and the transform rule.
+  - Page 10: the pull's verdict.
+  - Page 11: the gridding insertion's floors and its adjoint, in the past.
+  - Page 12: the PCG accumulation's row against the serial reference, teams 1, 4 and 10, and the insertion's rows
+    removed, its findings kept.
+  - Page 13: the `insert` workflow marked as a record, its findings in the past.
+  - The pages' index: the reference implementations, the insertion, determinism and the CPU-GPU summary.
+  - Page 7 was done in Phase 1.
+- *The code map* (`doc/code_base_map.md`) is regenerated.
+- *The report*, `doc/implementation_notes/completed/mlxf_toy_fill_catchup_a_report.md`.
+
+**Exit items:**
+- *Acceptance 4* (*exact*). The ledger names `ffe9b60a9` once; `rg` finds neither `5cab4f524` nor
+  `simple_reconstructor_pcg` in `scripts/toy_mirror.txt`. Rule `mirror` passes.
+- *The common gate.*
+  - Release and Debug from scratch with `MLXF_WERROR=ON`: zero warnings, and the fast gate 15 of 15 in both
+    (`p4_build_{release,debug}.log`).
+  - `check_tree` passed, including `check_rules.py` with rule `humandocs` (its link check resolves every link of
+    the pages).
+  - No Fortran file was touched in this phase, so the formatters had nothing to rewrite.
+  - `check_toy_offstate.sh --exec` passed, its tables byte-identical to Phase 0's (`p4_offstate.log`,
+    `offstate/`).
+- *Counts and digests.* The counts (`counts_all/`, two runs, no failure) equal Phase 3's after the rename, except
+  `registry`'s allocator-dependent 35/37 (`counts_diff_vs_phase3.txt`). The chain's digests equal Phase 3's
+  (`p4_chain.log`).
+- *Part A's record.* The end Release executable is `scratch/keep/exe/mlxf_test_exec_end_release`, SHA-256
+  `afcf7735358bedb2b2d62880792686c1b1c5274705e1ca1849dcd7f74fb39de1`, beside the base's
+  (`7d5a892a43531d8a9853199f6ab2cb1bcf3d60b7bde9e933b969f89db1948706`). Every record's SHA-256 is in
+  `scratch/keep/records/SHA256SUMS_all.txt`.
+
+**Decisions taken under delegation:**
+1. Page 13 keeps the `insert` workflow's measurement tables as the record of what it measured, under a sentence
+   that it left. The plan's decision 3 keeps dated records; these tables are the page's record of a measurement.
+2. The README states the insertion's 0.83 in its text, so that the finding stays visible with no workflow
+   described as present.
+
+*What it means, in short:* Part A is complete. The toys mirror SIMPLE at `ffe9b60a9`, with the PCG toy in SIMPLE's
+form and names; the living documents describe the tree as it is; and every number Part B starts from is kept with
+its executable.

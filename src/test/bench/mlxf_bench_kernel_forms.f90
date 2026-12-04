@@ -1,5 +1,5 @@
 !@descr: the kernel-forms benchmark: ways of writing a Metal kernel, set beside the toys' current kernels on the GPU
-! mlxf_test_exec test=bench_kernel_forms suite=<probe|tail|reduce|sizes|select|insert|waits> [key=value ...]. suite=probe asserts what the
+! mlxf_test_exec test=bench_kernel_forms suite=<probe|tail|reduce|sizes|select|waits> [key=value ...]. suite=probe asserts what the
 ! Metal features reached through the kernel wrapper give. The other suites check each alternative form against the
 ! current one on seeded inputs (mode=agree, asserted), then time them in interleaved pairs after an A-A control
 ! (mode=time; mode=part is one process of scripts/run_parts.sh). A key a suite does not read stops the program.
@@ -12,15 +12,15 @@ use mlxf,                         only: mlx_array, mlx_custom_kernel, mlx_from, 
                                         mlx_argpartition, mlx_argsort, mlx_slice, mlx_cumsum, mlx_astype, mlx_full, &
                                         mlx_take, matmul, MLX_DEVICES, MLX_DTYPES
 use mlxf_test_defs,               only: POLAR_DIST_INVALID, POLAR_DIST_MAX, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
-                                        POLAR_DRAW_FLOOR, POLARFT_TAIL_ROT_BLK, FORMS_REDUCE_TOL, FORMS_INSERT_TOL, &
-                                        polarft_tile_spec, OSMPL_PAD_FAC, polar_table_entries, probe_case
+                                        POLAR_DRAW_FLOOR, POLARFT_TAIL_ROT_BLK, FORMS_REDUCE_TOL, polarft_tile_spec, &
+                                        OSMPL_PAD_FAC, polar_table_entries, probe_case
 use mlxf_toy_polarft_workspace,   only: tail_spec
 use mlxf_toy_projector_workspace, only: gather_spec
-use mlxf_bench_insert_probe,      only: probe_spec, window_coefficients
 use mlxf_oracle_insert_fixture,   only: seeded_case
 use mlxf_oracle_polar,            only: polar_first_min, polar_draws_off
 use mlxf_bench_kernel_forms_src,  only: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, &
-                                        tail_plain_spec, reduce_spec, sizes_in_input, select_spec, insert_pull_spec
+                                        tail_plain_spec, reduce_spec, sizes_in_input, select_spec, probe_spec, &
+                                        window_coefficients
 use mlxf_test_utils,              only: assert_true, gpu_present, seeded_uniform, bits_equal, digest_bits, &
                                         wait_for_go_file
 use mlxf_test_random,             only: set_fixed_seed, seeded_random
@@ -31,9 +31,9 @@ private
 public :: run_bench_kernel_forms
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(7) = [character(len=96) :: 'probe form', &
+character(len=*), parameter :: SUITE_KEYS(6) = [character(len=96) :: 'probe form', &
     &'tail mode seed tiles form passes nparts part nthr go', 'reduce mode seed', 'sizes mode seed form set', &
-    &'select mode seed', 'insert mode seed n', 'waits mode seed']
+    &'select mode seed', 'waits mode seed']
 
 character(len=*), parameter :: PROBE_FORMS(5) = [character(len=3) :: 'all', 'a', 'b', 'c', 'd']
 character(len=*), parameter :: MODES(3)       = [character(len=5) :: 'agree', 'time', 'part']
@@ -43,7 +43,6 @@ character(len=*), parameter :: SIZE_FORMS(4)  = [character(len=9) :: 'gather g0'
 character(len=*), parameter :: SIZE_MODES(3)  = [character(len=7) :: 'agree', 'time', 'compile']
 character(len=*), parameter :: G_FORMS(2)     = [character(len=2) :: 'g0', 'g1']
 character(len=*), parameter :: SEL_FORMS(5)   = [character(len=3) :: 'e0', 'e1', 'e2', 'e3', 'e1n']
-character(len=*), parameter :: INS_FORMS(3)   = [character(len=2) :: 'd0', 'd1', 'd2']
 character(len=*), parameter :: WAIT_FORMS(2)  = [character(len=2) :: 'f0', 'f1']
 integer(int64),   parameter :: DIGEST_START   = 88172645463325252_int64
 real(real64),     parameter :: PI             = acos(-1._real64)
@@ -111,10 +110,6 @@ integer,          parameter :: SEL_NPART      = 1024
 integer,          parameter :: SEL_KS(2)      = [3, 10]
 real(real64),     parameter :: SEL_SHARE      = 0.01_real64
 real(real32),     parameter :: SEL_SENTRY     = -huge(1._real32)
-! ---- the insertion: one batch of planes (the probe's MAXIMGBATCHSZ), the seeds' batches taken in turn from one
-! seeded case of three batches
-integer,          parameter :: INS_PLANES     = 500
-integer,          parameter :: INS_SEEDS      = 3
 ! ---- the waits: 40 tiles of K3's product (bt 64 by 4nk 244 by 2rt 500, 183 bins), about 30 % of the pairs
 ! listed (seeded), a persistent buffer of the largest count of seed 1 times 1.25, the sentinel of its tail
 integer,          parameter :: WAIT_TILES     = 40
@@ -180,14 +175,6 @@ type, extends(form_bench) :: select_bench
     procedure :: seconds => select_seconds
 end type select_bench
 
-! the insertion of one batch at one box: the probe's kernel (form 1) and the two pulls (2, 3), the inputs of each
-type, extends(form_bench) :: insert_bench
-    type(mlx_array)         :: hk, rot, om, c, q, coef, pmap, par
-    type(mlx_custom_kernel) :: kern(3)
-  contains
-    procedure :: seconds => insert_seconds
-end type insert_bench
-
 ! the waits: the references' product operand, per tile the particles' operand and the variates of the listing,
 ! the pairs' numbers, the capacity and its positions
 type, extends(form_bench) :: waits_bench
@@ -225,10 +212,6 @@ contains
                 call check_keys(suite)
                 call require_gpu
                 call bench_select(arg_choice('mode', MODES(1:2)))
-            case( 'insert' )
-                call check_keys(suite)
-                call require_gpu
-                call bench_insert(arg_choice('mode', MODES(1:2)))
             case( 'waits' )
                 call check_keys(suite)
                 call require_gpu
@@ -1592,165 +1575,6 @@ contains
             endif
         end do
     end subroutine select_agree
-
-    ! ---- suite insert ------------------------------------------------------------------------------------------
-
-    subroutine bench_insert( mode )
-        character(len=*), intent(in) :: mode
-        type(insert_bench) :: b
-        type(probe_case)   :: cs
-        integer            :: seed, n
-        seed = arg_int('seed', 1)
-        n    = arg_int('n', 64)
-        write(*,'(a,i0,a,i0)') '**** bench_kernel_forms suite=insert mode='//mode//' n=', n, ' seed=', seed
-        if( seed < 1 .or. seed > INS_SEEDS )then
-            write(*,'(a)') 'bench_kernel_forms: suite=insert reads seed= 1 to 3 (the batches of its case)'
-            error stop 2
-        endif
-        cs = seeded_case('kernel forms insert', n, INS_SEEDS * INS_PLANES, .false.)
-        call insert_prepare(b, cs, seed, .false.)
-        select case( mode )
-            case( 'agree' )
-                call insert_agree(b, cs, seed)
-            case( 'time' )
-                call time_forms(b, 1, [2, 3], INS_FORMS)
-                call time_forms(b, 2, [3], INS_FORMS)
-        end select
-    end subroutine bench_insert
-
-    ! seed's batch of the case on the device (with absolute data, the magnitudes whose sums scale the errors), the
-    ! disc's pixel map, and the three kernels
-    subroutine insert_prepare( b, cs, seed, absolute )
-        type(insert_bench), intent(inout) :: b
-        type(probe_case),   intent(in)    :: cs
-        integer,            intent(in)    :: seed
-        logical,            intent(in)    :: absolute
-        type(mlx_custom_kernel_spec) :: d0
-        integer, allocatable         :: pmap(:,:)
-        integer                      :: p0, p1, nyq, i
-        p0  = (seed - 1) * INS_PLANES + 1
-        p1  = seed * INS_PLANES
-        nyq = cs%n / 2
-        allocate(pmap(2 * nyq + 1, 2 * nyq + 1))
-        pmap = -1
-        do i = 1, cs%npix
-            pmap(nint(cs%hk(1, i)) + nyq + 1, nint(cs%hk(2, i)) + nyq + 1) = i - 1
-        end do
-        b%hk   = mlx_from(cs%hk)
-        b%rot  = mlx_from(cs%rot(:, :, p0:p1))
-        b%om   = mlx_from(cs%omega(p0:p1))
-        if( absolute )then
-            b%c = mlx_from(cmplx(abs(real(cs%c(:, p0:p1))), abs(aimag(cs%c(:, p0:p1))), kind=real32))
-            b%q = mlx_from(abs(cs%q(:, p0:p1)))
-        else
-            b%c = mlx_from(cs%c(:, p0:p1))
-            b%q = mlx_from(cs%q(:, p0:p1))
-        endif
-        b%coef = mlx_from(window_coefficients())
-        b%pmap = mlx_from(int(pmap, int32))
-        d0     = probe_spec(cs, INS_PLANES, .true.)
-        b%par  = mlx_from(int([d0%template_ints, nyq, INS_PLANES], int32))
-        b%kern(1) = mlx_custom_kernel(d0)
-        b%kern(2) = mlx_custom_kernel(insert_pull_spec(.false., d0%template_ints(4), d0%template_ints(5)))
-        b%kern(3) = mlx_custom_kernel(insert_pull_spec(.true., d0%template_ints(4), d0%template_ints(5)))
-    end subroutine insert_prepare
-
-    ! form f's numerator and density, evaluated
-    subroutine insert_run( b, f, res, status )
-        type(insert_bench),           intent(inout) :: b
-        integer,                      intent(in)    :: f
-        type(mlx_array), allocatable, intent(out)   :: res(:)
-        integer,                      intent(out)   :: status
-        if( f == 1 )then
-            call b%kern(1)%apply([b%hk, b%rot, b%om, b%c, b%q, b%coef], res, status)
-        else
-            call b%kern(f)%apply([b%pmap, b%rot, b%om, b%c, b%q, b%coef, b%par], res, status)
-        endif
-        if( status == 0 ) call mlx_eval(res, status=status)
-    end subroutine insert_run
-
-    function insert_seconds( self, f ) result(sec)
-        class(insert_bench), intent(inout) :: self
-        integer,             intent(in)    :: f
-        real(real64)                 :: sec, t0
-        type(mlx_array), allocatable :: res(:)
-        integer                      :: st
-        call mlx_synchronize()
-        t0 = clock_s()
-        call insert_run(self, f, res, st)
-        sec = clock_s() - t0
-        if( st /= 0 ) sec = -1._real64
-    end function insert_seconds
-
-    ! form f's (re, im, density) of every voxel on the host, (3, nvox)
-    subroutine insert_fetch( b, f, x )
-        type(insert_bench),        intent(inout) :: b
-        integer,                   intent(in)    :: f
-        real(real32), allocatable, intent(out)   :: x(:,:)
-        type(mlx_array), allocatable :: res(:)
-        integer,         allocatable :: shp(:)
-        integer                      :: st
-        call insert_run(b, f, res, st)
-        call assert_true(st == 0, trim(INS_FORMS(f))//': evaluated')
-        if( st /= 0 )then
-            write(*,'(a)') '    '//mlx_last_error()
-            return
-        endif
-        shp = res(2)%shape()
-        allocate(x(3, shp(1)))
-        call mlx_to(x(1:2, :), res(1), status=st)
-        call mlx_to(x(3, :), res(2), status=st)
-    end subroutine insert_fetch
-
-    ! decision 5 for the insertion: D1 and D2 bit-repeatable, D2 equal to D1 bit for bit, D1 against D0 relative to
-    ! the sum of a voxel's |terms| (each part on its own; the sums from D1 on the data's magnitudes); D0's own
-    ! spread between runs reported
-    subroutine insert_agree( b, cs, seed )
-        type(insert_bench), intent(inout) :: b
-        type(probe_case),   intent(in)    :: cs
-        integer,            intent(in)    :: seed
-        type(insert_bench)        :: babs
-        real(real32), allocatable :: x0(:,:), x0b(:,:), x1(:,:), x1b(:,:), x2(:,:), mag(:,:)
-        real(real64)              :: e10, e00
-        integer(int64)            :: h
-        integer                   :: r, nrep1, nrep2
-        call insert_fetch(b, 1, x0)
-        call insert_fetch(b, 1, x0b)
-        call insert_fetch(b, 2, x1)
-        call insert_fetch(b, 3, x2)
-        nrep1 = 0
-        nrep2 = 0
-        do r = 2, NREPEAT
-            call insert_fetch(b, 2, x1b)
-            if( .not. all(bits_equal(x1b, x1)) ) nrep1 = nrep1 + 1
-            call insert_fetch(b, 3, x1b)
-            if( .not. all(bits_equal(x1b, x2)) ) nrep2 = nrep2 + 1
-        end do
-        call insert_prepare(babs, cs, seed, .true.)
-        call insert_fetch(babs, 2, mag)
-        e10 = scaled_error(x1, x0, mag)
-        e00 = scaled_error(x0b, x0, mag)
-        h   = DIGEST_START
-        call digest_bits(h, transfer(x1, [0_int32]))
-        write(*,'(a,i0,a,i0,a,i0,a,i0,a,i0)') '    voxels ', size(x1, 2), ', reached ', count(mag(3, :) > 0._real32), &
-            &'; d1 repeats differing ', nrep1, '; d2 repeats differing ', nrep2, '; d2 against d1 differing ', &
-            &count(.not. bits_equal(x2, x1))
-        write(*,'(a,es23.16,a,es23.16,a,i0,a)') '    d1 against d0, largest over the sum of |terms| ', e10, &
-            &'; d0 against d0 ', e00, ' (', count(.not. bits_equal(x0b, x0)), ' values differ)'
-        write(*,'(a,i0,a,i0,a,z16.16)') '    digest insert d1 n=', cs%n, ' seed=', seed, ' ', h
-        call assert_true(nrep1 == 0 .and. nrep2 == 0, 'd1 and d2: bit-repeatable in a process')
-        call assert_true(all(bits_equal(x2, x1)), 'd2: the staged pull equals the pull bit for bit')
-        call assert_true(e10 <= FORMS_INSERT_TOL, 'd1: the pull is the probe''s insertion within FORMS_INSERT_TOL of '// &
-            &'the sum of a voxel''s |terms|')
-    end subroutine insert_agree
-
-    ! the largest |x - ref| over the sum of the magnitudes of its terms, part by part, where that sum is not zero
-    function scaled_error( x, ref, mag ) result(e)
-        real(real32), intent(in) :: x(:,:), ref(:,:), mag(:,:)
-        real(real64) :: e
-        e = nan_maxval(pack(abs(real(x, real64) - real(ref, real64)) / merge(real(mag, real64), 1._real64, &
-            &mag > 0._real32), mag > 0._real32))
-    end function scaled_error
 
     ! ---- suite waits -------------------------------------------------------------------------------------------
 

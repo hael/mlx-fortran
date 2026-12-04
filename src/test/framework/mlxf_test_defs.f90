@@ -219,9 +219,6 @@ real(real64),          parameter :: PROJ_CHAIN_ERR_DEVICE = 4.168030557e-07_real
 ! samples that are not near a tie; calibrated on seed 1 on both devices and both forms and frozen (the GPU's graph
 ! form: the float32 coordinates near 124 carry it); the gate is POLAR_ROW_FACTOR times it
 real(real64),          parameter :: PROJ_BENCH_ERR        = 1.451613272e-05_real64
-! the protected-update probe: the atomic insertion's numerator and density against the gridding oracle, a voxel's
-! error over the sum of |terms| of its deposits (a probe's bound, guessed: the scientific examples' cap)
-real(real64),          parameter :: PROBE_ERR_CAP         = 1.e-5_real64
 ! the device bytes one benchmark process may plan for before anything is allocated
 real(real64),          parameter :: PROJ_BUDGET_B         = 8.e9_real64
 
@@ -301,10 +298,6 @@ integer,                  parameter :: POLARFT_TAIL_ROT_BLK = 5
 ! the kernel-forms benchmark's reductions against the host's double sum, relative to the sum of |terms| of a sum:
 ! twice the largest error of the four forms on seed 1 on the GPU, above 2^-23, frozen before seeds 2 and 3
 real(real64),             parameter :: FORMS_REDUCE_TOL     = 4.7556730237612776e-07_real64
-! the kernel-forms benchmark's pulled insertion against the probe's atomic one, relative to the sum of a voxel's
-! |terms| (each part on its own): twice the largest difference on seed 1 at n = 64 on the GPU, frozen before seeds 2
-! and 3
-real(real64),             parameter :: FORMS_INSERT_TOL     = 3.6158061349382692e-06_real64
 
 ! the fixture of the polar host route (sub-suite polarft_host and the off-state program): shells kfrom .. kfrom +
 ! nk - 1 on a half ring of pftsz samples, nrefs references per half (more than one tile of PFTC_BLOCK_NR, the
@@ -828,7 +821,7 @@ real(real64),         parameter :: RECON_PCG_BENCH_MSKRAD(2) = [56._real64, 90._
 integer,              parameter :: RECON_PCG_PLANES_PER_N    = 4
 real(real32),         parameter :: RECON_PCG_LAMBDA_REL      = 0.05_real32
 
-! SIMPLE's PCG constants, restated (simple_pcg_solver, simple_reconstructor_pcg): the step test's tolerance, the
+! SIMPLE's PCG constants, restated (simple_pcg_solver, simple_reconstructor): the step test's tolerance, the
 ! interval of the residual's recomputation, the preconditioner's floor and threshold as shares of a shell's mean
 ! density, the least window a start is divided by, the absolute ridge of production, the reason of an indefinite
 ! stop; and the floor under which an envelope or the kernel's deposition envelope counts as zero
@@ -841,7 +834,7 @@ real(real32),         parameter :: PCG_LAMBDA           = 1.e-3_real32
 character(len=*),     parameter :: PCG_STOP_INDEFINITE  = 'indefinite'
 real(real64),         parameter :: PCG_ENVELOPE_FLOOR   = 1.e-8_real64
 
-! SIMPLE's accumulation of the PCG reconstruction, restated (simple_reconstructor_pcg, simple_kbinterpol): the most
+! SIMPLE's accumulation of the PCG reconstruction, restated (simple_reconstructor, simple_kbinterpol): the most
 ! bytes of prepared plane values a chunk of the batch walk holds, and the coefficients of the window's polynomial
 ! in u = 1 - (2 x / W)**2 for the three-tap window (KBWINSZ 1.5, KBALPHA 2), lowest order first
 integer(int64), parameter :: PCG_ACC_CHUNK_BYTES = 268435456_int64
@@ -850,6 +843,10 @@ real(real32), parameter :: PCG_KB_FAST_COEFFS(0:14) = [1.0000000_real32, 1.05172
     &2.7653385e1_real32, 3.2315430e1_real32, 2.1241936e1_real32, 8.9363103_real32, 2.6107175_real32, &
     &5.6036106e-1_real32, 9.2085685e-2_real32, 1.1956698e-2_real32, 1.2575214e-3_real32, 1.0930353e-4_real32, &
     &7.9831782e-6_real32, 4.9681336e-7_real32, 2.6658846e-8_real32]
+
+! SIMPLE's rule for the padded lattice's transforms (rec_fft_measured): planned by measurement only from this padded
+! box up, and only for a size with a prime factor above 5; a 5-smooth size plans well by the estimate
+integer, parameter :: PCG_FFT_MEASURE_MIN_BOXPD = 200
 
 ! the options of a PCG solve, SIMPLE's record for the members the toy engine reads: the iteration limit, the
 ! residual's and the step's tolerances (rtol <= 0: exactly maxits iterations, no test), the recomputation's
@@ -1169,7 +1166,7 @@ type :: lm_outcome
     real(real64) :: f           = 0._real64
 end type lm_outcome
 
-! ---- the gridding reconstructor (toy reconstructor and its driver calc_3Drec) ----
+! ---- the reconstruction's records (the PCG toy's planes, orientations and point group) ----
 
 ! SIMPLE's prepared plane (simple_type_defs), for the members the toy reads: the sums of a particle's
 ! CTF-weighted transform and of its squared CTF on the native lattice for k <= 0 only, cmplx_plane(h, k) and
@@ -1198,115 +1195,8 @@ type :: sym
     real(real32), allocatable :: rmats(:,:,:)
 end type sym
 
-! the slabs of a host batch insertion, SIMPLE's arguments axis and slab_lo of insert_planes_slabs in one record: the
-! lattice index cut (2 or 3) and the slabs' first layers along it, slab_lo(nslabs + 1) one past the last
-type :: slab_layout
-    integer              :: axis = 0
-    integer, allocatable :: slab_lo(:)
-end type slab_layout
-
-! SIMPLE's builder, for what calc_3Drec reads: the point group (pgrpsyms), the particles' orientations
-! (spproj_field) and the stack of prepared planes that stands for reading and preparing the images (fpls)
-type :: builder
-    type(sym)                      :: pgrpsyms
-    type(ori),         allocatable :: spproj_field(:)
-    type(fplane_type), allocatable :: fpls(:)
-end type builder
-
-! what write_state_half_partial hands on in the place of the file of raw accumulators: per half (1 even, 2 odd)
-! the packed numerator and density (n/2 + 1, n, n), and the message of a refusal (empty when none)
-type :: rec_partial
-    complex(real32),  allocatable :: cmat(:,:,:,:)
-    real(real32),     allocatable :: rho(:,:,:,:)
-    character(len=:), allocatable :: msg
-end type rec_partial
-
-! the insertion: SIMPLE's floor under which a sample, and a compressed voxel's numerator and density, count as
-! nothing (TINY); the density under which a corrected voxel is zero (the gridding oracle's); the rows of a plane
-! copy's rotation are orthonormal within REC_ROT_TOL (guessed); the graph form adds this many plane copies at a time
-real(real32), parameter :: REC_DATA_TINY     = 1.e-10_real32
-real(real32), parameter :: REC_RHO_FLOOR     = 1.e-6_real32
-real(real32), parameter :: REC_ROT_TOL       = 1.e-5_real32
-integer,      parameter :: REC_GRAPH_TILE    = 50
-! the host route's batch insertion, SIMPLE's rule under SIMPLE's names: the expanded lattice is cut along its second
-! or third index into min(n/3, REC_SLABS_PER_THR * team) slabs of equal thickness, one owner each; the batch takes
-! the plane by plane loop under a team of REC_SLAB_MIN_THR threads, and where the heaviest slab is estimated to hold
-! more than REC_SLAB_MAX_LOAD times a thread's share of the batch
-integer,      parameter :: REC_SLABS_PER_THR = 2
-real(real64), parameter :: REC_SLAB_MAX_LOAD = 1.5_real64
-integer,      parameter :: REC_SLAB_MIN_THR  = 2
-! how a form computes a coordinate h r1 + k r2 in single precision (the insertion fixture's references): one fma of
-! the second product onto the rounded first, or each product and the sum rounded once
-integer,      parameter :: FIXTURE_COORD_FMA = 1
-integer,      parameter :: FIXTURE_COORD_TWO = 2
-! the gridding reconstructor's host fixture: its box and planes
-integer,      parameter :: RH_BOX            = 16
-integer,      parameter :: RH_NPTCLS         = 24
-! the gridding reconstructor's forms of the insertion on the device: auto (the pull on the GPU, the graph form on
-! the CPU), the graph of library operations, the pull kernel (one thread per voxel), and the null insertion (the
-! batch uploaded, the grids unchanged: the variants' ceiling)
-type :: rec_form_codes
-    integer :: auto  = 0
-    integer :: graph = 1
-    integer :: pull  = 2
-    integer :: null  = 3
-end type rec_form_codes
-type(rec_form_codes), parameter :: REC_FORMS         = rec_form_codes()
-! the pull's threadgroup (its tile of voxels) by default
-integer,              parameter :: REC_PULL_TILE(3)  = [8, 8, 8]
 ! the insertion probe's seed, the default of the insertion fixture's seeded planes
-integer,              parameter :: INSERT_PROBE_SEED = 17
-
-! the insertion's gates (rows T1 to T6, per form, device and accumulator): the ceiling, and the error measured on
-! seed 1 (the largest over the fixtures of the row), frozen before seeds 2 and 3 ran; the gate is POLAR_ROW_FACTOR
-! times the frozen error, which lies under the ceiling. Zero: not frozen
-type :: rec_ins_tolerance
-    character(len=32) :: name    = ''
-    real(real64)      :: ceiling = 0._real64
-    real(real64)      :: frozen  = 0._real64
-end type rec_ins_tolerance
-
-! the rows of the small fixtures (T1, T2, T5, T6) per form and device, then the bench's (T3, T4); the ceilings of T1,
-! T2 and T5 as the maintainer ruled them, the small fixtures' rows frozen on seed 1; the adjoint's (T6) at the
-! largest over the forms and devices per accumulator (the GPU's scatter-add order changes from run to run). CUDA:
-! measured on a CUDA device when the pull's CUDA source first runs there (it is judged by the graph rows of the
-! GPU), recorded beside these rows
-type(rec_ins_tolerance), parameter :: REC_INS_TOLERANCES(35) = [&
-    &rec_ins_tolerance('T1 graph cpu num', 2.e-5_real64, 6.670835284e-06_real64), &
-    &rec_ins_tolerance('T1 graph cpu dens', 2.e-5_real64, 6.673874175e-06_real64), &
-    &rec_ins_tolerance('T2 graph cpu num', 1.e-5_real64, 1.341901551e-06_real64), &
-    &rec_ins_tolerance('T2 graph cpu dens', 1.e-5_real64, 1.462391563e-06_real64), &
-    &rec_ins_tolerance('T5 graph cpu num', 2.e-5_real64, 5.056021355e-06_real64), &
-    &rec_ins_tolerance('T5 graph cpu dens', 2.e-5_real64, 5.089551580e-06_real64), &
-    &rec_ins_tolerance('T5 graph cpu corr', 1.e-5_real64, 2.324271798e-07_real64), &
-    &rec_ins_tolerance('T6 graph cpu num', 1.e-5_real64, 4.736889524e-09_real64), &
-    &rec_ins_tolerance('T6 graph cpu dens', 1.e-5_real64, 2.005613992e-08_real64), &
-    &rec_ins_tolerance('T1 graph gpu num', 2.e-5_real64, 6.670835284e-06_real64), &
-    &rec_ins_tolerance('T1 graph gpu dens', 2.e-5_real64, 6.673874175e-06_real64), &
-    &rec_ins_tolerance('T2 graph gpu num', 1.e-5_real64, 1.341901551e-06_real64), &
-    &rec_ins_tolerance('T2 graph gpu dens', 1.e-5_real64, 1.462391563e-06_real64), &
-    &rec_ins_tolerance('T5 graph gpu num', 2.e-5_real64, 5.056021355e-06_real64), &
-    &rec_ins_tolerance('T5 graph gpu dens', 2.e-5_real64, 5.089551580e-06_real64), &
-    &rec_ins_tolerance('T5 graph gpu corr', 1.e-5_real64, 2.267822021e-07_real64), &
-    &rec_ins_tolerance('T6 graph gpu num', 1.e-5_real64, 4.736889524e-09_real64), &
-    &rec_ins_tolerance('T6 graph gpu dens', 1.e-5_real64, 2.005613992e-08_real64), &
-    &rec_ins_tolerance('T1 host num', 2.e-5_real64, 5.410581615e-06_real64), &
-    &rec_ins_tolerance('T1 host dens', 2.e-5_real64, 5.396209563e-06_real64), &
-    &rec_ins_tolerance('T2 host num', 1.e-5_real64, 1.293708311e-06_real64), &
-    &rec_ins_tolerance('T2 host dens', 1.e-5_real64, 1.336826983e-06_real64), &
-    &rec_ins_tolerance('T5 host num', 2.e-5_real64, 4.763397596e-06_real64), &
-    &rec_ins_tolerance('T5 host dens', 2.e-5_real64, 4.788436724e-06_real64), &
-    &rec_ins_tolerance('T5 host corr', 1.e-5_real64, 2.916733483e-07_real64), &
-    &rec_ins_tolerance('T6 host num', 1.e-5_real64, 4.736889524e-09_real64), &
-    &rec_ins_tolerance('T6 host dens', 1.e-5_real64, 2.005613992e-08_real64), &
-    &rec_ins_tolerance('T3 graph cpu num', 2.e-5_real64, 2.124714061e-06_real64), &
-    &rec_ins_tolerance('T3 graph cpu dens', 2.e-5_real64, 5.418912345e-06_real64), &
-    &rec_ins_tolerance('T4 graph cpu num', 1.e-4_real64, 2.235774462e-07_real64), &
-    &rec_ins_tolerance('T4 graph cpu dens', 1.e-4_real64, 9.614001740e-06_real64), &
-    &rec_ins_tolerance('T3 graph gpu num', 2.e-5_real64, 2.124714061e-06_real64), &
-    &rec_ins_tolerance('T3 graph gpu dens', 2.e-5_real64, 5.272914729e-06_real64), &
-    &rec_ins_tolerance('T4 graph gpu num', 1.e-4_real64, 2.488004106e-07_real64), &
-    &rec_ins_tolerance('T4 graph gpu dens', 1.e-4_real64, 1.054356583e-05_real64)]
+integer, parameter :: INSERT_PROBE_SEED = 17
 
 ! ---- the host transform (FFTW in single precision, mlxf_test_fftw) and the workflow benchmark ----
 
@@ -1396,11 +1286,9 @@ integer, parameter :: WORKFLOW_SOLVE_BATCH(3)   = [64, 640, 200]
 integer, parameter :: WORKFLOW_SOLVE_NSMALL(3)  = [5000, 20000, 1000]
 integer, parameter :: WORKFLOW_SOLVE_NBENCH(3)  = [12000, 12000, 800]
 
-type(workflow_size), parameter :: WORKFLOW_SIZES(32) = [&
+type(workflow_size), parameter :: WORKFLOW_SIZES(30) = [&
     &workflow_size(workflow='null', size='small', box=64, nwork=15000, batch=100), &
     &workflow_size(workflow='null', size='bench', box=160, nwork=60000, batch=100), &
-    &workflow_size(workflow='insert', size='small', box=64, nwork=12000, batch=MAXIMGBATCHSZ), &
-    &workflow_size(workflow='insert', size='bench', box=160, nwork=6000, batch=MAXIMGBATCHSZ), &
     &workflow_size(workflow='match', size='small', box=64, nwork=18000, batch=WORKFLOW_MATCH_OUTER, nrefs=1000, &
     &pftsz=72, kfrom=2, kto=25), &
     &workflow_size(workflow='match', size='bench', box=160, nwork=6000, nrefs=2500, pftsz=182, kfrom=2, kto=62), &
@@ -1468,13 +1356,6 @@ integer,      parameter :: WORKFLOW_REPROJECT_SEED = 3000
 ! the reference cost of the polar gather on the CPU route, in thread-seconds per sample at the bench case: three
 ! times 12 thread-nanoseconds (derived)
 real(real64), parameter :: WORKFLOW_REF_REPROJECT  = 3.6e-8_real64
-
-! the insert workflow's planes: batch b of the size's batches is the seeded case WORKFLOW_INSERT_SEED + b
-integer,      parameter :: WORKFLOW_INSERT_SEED    = 1000
-! the reference cost of the insertion on the CPU route, in thread-seconds per plane copy at box 160: three times
-! 5.7 Mflop at 1.9 GFLOP/s (both derived from a recorded run); above it a stage is flagged as a slow baseline
-real(real64), parameter :: WORKFLOW_REF_INSERT     = 9.e-3_real64
-integer,      parameter :: WORKFLOW_REF_INSERT_BOX = 160
 
 ! the polar continuous solve: its three solves (two shifts at a grid rotation; and the fractional rotation index; and
 ! the two tilts of the drawn reference's view; the oracle alone also solves the view objective with the in-plane
@@ -1771,8 +1652,8 @@ end type hybrid_fixture
 ! matching, pose and PCG (l_gpu; the insertion is the host's on both); the host team; the PCG's iterations; the
 ! pose's particles per thread of a batch; the GPU's forms where l_gpu: the projection's gather form and tile, the
 ! matching's block of particles, the pose's evaluation form; the host's cube transforms planned by measurement
-! (l_measure); l_plain: the explicit, unoptimized composition (the insertion by the per-particle loop a particle at
-! a time, the pose's batches one particle a thread), the same-backend reference of the chain's outputs
+! (l_measure); l_plain: the explicit, unoptimized composition (the insertion's walk a particle at a time, the
+! pose's batches one particle a thread), the same-backend reference of the chain's outputs
 type :: hybrid_cycle_spec
     logical :: l_gpu      = .false.
     logical :: l_measure  = .false.

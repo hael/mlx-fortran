@@ -17,7 +17,7 @@ reconstruction. Four computations carry all of it, and each fits a GPU for its o
 | --- | --- | --- | --- |
 | Polar matching | scoring every particle image against every reference projection, over all in-plane rotations | many particles share the same references, so the work is large matrix products | [6](06_polar_matching.md) |
 | Projection (a 3D Fourier gather) | the reference projections of the model; on-the-fly reprojection in continuous refinement | one read-only volume shared by every output; no write conflicts | [7](07_projection_and_insertion.md), [8](08_pose_refinement.md) |
-| Insertion (a 3D Fourier scatter) | adding particle planes into the reconstruction's Fourier volume | large independent work per plane; the problem is accumulating without races | [7](07_projection_and_insertion.md) |
+| Insertion (a 3D Fourier scatter) | adding particle planes into the reconstruction's Fourier volume | large independent work per plane; the problem is accumulating without races | [7](07_projection_and_insertion.md), [9](09_pcg_reconstruction.md) |
 | The PCG solve | the regularised reconstruction of the 3D map | 3D transforms, element-wise work and reductions on volumes that stay resident | [9](09_pcg_reconstruction.md) |
 
 ## Shaped like SIMPLE, so that integration is a transcription
@@ -111,7 +111,7 @@ the same machine at the same sizes; where it was not, the page says so.
 | Polar, reference lists | a SIMD group per (pair, bin), kept | lists 2.49 times the dense fill; the kernel 3.65 times the list route, at a 10-degree cone |
 | Polar, shift lattices and fused map reductions | measured, not kept | 1.23 at best against the required 1.30, or failed a decision-level test |
 | Projection of a state's references | one thread per sample, kept | 24 times the graph form |
-| Insertion | a pull with a stencil pre-pass, one thread per voxel, kept | SIMPLE's CPU sum bit for bit; 0.69 to 0.70 times the atomic kernel's time; a batch about 12 times faster than the graph form on the GPU |
+| Insertion | a pull with a stencil pre-pass, one thread per voxel; removed with SIMPLE's gridding reconstructor | SIMPLE's CPU sum bit for bit; 0.69 to 0.70 times the atomic kernel's time; a batch about 12 times faster than the graph form on the GPU, yet the whole insertion was no faster than the CPU route (0.83) |
 | Pose refinement | one threadgroup per (particle, pose), kept | 6.5 times the graph form at one process, about 9 at three |
 | PCG reconstruction | graph form only | 0.084 to 0.105 s at a padded 320³ grid, 24 to 36 times MLX's CPU device; no kernel can gain 30 % |
 

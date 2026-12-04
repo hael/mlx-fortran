@@ -6,9 +6,7 @@
 ! calculator, the projector, the reconstructor, the Cartesian calculator): 1,000 cycles of new and kill leave the registry's count as it was,
 ! the host backend makes no device object, and what the host backend cannot do is refused with a message. The
 ! neighbourhood driver: 1,000 cycles of new_neigh_pipeline and kill around list fills leave the count, and its
-! refusals. The gridding reconstructor: 100 cycles of new_accumulator and kill per backend leave the count and the
-! active memory, and its refusals (a batch before new_accumulator, an odd box, rows that are not a rotation's, a
-! plane of another box). The classic reductions: 100 cycles of a classic block on both objectives, a calculator
+! refusals. The classic reductions: 100 cycles of a classic block on both objectives, a calculator
 ! made again under the other objective, a block killed in flight, all leave the count; their refusals. The polar
 ! continuous solve's sections and searches hold no device object: 1,000 cycles leave the count, the host cut refuses a
 ! Cartesian calculator whose references are on the device, and their refusals. The connected chain's driver: cycles
@@ -21,20 +19,19 @@ use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, ml
 use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, NEIGH_ORDERS, &
                                        OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
-                                       cartft_pose_batch, CARTFT_FORMS, fplane_type, ori, sym, FFTW_MISSING, &
-                                       polar_cont_solve_batch, polar_cont_fixture, polar_cont_round, polar_cont_terms, &
-                                       POLAR_CONT_SOLVES, HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
+                                       cartft_pose_batch, CARTFT_FORMS, FFTW_MISSING, polar_cont_solve_batch, &
+                                       polar_cont_fixture, polar_cont_round, polar_cont_terms, POLAR_CONT_SOLVES, &
+                                       HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
 use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_calc, polarft_host_half
 use mlxf_toy_polarft_workspace,  only: polarft_workspace
 use mlxf_toy_projector,          only: projector
-use mlxf_toy_reconstructor_pcg,  only: reconstructor_pcg
+use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_cartft_calc,        only: cartft_calc
 use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
 use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
-use mlxf_toy_reconstructor,      only: reconstructor
 use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_oracle_polar_cont,      only: oracle_polar_cont
@@ -62,9 +59,6 @@ integer, parameter :: P_N        = 4
 integer, parameter :: R_N        = 4
 ! a Cartesian calculator of an 8-cube padded to 16, one state, two slots
 integer, parameter :: CF_N       = 8
-! a gridding reconstructor of an 8-cube, and its cycles per backend
-integer, parameter :: G_N        = 8
-integer, parameter :: GCYCLES    = 100
 
 ! the double of a workspace: one device array, and how often its kill released one
 type, extends(device_work) :: work_double
@@ -112,9 +106,8 @@ contains
             call test_polarft_maps(devs(i))
             call test_neigh_driver(devs(i))
             call test_projector(devs(i))
-            call test_reconstructor_pcg(devs(i))
-            call test_cartft(devs(i))
             call test_reconstructor(devs(i))
+            call test_cartft(devs(i))
             call test_polar_cont(devs(i))
             call test_polar_cont_device(devs(i))
             call test_hybrid_cycle(devs(i))
@@ -728,9 +721,9 @@ contains
     ! a reconstructor of the small box on the backend l_mlx names; full also takes accumulators of a uniform
     ! density, closes the accumulation and applies the operator to a host volume; nbad counts what was refused
     subroutine small_reconstructor( rec, full, nbad, l_mlx )
-        type(reconstructor_pcg), intent(inout) :: rec
-        logical,                 intent(in)    :: full, l_mlx
-        integer,                 intent(inout) :: nbad
+        type(reconstructor), intent(inout) :: rec
+        logical,             intent(in)    :: full, l_mlx
+        integer,             intent(inout) :: nbad
         complex(real32)           :: b(R_N + 1, 2 * R_N, 2 * R_N)
         real(real32)              :: d(R_N + 1, 2 * R_N, 2 * R_N), u(R_N, R_N, R_N)
         real(real32), allocatable :: hu(:,:,:)
@@ -750,13 +743,13 @@ contains
 
     ! the reconstructor's cycles on both backends (the host's make no device object, and without FFTW are refused
     ! for want of it), and the operator it hands out
-    subroutine test_reconstructor_pcg( dev )
+    subroutine test_reconstructor( dev )
         integer, intent(in) :: dev
-        type(reconstructor_pcg), target      :: rec
-        class(device_work),      allocatable :: op
-        integer                              :: live0, live1, nbad, i
-        integer(int64)                       :: mem0, mem1
-        write(*,'(a)') 'test_reconstructor_pcg'
+        type(reconstructor), target      :: rec
+        class(device_work),  allocatable :: op
+        integer                          :: live0, live1, nbad, i
+        integer(int64)                   :: mem0, mem1
+        write(*,'(a)') 'test_reconstructor'
         nbad  = 0
         live0 = mlx_live_count()
         call small_reconstructor(rec, .true., nbad, .true.)
@@ -764,7 +757,7 @@ contains
         call assert_true(live1 > live0, device_name(dev)//': a reconstructor after end_accum holds device arrays')
         ! the operator the engine solves with, opaque: it holds no device object and is let go before the class
         call rec%get_pcg_operator(op)
-        call assert_true(allocated(op), device_name(dev)//': reconstructor_pcg%get_pcg_operator hands out its operator '// &
+        call assert_true(allocated(op), device_name(dev)//': reconstructor%get_pcg_operator hands out its operator '// &
             &'as the opaque device state')
         call assert_int(live1, mlx_live_count(), device_name(dev)//': the operator handed out holds no device object')
         if( allocated(op) )then
@@ -772,7 +765,7 @@ contains
             deallocate(op)
         endif
         call rec%kill()
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor_pcg%kill releases the device arrays')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor%kill releases the device arrays')
         call mlx_synchronize()
         mem0 = mlx_active_memory()
         do i = 1, NCYCLES
@@ -781,10 +774,10 @@ contains
         end do
         call mlx_synchronize()
         mem1 = mlx_active_memory()
-        call assert_int(0, nbad, device_name(dev)//': reconstructor_pcg: every cycle was carried out')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor_pcg: 1,000 cycles of new and kill '// &
+        call assert_int(0, nbad, device_name(dev)//': reconstructor: every cycle was carried out')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor: 1,000 cycles of new and kill '// &
             &'leave the live handles as they were')
-        call assert_true(mem1 == mem0, device_name(dev)//': reconstructor_pcg: 1,000 cycles of new and kill leave the '// &
+        call assert_true(mem1 == mem0, device_name(dev)//': reconstructor: 1,000 cycles of new and kill leave the '// &
             &'active memory as it was')
         ! the host backend: the same cycles without a device object from new to kill, and no operator on device
         ! vectors to hand out; a build without FFTW refuses the reconstructor for want of it
@@ -798,7 +791,7 @@ contains
                 call small_reconstructor(rec, mod(i, FULL_EVERY) == 0, nbad, .false.)
                 call rec%kill()
             end do
-            call assert_int(0, nbad, device_name(dev)//': reconstructor_pcg on the host backend: every cycle was '// &
+            call assert_int(0, nbad, device_name(dev)//': reconstructor on the host backend: every cycle was '// &
                 &'carried out')
             call small_reconstructor(rec, .false., nbad, .false.)
             call rec%get_pcg_operator(op)
@@ -809,12 +802,12 @@ contains
         else
             call rec%new(R_N, params=parameters(l_mlx=.false.))
             call assert_true(index(rec%message(), 'new: refused: '//FFTW_MISSING) > 0, device_name(dev)// &
-                &': reconstructor_pcg%new on the host backend is refused only for want of FFTW: '//rec%message())
+                &': reconstructor%new on the host backend is refused only for want of FFTW: '//rec%message())
             call rec%kill()
         endif
         call assert_int(live0, mlx_live_count(), device_name(dev)//': a reconstructor on the host backend makes no '// &
             &'device object')
-    end subroutine test_reconstructor_pcg
+    end subroutine test_reconstructor
 
     ! ---- the Cartesian calculator --------------------------------------------------------------------------------
 
@@ -938,93 +931,6 @@ contains
         call assert_int(live0, mlx_live_count(), device_name(dev)//': cartft_calc%kill releases a device state of any '// &
             &'type')
     end subroutine test_cartft
-
-    ! ---- the gridding reconstructor ------------------------------------------------------------------------------
-
-    ! one prepared plane of box n with data on its half, the identity orientation and point group
-    subroutine small_plane( n, fpl, o, se )
-        integer,           intent(in)  :: n
-        type(fplane_type), intent(out) :: fpl
-        type(ori),         intent(out) :: o
-        type(sym),         intent(out) :: se
-        allocate(fpl%cmplx_plane(-n / 2:n / 2, -n / 2:0), fpl%ctfsq_plane(-n / 2:n / 2, -n / 2:0))
-        fpl%cmplx_plane = (0.5_real32, -0.25_real32)
-        fpl%ctfsq_plane = 0.75_real32
-        fpl%nyq         = n / 2
-        fpl%frlims(1, :) = [-n, n]
-        fpl%frlims(2, :) = [-n, n - 2]
-        o%rmat = 0._real32
-        o%rmat(1, 1) = 1._real32
-        o%rmat(2, 2) = 1._real32
-        o%rmat(3, 3) = 1._real32
-        se%nsym  = 1
-        se%rmats = reshape(o%rmat, [3, 3, 1])
-    end subroutine small_plane
-
-    ! a reconstructor's cycles of new_accumulator, one insertion, compress_exp and kill on both backends, and its
-    ! refusals
-    subroutine test_reconstructor( dev )
-        integer, intent(in) :: dev
-        type(reconstructor)          :: rec
-        type(fplane_type)            :: fpl, other
-        type(ori)                    :: o, bad
-        type(sym)                    :: se
-        complex(real32), allocatable :: cmat(:,:,:)
-        real(real32),    allocatable :: rho(:,:,:)
-        integer                      :: live0, i, nbad, ib
-        integer(int64)               :: mem0, mem1
-        logical                      :: l_mlx
-        write(*,'(a)') 'test_reconstructor'
-        call small_plane(G_N, fpl, o, se)
-        do ib = 1, 2
-            l_mlx = ib == 1
-            nbad  = 0
-            call mlx_synchronize()
-            live0 = mlx_live_count()
-            mem0  = mlx_active_memory()
-            do i = 1, GCYCLES
-                call rec%new_accumulator(parameters(box=G_N, l_mlx=l_mlx), expand=.true.)
-                call rec%insert_plane_oversamp(se, o, fpl, w=1._real32)
-                call rec%compress_exp()
-                call rec%get_cmat_rho(cmat, rho)
-                if( len(rec%message()) > 0 .or. size(cmat) /= (G_N / 2 + 1) * G_N**2 ) nbad = nbad + 1
-                if( l_mlx .and. i == 1 ) call assert_true(mlx_live_count() > live0, device_name(dev)// &
-                    &': a reconstructor on MLX holds device arrays')
-                if( .not. l_mlx .and. i == 1 ) call assert_int(live0, mlx_live_count(), device_name(dev)// &
-                    &': a reconstructor on the host backend makes no device object')
-                call rec%kill()
-            end do
-            call mlx_synchronize()
-            mem1 = mlx_active_memory()
-            call assert_int(0, nbad, device_name(dev)//': reconstructor: every cycle was carried out on the '// &
-                &trim(merge('MLX ', 'host', l_mlx))//' backend')
-            call assert_int(live0, mlx_live_count(), device_name(dev)//': reconstructor: 100 cycles of '// &
-                &'new_accumulator and kill leave the live handles as they were')
-            call assert_true(mem1 == mem0, device_name(dev)//': reconstructor: 100 cycles leave the active memory '// &
-                &'as it was')
-        end do
-        ! a batch before new_accumulator
-        call rec%insert_plane_oversamp(se, o, fpl)
-        call assert_true(index(rec%message(), 'no accumulators') > 0, device_name(dev)//': reconstructor: a '// &
-            &'plane before new_accumulator is refused: '//rec%message())
-        ! an odd box
-        call rec%new_accumulator(parameters(box=G_N + 1), expand=.true.)
-        call assert_true(index(rec%message(), 'the box is even') > 0, device_name(dev)//': reconstructor: an odd '// &
-            &'box is refused: '//rec%message())
-        call rec%kill()
-        ! rows that are not a rotation's, a plane of another box
-        call rec%new_accumulator(parameters(box=G_N), expand=.true.)
-        bad = o
-        bad%rmat(1, 1) = 1.1_real32
-        call rec%insert_plane_oversamp(se, bad, fpl)
-        call assert_true(index(rec%message(), 'not a rotation') > 0, device_name(dev)//': reconstructor: rows '// &
-            &'that are not a rotation''s are refused: '//rec%message())
-        call small_plane(2 * G_N, other, bad, se)
-        call rec%insert_plane_oversamp(se, o, other)
-        call assert_true(index(rec%message(), 'another box') > 0, device_name(dev)//': reconstructor: a plane of '// &
-            &'another box is refused: '//rec%message())
-        call rec%kill()
-    end subroutine test_reconstructor
 
     ! ---- the polar continuous solve -----------------------------------------------------------------------------
 

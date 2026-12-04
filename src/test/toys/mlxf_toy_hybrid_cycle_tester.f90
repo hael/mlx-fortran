@@ -17,7 +17,7 @@ use mlxf_test_defs,               only: WORKFLOW_PCG_MSKRAD_FRAC, CARTFT_NOT_ATT
                                         hybrid_fixture_spec, hybrid_fixture, hybrid_cycle_spec, parameters, ori, &
                                         fplane_type
 use mlxf_test_fftw,               only: fftw_available
-use mlxf_toy_reconstructor_pcg,   only: reconstructor_pcg
+use mlxf_toy_reconstructor,       only: reconstructor
 use mlxf_toy_pcg_solver,          only: pcg_solver_outcome
 use mlxf_toy_hybrid_cycle,        only: hybrid_cycle, pack_raw_accum
 use mlxf_toy_projector_workspace, only: gather_kernel_builds
@@ -256,13 +256,13 @@ contains
 
     ! edges 5 and 6, independently of the driver's own bookkeeping: per half, the tester's planes of the fixture's
     ! particles of that half (CTF X with the refined shift removed, CTF**2, at the refined rotation) accumulated by
-    ! the per-particle loop in a reconstructor of its own give the chain's half's accumulators word for word
+    ! the batch walk in a reconstructor of its own give the chain's half's accumulators word for word
     subroutine check_halves( fx, hc, it, route )
         type(hybrid_fixture), intent(in)    :: fx
         type(hybrid_cycle),   intent(inout) :: hc
         integer,              intent(in)    :: it
         character(len=*),     intent(in)    :: route
-        type(reconstructor_pcg)        :: rec
+        type(reconstructor)            :: rec
         type(ori),         allocatable :: os(:)
         type(fplane_type), allocatable :: pl(:)
         complex(real32),   allocatable :: b(:,:,:), bc(:,:,:)
@@ -299,7 +299,7 @@ contains
             call rec%new(n, params=parameters(l_mlx=.false.))
             call rec%prep_particles(os)
             call rec%begin_accum()
-            call rec%accumulate_batch(pl, np, 1, nranges=0)
+            call rec%accumulate_batch(pl, np, 1)
             call rec%get_raw_accum(b, d)
             call hc%racc(h)%get_raw_accum(bc, dc)
             same = same .and. all(shape(b) == shape(bc))
@@ -327,7 +327,7 @@ contains
         logical, intent(in) :: l_gpu
         type(hybrid_fixture), target      :: fx
         type(hybrid_cycle)                :: hc
-        type(reconstructor_pcg)           :: rec
+        type(reconstructor)               :: rec
         type(pcg_solver_outcome)          :: oc
         complex(real32),      allocatable :: b(:,:,:), bp(:,:,:)
         real(real32),         allocatable :: d(:,:,:), dp(:,:,:), x(:,:,:,:)
@@ -452,8 +452,8 @@ contains
         call hc%kill()
     end subroutine true_pose_maps
 
-    ! edge 6 at the chain's teams: the true poses' planes of a box-32 fixture through the entry, the batch walk at
-    ! each team and the per-particle loop at each team, against the loop on one thread: the same accumulators
+    ! edge 6 at the chain's teams: the true poses' planes of a box-32 fixture through the entry, the walk by batches
+    ! and a particle at a time at each team, against a particle at a time on one thread: the same accumulators
     subroutine test_teams
         type(hybrid_fixture), target      :: fx
         type(hybrid_cycle)                :: hc
@@ -489,15 +489,15 @@ contains
                         &all(bits_equal(aimag(b), aimag(bref(:, :, :, h)))) .and. all(bits_equal(d, dref(:, :, :, h)))
                 end do
                 call hc%kill()
-                call assert_true(same, 'edge 6: at a team of '//trim(t)//' the '//trim(merge('per-particle loop', &
-                    &'batch walk       ', form == 1))//' hands the PCG the bytes of the loop on one thread')
+                call assert_true(same, 'edge 6: at a team of '//trim(t)//' the walk '//trim(merge('a particle at a time', &
+                    &'by batches          ', form == 1))//' hands the PCG the bytes of a particle at a time on one thread')
             end do
         end do
         call omp_set_num_threads(nthr0)
 
       contains
 
-        ! the true poses' planes accumulated by the chain's insertion, its plain form (the loop) or its walk
+        ! the true poses' planes accumulated by the chain's insertion, its plain form (a particle at a time) or by batches
         subroutine accumulate( l_plain )
             logical, intent(in) :: l_plain
             call hc%new(hybrid_cycle_spec(nthr=omp_get_max_threads(), l_plain=l_plain), fx)

@@ -13,7 +13,8 @@ scripts/run_workflow.sh all nparts=3 nthr=10 size=bench   # the M5 Ultra's sizes
 scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB Mac
 ```
 
-The workflows are `insert`, `match`, `reproject`, `pose`, `pcg` or `all`. The table lands in
+The workflows are `match`, `reproject`, `pose`, `pcg`, the polar continuous solves `shift`, `joint` and `view`,
+the connected chain `hybrid`, or `all`. The table lands in
 `workflow_runs/BENCH/WORKFLOW_SUMMARY.md` (and `.tsv`), with every part's record beside it in SIMPLE's report layout.
 Each mode runs twice, interleaved; the table gives their spread and marks one beyond 2.3 %, and flags a weak
 baseline (a CPU stage that ten threads do not make six times faster, or one slower per thread than a recorded
