@@ -1,6 +1,10 @@
 # Safeguards that need no GPU: derivatives through the wrappers, the compatibility page, the upstream job
 
-Status, 2026-11-30: cut out of [`mlxf_safeguards.md`](mlxf_safeguards.md) on the maintainer's word ("Any of these
+Delivered on the dell on 2026-12-01 and rebuilt on the M5 Ultra. The result was committed in `f572bf2`.
+The [report](mlxf_safeguards_cpu_report.md#left-open-for-the-maintainer) lists the first upstream CI dispatch
+and the other maintainer follow-ups. The plan moved to `completed/` on 2026-12-04.
+
+Original plan, 2026-11-30: cut out of [`mlxf_safeguards.md`](mlxf_safeguards.md) on the maintainer's word ("Any of these
 planned devs that can go on the dell?", then "Yes, split it"). The decisions it carries from that plan keep their
 numbers and their ruling of the same day ("Rule as recommended"); **decisions 38 to 45 are new and were ruled as
 recommended by him with the go ("Go").** One run, `mlxf_safeguards_cpu`, on the dell, which was idle and held no

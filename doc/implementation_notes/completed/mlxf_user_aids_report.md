@@ -1,7 +1,7 @@
 # Report: user aids taken from the comparison with ArrayFire
 
 Run `mlxf_user_aids`, the M5 Ultra (local), 2026-12-02, 06:49 to 09:35, unattended, Phases 0 to 7 of
-[the plan](../planned/mlxf_user_aids.md), on the base `c4b6c885de727662819dbfb94e1fd41c24177c8b`. Phase 3 stopped
+[the plan](mlxf_user_aids.md), on the base `c4b6c885de727662819dbfb94e1fd41c24177c8b`. Phase 3 stopped
 twice on decision 15 and was resumed under the maintainer's rulings R1 and R2. The plan's Progress section holds
 the detail of every phase; each phase's diff is `/Users/hael/agent_runs/mlxf_user_aids/review/phase_N.diff`
 (`phase_0.diff` to `phase_7.diff`), and the evidence is under `/Users/hael/agent_runs/mlxf_user_aids/scratch/keep/`.

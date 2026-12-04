@@ -1,7 +1,7 @@
 # Report: safeguards taken from the comparison with JAX
 
 Run `mlxf_safeguards`, the M5 Ultra (local), 2026-12-02, 14:50 to 16:33, unattended, Phases 0 to 5 of
-[the plan](../planned/mlxf_safeguards.md), on the base `1cf873bdd77f1c7c9cb91b4bf6e0d398b53852c2`. No phase stopped.
+[the plan](mlxf_safeguards.md), on the base `1cf873bdd77f1c7c9cb91b4bf6e0d398b53852c2`. No phase stopped.
 Phase 5 ran in two parts around a power outage of the machine (about 16:02 to 16:07): 15:54 to the cut, and 16:14
 to 16:33 on the maintainer's word to resume; every final gate is of the second part, on trees built again from
 scratch (the controller's note "Power outage" in the run's rulings). The plan's Progress section holds the detail

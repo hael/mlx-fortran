@@ -1,6 +1,9 @@
 # Safeguards taken from the comparison with JAX
 
-Status, 2026-11-30: drafted on the maintainer's word ("Yes, draft it") and **ruled as recommended by him the same
+Delivered on the M5 Ultra on 2026-12-02 and committed in `871e045`. The plan moved to `completed/` on 2026-12-04.
+The remaining CUDA checks are in decision 27 of the [Blackwell plan](../planned/mlxf_cuda_blackwell.md#10-the-second-visit).
+
+Original plan, 2026-11-30: drafted on the maintainer's word ("Yes, draft it") and **ruled as recommended by him the same
 day ("Rule as recommended"); not launched.** On his word of the same day ("Yes, split it") three of its eight items
 moved to a plan of their own for the dell, [`mlxf_safeguards_cpu.md`](mlxf_safeguards_cpu.md): the derivatives
 through the wrappers, the compatibility page with its rule, and the upstream job. This plan keeps the five that
@@ -17,7 +20,7 @@ site's commits (`3325ce1`, `2b9175f`) changed test code, tolerances and policies
 file table's rows that said "1 to 4" and "1 to 5" name every phase now: the run's fence reads the numbers it
 finds, and would have taken the two ends only. No decision changed.
 **Run on the M5 on 2026-12-02** (run `mlxf_safeguards`, 14:50 to 16:33, unattended, base `1cf873b`, every phase
-done: Progress below and the [report](../completed/mlxf_safeguards_report.md)). A power outage cut Phase 5 at
+done: Progress below and the [report](mlxf_safeguards_report.md)). A power outage cut Phase 5 at
 about 16:02; it was resumed at 16:14 on the maintainer's word and ran its final gates again on fresh trees. The
 fence stopped Phase 5 once, on `doc/quickstart.md`, which the table had left out of that phase (ruling F1, the
 controller's). Rebuilt by the controller at the read on `1cf873b`, also against a CPU-only MLX; committed in
@@ -938,5 +941,5 @@ golden files, numerical definitions, both TSV files and the owner's complete sta
 Evidence, the independent byte comparison, build logs, gate logs and both negative controls are under
 `/tmp/mlxf_m2_latest_20261202`. The numerical calibration issue is not closed by this I/O correction.
 
-Subsequently, the [catch-up plan's M2 follow-up](mlxf_toy_catchup.md#m2-host-calibration-follow-up-2026-12-02)
+Subsequently, the [catch-up plan's M2 follow-up](../planned/mlxf_toy_catchup.md#m2-host-calibration-follow-up-2026-12-02)
 corrects that host summation without changing tolerances: both complete fast gates now pass 13 of 13.

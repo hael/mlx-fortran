@@ -1,7 +1,7 @@
 # Report of run `mlxf_safeguards_cpu`: derivatives through the wrappers, the API compatibility page, the upstream job
 
-Plan: [`mlxf_safeguards_cpu.md`](../planned/mlxf_safeguards_cpu.md) (it stays in `planned/`; its Progress holds the
-detail, phase by phase). Run on the dell (Oracle Linux 8.10, 24 cores, 62 GB, no GPU), 2026-12-01, 00:01 to 01:15
+The [plan](mlxf_safeguards_cpu.md) records the details of each phase. Run on the dell (Oracle Linux 8.10,
+24 cores, 62 GB, no GPU), 2026-12-01, 00:01 to 01:15
 EST, unattended, from base `652ca03` (the plan's commit), in a copy of the checkout; nothing committed. One stop
 (Phase 1), ruled by the controller as **R1**. GNU Fortran, gcc and g++ 15.2.1 (gcc-toolset-15), CMake 3.26.5,
 Python 3.12 first on `PATH` for every script of the repository; MLX 0.32.4 and mlx-c 0.8.0 built CPU-only on the
@@ -154,7 +154,7 @@ the public block keeps its 317 names.
   decision 44's two sentences of the page, decision 28).
 - An MLX `GIT_TAG` that is a commit would fail the workflow's clone (and open the issue); mlx-c has named tags only.
 
-## For the roadmap, the index and the history (the text to paste)
+## Draft entries from the run for the roadmap, index and history
 
 **Roadmap, a row** (the rank is the controller's):
 

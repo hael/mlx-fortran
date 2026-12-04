@@ -1,18 +1,21 @@
 # User aids taken from the comparison with ArrayFire
 
-Status, 2026-11-30: drafted on the maintainer's word ("Happy to plan 1-6 [...] Yes, draft the plan") and **ruled as
+Delivered on the M5 Ultra on 2026-12-02 and committed in `811ab10`. The plan moved to `completed/` on 2026-12-04.
+The remaining CUDA checks are in decision 27 of the [Blackwell plan](../planned/mlxf_cuda_blackwell.md#10-the-second-visit).
+
+Original plan, 2026-11-30: drafted on the maintainer's word ("Happy to plan 1-6 [...] Yes, draft the plan") and **ruled as
 recommended by him the same day ("Rule as recommended"); not launched.** One run, `mlxf_user_aids`, on the M5 Ultra. It is prepared and launched only after K9 Part C
-([`mlxf_kernel_k9c.md`](../completed/mlxf_kernel_k9c.md)) is read and committed: one project per machine. Until then this file is
+([`mlxf_kernel_k9c.md`](mlxf_kernel_k9c.md)) is read and committed: one project per machine. Until then this file is
 the whole of it: no run folder, no row in the roadmap, no entry in the history (section 4).
 Prepared on 2026-12-01: K9 Part C is committed (`f9843fb`), the run folder is written and the roadmap has its row
 (rank 2p). The base also holds the result of `mlxf_safeguards_cpu`, which changed `scripts/check_rules.py`,
 `scripts/list_public_api.py` (rule `apicompat`: a new public name needs nothing, a removed one is listed) and the
 test registry after this plan's premises were checked: Phase 0 reads them again.
 Moved the same day (Hans: "M5, first", for the toys' catch-up): this run launches after
-[the catch-up](mlxf_toy_catchup.md) is read and committed, so its base also holds that run's changes under
+[the catch-up](../planned/mlxf_toy_catchup.md) is read and committed, so its base also holds that run's changes under
 `src/test/toys`, and Phase 0's inventory of the calls of `mlx_slice` is made on that base.
 **Run on the M5 on 2026-12-02** (run `mlxf_user_aids`, 06:49 to 09:27, unattended, base `c4b6c88`, every phase
-done: Progress below and the [report](../completed/mlxf_user_aids_report.md)). Phase 3 stopped twice on decision
+done: Progress below and the [report](mlxf_user_aids_report.md)). Phase 3 stopped twice on decision
 15 and went on under the maintainer's rulings R1 and R2, recorded under that decision. Rebuilt by the controller
 at the read on `2b9175f`; committed in `811ab10`.
 
@@ -247,7 +250,7 @@ file names; the window of decision 5 and the limit of decision 17; the order of 
 ## 4. Not in this plan
 
 - Any change of an existing status value, message, name or default; errors of graph construction as statuses (C7 of
-  [`mlxf_user_hardening.md`](mlxf_user_hardening.md), which the classes serve when it is taken up).
+  [`mlxf_user_hardening.md`](../planned/mlxf_user_hardening.md), which the classes serve when it is taken up).
 - Automatic evaluation; a count of what is pending; any use of `_mlx_array_is_available`.
 - A section type, positions from the end, one-dimension forms of the combining updates; a string form of
   `mlx_print`; a public timing procedure.
