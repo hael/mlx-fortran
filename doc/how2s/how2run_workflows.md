@@ -33,13 +33,12 @@ scripts/run_workflow.sh match nparts=3 nthr=10 size=88h200 form=pairs keep=10
 - `map_device` (`match`, `mode=gpu` only) makes the maps on the GPU; it needs far more memory, and only one process
   of ten threads fits this machine.
 
-Under `refine=map`, `match` takes `cell=control|origin`: `origin` reads the origin's best from the row in place of a
-scan and runs on the CPU route only, so give `mode=cpu`. The keys appear in the runs' names (`_refinemap`,
-`_cellorigin`) and in the table.
+On the CPU route the cell's refinement reads the stored shift's best over the rotations from the row's fill, as
+SIMPLE does; the GPU's fill keeps no minima and scans the rotations at the stored shift. The key appears in the
+runs' names (`_refinemap`) and in the table.
 
 ```bash
 scripts/run_workflow.sh match nparts=3 nthr=10 size=bench refine=map
-scripts/run_workflow.sh match nparts=3 nthr=10 size=bench refine=map cell=origin mode=cpu
 ```
 
 `scripts/polar_kernel_session.sh` gathers, from one command after `./compile_clean.sh`, what decides and tunes the

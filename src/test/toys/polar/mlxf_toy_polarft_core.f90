@@ -155,7 +155,6 @@ contains
         self%refuse_kernels = .false.
         self%route         = POLARFT_REF_ROUTES%host
         self%l_rows        = .false.
-        self%l_mins        = .false.
         self%l_profile     = .false.
         self%slot_ieo      = 0
         self%msg           = ''

@@ -24,7 +24,10 @@
 # commit" names an item whose form was taken from SIMPLE in a catch-up and holds at this commit: the members taken
 # at an earlier commit are unchanged in these files at this one, and those SIMPLE changed since (the PCG
 # reconstruction's accumulation, shell sums and transform rule; the search object's limits and joint box) were
-# taken at this one.
+# taken at this one. At SIMPLE commit a8b82df33, which applied the toy's F0 to SIMPLE: score_block_posterior's
+# optional dmins (each pair's least distance over the rotations, kept beside its draw), minimize_in_cell's optional
+# origin_corr (the stored shift's best read from the row in place of the scan at it), and the driver's map path,
+# which passes the one to the other on the host's fill.
 #
 # One difference of that commit is not taken: SIMPLE's quadratic B-spline gather (src/main/interp/
 # simple_cartesian_fourier.f90, commit 612a93509) subtracts the centre coefficient before the weighted sums, a
@@ -60,8 +63,6 @@ mlxf_toy_polarft_calc polarft_calc%score_block_posterior simple_polarft_calc pol
 mlxf_toy_polarft_calc polarft_calc%set_draw_keys addition the keys of the host backend's draws (the seed and each reference's full index); SIMPLE's calculator is given its scope by set_rnd_scope and keys on its own reference index
 mlxf_toy_polarft_calc polarft_calc%check_block_work addition whether a team may score blocks on the host backend, asked before the team's region; SIMPLE stops inside it
 mlxf_toy_polarft_calc polarft_calc%copy_block_rows addition the calling thread's full rows of its last block on the host backend, copied without an allocation; SIMPLE's kernel keeps no rows
-mlxf_toy_polarft_calc polarft_calc%set_block_minima addition each pair's least distance over the rotations kept beside its draw on the host backend (the origin's form reads it in place of a scan at the origin); SIMPLE's kernel keeps the draw alone
-mlxf_toy_polarft_calc polarft_calc%copy_block_minima addition the calling thread's least distances of its last block, copied without an allocation
 mlxf_toy_polarft_calc keyed_variate addition the keyed variate of a pair's draw (SIMPLE's rnd_keyed of simple_rnd, which the toy does not model)
 mlxf_toy_polarft_calc polarft_calc%get_nrefs simple_polarft_calc polarft_calc%get_nrefs
 mlxf_toy_polarft_calc polarft_calc%get_pftsz simple_polarft_calc polarft_calc%get_pftsz
@@ -215,8 +216,7 @@ mlxf_toy_eul_prob_tab eul_prob_tab%batch_screen addition hands a particle's scre
 mlxf_toy_eul_prob_tab eul_prob_tab%screen_batch addition the deferred map path's screen of every particle of the last fill, which the workflow times as a stage of its own; SIMPLE screens each particle inside its fill (finish_particle_map)
 mlxf_toy_eul_prob_tab eul_prob_tab%refine_batch addition the deferred map path's refinements of the screened particles on the host team, which the workflow times as a stage of its own; SIMPLE refines inside its fill (finish_particle_map)
 mlxf_toy_eul_prob_tab eul_prob_tab%map_path_profile addition inquiry: the map path's screens and searches and the searches' scans and seconds (SIMPLE: get_fill_profile)
-mlxf_toy_eul_prob_tab eul_prob_tab%set_cell_form addition the form of the map path's cell refinement (the control, the origin from the row); SIMPLE runs minimize_in_cell
-mlxf_toy_eul_prob_tab eul_prob_tab%batch_row_minima addition hands over each pair's least row distance under the origin's form, for the judged set
+mlxf_toy_eul_prob_tab eul_prob_tab%batch_row_minima addition hands over each pair's least row distance of the host fill's map path (score_block_posterior's dmins), for the judged set
 mlxf_toy_eul_prob_tab eul_prob_tab%set_draw_keys addition the seed and each reference's full index of the keyed draws; SIMPLE takes its scope from the iteration (prob_rnd_scope) and the index from ref_full
 mlxf_toy_eul_prob_tab eul_prob_tab%set_temps addition the fixtures give each particle's inverse temperature; SIMPLE's fill takes it from the calculator (ptcl_posterior_temp)
 mlxf_toy_eul_prob_tab eul_prob_tab%set_candidates addition the candidates of the map suites' shift maps come from the fixture; the map path selects SIMPLE's pool from the dense rows
@@ -572,20 +572,21 @@ mlxf_toy_polarft_cont_calc polarft_cont_calc%message addition the refusal of new
 # sections' calculator (cont), and none takes SIMPLE's lims_init, coarse_init or solver (the toy has one solver,
 # its bounded lm, and starts from the caller's point); new_alternating takes neither grid_fit nor grid_ptcl, which
 # need the coarse grid (the seeded path of the multi-state tables, which the toy does not model).
-# The alternating mode (new_alternating, minimize) was read at the header's commit: the start's all-rotation scan
-# sets the rotation and the score to beat; then at most max_evals (SHSRCH_MAX_EVALS) rounds of a solve at the current
+# The alternating mode (new_alternating, minimize) was read at the header's commit: the start's all-rotation scan sets
+# the rotation and the score to beat; then at most max_evals (SHSRCH_MAX_EVALS) rounds of a solve at the current
 # rotation and a scan at its solution, until the rotation stays; every iterate the solver accepts is scanned and the
-# rotation moved to its best (SIMPLE's opt_callback through spec_problem's accept, here alternating_problem, a
-# private extension of bounded_problem), a change of rotation a change of the objective; within minimize the last
-# scan is reused at a bitwise equal shift. minimize_in_cell is SIMPLE's: the box of one map step about the cell within
-# the limits, the prior centred at the stored shift, the disk's test (shift_inside_disk, a private function under
-# SIMPLE's name and dummy list), the cell at its best rotation when the refinement is rejected or gains nothing, and
-# always the scan at the stored shift for l_cont_refined. What stays different: the solve inside the alternation is
-# the toy's bounded lm, where production runs L-BFGS-B (SHSRCH_SOLVER); both stop on the same factr and pgtol, so
-# their answers agree to that stop and their costs do not. A refusal (not a shift object; the MLX backend, which has
-# no all-rotation scan at a shift) is a message where SIMPLE stops. Of SIMPLE's profile counters the toy keeps the
-# scans' (get_scan_profile, reset_profile), not get_profile, get_fit_profile, get_bank_builds or get_disk_rejects;
-# a batch's searches run on copies of the object, one a thread, whose profiles are not summed into the caller's.
+# rotation moved to its best (SIMPLE's opt_callback through spec_problem's accept, here alternating_problem, a private
+# extension of bounded_problem), a change of rotation a change of the objective; within minimize the last scan is reused
+# at a bitwise equal shift. minimize_in_cell is SIMPLE's: the box of one map step about the cell within the limits, the
+# prior centred at the stored shift, the disk's test (shift_inside_disk, a private function under SIMPLE's name and
+# dummy list), the cell at its best rotation when the refinement is rejected or gains nothing, and l_cont_refined
+# against origin_corr when given (the map path on the host's fill), else the scan at the stored shift. What stays
+# different: the solve inside the alternation is the toy's bounded lm, where production runs L-BFGS-B (SHSRCH_SOLVER);
+# both stop on the same factr and pgtol, so their answers agree to that stop and their costs do not. A refusal (not a
+# shift object; the MLX backend, which has no all-rotation scan at a shift) is a message where SIMPLE stops. Of SIMPLE's
+# profile counters the toy keeps the scans' (get_scan_profile, reset_profile), not get_profile, get_fit_profile,
+# get_bank_builds or get_disk_rejects; a batch's searches run on copies of the object, one a thread, whose profiles are
+# not summed into the caller's.
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad simple_pftc_shsrch_grad pftc_shsrch_grad
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_alternating simple_pftc_shsrch_grad pftc_shsrch_grad%new_alternating
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_fixed simple_pftc_shsrch_grad pftc_shsrch_grad%new_fixed
@@ -602,7 +603,6 @@ mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%get_scan_profile simple_pftc_shsrch_g
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%reset_profile simple_pftc_shsrch_grad pftc_shsrch_grad%reset_profile
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%kill simple_pftc_shsrch_grad pftc_shsrch_grad%kill
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%set_eval_form addition the device's form of a solve's stage (the view's cut, the shift's evaluation) as the graph or a fused kernel; SIMPLE has one CPU route
-mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%refine_cell addition the cell's refinement under a form: the origin's best read from the dense row in place of minimize_in_cell's scan at the origin; SIMPLE runs minimize_in_cell alone
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_batch addition the batch of shift solves at fixed grid rotations: each solve to its end on one thread of a team, the solves a SIMPLE strategy runs one per thread collected in one call
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_joint_batch addition the batch of joint or view solves from their seed cells: each solve to its end on one thread of a team
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%get_solve_counts addition the last solve's evaluations, engine iterations and accepted steps (SIMPLE keeps them in opt_spec), and the last alternating minimize's alternations (SIMPLE sums them in its profile)

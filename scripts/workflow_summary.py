@@ -93,7 +93,8 @@ def refusal(rec):
 
 def setting(rec):
     """(workflow, size, nparts, nthr); a record with a `form` line (match's form of a row) carries it in the size,
-    "88h200 form=pairs keep=10", so that a record without one groups as before"""
+    "88h200 form=pairs keep=10", so that a record without one groups as before; `cell form` is in records written
+    before the cell= key went (mlx-fortran's map path reads the origin's best from the row since SIMPLE a8b82df33)"""
     size = rec.get('size', '?')
     if 'form' in rec:
         size = '%s form=%s' % (size, rec['form'])

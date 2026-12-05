@@ -216,8 +216,8 @@ per pass, the stages the slowest process's:
 
 The GPU makes the pass 1.02 times faster. Its maps (`refine=map_device`) make it 4.7 times slower: each particle's
 pool has its own size, so nearly every particle compiles and caches new map graphs. One process held 85 GB, and
-three would not fit the machine's memory. With the origin's best read from the row (`cell=origin`, CPU route) a
-search makes 43.07 scans in place of 44.07. The same reduction on the GPU's rows made the pass 1.018 times faster,
+three would not fit the machine's memory. With the origin's best read from the row (the CPU route's form since
+SIMPLE `a8b82df33`) a search makes 43.07 scans in place of 44.07. The same reduction on the GPU's rows made the pass 1.018 times faster,
 so it is not kept. On these synthetic particles (random rings, shifts planted in the window) a search makes 44
 scans, nearly all inside the solver; on noisy projections of a phantom it makes 4.8, near the 5.1 SIMPLE recorded on
 simulated particles.

@@ -8,8 +8,7 @@ module mlxf_toy_eul_prob_tab
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_thread_num
 use mlxf_test_defs,              only: SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, NSHIFTMAPS, PFTC_BLOCK_NB, POLAR_CONT_MAXITS, &
-                                       CELL_FORMS, parameters, polar_map_results, prob_dense_entry, prob_refined_entry, &
-                                       prob_screen, cell_inputs, cell_outputs
+                                       parameters, polar_map_results, prob_dense_entry, prob_refined_entry, prob_screen
 use mlxf_toy_polarft_calc,       only: polarft_calc, keyed_variate
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_toy_eul_prob_tab_utils, only: screen_pool_size, shift_needs_disk, disk_radius_px, insert_pose_loss, &
@@ -74,7 +73,6 @@ type :: eul_prob_tab
     integer(int64)          :: map_scans(2) = 0_int64
     real(real64)            :: map_secs(3)  = 0._real64
     integer(int64)          :: map_counts(2) = 0_int64
-    integer                 :: cell_form     = CELL_FORMS%control
     real(real32),             allocatable :: batch_dmin(:,:)
     character(len=:),         allocatable :: msg
     logical                 :: existence  = .false.
@@ -96,7 +94,6 @@ type :: eul_prob_tab
     procedure :: screen_batch
     procedure :: refine_batch
     procedure :: map_path_profile
-    procedure :: set_cell_form
     procedure :: batch_row_minima
     procedure :: batch_entries
     procedure :: batch_full_rows
@@ -158,7 +155,6 @@ contains
         if( allocated(self%batch_screens) ) deallocate(self%batch_screens)
         if( allocated(self%batch_dmin) ) deallocate(self%batch_dmin)
         if( self%l_map_open ) call map_close(self)
-        self%cell_form          = CELL_FORMS%control
         self%pftc_srch          => null()
         self%pftc_maps          => null()
         self%l_map_deferred     = .false.
@@ -360,21 +356,8 @@ contains
         self%l_map     =  .true.
     end subroutine set_map_path
 
-    ! the form of the map path's cell refinement from the next fill on: the control (SIMPLE's minimize_in_cell), or the
-    ! origin's best read from the dense row in place of its scan, on the host backend's fill
-    subroutine set_cell_form( self, form )
-        class(eul_prob_tab), intent(inout) :: self
-        integer,             intent(in)    :: form
-        if( .not. self%existence .or. form < CELL_FORMS%control .or. form > CELL_FORMS%origin )then
-            self%msg = 'eul_prob_tab%set_cell_form: refused: a driver and one of the cell''s forms (CELL_FORMS)'
-            return
-        endif
-        self%msg       = ''
-        self%cell_form = form
-    end subroutine set_cell_form
-
-    ! each pair's least distance over the rotations of the last fill under the origin's form (references, particles
-    ! in the batch's order), copied; empty under the other forms
+    ! each pair's least distance over the rotations of the last fill's map path on the host backend (references,
+    ! particles in the batch's order), copied; empty where the fill kept none (no map path, the device's fill)
     subroutine batch_row_minima( self, dmin )
         class(eul_prob_tab),       intent(in)  :: self
         real(real32), allocatable, intent(out) :: dmin(:,:)
@@ -694,9 +677,7 @@ contains
     subroutine map_refine( self, j )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j
-        type(cell_inputs)  :: ci
-        type(cell_outputs) :: co
-        real(real32)       :: cxy(3), dist, disk, step, temp_phys
+        real(real32)       :: cxy(3), dist, disk, step, temp_phys, origin_corr
         integer            :: i, jb, ri, irot, it, nref
         logical            :: l_refined
         it = 1
@@ -715,7 +696,21 @@ contains
                 ri = scr%best(jb)
                 if( scr%loss(ri) >= huge(1._real32) / 2._real32 ) cycle
                 irot = scr%irot(ri)
-                if( self%cell_form == CELL_FORMS%control )then
+                if( allocated(self%batch_dmin) )then
+                    ! SIMPLE's form: the origin's best from the block's row (exp(-loss) as the scan gives it, a
+                    ! negative loss being rounding) in place of minimize_in_cell's scan
+                    origin_corr = exp(-max(0._real32, self%batch_dmin(ri, j)))
+                    if( scr%l_disk )then
+                        call self%srch_disk(it)%set_indices(ri, self%pinds(i))
+                        call self%srch_disk(it)%minimize_in_cell(irot, scr%xy(:, ri), step, cxy, l_refined, &
+                            &disk_radius=disk, origin_corr=origin_corr)
+                    else
+                        call self%srch_win(it)%set_indices(ri, self%pinds(i))
+                        call self%srch_win(it)%minimize_in_cell(irot, scr%xy(:, ri), step, cxy, l_refined, &
+                            &origin_corr=origin_corr)
+                    endif
+                else
+                    ! the device's fill keeps no minima: minimize_in_cell scans the origin
                     if( scr%l_disk )then
                         call self%srch_disk(it)%set_indices(ri, self%pinds(i))
                         call self%srch_disk(it)%minimize_in_cell(irot, scr%xy(:, ri), step, cxy, l_refined, &
@@ -724,20 +719,6 @@ contains
                         call self%srch_win(it)%set_indices(ri, self%pinds(i))
                         call self%srch_win(it)%minimize_in_cell(irot, scr%xy(:, ri), step, cxy, l_refined)
                     endif
-                else
-                    ! the origin's form: the origin's best read from the row
-                    ci = cell_inputs(irot=irot, xy_cell=scr%xy(:, ri), step=step, disk=disk, &
-                        &origin_best=exp(-max(0._real32, self%batch_dmin(ri, j))))
-                    if( scr%l_disk )then
-                        call self%srch_disk(it)%set_indices(ri, self%pinds(i))
-                        call self%srch_disk(it)%refine_cell(ci, co)
-                    else
-                        call self%srch_win(it)%set_indices(ri, self%pinds(i))
-                        call self%srch_win(it)%refine_cell(ci, co)
-                    endif
-                    irot      = co%irot
-                    cxy       = co%cxy
-                    l_refined = co%l_cont_refined
                 endif
                 dist = eulprob_dist_switch(cxy(1), self%params%cc_objfun)
                 if( .not. l_refined .and. .not. dist < self%batch_dists(ri, j) ) cycle
@@ -791,9 +772,6 @@ contains
         else if( self%l_map .and. .not. (self%params%shift_sigma > 0._real32 .and. self%params%trs > 0._real32 .and. &
             &self%params%prob_beta > 0._real64) )then
             self%msg = 'eul_prob_tab%fill_tab_range: refused: the map path needs a positive shift_sigma, trs and prob_beta'
-        else if( self%l_map .and. self%cell_form == CELL_FORMS%origin .and. self%params%l_mlx )then
-            self%msg = 'eul_prob_tab%fill_tab_range: refused: the origin''s form reads the rows'' minima, which the host '// &
-                &'backend''s fill keeps'
         else
             self%msg = ''
         endif
@@ -811,9 +789,8 @@ contains
         call drop_maps(self%batch_maps)
         if( self%l_dense )then
             allocate(self%batch_dists(self%nrefs, n), self%batch_irots(self%nrefs, n))
-            ! the origin's form reads each pair's least distance, kept beside its draw
-            if( self%l_map .and. self%cell_form == CELL_FORMS%origin ) allocate(self%batch_dmin(self%nrefs, n))
-            if( .not. self%params%l_mlx ) call self%pftc%set_block_minima(allocated(self%batch_dmin))
+            ! the map path's refinements read each pair's least distance, kept beside its draw by the host's kernel
+            if( self%l_map .and. .not. self%params%l_mlx ) allocate(self%batch_dmin(self%nrefs, n))
             if( self%l_rows ) allocate(self%batch_rows(2 * self%pftc%get_pftsz(), self%nrefs, n))
             call self%pftc%set_block_options(self%l_rows, self%l_profile)
         endif
@@ -925,10 +902,14 @@ contains
                 iptcls_b(b) = self%pinds(self%porder(j0 + b - 1))
                 temps_b(b)  = self%temps(self%porder(j0 + b - 1))
             end do
-            call self%pftc%score_block_posterior(nb, iptcls_b(1:nb), self%nrefs, irefs_tab, temps_b(1:nb), &
-                &self%batch_dists(:, j0:j1), self%batch_irots(:, j0:j1))
+            if( allocated(self%batch_dmin) )then
+                call self%pftc%score_block_posterior(nb, iptcls_b(1:nb), self%nrefs, irefs_tab, temps_b(1:nb), &
+                    &self%batch_dists(:, j0:j1), self%batch_irots(:, j0:j1), dmins=self%batch_dmin(:, j0:j1))
+            else
+                call self%pftc%score_block_posterior(nb, iptcls_b(1:nb), self%nrefs, irefs_tab, temps_b(1:nb), &
+                    &self%batch_dists(:, j0:j1), self%batch_irots(:, j0:j1))
+            endif
             if( self%l_rows ) call self%pftc%copy_block_rows(self%batch_rows(:, :, j0:j1))
-            if( allocated(self%batch_dmin) ) call self%pftc%copy_block_minima(self%batch_dmin(:, j0:j1))
         end subroutine process_block_host
 
         ! the slot of block kb: with two in flight they alternate

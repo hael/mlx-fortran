@@ -34,7 +34,7 @@ character(len=*), parameter :: BLOCK_REFUSALS(15) = [character(len=120) :: &
 
 contains
 
-    module subroutine score_block_posterior( self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank )
+    module subroutine score_block_posterior( self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank, dmins )
         class(polarft_calc),       intent(inout) :: self
         integer,                   intent(in)    :: nb, nr
         integer,                   intent(in)    :: iptcls(nb), irefs(nr)
@@ -43,6 +43,7 @@ contains
         integer,                   intent(out)   :: irots(nr, nb)
         complex(real32), optional, intent(in)    :: banks(:,:,:)
         logical,         optional, intent(in)    :: l_bank(nb)
+        real(real32),    optional, intent(out)   :: dmins(nr, nb)
         complex(real32) :: acc
         real(real64)    :: u
         integer         :: ithr, why, i, i1, ieo, b, j, kk, n1, r0, nt, ir, iref, irot, icol, st
@@ -57,7 +58,18 @@ contains
                 &'the Euclidean objective (cc_objfun)'
             return
         endif
+        if( present(dmins) ) dmins = huge(dmins)
         if( self%l_mlx )then
+            if( present(dmins) )then
+                ! SIMPLE's kernel is the host's; the device's blocks keep no minima
+                dists = huge(dists)
+                irots = 1
+                l_serial = .true.
+                !$ l_serial = .not. omp_in_parallel()
+                if( l_serial ) self%msg = 'polarft_calc%score_block_posterior: refused: the rows'' minima (dmins) '// &
+                    &'are kept on the host backend'
+                return
+            endif
             call score_block_posterior_mlx(self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank)
             return
         endif
@@ -151,7 +163,8 @@ contains
                             dists(r0 + ir - 1, b) = bw%rot_dists(irot)
                         endif
                         if( self%l_rows ) bw%rows(:, r0 + ir - 1, b) = bw%rot_dists
-                        if( self%l_mins .and. allocated(bw%mins) ) bw%mins(r0 + ir - 1, b) = minval(bw%rot_dists)
+                        ! the row the draw read: the pair's best at the stored shift (minimize_in_cell's origin_corr)
+                        if( present(dmins) ) dmins(r0 + ir - 1, b) = minval(bw%rot_dists)
                     end do
                 end do
             end do
@@ -428,7 +441,6 @@ contains
                 &self%bwork(ithr)%prods(PFTC_BLOCK_NB, PFTC_BLOCK_NR, n1), self%bwork(ithr)%ct(n1), &
                 &self%bwork(ithr)%out(self%nrots), self%bwork(ithr)%norms(PFTC_BLOCK_NB), &
                 &self%bwork(ithr)%rot_dists(self%nrots), self%bwork(ithr)%rot_cdf(self%nrots))
-            if( self%l_mins ) allocate(self%bwork(ithr)%mins(self%nrefs, PFTC_BLOCK_NB))
         end do
         ! under l_fft SIMPLE's work: each thread's buffers of a block's pairs from FFTW, and the plans of a
         ! particle's tile and of one pair made on the first thread's, serially (the team shares them)
@@ -713,38 +725,6 @@ contains
             if( allocated(bw%rows) .and. all(bw%last > 0) ) rows = bw%rows(:, 1:bw%last(1), 1:bw%last(2))
         end associate
     end subroutine block_rows
-
-    module subroutine set_block_minima( self, mins )
-        class(polarft_calc), intent(inout) :: self
-        logical,             intent(in)    :: mins
-        integer :: ithr
-        self%msg = ''
-        if( mins .and. self%l_mlx )then
-            self%msg = 'polarft_calc%set_block_minima: refused: the rows'' minima are kept on the host backend'
-            return
-        endif
-        self%l_mins = mins
-        if( .not. allocated(self%bwork) ) return
-        do ithr = 1, size(self%bwork)
-            if( allocated(self%bwork(ithr)%mins) ) deallocate(self%bwork(ithr)%mins)
-            if( mins ) allocate(self%bwork(ithr)%mins(self%nrefs, PFTC_BLOCK_NB))
-        end do
-    end subroutine set_block_minima
-
-    module subroutine copy_block_minima( self, mins )
-        class(polarft_calc), intent(inout) :: self
-        real(real32),        intent(inout) :: mins(:,:)
-        integer :: ithr
-        ithr = 1
-        !$ ithr = omp_get_thread_num() + 1
-        if( .not. allocated(self%bwork) ) return
-        if( ithr > size(self%bwork) ) return
-        associate( bw => self%bwork(ithr) )
-            if( .not. allocated(bw%mins) ) return
-            if( size(mins, 1) > bw%last(1) .or. size(mins, 2) > bw%last(2) ) return
-            mins = bw%mins(1:size(mins, 1), 1:size(mins, 2))
-        end associate
-    end subroutine copy_block_minima
 
     module subroutine copy_block_rows( self, rows )
         class(polarft_calc), intent(inout) :: self

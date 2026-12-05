@@ -63,7 +63,6 @@ type :: polarft_block_work
     real(real32),    allocatable         :: rot_dists(:)
     real(real32),    allocatable         :: rot_cdf(:)
     real(real32),    allocatable         :: rows(:,:,:)
-    real(real32),    allocatable         :: mins(:,:)
     integer                              :: last(2) = 0
     complex(real32), pointer, contiguous :: fct(:,:)  => null()
     real(real32),    pointer, contiguous :: fout(:,:) => null()
@@ -199,7 +198,6 @@ type :: polarft_calc
     logical                :: refuse_kernels   = .false.
     integer                :: route            = POLARFT_REF_ROUTES%host
     logical                :: l_rows           = .false.
-    logical                :: l_mins           = .false.
     logical                :: l_profile        = .false.
     integer                :: slot_ieo(NSLOTS) = 0
     real(real32),             allocatable :: u_next(:,:)
@@ -291,8 +289,6 @@ type :: polarft_calc
     procedure :: collect_block
     procedure :: block_rows
     procedure :: copy_block_rows
-    procedure :: set_block_minima
-    procedure :: copy_block_minima
     procedure :: set_draw_keys
     procedure :: check_block_work
     procedure :: stage_seconds
@@ -562,9 +558,10 @@ interface
     ! PFTC_BLOCK_NB particles, the variate keyed by set_draw_keys; inside a parallel region a refused block leaves
     ! SIMPLE's invalid entries and no message. On the MLX backend: the variates of set_block_variates, one calling
     ! thread. On both, any list of references of 1..nrefs without a repeat. Seed banks (2nk, pftsz+1, nb), as
-    ! shifted_ptcl_terms makes them, replace a particle's terms where l_bank. A refused block (message) leaves
-    ! dists at huge and irots at 1.
-    module subroutine score_block_posterior( self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank )
+    ! shifted_ptcl_terms makes them, replace a particle's terms where l_bank. dmins, when present, takes each pair's
+    ! least distance over the rotations beside its draw, on the host backend only (the device refuses it). A refused
+    ! block (message) leaves dists and dmins at huge and irots at 1.
+    module subroutine score_block_posterior( self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank, dmins )
         class(polarft_calc),       intent(inout) :: self
         integer,                   intent(in)    :: nb, nr
         integer,                   intent(in)    :: iptcls(nb), irefs(nr)
@@ -573,6 +570,7 @@ interface
         integer,                   intent(out)   :: irots(nr, nb)
         complex(real32), optional, intent(in)    :: banks(:,:,:)
         logical,         optional, intent(in)    :: l_bank(nb)
+        real(real32),    optional, intent(out)   :: dmins(nr, nb)
     end subroutine score_block_posterior
 
     ! the block kernel's work of a team of nthr_team threads and the inverse transform's factors, or under l_fft
@@ -625,20 +623,6 @@ interface
         class(polarft_calc), intent(inout) :: self
         real(real32),        intent(inout) :: rows(:,:,:)
     end subroutine copy_block_rows
-
-    ! each pair's least distance over the rotations kept beside its draw from here on (or no longer), on the host
-    ! backend; the device's blocks keep none (refused, message)
-    module subroutine set_block_minima( self, mins )
-        class(polarft_calc), intent(inout) :: self
-        logical,             intent(in)    :: mins
-    end subroutine set_block_minima
-
-    ! the least distances (references, particles) of the calling thread's last block on the host backend, copied
-    ! into mins without an allocation
-    module subroutine copy_block_minima( self, mins )
-        class(polarft_calc), intent(inout) :: self
-        real(real32),        intent(inout) :: mins(:,:)
-    end subroutine copy_block_minima
 
     ! each pair's variate in [0, 1) of the next block (references, particles); the array is taken over, not
     ! copied, and the block consumes it

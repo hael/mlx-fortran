@@ -15,7 +15,7 @@ use mlxf_test_defs,              only: WORKFLOW_SIZES, WORKFLOW_MATCH_PROJS_NS, 
                                        PFTC_BLOCK_NB, POLAR_CONT_MAXITS, OSMPL_PAD_FAC, OBJFUN_EUCLID, parameters, &
                                        hybrid_fixture_spec, hybrid_fixture, prob_screen, judged_search, &
                                        judged_measures, oracle_polar_cell_spec, oracle_polar_cell_result, &
-                                       JUDGED_NFORMS, CELL_FORMS, judged_profile, cell_inputs, cell_outputs
+                                       JUDGED_NFORMS, CELL_FORMS, judged_profile
 use mlxf_toy_polarft_calc,       only: polarft_calc, vol_pad2ref_pfts_opt
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
@@ -137,8 +137,7 @@ contains
         if( ok(tab%message()) ) call tab%set_fill_options(PFTC_BLOCK_NB, 1, .false., .false.)
         if( ok(tab%message()) ) call tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
         if( ok(tab%message()) ) call tab%set_map_path(spread(WORKFLOW_MATCH_SHSIG, 1, np), pftc, deferred=.true.)
-        ! the fill keeps the rows' minima (the origin's form): every form reads the same fill and screen
-        if( ok(tab%message()) ) call tab%set_cell_form(CELL_FORMS%origin)
+        ! the host's fill keeps the rows' minima on the map path: every form reads the same fill and screen
         if( ok(tab%message()) ) call tab%fill_tab_range(1, np)
         if( ok(tab%message()) ) call tab%screen_batch()
         if( .not. ok(tab%message()) ) return
@@ -344,8 +343,6 @@ contains
         complex(real32),      intent(in)    :: refs(:,:,:)
         type(oracle_polar_cell_spec)   :: spec
         type(oracle_polar_cell_result) :: res
-        type(cell_inputs)              :: ci
-        type(cell_outputs)             :: co
         real(real32)                   :: cxy(3, JUDGED_NFORMS)
         real(real64)                   :: t0, ang, sref(2), c, sn, secs(3)
         integer(int64)                 :: cnt, rate, sc0(2), sc1(2)
@@ -376,12 +373,7 @@ contains
             if( f == CELL_FORMS%control )then
                 call tw%srch%minimize_in_cell(irot(f), s%cell, s%step, cxy(:, f), l_ref(f))
             else
-                ci = cell_inputs(irot=irot(f), xy_cell=s%cell, step=s%step)
-                if( f == CELL_FORMS%origin ) ci%origin_best = s%origin_best
-                call tw%srch%refine_cell(ci, co)
-                irot(f)   = co%irot
-                cxy(:, f) = co%cxy
-                l_ref(f)  = co%l_cont_refined
+                call tw%srch%minimize_in_cell(irot(f), s%cell, s%step, cxy(:, f), l_ref(f), origin_corr=s%origin_best)
             endif
             call system_clock(cnt)
             tw%secs(f) = tw%secs(f) + real(cnt, real64) / real(rate, real64) - t0

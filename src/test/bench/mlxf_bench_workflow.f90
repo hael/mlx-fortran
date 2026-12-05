@@ -10,15 +10,13 @@
 ! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
 ! match at size=bench takes refine=none|map|map_device: SIMPLE's map path after the dense fill (none, the default,
 ! runs none of it); map runs the maps on the host route, map_device (mode=gpu) on the device; hybrid none or map.
-! Under refine=map, match takes cell=control|origin, the form of the cell's refinement (origin: mode=cpu).
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
 use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
-                                       WORKFLOW_MATCH_REFINE_NWORK, CELL_FORMS, workflow_size, parameters, &
-                                       cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
-                                       hybrid_fixture
+                                       WORKFLOW_MATCH_REFINE_NWORK, workflow_size, parameters, cartft_pose_batch, oris, &
+                                       polar_cont_fixture, polar_cont_solve_batch, hybrid_fixture
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
@@ -61,7 +59,6 @@ type :: workflow_cfg
     character(len=:), allocatable :: form
     character(len=:), allocatable :: plan
     character(len=:), allocatable :: refine
-    integer                       :: cell = 1
     type(workflow_size)           :: ws
     integer                       :: nparts = 1
     integer                       :: part   = 1
@@ -211,7 +208,6 @@ type, extends(workflow) :: wf_match
     integer(int64)                  :: nmaps       = 0_int64
     integer(int64)                  :: nsrch       = 0_int64
     integer(int64)                  :: scans(2)    = 0_int64
-    integer                         :: cell        = 1
     integer                         :: nrefined    = 0
     logical                         :: l_map_parts = .false.
 
@@ -893,7 +889,7 @@ contains
             cfg%size = arg_str('size', 'small')
         else
             call check_keys(' mode nparts part nthr go size passes profile form keep plan pcg_iters insert phase '// &
-                &'refine cell ')
+                &'refine ')
             cfg%size = arg_str('size', 'bench')
             select case( arg_str('profile', '') )
                 case( '' )
@@ -1019,26 +1015,6 @@ contains
             error stop 2
         endif
         if( cfg%refine /= 'none' .and. cfg%name == 'match' ) cfg%ws%nwork = WORKFLOW_MATCH_REFINE_NWORK
-        ! cell=: the form of the cell's refinement under match's map path (control by default), the origin's on the
-        ! host's fill (mode=cpu)
-        cfg%cell = CELL_FORMS%control
-        if( .not. arg_given('cell') ) return
-        select case( arg_str('cell', '') )
-            case( 'control' )
-                cfg%cell = CELL_FORMS%control
-            case( 'origin' )
-                cfg%cell = CELL_FORMS%origin
-            case default
-                why = 'cell= is control or origin'
-        end select
-        if( len(why) == 0 .and. (cfg%name /= 'match' .or. cfg%refine /= 'map') ) why = 'cell= is a key of match '// &
-            &'under refine=map'
-        if( len(why) == 0 .and. cfg%cell /= CELL_FORMS%control .and. cfg%l_gpu ) why = 'cell='//arg_str('cell', '')// &
-            &' runs on the host''s fill (mode=cpu)'
-        if( len(why) > 0 )then
-            write(*,'(a)') 'bench_workflow: refused: '//why
-            error stop 2
-        endif
     end subroutine read_refine
 
     ! whether the workflow's host route transforms a padded cube (its owner takes the planner's choice)

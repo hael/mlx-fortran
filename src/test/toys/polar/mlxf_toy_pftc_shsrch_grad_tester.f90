@@ -23,7 +23,7 @@ use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_C
                                       polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, SHSRCH_MAX_EVALS, &
                                       JUDGED_NSEEDS, JUDGED_NSEARCH, JUDGED_DENSE, JUDGED_NEIGH, JUDGED_LOGP_TOL, &
                                       JUDGED_BARS, JUDGED_NFORMS, CELL_FORMS, CELL_FORM_NAMES, judged_search, &
-                                      judged_measures, judged_profile, cell_inputs, cell_outputs
+                                      judged_measures, judged_profile
 use mlxf_toy_lm_solver,         only: lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_cartft_calc,       only: cartft_calc
@@ -1028,8 +1028,8 @@ contains
     end subroutine test_cell
 
     ! the forms of the cell's refinement on seed's small shift fixture, from a cell near the odd particle's planted
-    ! shift: refine_cell without a form is minimize_in_cell bit for bit; the origin read from the row (its scan's best)
-    ! gives the same answer with one scan fewer, and a row's best above every score leaves the cell unrefined
+    ! shift: minimize_in_cell with origin_corr at its scan's best (SIMPLE's form, the row's best) gives the scan's
+    ! answer bit for bit with one scan fewer, and a row's best above every score leaves the cell unrefined
     subroutine test_cell_forms( seed )
         integer, intent(in) :: seed
         type(oracle_polar_cont)          :: prob
@@ -1038,14 +1038,12 @@ contains
         type(cartft_calc),       target  :: cftc
         type(polarft_cont_calc), target  :: cont
         type(pftc_shsrch_grad)           :: obj
-        type(cell_inputs)                :: ci
-        type(cell_outputs)               :: co
         real(real32),        allocatable :: vals(:)
-        real(real32)                     :: lims(2, 2), cxy(3), cell(2)
+        real(real32)                     :: lims(2, 2), cxy(3), cxy_f(3), cell(2)
         real(real64)                     :: s0(2), u0(2), secs(3)
         integer(int64)                   :: scans(2), scans_f(2)
-        integer                          :: i, j, irot, irot0
-        logical                          :: refined
+        integer                          :: i, j, irot, irot0, irot_f
+        logical                          :: refined, refined_f
         character(len=16)                :: label
         write(label,'(a,i0)') 'seed ', seed
         write(*,'(a)') 'test_cell_forms '//trim(label)
@@ -1064,28 +1062,24 @@ contains
         lims(:, 2) =  real(POLAR_CONT_TRS, real32)
         call obj%new_alternating(pftc, lims, maxits=POLAR_CONT_MAXITS)
         allocate(vals(2 * fx%pftsz))
-        ! the control, and refine_cell without a form
+        ! the control: minimize_in_cell scanning the origin
         call obj%set_indices(fx%iref(i), i)
         call obj%reset_profile()
         irot = irot0
         call obj%minimize_in_cell(irot, cell, CELL_STEP, cxy, refined)
         call obj%get_scan_profile(scans, secs)
-        ci = cell_inputs(irot=irot0, xy_cell=cell, step=CELL_STEP)
-        call obj%refine_cell(ci, co)
-        call assert_true(co%irot == irot .and. all(bits_equal(co%cxy, cxy)) .and. (co%l_cont_refined .eqv. refined), &
-            &'forms '//trim(label)//': refine_cell without a form is minimize_in_cell bit for bit')
         ! the origin from the row: its best in place of its scan
         call pftc%gen_objfun_vals(fx%iref(i), i, [0._real32, 0._real32], vals)
-        ci%origin_best = maxval(vals)
         call obj%reset_profile()
-        call obj%refine_cell(ci, co)
+        irot_f = irot0
+        call obj%minimize_in_cell(irot_f, cell, CELL_STEP, cxy_f, refined_f, origin_corr=maxval(vals))
         call obj%get_scan_profile(scans_f, secs)
-        call assert_true(co%irot == irot .and. all(bits_equal(co%cxy, cxy)) .and. (co%l_cont_refined .eqv. refined) &
+        call assert_true(irot_f == irot .and. all(bits_equal(cxy_f, cxy)) .and. (refined_f .eqv. refined) &
             &.and. scans_f(1) == scans(1) - 1_int64, 'forms '//trim(label)//': the origin read from the row gives '// &
             &'the control''s answer with one scan fewer')
-        ci%origin_best = 2._real32
-        call obj%refine_cell(ci, co)
-        call assert_true(.not. co%l_cont_refined, 'forms '//trim(label)//': a row''s best above every score leaves '// &
+        irot_f = irot0
+        call obj%minimize_in_cell(irot_f, cell, CELL_STEP, cxy_f, refined_f, origin_corr=2._real32)
+        call assert_true(.not. refined_f, 'forms '//trim(label)//': a row''s best above every score leaves '// &
             &'the cell unrefined')
         call obj%kill()
         call cont%kill()

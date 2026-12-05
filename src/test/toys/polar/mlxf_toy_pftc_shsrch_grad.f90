@@ -10,7 +10,7 @@ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_
 !$ use omp_lib,                 only: omp_get_thread_num
 use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
                                       POLAR_CONT_PGTOL, SHSRCH_MAX_EVALS, lm_options, polar_cont_solve_batch, &
-                                      polar_cont_round, cell_inputs, cell_outputs
+                                      polar_cont_round, cell_inputs
 use mlxf_toy_lm_solver,         only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
@@ -100,7 +100,6 @@ type :: pftc_shsrch_grad
     procedure          :: minimize_joint_batch
     procedure          :: get_solve_counts
     procedure          :: get_scan_profile
-    procedure          :: refine_cell
     procedure          :: reset_profile
     procedure          :: message
     procedure          :: kill
@@ -580,14 +579,17 @@ contains
     ! the refinement from a coarse map's cell xy_cell (the reference's axes at irot, the map's step): the alternating
     ! search from the cell in a box of one step about it within the limits, the prior centred at the stored shift; a
     ! result outside the disk (disk_radius positive) or none falls back to the cell at its best rotation. cxy is the
-    ! score and the shift in the particle's axes; l_cont_refined says it beat the stored shift's best rotation
-    subroutine minimize_in_cell( self, irot, xy_cell, step, cxy, l_cont_refined, disk_radius )
+    ! score and the shift in the particle's axes; l_cont_refined says it beat the stored shift's best rotation, which
+    ! origin_corr gives when present (the dense row's best at the stored shift, from the block's kernel) in place of
+    ! the scan at the origin; the prior is centred at the stored shift, so its factor there is one
+    subroutine minimize_in_cell( self, irot, xy_cell, step, cxy, l_cont_refined, disk_radius, origin_corr )
         class(pftc_shsrch_grad), intent(inout) :: self
         integer,                 intent(inout) :: irot
         real(real32),            intent(in)    :: xy_cell(2), step
         real(real32),            intent(out)   :: cxy(3)
         logical,                 intent(out)   :: l_cont_refined
         real(real32), optional,  intent(in)    :: disk_radius
+        real(real32), optional,  intent(in)    :: origin_corr
         type(cell_inputs)         :: ci
         real(real32), allocatable :: corrs(:)
         cxy            = ieee_value(1._real32, ieee_quiet_nan)
@@ -600,9 +602,13 @@ contains
         if( present(disk_radius) ) ci%disk = disk_radius
         call cell_solve(self, ci, irot, cxy)
         ! the stored shift at its best rotation, the prior's centre
-        allocate(corrs(self%nrots))
-        call self%objfun_vals([0._real32, 0._real32], corrs)
-        l_cont_refined = cxy(1) > maxval(corrs)
+        if( present(origin_corr) )then
+            l_cont_refined = cxy(1) > origin_corr
+        else
+            allocate(corrs(self%nrots))
+            call self%objfun_vals([0._real32, 0._real32], corrs)
+            l_cont_refined = cxy(1) > maxval(corrs)
+        endif
     end subroutine minimize_in_cell
 
     ! whether the cell's refinement can run: a shift search object on the host route (else refused, message)
@@ -651,28 +657,6 @@ contains
             cxy(2:3) = shift_ref2ptcl(ci%xy_cell, self%get_rot(irot))
         endif
     end subroutine cell_solve
-
-    ! the cell's refinement under a form: cell_solve, then the stored shift's best read from the row (ci%origin_best,
-    ! the origin from the row) in place of its scan; co answers
-    subroutine refine_cell( self, ci, co )
-        class(pftc_shsrch_grad), intent(inout) :: self
-        type(cell_inputs),       intent(in)    :: ci
-        type(cell_outputs),      intent(out)   :: co
-        real(real32), allocatable :: corrs(:)
-        integer                   :: irot
-        co     = cell_outputs()
-        co%cxy = ieee_value(1._real32, ieee_quiet_nan)
-        if( .not. cell_ready(self) ) return
-        call cell_solve(self, ci, irot, co%cxy)
-        co%irot = irot
-        if( ci%origin_best >= 0._real32 )then
-            co%l_cont_refined = co%cxy(1) > ci%origin_best
-        else
-            allocate(corrs(self%nrots))
-            call self%objfun_vals([0._real32, 0._real32], corrs)
-            co%l_cont_refined = co%cxy(1) > maxval(corrs)
-        endif
-    end subroutine refine_cell
 
     ! the set-up of a joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the start,
     ! the box (the rotation two cells either side of the seed, or at the seed where the angular domain is collapsed),

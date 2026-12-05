@@ -16,8 +16,8 @@ use mlxf_test_defs,              only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_F
                                        WORKFLOW_MATCH_SEED, WORKFLOW_MATCH_POOL, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, &
                                        WORKFLOW_MATCH2D_BT, WORKFLOW_REF_MATCH, WORKFLOW_MATCH_PROJS_NS, &
                                        WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, &
-                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, CELL_FORM_NAMES, &
-                                       polar_table_entries, polar_row_check
+                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, polar_table_entries, &
+                                       polar_row_check
 use mlxf_toy_polarft_calc,       only: keyed_variate
 use mlxf_toy_polarft_workspace,  only: pair_kernel_builds
 use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature
@@ -133,9 +133,6 @@ contains
         if( note(self%tab%message()) ) return
         if( self%refine /= 'none' )then
             call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
-            if( note(self%tab%message()) ) return
-            self%cell = cfg%cell
-            call self%tab%set_cell_form(cfg%cell)
             if( note(self%tab%message()) ) return
             call self%tab%set_map_path(self%shsig, self%psrch, host_maps=self%refine == 'map', deferred=.true.)
             if( note(self%tab%message()) ) return
@@ -510,7 +507,6 @@ contains
             &WORKFLOW_MATCH_TRS, real64))//' px, shift_sigma '//es_m(real(WORKFLOW_MATCH_SHIFT_SIGMA, real64))// &
             &' A, smpd '//es_m(real(WORKFLOW_MATCH_SMPD, real64))//' A, prior width '//es_m(real(WORKFLOW_MATCH_SHSIG, &
             &real64))//' px (the window), prob_beta '//es_m(self%params%prob_beta))
-        call rec%add('cell form', trim(CELL_FORM_NAMES(self%cell)))
         call rec%add('maps a particle', es_m(real(self%nmaps, real64) / np))
         call rec%add('searches a particle', es_m(real(self%nsrch, real64) / np))
         call rec%add('refined entries a particle', es_m(real(self%nrefined, real64) / np))

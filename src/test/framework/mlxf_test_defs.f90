@@ -156,8 +156,8 @@ type :: prob_screen
     integer,      allocatable :: best(:)
 end type prob_screen
 
-! the forms of a cell's refinement (the workflow's cell=): the control (SIMPLE's minimize_in_cell), and the
-! origin's best read from the dense row in place of its scan (F0)
+! the forms of a cell's refinement the judged set compares: the control (minimize_in_cell scanning the origin, SIMPLE
+! before a8b82df33), and the origin's best read from the dense row in place of the scan (F0, SIMPLE's since)
 type :: cell_form_codes
     integer :: control = 1
     integer :: origin  = 2
@@ -167,22 +167,13 @@ type(cell_form_codes), parameter :: CELL_FORMS         = cell_form_codes()
 character(len=*),      parameter :: CELL_FORM_NAMES(2) = [character(len=7) :: 'control', 'origin']
 
 ! a cell's refinement asked of the search object: the cell (rotation, shift in the reference's axes at it, the
-! map's step, the disk's radius or 0) and the origin's best score when the row gives it (below zero: the origin is
-! scanned)
+! map's step, the disk's radius or 0)
 type :: cell_inputs
     integer      :: irot        = 0
     real(real32) :: xy_cell(2)  = 0._real32
     real(real32) :: step        = 0._real32
     real(real32) :: disk        = 0._real32
-    real(real32) :: origin_best = -1._real32
 end type cell_inputs
-
-! a cell's refinement's answer: the rotation, the score and the shift (the particle's axes), and l_cont_refined
-type :: cell_outputs
-    integer      :: irot           = 0
-    real(real32) :: cxy(3)         = 0._real32
-    logical      :: l_cont_refined = .false.
-end type cell_outputs
 
 ! the references, and the particles, the toy calculator's setters stage before it memoizes them: a staging
 ! array of every section, once released, would stay in the process's footprint
