@@ -64,6 +64,14 @@ seeds and are frozen before the alternative is built; a deliberately wrong form
 must fail them. An alternative that fails is removed, and so is a device form
 below 1.30 times its host form in the workflow.
 
+An alternative that passes is applied to SIMPLE's CPU path: an optimization
+found while optimizing mlx-fortran goes to SIMPLE, not only to the toy. It is
+built in SIMPLE's routines and judged there by SIMPLE's tests and an A/B of the
+workflow it changes; SIMPLE's read on real data is the verdict, since the toy's
+judged set is synthetic. Once SIMPLE carries it, the toy's procedures move from
+`addition` to their SIMPLE counterparts in the mirror ledger at SIMPLE's new
+commit.
+
 ## 4. The mirror ledger and its check
 
 Record each public type, type-bound procedure, and public module procedure in

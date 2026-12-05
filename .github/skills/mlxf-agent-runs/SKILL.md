@@ -55,7 +55,8 @@ In the turn that the wake-up starts, in this order:
 3. Read the diff for what the plan reserves for the maintainer (the API read at a hold, a default) and list it.
 4. Apply the diff to the checkout with `git apply`, unless a launch from the checkout is still pending (see 5).
 5. Report: what was built and run here, the results, the new (untracked) files by name, and the commit command.
-6. Start what the result unblocked.
+6. Start what the result unblocked. An optimization the report keeps "For SIMPLE" is applied to SIMPLE's CPU
+   path (`doc/policies/toy_example_policy.md`, section 3): that is next work, in a SIMPLE session, not a question.
 
 A run that STOPPED: read the stop report; what the plan delegates is ruled in `runs/<run>/rulings.md` and the run
 resumed (`arun resume`); only what the plan reserves goes to the maintainer.
@@ -87,6 +88,10 @@ reasonable orders of work, a finding that can be recorded and returned to, "shal
   maintainer's production machine: its first use in a batch is asked for in the sitting of section 1.
 - **The fence reads the plan's `### File table`.** Check it per phase before launch (arun's README, "Starting a
   run", step 3).
+- **A phase that may remove what it builds** (a candidate judged and removed, a device form below 1.30) saves
+  the phase-start text of every file it touches before its first edit (`scratch/keep/phase_start/<phase>/`) and
+  restores from it. Rebuilding that text from the session's edits and checking it against the driver's hashes
+  (Phases 22 and 23 of `mlxf_fill_bc`) costs time and can miss an edit.
 - **The mirror** (`runs/<run>/live/`) answers "how is the run doing" without ssh; it is not a wake-up.
 
 ## 6. The end of every turn in a batch

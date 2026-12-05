@@ -94,6 +94,9 @@ admission rules; `doc/architecture_principles.md`, section 7).
 
 ## Before handing over
 
+- In a hand-configured build tree the freshly built executable is `<tree>/test/mlxf_test_exec`;
+  `<tree>/bin/mlxf_test_exec` is the installed copy and stays stale until `cmake --install <tree>`.
+  Run the one under `test/`, or install first.
 - After the final test edit, follow [the skill's formatting steps](../SKILL.md#layout-checked-not-argued)
   for every touched tester and registry file, including new/untracked files. Format first, then run
   `scripts/check_tree.sh`; its read-only tree check covers both formatters. Build and run the fast gate
