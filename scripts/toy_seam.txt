@@ -38,6 +38,7 @@ mlxf_toy_polarft_grad_mlx glue
 mlxf_toy_polarft_memo host
 mlxf_toy_polarft_memo_mlx glue
 mlxf_toy_polarft_shiftmap host
+mlxf_toy_polarft_shiftmap_host host
 mlxf_toy_polarft_shiftmap_mlx glue
 mlxf_toy_polarft_workspace device
 mlxf_toy_polarft_workspace_lifecycle device

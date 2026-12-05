@@ -3,6 +3,7 @@
 #
 #   scripts/run_workflow.sh <workflow|all> [nparts=3] [nthr=10] [size=bench|small] [passes=9] [mode=both|cpu|gpu]
 #                           [out=<dir>] [one_nthr=<threads>] [exec=<mlxf_test_exec>] [plan=measure|estimate]
+#                           [refine=none|map|map_device] [cell=control|origin]
 #
 # pcg, reproject, pose and hybrid transform a padded cube on the CPU route: plan= is how FFTW plans it, by
 # measurement (the default here, as production plans) or by the estimate (the benchmark's own default, to repeat an
@@ -14,6 +15,10 @@
 # [phase=chain|parts]: the chain runs as one process with all the threads, as pcg does; phase=parts runs the parts'
 # phase, nparts processes of nthr threads each with its share of the particles through one iteration's reference
 # preparation, matching, pose and insertion, no PCG.
+#
+# match (size=bench) and hybrid take [refine=none|map|map_device]: SIMPLE's map path after the dense table's rows,
+# its maps on the host route (map) or on the device (map_device, match's GPU mode only); none, the default, runs none
+# of it and names nothing.
 #
 # match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
 # or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
@@ -62,7 +67,7 @@ WHAT=$1; shift
 . "$ROOT/scripts/mlxf_former_settings.sh"
 mlxf_former_settings run_workflow MLXF_TEST_EXEC 'the argument exec=<mlxf_test_exec>' || exit 2
 NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""; FORM=""; KEEP=""; PLAN=""
-PCG_ITERS=""; INSERT=""; PHASE=""
+PCG_ITERS=""; INSERT=""; PHASE=""; REFINE=""; CELL=""
 EXEC="$ROOT/build/bin/mlxf_test_exec"
 for kv in "$@"; do
     case "$kv" in
@@ -85,6 +90,10 @@ for kv in "$@"; do
                 *) refuse "insert= is cpu" ;;
             esac ;;
         phase=*) PHASE=${kv#*=}; case "$PHASE" in chain|parts) ;; *) refuse "phase= is chain or parts" ;; esac ;;
+        refine=*) REFINE=${kv#*=}
+            case "$REFINE" in none|map|map_device) ;; *) refuse "refine= is none, map or map_device" ;; esac ;;
+        cell=*) CELL=${kv#*=}
+            case "$CELL" in control|origin) ;; *) refuse "cell= is control or origin" ;; esac ;;
         *) echo "run_workflow: unknown argument $kv" >&2; usage ;;
     esac
 done
@@ -100,6 +109,20 @@ if [ -n "$PCG_ITERS$INSERT$PHASE" ] && [ "$WHAT" != hybrid ]; then
     refuse "pcg_iters=, insert= and phase= are keys of the workflow hybrid"
 fi
 [ "$MODE" != hybrid ] || [ "$WHAT" = hybrid ] || refuse "mode=hybrid is a mode of the workflow hybrid"
+# the map path (the benchmark refuses the same combinations); none is the default and names nothing
+[ "$REFINE" != none ] || REFINE=""
+if [ -n "$REFINE" ]; then
+    case "$WHAT" in match|hybrid) ;; *) refuse "refine= is a key of the workflows match and hybrid" ;; esac
+    [ "$WHAT" != match ] || [ "$SIZE" = bench ] || refuse "refine=$REFINE of match runs at size=bench"
+    [ "$REFINE" != map_device ] || [ "$WHAT" = match ] || refuse "refine=map_device: the chain's maps run on the host (refine=map)"
+    [ "$REFINE" != map_device ] || [ "$MODE" = gpu ] || refuse "refine=map_device reads the maps on the device: mode=gpu"
+fi
+# the cell's form under match's map path (control by default, which names nothing)
+[ "$CELL" != control ] || CELL=""
+if [ -n "$CELL" ]; then
+    [ "$WHAT" = match ] && [ "$REFINE" = map ] || refuse "cell= is a key of match under refine=map"
+    [ "$MODE" = cpu ] || refuse "cell=$CELL runs on the host's fill and maps: mode=cpu"
+fi
 # match's form of a row and the percent of the bank it keeps (the benchmark refuses the same combinations)
 if [ -n "$FORM$KEEP" ]; then
     case "$WHAT" in
@@ -217,6 +240,8 @@ for wf in $WORKFLOWS; do
     PTAG=""; PKEYS=()
     case " $PLANS_CUBES " in *" $wf "*) PTAG="_${PLAN:-measure}"; PKEYS=("plan=${PLAN:-measure}") ;; esac
     PTAG="$PTAG$HTAG"; PKEYS+=(${HKEYS[@]+"${HKEYS[@]}"})
+    [ -z "$REFINE" ] || { PTAG="${PTAG}_refine$REFINE"; PKEYS+=("refine=$REFINE"); }
+    [ -z "$CELL" ] || { PTAG="${PTAG}_cell$CELL"; PKEYS+=("cell=$CELL"); }
     base="${wf}_${SIZE}${FTAG}${PTAG}_${NP}x${NT}"
     case "$MODE" in both) MODES="cpu gpu" ;; *) MODES=$MODE ;; esac
     # the chain's mode with the GPU is named hybrid

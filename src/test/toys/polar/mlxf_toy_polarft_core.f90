@@ -155,6 +155,7 @@ contains
         self%refuse_kernels = .false.
         self%route         = POLARFT_REF_ROUTES%host
         self%l_rows        = .false.
+        self%l_mins        = .false.
         self%l_profile     = .false.
         self%slot_ieo      = 0
         self%msg           = ''
@@ -314,6 +315,11 @@ contains
         class(polarft_calc), intent(in) :: self
         get_nrefs = self%nrefs
     end function get_nrefs
+
+    pure module integer function get_nthr( self )
+        class(polarft_calc), intent(in) :: self
+        get_nthr = self%nthr
+    end function get_nthr
 
     pure module integer function get_pftsz( self )
         class(polarft_calc), intent(in) :: self

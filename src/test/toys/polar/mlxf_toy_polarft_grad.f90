@@ -348,6 +348,57 @@ contains
         end associate
     end subroutine gen_raw_euclid_grad_at_angle
 
+    module subroutine shifted_ref_bins( self, iref, iptcl, shift, ct )
+        class(polarft_calc), intent(inout) :: self
+        integer,             intent(in)    :: iref, iptcl
+        real(real32),        intent(in)    :: shift(2)
+        complex(real32),     intent(out)   :: ct(:)
+        real(real32) :: wk
+        integer      :: ithr, i, ieo, ih, k, k0, kk, p, st
+        ct   = cmplx(ieee_value(1._real32, ieee_quiet_nan), 0._real32, real32)
+        ithr = 1
+        !$ ithr = omp_get_thread_num() + 1
+        if( .not. self%l_rings .or. .not. allocated(self%gwork) ) return
+        if( ithr > size(self%gwork) ) return
+        i = ptcl_slot(self, iptcl)
+        if( i < 1 .or. iref < 1 .or. iref > self%nrefs ) return
+        ieo = merge(REF_EVEN, REF_ODD, self%iseven(i))
+        ih  = merge(1, 2, self%iseven(i))
+        k0  = self%kfromto(1)
+        associate( w => self%gwork(ithr), np => self%pftsz, nr => self%nrots, nk => self%nk )
+            ! FT(S.REF): the shifted ring extended to the full ring, transformed shell by shell
+            call gen_shmat4aln(self, ithr, shift)
+            do k = self%kfromto(1), self%kfromto(2)
+                kk = k - k0 + 1
+                w%cmat(1:np, kk)    = w%shmat(:, k) * self%refs_rings(:, k, iref, ieo)
+                w%cmat(np+1:nr, kk) = conjg(w%cmat(1:np, kk))
+            end do
+            call self%gplans(GRAD_C2C1)%fwd_c2c(self%gwork(ithr)%cmat, st)
+            if( st /= 0 ) return
+            if( self%cc_objfun == OBJFUN_EUCLID )then
+                ! sum_k w_k (FT(CTF2) x FT(REF2) - 2 FT(X.CTF) x FT(S.REF)*): the power from the memos, then the
+                ! cross term shell by shell
+                call ref_power_sums(self, iref, ieo, i, ct)
+                do k = self%kfromto(1), self%kfromto(2)
+                    kk = k - k0 + 1
+                    wk = self%sigma2_wk(k, ih)
+                    do p = 1, np + 1
+                        ct(p) = ct(p) - wk * (2._real32 * (self%ft_ptcl_ctf(p, k, i) * conjg(w%cmat(p, kk))))
+                    end do
+                end do
+            else
+                ! the correlation's cross term sum_k FT(X.CTF) x FT(S.REF)*, in shell order
+                ct(1:np+1) = cmplx(0._real32, 0._real32, real32)
+                do k = self%kfromto(1), self%kfromto(2)
+                    kk = k - k0 + 1
+                    do p = 1, np + 1
+                        ct(p) = ct(p) + self%ft_ptcl_ctf(p, k, i) * conjg(w%cmat(p, kk))
+                    end do
+                end do
+            endif
+        end associate
+    end subroutine shifted_ref_bins
+
     module subroutine load_ref_joint_curv_8( self, iref, iptcl )
         class(polarft_calc), target, intent(inout) :: self
         integer,             intent(in)            :: iref, iptcl

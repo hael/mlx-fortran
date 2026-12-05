@@ -26,6 +26,22 @@ how a row is filled (`dense`, `prefix`, `pairs`, `greedy`, `shc`; `keep=` the sh
 scripts/run_workflow.sh match nparts=3 nthr=10 size=88h200 form=pairs keep=10
 ```
 
+`match` at `size=bench` and the chain `hybrid` take `refine=`:
+- `none`, the default, fills the table alone;
+- `map` goes on to SIMPLE's shift refinement (the pool of shift maps, the searches in their cells, the refined
+  entries) on 480 particles, with the maps and searches on the host in both modes;
+- `map_device` (`match`, `mode=gpu` only) makes the maps on the GPU; it needs far more memory, and only one process
+  of ten threads fits this machine.
+
+Under `refine=map`, `match` takes `cell=control|origin`: `origin` reads the origin's best from the row in place of a
+scan and runs on the CPU route only, so give `mode=cpu`. The keys appear in the runs' names (`_refinemap`,
+`_cellorigin`) and in the table.
+
+```bash
+scripts/run_workflow.sh match nparts=3 nthr=10 size=bench refine=map
+scripts/run_workflow.sh match nparts=3 nthr=10 size=bench refine=map cell=origin mode=cpu
+```
+
 `scripts/polar_kernel_session.sh` gathers, from one command after `./compile_clean.sh`, what decides and tunes the
 two GPU kernels of the polar continuous solve on another machine: the gate's transcript, the solve's bench on one
 process, the two kernels' verdict (graph form over fused form at both settings), the shift, joint and view workflows'

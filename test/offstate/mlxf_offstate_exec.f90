@@ -4,7 +4,7 @@
 ! that a team of four fills the same bytes, writes the neighbourhood tables (the cone and the state fill) of the
 ! same fixture on the host route, asks each toy class for the MLX backend: every one must refuse with "built
 ! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's calculator
-! for a shift map, which it refuses. The Cartesian calculator refuses both backends, its optimizer reports the
+! for a shift map, which it refuses for want of FFTW. The Cartesian calculator refuses both backends, its optimizer reports the
 ! refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The classic
 ! strategies run on the host route for both objectives and every reduction, write their lines, find a team's bytes,
 ! and the MLX backend's batch reports its calculator's refusal. The host transform's stub refuses a plan, the polar
@@ -139,11 +139,12 @@ call check(index(nt%msg, 'built without MLX') > 0, 'eul_prob_tab_neigh reports t
 call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.true.), 2, [1, 2], [1, 2])
 call check(index(pftc%message(), 'built without MLX') > 0, 'polarft_calc refuses the MLX backend: '//pftc%message())
 call pftc%kill()
-! the host backend has no shift maps: a calculator on it refuses them
-call pftc%new(parameters(pftsz=PH_PFTSZ, l_mlx=.false.), 2, [1, 2], [1, 2])
+! the host backend's shift maps transform with FFTW: a calculator with a box and weights refuses them for want of it
+call pftc%new(parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.false.), 2, [1, 2], [1, 2])
+call pftc%set_sigma2_weights(spread(spread(1._real64, 1, 2), 2, 2))
 call pftc%new_shiftmap(1, [0._real64, 1._real64], 8, 2)
-call check(index(pftc%message(), 'shift maps run on the MLX backend only') > 0, &
-    &'polarft_calc on the host backend refuses a shift map: '//pftc%message())
+call check(index(pftc%message(), 'built without FFTW') > 0, &
+    &'polarft_calc on the host backend refuses a shift map for want of FFTW alone: '//pftc%message())
 call pftc%kill()
 call vol%new([4, 4, 4], 1._real32)
 call check(index(vol%message(), 'built without MLX') > 0, 'projector refuses the MLX backend: '//vol%message())

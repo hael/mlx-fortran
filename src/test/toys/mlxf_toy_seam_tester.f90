@@ -367,12 +367,17 @@ contains
         call pftc%set_ref_route(POLARFT_REF_ROUTES%device)
         call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': the device route is refused '// &
             &'on the host backend')
+        ! the host route's shift maps are host code: made (on unit shell weights) with no device object, no modes'
+        ! shifts before a mode
+        call pftc%set_sigma2_weights(spread(spread(1._real64, 1, C_NK), 2, 2))
         call pftc%new_shiftmap(1, [0._real64, 1._real64], 8, C_NK)
-        call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': a shift map is refused on '// &
-            &'the host backend')
+        call assert_int(0, len(pftc%message()), device_name(dev)//': a shift map is made on the host backend: '// &
+            &pftc%message())
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': the host backend''s shift map makes no device '// &
+            &'object')
         call pftc%shiftmap_shifts(xy)
-        call assert_true(index(pftc%message(), 'MLX backend') > 0 .and. .not. allocated(xy), device_name(dev)// &
-            &': the modes'' shifts are refused on the host backend')
+        call assert_true(len(pftc%message()) == 0 .and. .not. allocated(xy), device_name(dev)// &
+            &': the host backend has no modes'' shifts before a mode')
         temps = 1._real32
         call pftc%submit_block(1, 1, [1], temps)
         call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': a block in flight is '// &
@@ -389,7 +394,7 @@ contains
     ! objective in turn, collection and kill; a calculator made again under the other objective; a block killed in
     ! flight; then the refusals: no peaks, the hill climb without its ranks, a reference list, the posterior draw
     ! under the correlation, the device's reductions on the host backend, the correlation on tiles made for the
-    ! Euclidean objective, a shifted score
+    ! Euclidean objective, a shifted score without the continuous evaluators
     subroutine test_classic( dev )
         integer, intent(in) :: dev
         integer,          parameter   :: NCLASSIC = 100
@@ -458,8 +463,8 @@ contains
         call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': the device''s reductions are '// &
             &'refused on the host backend: '//pftc%message())
         call pftc%gen_objfun_vals(1, 1, [0._real32, 1._real32], vals)
-        call assert_true(index(pftc%message(), 'zero shift only') > 0, device_name(dev)//': a shifted score is '// &
-            &'refused: '//pftc%message())
+        call assert_true(index(pftc%message(), 'needs the continuous evaluators') > 0, device_name(dev)//': a '// &
+            &'shifted score without the continuous evaluators is refused: '//pftc%message())
         call pftc%kill()
         ! the correlation's block on tiles made for the Euclidean objective, at the workspace
         allocate(memo(2 * C_NK, PH_PFTSZ + 1, 4), terms(2 * C_NK, PH_PFTSZ + 1, 2))

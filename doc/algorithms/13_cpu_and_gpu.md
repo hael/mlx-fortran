@@ -18,7 +18,9 @@ Each workflow is a toy's calls in SIMPLE's order, with SIMPLE's split of the wor
   measured.
 - **`match`** fills the dense table of a part's share of 6,000 particles against 2,500 references per half
   ([page 6](06_polar_matching.md)): the particles set and memoized, the table filled (every pair's posterior draw
-  over 364 in-plane rotations, shells 2 to 62), and each particle's best pair taken.
+  over 364 in-plane rotations, shells 2 to 62), and each particle's best pair taken. With `refine=map` it then runs
+  SIMPLE's shift refinement of the table ([page 6](06_polar_matching.md), "Refining the shifts in the table") on
+  480 particles: each particle's pool of shift maps, the searches in their cells, and the refined entries.
 - **`reproject`** prepares one state's references from its volume ([page 7](07_projection_and_insertion.md)): both
   halves padded and transformed, expanded, 2,500 central sections each sampled on the polar grid (182 angles,
   shells 2 to 62), and the references memoized in the polar calculator. Every process does all of it, as every
@@ -43,11 +45,14 @@ SIMPLE transforms:
 - the pose refinement evaluates one particle at one pose over the half plane of its band (the gather with its
   derivatives in single precision, the sums in double), one particle per thread, each solve carried to its end;
 - the reconstruction applies its operator with FFTW's threaded 3D transforms of the padded cube and sums its inner
-  products in double.
+  products in double;
+- under `refine=map`, the table's shift maps are SIMPLE's construction, mode and width under the team, with FFTW's
+  batched two-dimensional transform, and its searches are the toy's search object, one search per thread.
 
 A CPU route makes no MLX array (its record would be refused). The **GPU route** is the toys' kept forms: for the
 insertion, while it was here, the deterministic pull, which gave the CPU route's bits; the fused tail for the
-table; the fused gather with the sections handed to the calculator on the device; the fused pose kernel with the
+table (under `refine=map` the GPU fills the rows and the host makes the maps and the searches, as on the CPU route;
+`refine=map_device` builds the maps on the GPU too); the fused gather with the sections handed to the calculator on the device; the fused pose kernel with the
 solves of a batch in step; the reconstruction's operator as MLX operations. Before anything was timed, each CPU
 route was held to its toy's double-precision reference at the bound already frozen for the GPU route, and the two
 routes' outputs were compared with each other at the small sizes: the same bits for the insertion, and within the
@@ -199,6 +204,24 @@ At box 88 with six processes the two runs of each mode differed by a factor of t
 route, 0.12 and 0.34 s with the GPU); the medians are shown. One process of ten threads fills the box-128 table 9.2
 times faster than one thread, a sound baseline.
 
+`match` with the shift refinement (`refine=map`, box 160, 2,500 references per half, three processes of ten
+threads, 480 particles). Every particle gets 1,466 maps (its pool, above the floor of 238) and 119 searches. Seconds
+per pass, the stages the slowest process's:
+
+| Where the maps and searches run | Pass | Filling the table | The screen of maps | The searches |
+| --- | --- | --- | --- | --- |
+| CPU route | 25.19 and 25.51 | 0.589 | 13.7 to 14.0 | 10.9 to 11.0 |
+| with the GPU filling the rows, the maps and searches on the host | 24.75 | 0.053 | 13.7 to 14.0 | 10.9 |
+| with the GPU filling the rows and making the maps (one process of ten threads) | 274.8, against 58.0 and 58.5 | 0.77 | 246.5 | 27.5 |
+
+The GPU makes the pass 1.02 times faster. Its maps (`refine=map_device`) make it 4.7 times slower: each particle's
+pool has its own size, so nearly every particle compiles and caches new map graphs. One process held 85 GB, and
+three would not fit the machine's memory. With the origin's best read from the row (`cell=origin`, CPU route) a
+search makes 43.07 scans in place of 44.07. The same reduction on the GPU's rows made the pass 1.018 times faster,
+so it is not kept. On these synthetic particles (random rings, shifts planted in the window) a search makes 44
+scans, nearly all inside the solver; on noisy projections of a phantom it makes 4.8, near the 5.1 SIMPLE recorded on
+simulated particles.
+
 The polar continuous solves ([page 14](14_polar_continuous_solve.md)), three processes of ten threads, seconds per pass,
 CPU route / with the GPU (the graph form at its tile) / ratio, and with the GPU's fused form where there is one. Here
 the host route wins in every row but the view's at box 160: its thirty threads carry the solves faster than the one
@@ -230,6 +253,10 @@ threads make it 9.5 times faster than one, and it costs 12 to 14 thread-microsec
 15 (three times the recorded 5). The memoization scales only 3.4 times, on a stage of 1 % of the CPU pass. With the GPU the
 fill is still 86 % of the pass and the memoization, host work in both modes, 18 %: the next thing to gain from is
 the fill's share of the one GPU, which three processes divide.
+
+**The shift refinement does not gain from the GPU.** Once the table's shift maps and searches run, they are 97 % of
+the pass on the host. The GPU saves the half second of the rows (1.02 times). Its maps, as they are, cost more than
+the host's because they compile graphs per particle, not because of their arithmetic.
 
 **Pose refinement gains four and a half times, more with more processes.** The CPU route refines 6,200 particles a
 second on three processes of ten threads, the GPU 28,200 (5,100 and 26,100 before both solves took SIMPLE's stops at

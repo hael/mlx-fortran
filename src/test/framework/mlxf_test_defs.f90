@@ -117,6 +117,73 @@ type :: polar_map_results
     real(real32), allocatable :: maps(:,:,:,:,:)
 end type polar_map_results
 
+! the dense table's map path (simple_eul_prob_tab_utils), restated: the quantile of a particle's posterior at the
+! origin its screen pool holds (SCREEN_QUANTILE), and the score below which a distance is invalid (simple_defs: TINY)
+real(real32), parameter :: SCREEN_QUANTILE = 0.99_real32
+real(real32), parameter :: PROB_SCORE_TINY = 1.e-10_real32
+
+! SIMPLE's entry of the dense table (simple_eul_prob_tab_utils): a pair's distance and in-plane index
+type :: prob_dense_entry
+    real(real32) :: dist = 0._real32
+    integer      :: inpl = 0
+end type prob_dense_entry
+
+! SIMPLE's refined entry of the dense table: the particle (the table's local index), the reference, the shift of
+! its search (the particle's axes, pixels), the pose's loss for the insertion and the screen's width (below zero:
+! none)
+type :: prob_refined_entry
+    integer      :: i    = 0
+    integer      :: ri   = 0
+    real(real32) :: x    = 0._real32
+    real(real32) :: y    = 0._real32
+    real(real32) :: loss = 0._real32
+    real(real32) :: sdev = -1._real32
+end type prob_refined_entry
+
+! a particle's screen of the map path, as the toy hands it over: the disk or the window, the pool's size and its
+! references in the order of their distances at the origin, and per reference of the table (huge loss, -1 width
+! and rotation 0 outside the pool) the mode's loss, width (below zero where the running cutoff skipped it),
+! rotation and shift (the reference's axes, pixels); the references refined (nbest of them, lowest loss first)
+type :: prob_screen
+    logical                   :: l_disk = .false.
+    integer                   :: npool  = 0
+    integer                   :: nbest  = 0
+    integer,      allocatable :: pool(:)
+    real(real32), allocatable :: loss(:)
+    real(real32), allocatable :: sdev(:)
+    integer,      allocatable :: irot(:)
+    real(real32), allocatable :: xy(:,:)
+    integer,      allocatable :: best(:)
+end type prob_screen
+
+! the forms of a cell's refinement (the workflow's cell=): the control (SIMPLE's minimize_in_cell), and the
+! origin's best read from the dense row in place of its scan (F0)
+type :: cell_form_codes
+    integer :: control = 1
+    integer :: origin  = 2
+end type cell_form_codes
+
+type(cell_form_codes), parameter :: CELL_FORMS         = cell_form_codes()
+character(len=*),      parameter :: CELL_FORM_NAMES(2) = [character(len=7) :: 'control', 'origin']
+
+! a cell's refinement asked of the search object: the cell (rotation, shift in the reference's axes at it, the
+! map's step, the disk's radius or 0) and the origin's best score when the row gives it (below zero: the origin is
+! scanned)
+type :: cell_inputs
+    integer      :: irot        = 0
+    real(real32) :: xy_cell(2)  = 0._real32
+    real(real32) :: step        = 0._real32
+    real(real32) :: disk        = 0._real32
+    real(real32) :: origin_best = -1._real32
+end type cell_inputs
+
+! a cell's refinement's answer: the rotation, the score and the shift (the particle's axes), and l_cont_refined
+type :: cell_outputs
+    integer      :: irot           = 0
+    real(real32) :: cxy(3)         = 0._real32
+    logical      :: l_cont_refined = .false.
+end type cell_outputs
+
 ! the references, and the particles, the toy calculator's setters stage before it memoizes them: a staging
 ! array of every section, once released, would stay in the process's footprint
 integer, parameter :: POLARFT_STAGE_N = 64
@@ -1343,13 +1410,33 @@ type(workflow_size), parameter :: WORKFLOW_SIZES(30) = [&
 
 ! the match workflow's data: the seed of its references and weights (particle g's ring is seeded by this plus g),
 ! its distinct reference rings per half (references reuse them in turn), the CPU route's and the GPU's tile plan
-integer,      parameter :: WORKFLOW_MATCH_SEED = 2000
-integer,      parameter :: WORKFLOW_MATCH_POOL = 64
-integer,      parameter :: WORKFLOW_MATCH_BT   = 64
-integer,      parameter :: WORKFLOW_MATCH_RT   = 250
+integer,      parameter :: WORKFLOW_MATCH_SEED         = 2000
+integer,      parameter :: WORKFLOW_MATCH_POOL         = 64
+integer,      parameter :: WORKFLOW_MATCH_BT           = 64
+integer,      parameter :: WORKFLOW_MATCH_RT           = 250
 ! the reference cost of the dense table on the CPU route, in thread-seconds per pair at the bench case: three times
 ! the 5.0 thread-microseconds of SIMPLE's commit message (an M2 Ultra)
-real(real64), parameter :: WORKFLOW_REF_MATCH  = 1.5e-5_real64
+real(real64), parameter :: WORKFLOW_REF_MATCH          = 1.5e-5_real64
+! the match workflow's map path (refine=): SIMPLE's references refined a particle (projs_ns); the window's half-width
+! (pixels, SIMPLE's bench); the shift prior's width (SIMPLE's default, A) at the sampling that makes the disk's radius,
+! three widths over the sampling, the bench's 14.5161 pixels; each particle's prior width (pixels, under a third of
+! the window, so every particle searches the window); the particles in all, so that a host pass of three parts of
+! ten threads takes 10 to 30 s
+integer,      parameter :: WORKFLOW_MATCH_PROJS_NS     = 119
+real(real32), parameter :: WORKFLOW_MATCH_TRS          = 4.3548_real32
+real(real32), parameter :: WORKFLOW_MATCH_SHIFT_SIGMA  = 10._real32
+real(real32), parameter :: WORKFLOW_MATCH_SMPD         = real(30._real64 / 14.5161_real64, real32)
+real(real32), parameter :: WORKFLOW_MATCH_SHSIG        = 1._real32
+integer,      parameter :: WORKFLOW_MATCH_REFINE_NWORK = 480
+! the device's particle tile of a map batch under refine=map_device's profile, the calculator's default at which the
+! driver's screen runs
+integer,      parameter :: WORKFLOW_MATCH_MAP_TILE     = 16
+! bench_polar_table suite=scans: the references and particles of its small bank (the case's geometry; a scan's cost
+! does not depend on the bank), the shift of the shifted scans (pixels), and the scans of each kind a thread makes
+integer,      parameter :: SCANS_NREFS                 = 64
+integer,      parameter :: SCANS_NPTCLS                = 64
+real(real32), parameter :: SCANS_SHIFT(2)              = [1.5_real32, -0.7_real32]
+integer,      parameter :: SCANS_PER_THREAD            = 2000
 
 ! the reproject workflow's volumes: the seed of the blobs (half h's noise is seeded by this plus h)
 integer,      parameter :: WORKFLOW_REPROJECT_SEED = 3000
@@ -1373,6 +1460,8 @@ type(polar_cont_solve_kinds), parameter :: POLAR_CONT_SOLVES = polar_cont_solve_
 integer,      parameter :: POLAR_CONT_MAXITS = 60
 real(real64), parameter :: POLAR_CONT_FACTR  = 1.e7_real64
 real(real64), parameter :: POLAR_CONT_PGTOL  = 1.e-5_real64
+! the alternating shift search's cap of solve and scan rounds (simple_pftc_shsrch_grad: max_evals)
+integer,      parameter :: SHSRCH_MAX_EVALS  = 5
 integer,      parameter :: POLAR_CONT_NSPACE = 1000
 
 real(real64), parameter :: POLAR_CONT_TILT_BOUND = 2._real64 * sqrt(4._real64 * acos(-1._real64) / &
@@ -1498,6 +1587,110 @@ type :: oracle_polar_cont_outcome
     integer      :: nevals    = 0
     logical      :: converged = .false.
 end type oracle_polar_cont_outcome
+
+! the oracle of a search's cell (mlxf_oracle_polar_objfun): the cell's centre and the map's step (pixels, the
+! reference's axes at its rotation), the search's limits (x, y by lower, upper) and the disk's radius (0: none); the box
+! is the cell plus and minus one step cut by both. The grid's nodes a step (ORACLE_CELL_GRID: 1/64 of the step) and the
+! rotations refined (the grid's best, ORACLE_CELL_NREFINE), both chosen; the self-check's grid, finer by this factor
+integer, parameter :: ORACLE_CELL_GRID    = 64
+integer, parameter :: ORACLE_CELL_NREFINE = 3
+integer, parameter :: ORACLE_CELL_FINER   = 4
+
+type :: oracle_polar_cell_spec
+    real(real64) :: cell(2)    = 0._real64
+    real(real64) :: step       = 0._real64
+    real(real64) :: lims(2, 2) = 0._real64
+    real(real64) :: disk       = 0._real64
+    integer      :: ngrid      = ORACLE_CELL_GRID
+end type oracle_polar_cell_spec
+
+! the oracle's answer for a search's cell: the least Euclidean loss over every rotation and every shift of the box,
+! its rotation and shift (the reference's axes), the grid's nodes scored, and the least loss over every rotation at
+! the origin with its rotation (the stored shift the refinement must beat)
+type :: oracle_polar_cell_result
+    real(real64) :: loss        = huge(1._real64)
+    real(real64) :: shift(2)    = 0._real64
+    integer      :: irot        = 0
+    integer      :: nodes       = 0
+    real(real64) :: loss_origin = huge(1._real64)
+    integer      :: irot_origin = 0
+end type oracle_polar_cell_result
+
+! the judged set of the shift searches: the seeds (the fixture's seed is JUDGED_SEED plus 1, 2, 3), the searches of a
+! case and seed, the neighbourhood case's references a particle (each with one window map), the references projected
+! at a time (a calculator stages at most POLARFT_STAGE_N), the draw's log-probability above which a search's loss
+! counts (SIMPLE's SHSRCH_JOINT_LOGP_TOL, read) and the percentile of the shift's distance
+integer,      parameter :: JUDGED_SEED       = 7000
+integer,      parameter :: JUDGED_NSEEDS     = 3
+integer,      parameter :: JUDGED_NSEARCH    = 2000
+integer,      parameter :: JUDGED_NEIGH_REFS = 10
+integer,      parameter :: JUDGED_REF_CHUNK  = 50
+real(real64), parameter :: JUDGED_LOGP_TOL   = 0.01_real64
+real(real64), parameter :: JUDGED_PERCENTILE = 0.99_real64
+! the judged set's cases: the dense table's screens, and the neighbourhood's window maps
+integer,      parameter :: JUDGED_DENSE      = 1
+integer,      parameter :: JUDGED_NEIGH      = 2
+
+! the bars a form's four quantities must meet on the noisy set, frozen from the control on the three seeds (S1, S3,
+! S4 as shares of the searches, S2 in pixels; by case): the seeds' mean plus twice their largest difference, never
+! below the mean plus one search
+real(real64), parameter :: JUDGED_BARS(4, 2) = reshape([8.06500e-1_real64, 6.26480e-1_real64, 8.73167e-1_real64, &
+                                                        4.66667e-3_real64, 5.62167e-1_real64, 4.63458e-1_real64, &
+                                                        6.47500e-1_real64, 3.66667e-3_real64], [4, 2])
+
+! the forms the judged set runs on every search, in this order: the control, the origin from the row (CELL_FORMS)
+integer, parameter :: JUDGED_NFORMS = 2
+
+! one search of the judged set: its case, particle, reference, the cell (rotation, shift in the reference's axes,
+! the map's step), the particle's inverse temperature of the draws and the row's stored entry; per form its answer
+! (rotation, score, shift in the particle's axes, its loss in double precision, l_cont_refined, whether the row is
+! updated) and the oracle's (rotation, loss, shift in the particle's axes, the least loss
+! at the origin, and what its values give for l_cont_refined and the update); valid when every form and the oracle
+! answered
+type :: judged_search
+    integer      :: icase                    = 0
+    integer      :: pid                      = 0
+    integer      :: iref                     = 0
+    integer      :: irot_cell                = 0
+    real(real32) :: cell(2)                  = 0._real32
+    real(real32) :: step                     = 0._real32
+    real(real64) :: temp                     = 0._real64
+    real(real32) :: stored                   = 0._real32
+    real(real32) :: origin_best              = -1._real32
+    integer      :: irot_s(JUDGED_NFORMS)    = 0
+    real(real32) :: score_s(JUDGED_NFORMS)   = 0._real32
+    real(real64) :: u_s(2, JUDGED_NFORMS)    = 0._real64
+    real(real64) :: d_s(JUDGED_NFORMS)       = 0._real64
+    logical      :: l_s(JUDGED_NFORMS)       = .false.
+    logical      :: upd_s(JUDGED_NFORMS)     = .false.
+    integer      :: irot_o                   = 0
+    real(real64) :: d_o                      = 0._real64
+    real(real64) :: u_o(2)                   = 0._real64
+    real(real64) :: d_origin                 = 0._real64
+    logical      :: l_o                      = .false.
+    logical      :: upd_o                    = .false.
+    logical      :: valid                    = .false.
+end type judged_search
+
+! the judged set's cost by form: the thread-seconds and the scans (all, the solver's)
+type :: judged_profile
+    real(real64)   :: secs(JUDGED_NFORMS)     = 0._real64
+    integer(int64) :: scans(2, JUDGED_NFORMS) = 0_int64
+end type judged_profile
+
+! the four quantities of a set of searches against the oracle: S1 the searches whose loss lies above the oracle's by
+! more than JUDGED_LOGP_TOL of the draw's log-probability, S2 the JUDGED_PERCENTILE percentile of the shift's
+! distance (pixels) and the next search's distance above it, S3 the searches of another rotation, S4 those whose
+! l_cont_refined or row update differ from the oracle's; as counts and shares of n, the largest log-probability above
+type :: judged_measures
+    integer      :: n         = 0
+    integer      :: s1        = 0
+    real(real64) :: s2        = 0._real64
+    real(real64) :: s2_next   = 0._real64
+    integer      :: s3        = 0
+    integer      :: s4        = 0
+    real(real64) :: s1_max    = 0._real64
+end type judged_measures
 
 ! a batch of solves of the polar continuous solve: per entry the particle, its reference (the shift and joint
 ! solves) or its drawn reference's rotation (the view solve, state 1 of the particle's half), the seed's grid
@@ -1653,18 +1846,20 @@ end type hybrid_fixture
 ! pose's particles per thread of a batch; the GPU's forms where l_gpu: the projection's gather form and tile, the
 ! matching's block of particles, the pose's evaluation form; the host's cube transforms planned by measurement
 ! (l_measure); l_plain: the explicit, unoptimized composition (the insertion's walk a particle at a time, the
-! pose's batches one particle a thread), the same-backend reference of the chain's outputs
+! pose's batches one particle a thread), the same-backend reference of the chain's outputs; the matching's map path
+! (refine: none, map with the maps on the host route, map_device with them on the device)
 type :: hybrid_cycle_spec
-    logical :: l_gpu      = .false.
-    logical :: l_measure  = .false.
-    logical :: l_plain    = .false.
-    integer :: nthr       = 1
-    integer :: pcg_iters  = 2
-    integer :: batch      = WORKFLOW_POSE_BATCHTHRSZ
-    integer :: proj_form  = PROJ_FORMS%graph
-    integer :: proj_tile  = PROJ_TILE_DEFAULT
-    integer :: match_nb   = PFTC_BLOCK_NB
-    integer :: pose_form  = CARTFT_FORMS%graph
+    logical           :: l_gpu      = .false.
+    logical           :: l_measure  = .false.
+    logical           :: l_plain    = .false.
+    integer           :: nthr       = 1
+    integer           :: pcg_iters  = 2
+    integer           :: batch      = WORKFLOW_POSE_BATCHTHRSZ
+    integer           :: proj_form  = PROJ_FORMS%graph
+    integer           :: proj_tile  = PROJ_TILE_DEFAULT
+    integer           :: match_nb   = PFTC_BLOCK_NB
+    integer           :: pose_form  = CARTFT_FORMS%graph
+    character(len=10) :: refine = 'none'
 end type hybrid_cycle_spec
 
 ! what an iteration of the chain handed from stage to stage, per particle (in the fixture's order): the matching's

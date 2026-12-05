@@ -36,9 +36,16 @@ real(real64), parameter :: SEED_NOISE   = 0.05_real64
 ! the map the tests build on their own grid over every shell: the calculator's full-band map
 integer,      parameter :: IMAP         = SHIFTMAP_FULL
 
-! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid
+! the route a test runs on beside the devices: the calculator's host backend (the maps' host route), on a team of
+! HOST_TEAM threads
+integer,      parameter :: ROUTE_HOST = -1
+integer,      parameter :: HOST_TEAM  = 4
+
+! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid, and the route of its
+! calculator (a device, or ROUTE_HOST)
 type :: map_fixture
-    integer                      :: nrot = 0, pftsz = 0, nk = 0, box = 0, nalpha = 0, kfrom = 1
+    integer                      :: nrot = 0, pftsz = 0, nk = 0, box = 0, nalpha = 0, kfrom = 1, route = 0
+    integer                      :: team = HOST_TEAM
     logical                      :: perturbed = .false.
     real(real64),    allocatable :: rho(:)
     real(real64),    allocatable :: w(:,:)
@@ -95,9 +102,134 @@ contains
             call test_lifecycle(devs(i))
             call test_mode_ties(devs(i))
             call test_seeded_widths(devs(i))
+            call test_host_against_device(devs(i))
         end do
         call mlx_set_default_device(original)
+        ! the maps' host route: SIMPLE's form on the team, held to the same oracle and checks
+        write(*,'(a)') '  on the host route'
+        call test_maps_against_oracle(ROUTE_HOST, .false.)
+        call test_maps_against_oracle(ROUTE_HOST, .true.)
+        call test_zero_radius(ROUTE_HOST)
+        call test_folding(ROUTE_HOST)
+        call test_nyquist(ROUTE_HOST)
+        call test_broadband_maps(ROUTE_HOST)
+        call test_evidence_width(ROUTE_HOST)
+        call test_requested_outputs(ROUTE_HOST)
+        call test_width_cutoff(ROUTE_HOST)
+        call test_map_repreparation(ROUTE_HOST)
+        call test_mode_ties(ROUTE_HOST)
+        call test_seeded_widths(ROUTE_HOST)
+        call test_host_team
     end subroutine run_all_polar_shiftmap_tests
+
+    ! the route's name in a message: the device's, or the host's
+    function route_name( dev ) result(name)
+        integer, intent(in) :: dev
+        character(len=:), allocatable :: name
+        name = 'host'
+        if( dev /= ROUTE_HOST ) name = device_name(dev)
+    end function route_name
+
+    ! the host route against device dev on the same perturbed fixture, both halves: every map within the normalised
+    ! L2 cap of the device's, each returned loss within it, the evidence within its absolute cap, the width's variance
+    ! within its cap, and the mode the same wherever the oracle's margin exceeds twice the map's bound
+    subroutine test_host_against_device( dev )
+        integer, intent(in) :: dev
+        type(map_fixture)         :: fx, fh
+        type(polarft_calc)        :: pdev, phost
+        type(map_request)         :: mb
+        type(polar_map_results)   :: rd, rh
+        type(map_summary)         :: sm
+        real(real64), allocatable :: lor(:,:,:)
+        real(real64)              :: worst(4), bound, rmax2
+        integer,      allocatable :: pids(:)
+        integer                   :: h, b, c, st(2), njudged, nmodes
+        write(*,'(a)') 'test_host_against_device ('//route_name(dev)//')'
+        fx       = make_map_fixture(.false., .true.)
+        fx%route = dev
+        fh       = fx
+        fh%route = ROUTE_HOST
+        worst    = 0._real64
+        njudged  = 0
+        nmodes   = 0
+        rmax2    = max(1._real64, maxval(fx%rho)**2)
+        do h = 1, 2
+            pids = half_pids(h)
+            call prepare_half(fx, pdev)
+            call prepare_half(fh, phost)
+            mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
+            mb%prior_w = PRIOR_SCREEN
+            call score_maps(pdev, mb, rd, st(1))
+            call score_maps(phost, mb, rh, st(2))
+            call assert_int(0, sum(st), route_name(dev)//' and host maps are scored: '//pdev%message()//phost%message())
+            if( sum(st) /= 0 ) return
+            do b = 1, size(pids)
+                do c = 1, size(CANDS, 1)
+                    worst(1) = nan_max(worst(1), sqrt(sum((real(rh%maps(:, :, :, c, b), real64) - &
+                        &real(rd%maps(:, :, :, c, b), real64))**2)) / sqrt(sum(real(rd%maps(:, :, :, c, b), real64)**2)))
+                    worst(2) = nan_max(worst(2), abs(real(rh%loss(c, b), real64) - real(rd%loss(c, b), real64)) / &
+                        &max(1._real64, abs(real(rd%loss(c, b), real64))))
+                    worst(3) = nan_max(worst(3), abs(real(rh%logz(c, b), real64) - real(rd%logz(c, b), real64)))
+                    worst(4) = nan_max(worst(4), abs(real(rh%sdev(c, b), real64)**2 - real(rd%sdev(c, b), real64)**2) / &
+                        &rmax2)
+                    lor   = oracle_map(fx, pids(b), CANDS(c, 1))
+                    sm    = summarize(fx, lor, [TEMP_T, TEMP_PHYS], PRIOR_SCREEN)
+                    bound = real(TEMP_T, real64) * POLAR_MAP_CAP_L2 * sqrt(sum(lor**2))
+                    if( sm%margin > 2._real64 * bound )then
+                        njudged = njudged + 1
+                        if( rh%ialpha(c, b) == rd%ialpha(c, b) .and. rh%irot(c, b) == rd%irot(c, b) .and. &
+                            &rh%irho(c, b) == rd%irho(c, b) ) nmodes = nmodes + 1
+                    endif
+                end do
+            end do
+            call pdev%kill
+            call phost%kill
+        end do
+        write(*,'(a,4es10.3)') '    host against '//route_name(dev)//': maps (L2), loss, evidence, width''s variance ', &
+            &worst
+        call assert_true(worst(1) <= POLAR_MAP_CAP_L2 .and. worst(2) <= POLAR_MAP_CAP_L2, 'the host route''s maps '// &
+            &'and losses are the '//route_name(dev)//'''s within the normalised L2 cap')
+        call assert_true(worst(3) <= POLAR_MAP_CAP_LOG, 'the host route''s evidence is the '//route_name(dev)// &
+            &'''s within its cap')
+        call assert_true(worst(4) <= POLAR_MAP_CAP_VAR, 'the host route''s width is the '//route_name(dev)//'''s '// &
+            &'within the variance cap')
+        call assert_true(njudged > 0 .and. nmodes == njudged, 'the host route''s mode is the '//route_name(dev)// &
+            &'''s wherever the oracle''s margin exceeds twice the map''s bound')
+    end subroutine test_host_against_device
+
+    ! the host route on a team of HOST_TEAM threads against one thread, both halves and every request's output: the
+    ! same bits (a pair's map is built and reduced on one thread, in its own work)
+    subroutine test_host_team
+        type(map_fixture)       :: f4, f1
+        type(polarft_calc)      :: p4, p1
+        type(map_request)       :: mb
+        type(polar_map_results) :: r4, r1
+        integer, allocatable    :: pids(:)
+        integer                 :: h, st(2), nbad
+        write(*,'(a)') 'test_host_team'
+        f4       = make_map_fixture(.false., .true.)
+        f4%route = ROUTE_HOST
+        f1       = f4
+        f1%team  = 1
+        nbad     = 0
+        do h = 1, 2
+            pids = half_pids(h)
+            call prepare_half(f4, p4)
+            call prepare_half(f1, p1)
+            mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
+            mb%prior_w = PRIOR_SCREEN
+            call score_maps(p4, mb, r4, st(1))
+            call score_maps(p1, mb, r1, st(2))
+            call assert_int(0, sum(st), 'the host maps are scored on both teams')
+            if( sum(st) /= 0 ) return
+            if( .not. (all(bits_equal(r4%loss, r1%loss)) .and. all(bits_equal(r4%sdev, r1%sdev)) .and. &
+                &all(bits_equal(r4%logz, r1%logz)) .and. all(bits_equal(r4%maps, r1%maps)) .and. &
+                &all(r4%irot == r1%irot) .and. all(r4%irho == r1%irho) .and. all(r4%ialpha == r1%ialpha)) ) nbad = nbad + 1
+            call p4%kill
+            call p1%kill
+        end do
+        call assert_int(0, nbad, 'the host route on a team of four gives one thread''s bits')
+    end subroutine test_host_team
 
     subroutine run_all_polar_shiftmap_accuracy_tests
         type(map_fixture)       :: fx
@@ -112,8 +244,13 @@ contains
         original = mlx_default_device()
         do grid = 1, 2
             fx = make_map_fixture(.false., .true., production=grid, broadband=.true.)
-            do d = 1, size(devs)
-                call mlx_set_default_device(devs(d))
+            ! every device, then the host route (d = 0)
+            do d = size(devs), 0, -1
+                fx%route = ROUTE_HOST
+                if( d > 0 )then
+                    fx%route = devs(d)
+                    call mlx_set_default_device(devs(d))
+                endif
                 do h = 1, 2
                     call prepare_half(fx, pftc)
                     mb = map_block([h], reshape([2, 7], [2, 1]), [TEMP_T, TEMP_PHYS])
@@ -137,7 +274,7 @@ contains
                             &POLAR_MAP_CAP_L2*max(1._real64, abs(expected)), 'selected loss matches the direct residual')
                     end do
                     err = sqrt(err2/norm2)
-                    write(*,'(a,a,a,i0,a,i0,a,es12.5)') '  ', device_name(devs(d)), ' grid=', grid, ' half=', h, ' error=', err
+                    write(*,'(a,a,a,i0,a,i0,a,es12.5)') '  ', route_name(fx%route), ' grid=', grid, ' half=', h, ' error=', err
                     call assert_true(err <= POLAR_MAP_CAP_L2, 'production-geometry sampled maps satisfy the frozen cap')
                 end do
             end do
@@ -482,12 +619,15 @@ contains
         type(map_fixture),  intent(in)    :: fx
         integer,            intent(out)   :: nbad
         integer :: h, i
-        call pftc%new(parameters(pftsz=fx%pftsz, box=fx%box), NREF, [1, NPTCL], [fx%kfrom, fx%kfrom + fx%nk - 1])
+        call pftc%new(parameters(pftsz=fx%pftsz, box=fx%box, l_mlx=fx%route /= ROUTE_HOST, &
+            &nthr=merge(fx%team, 1, fx%route == ROUTE_HOST)), NREF, [1, NPTCL], [fx%kfrom, fx%kfrom + fx%nk - 1])
         nbad = refused(pftc)
         call pftc%set_sigma2_weights(fx%w(1:fx%nk, :))
         nbad = nbad + refused(pftc)
-        call pftc%set_tile_plan(2, 4)
-        nbad = nbad + refused(pftc)
+        if( fx%route /= ROUTE_HOST )then
+            call pftc%set_tile_plan(2, 4)
+            nbad = nbad + refused(pftc)
+        endif
         do h = 1, 2
             nbad = nbad + set_refs(pftc, fx, h)
         end do
@@ -525,7 +665,12 @@ contains
         u     = 0.5_real32
         temps = 0._real32
         call pftc%set_block_options(.true., .false.)
-        call pftc%set_block_variates(u)
+        ! the device draws on the variates handed to it, the host kernel on its keys (the rows are what is read)
+        if( pftc%uses_device() )then
+            call pftc%set_block_variates(u)
+        else
+            call pftc%set_draw_keys(1, [(j, j = 1, NREF)])
+        endif
         call pftc%score_block_posterior(size(pids), pids, NREF, [(j, j = 1, NREF)], temps, dists, irots)
         st = refused(pftc)
         if( st == 0 ) call pftc%block_rows(rows)
@@ -652,6 +797,7 @@ contains
         if( perturbed ) label = 'perturbed'
         write(*,'(a)') 'test_maps_against_oracle ('//label//')'
         fx = make_map_fixture(.false., perturbed)
+        fx%route = dev
         worst_rel  = 0._real64
         worst_abs  = 0._real64
         worst_loss = 0._real64
@@ -664,7 +810,7 @@ contains
             call prepare_half(fx, pftc)
             mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
             call score_maps(pftc, mb, res, st)
-            call assert_int(0, st, device_name(dev)//' maps are scored: '//pftc%message())
+            call assert_int(0, st, route_name(dev)//' maps are scored: '//pftc%message())
             if( st /= 0 ) return
             worst_loss = max(worst_loss, loss_error(fx, pids, same_cands(CANDS(:, 1), size(pids)), res))
             do b = 1, size(pids)
@@ -702,17 +848,17 @@ contains
         end do
         write(*,'(a,es10.3,a,es10.3,a,i0,a,i0,a)') '    '//label//': largest map error ', worst_rel, &
             &' (normalised L2), ', worst_abs, ' (absolute); modes judged ', njudged, ', equal ', nmodes, ''
-        call assert_true(worst_rel <= POLAR_MAP_CAP_L2, device_name(dev)//' '//label//': every map is within the '//&
+        call assert_true(worst_rel <= POLAR_MAP_CAP_L2, route_name(dev)//' '//label//': every map is within the '//&
             &'normalised L2 cap of the direct residual')
         write(*,'(a,es10.3)') '    '//label//': largest returned loss error at the returned pose ', worst_loss
-        call assert_true(worst_loss <= POLAR_MAP_CAP_L2, device_name(dev)//' '//label//': every returned loss is the '//&
+        call assert_true(worst_loss <= POLAR_MAP_CAP_L2, route_name(dev)//' '//label//': every returned loss is the '//&
             &'direct residual at the returned pose')
-        call assert_int(njudged, nmodes, device_name(dev)//' '//label//': the mode equals the oracle''s where its '//&
+        call assert_int(njudged, nmodes, route_name(dev)//' '//label//': the mode equals the oracle''s where its '//&
             &'margin exceeds twice the map''s bound')
         call assert_true(njudged > 0, label//': the fixture has modes clear enough to judge')
         if( .not. perturbed )then
             call assert_true(nposes >= 3, 'the noise-free fixture judges the known pose of at least three particles')
-            call assert_int(nposes, nrecovered, device_name(dev)//': the noise-free maps recover the known poses')
+            call assert_int(nposes, nrecovered, route_name(dev)//': the noise-free maps recover the known poses')
         endif
     end subroutine test_maps_against_oracle
 
@@ -729,6 +875,7 @@ contains
         integer                   :: st, b, c, ir, j
         write(*,'(a)') 'test_zero_radius'
         fx   = make_map_fixture(.false., .true.)
+        fx%route = dev
         pids = half_pids(1)
         call prepare_half(fx, pftc)
         mb = map_block(pids, same_cands([(j, j = 1, NREF)], size(pids)), [TEMP_T, TEMP_PHYS])
@@ -751,8 +898,8 @@ contains
         end do
         write(*,'(a,es10.3,a,es10.3)') '    zero radius: largest difference from the dense row ', worst, &
             &', across directions ', spread
-        call assert_true(worst <= POLAR_MAP_CAP_L2, device_name(dev)//': the zero-radius map is the dense unshifted row')
-        call assert_true(spread <= POLAR_MAP_CAP_L2, device_name(dev)//': the zero-radius map does not depend on the '//&
+        call assert_true(worst <= POLAR_MAP_CAP_L2, route_name(dev)//': the zero-radius map is the dense unshifted row')
+        call assert_true(spread <= POLAR_MAP_CAP_L2, route_name(dev)//': the zero-radius map does not depend on the '//&
             &'direction')
         call pftc%kill
     end subroutine test_zero_radius
@@ -771,6 +918,7 @@ contains
         integer                   :: st, b, c, h, norder
         write(*,'(a)') 'test_folding'
         fx    = make_map_fixture(.true., .true.)
+        fx%route = dev
         worst = 0._real64
         do h = 1, 2
             pids = half_pids(h)
@@ -791,7 +939,7 @@ contains
             call pftc%kill
         end do
         write(*,'(a,i0,a,es10.3)') '    folding: orders 0..', norder, ' kept; largest map error ', worst
-        call assert_true(worst <= POLAR_MAP_CAP_L2, device_name(dev)//': the folded maps match the direct residual')
+        call assert_true(worst <= POLAR_MAP_CAP_L2, route_name(dev)//': the folded maps match the direct residual')
     end subroutine test_folding
 
     ! the alternating Nyquist ring, unit CTF, equal rings: loss 0 at the identity and 4 one angular step away
@@ -804,6 +952,7 @@ contains
         integer                 :: st, k, m
         write(*,'(a)') 'test_nyquist'
         fx = make_map_fixture(.false., .false.)
+        fx%route = dev
         do k = 1, fx%nk
             do m = 0, fx%pftsz - 1
                 fx%rref(m + 1, k, 1, 1) = cmplx(real(1 - 2 * mod(m, 2), real32), 0._real32, real32)
@@ -819,9 +968,9 @@ contains
         write(*,'(a,es12.5,a,es12.5)') '    Nyquist ring: loss at the identity ', res%maps(1, 1, 1, 1, 1), &
             &', one step away ', res%maps(1, 2, 1, 1, 1)
         call assert_true(abs(res%maps(1, 1, 1, 1, 1)) <= 4._real32 * real(POLAR_MAP_CAP_L2, real32), &
-            &device_name(dev)//': the Nyquist ring has loss 0 at the identity')
+            &route_name(dev)//': the Nyquist ring has loss 0 at the identity')
         call assert_true(abs(res%maps(1, 2, 1, 1, 1) - 4._real32) <= 4._real32 * real(POLAR_MAP_CAP_L2, real32), &
-            &device_name(dev)//': the Nyquist ring has loss 4 one angular step away')
+            &route_name(dev)//': the Nyquist ring has loss 4 one angular step away')
         call pftc%kill
     end subroutine test_nyquist
 
@@ -842,6 +991,7 @@ contains
         integer                   :: st, b, c, icase
         write(*,'(a)') 'test_evidence_width'
         fx     = make_map_fixture(.false., .true.)
+        fx%route = dev
         varcap = POLAR_MAP_CAP_VAR * max(1._real64, maxval(fx%rho)**2)
         tdiff  = 0._real64
         do icase = 1, 3
@@ -874,9 +1024,9 @@ contains
             end do
             write(*,'(a,i0,a,es10.3,a,es10.3)') '    evidence case ', icase, ': largest log evidence error ', &
                 &worst_logz, ', variance error ', worst_var
-            call assert_true(worst_logz <= POLAR_MAP_CAP_LOG, device_name(dev)//': the log evidence matches the '//&
+            call assert_true(worst_logz <= POLAR_MAP_CAP_LOG, route_name(dev)//': the log evidence matches the '//&
                 &'host''s log-sum-exp')
-            call assert_true(worst_var <= varcap, device_name(dev)//': the physical width''s variance matches the '//&
+            call assert_true(worst_var <= varcap, route_name(dev)//': the physical width''s variance matches the '//&
                 &'host''s grid moments')
             call pftc%kill
         end do
@@ -902,6 +1052,7 @@ contains
         write(*,'(a)') 'test_broadband_maps'
         do grid = 1, 2
             fx = make_map_fixture(grid == 2, .true., broadband=.true.)
+            fx%route = dev
             call prepare_half(fx, pftc)
             mb = map_block(half_pids(1), LISTS, [TEMP_T, TEMP_PHYS])
             mb%prior_w = PRIOR_SCREEN
@@ -941,7 +1092,7 @@ contains
                 end do
             end do
             call assert_true(rel <= POLAR_MAP_CAP_L2 .and. losserr <= POLAR_MAP_CAP_L2, &
-                &device_name(dev)//': the broadband maps and selected losses match the direct residual')
+                &route_name(dev)//': the broadband maps and selected losses match the direct residual')
             call assert_true(logerr <= POLAR_MAP_CAP_LOG, 'the broadband evidence matches the host''s log-sum-exp')
             call assert_true(varerr <= POLAR_MAP_CAP_VAR*max(1._real64, maxval(fx%rho)**2), &
                 &'the broadband widths match the host''s grid moments')
@@ -969,6 +1120,7 @@ contains
         logical                   :: keep(3, 3)
         write(*,'(a)') 'test_width_cutoff'
         fx = make_map_fixture(.false., .true.)
+        fx%route = dev
         call prepare_half(fx, pftc)
         mb = map_block(half_pids(1), same_cands(CANDS(:, 1), 3), [TEMP_T, TEMP_PHYS])
         mb%prior_w = PRIOR_SCREEN
@@ -1009,7 +1161,7 @@ contains
             call assert_true(all(bits_equal(res%loss, base%loss)) .and. all(res%irot == base%irot) .and. &
                 &all(res%ialpha == base%ialpha) .and. all(res%irho == base%irho), 'cutoffs preserve the tempered mode')
             call assert_true(all(abs(pack(res%sdev - base%sdev, keep)) <= real(POLAR_MAP_CAP_VAR, real32)), &
-                &device_name(dev)//': retained pairs preserve physical-temperature widths')
+                &route_name(dev)//': retained pairs preserve physical-temperature widths')
             call assert_true(all(bits_equal(pack(res%sdev, .not. keep), -1._real32)), 'rejected widths are exactly -1')
             call assert_true(all(bits_equal(res%logz, base%logz)), 'cutoffs preserve requested tempered evidence')
         end do
@@ -1032,6 +1184,7 @@ contains
         integer                   :: st, mode, b, c, h
         write(*,'(a)') 'test_map_repreparation'
         fx = make_map_fixture(.false., .true.)
+        fx%route = dev
         do h = 1, 2
             call prepare_half(fx, pftc)
             do mode = 1, 3
@@ -1058,7 +1211,7 @@ contains
                             &sum(expected**2)))
                     end do
                 end do
-                call assert_true(worst <= POLAR_MAP_CAP_L2, device_name(dev)//': rebuilt metadata follows the direct oracle')
+                call assert_true(worst <= POLAR_MAP_CAP_L2, route_name(dev)//': rebuilt metadata follows the direct oracle')
             end do
             call pftc%new_shiftmap(IMAP, [1._real64, 0._real64], changed%nalpha, fx%kfrom + changed%nk - 1)
             call assert_true(refused_for(pftc, 'ascend'), 'unsorted radii are explicitly refused')
@@ -1077,6 +1230,7 @@ contains
         integer                 :: st, mode
         write(*,'(a)') 'test_requested_outputs'
         fx = make_map_fixture(.false., .true.)
+        fx%route = dev
         call prepare_half(fx, pftc)
         mb = map_block(half_pids(1), same_cands(CANDS(:, 1), 3), [TEMP_T, TEMP_PHYS])
         mb%prior_w = PRIOR_SCREEN
@@ -1093,7 +1247,7 @@ contains
             call assert_true(allocated(profiled%maps) .eqv. mb%maps, 'profiling returns maps only when requested')
             call assert_true(allocated(profiled%logz) .eqv. mb%evidence, 'profiling returns evidence only when requested')
             call assert_true(all(bits_equal(base%loss, profiled%loss)) .and. &
-                &all(bits_equal(base%sdev, profiled%sdev)), device_name(dev)//': profiling preserves loss and width')
+                &all(bits_equal(base%sdev, profiled%sdev)), route_name(dev)//': profiling preserves loss and width')
             call assert_true(all(base%irot == profiled%irot) .and. all(base%irho == profiled%irho) .and. &
                 &all(base%ialpha == profiled%ialpha), 'profiling preserves selected poses')
             if( mb%evidence ) call assert_true(all(bits_equal(base%logz, profiled%logz)), 'profiling preserves evidence')
@@ -1116,13 +1270,14 @@ contains
         logical                 :: same_idx, same_vals, ident
         write(*,'(a)') 'test_candidates_and_tiles'
         fx   = make_map_fixture(.false., .true.)
+        fx%route = dev
         pids = half_pids(1)
         call prepare_half(fx, pftc)
         mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
         mb%prior_w = PRIOR_SCREEN
         mb%maps = .false.
         call score_maps(pftc, mb, r0, st)
-        call assert_true(loss_error(fx, pids, mb%cands, r0) <= POLAR_MAP_CAP_L2, device_name(dev)//': without maps, '//&
+        call assert_true(loss_error(fx, pids, mb%cands, r0) <= POLAR_MAP_CAP_L2, route_name(dev)//': without maps, '//&
             &'every returned loss is the direct residual at the returned pose')
         ! the same pairs in another order and with a duplicate
         same_idx  = .true.
@@ -1140,8 +1295,8 @@ contains
                 end do
             end do
         end do
-        call assert_true(same_idx, device_name(dev)//': permuted and duplicated candidates give the same modes')
-        call assert_true(same_vals, device_name(dev)//': permuted and duplicated candidates give the same losses')
+        call assert_true(same_idx, route_name(dev)//': permuted and duplicated candidates give the same modes')
+        call assert_true(same_vals, route_name(dev)//': permuted and duplicated candidates give the same losses')
         ! tiles of one and of two particles (the last one partial)
         mb%cands = same_cands(CANDS(:, 1), size(pids))
         same_idx  = .true.
@@ -1154,8 +1309,8 @@ contains
             same_vals = same_vals .and. all(abs(r1%loss - r0%loss) <= real(POLAR_MAP_CAP_L2, real32) * &
                 &max(1._real32, abs(r0%loss)))
         end do
-        call assert_true(same_idx, device_name(dev)//': tiles of one and of two particles give the same modes')
-        call assert_true(same_vals, device_name(dev)//': tiles of one and of two particles give the same losses')
+        call assert_true(same_idx, route_name(dev)//': tiles of one and of two particles give the same modes')
+        call assert_true(same_vals, route_name(dev)//': tiles of one and of two particles give the same losses')
         ! three repeats at fixed inputs: identical entries, bit for bit
         mb%ptcl_tile = 16
         ident    = .true.
@@ -1165,7 +1320,7 @@ contains
                 &all(bits_equal(r2%logz, r0%logz)) .and. all(r2%irot == r0%irot) .and. all(r2%irho == r0%irho) .and. &
                 &all(r2%ialpha == r0%ialpha)
         end do
-        call assert_true(ident, device_name(dev)//': three repeats give identical results')
+        call assert_true(ident, route_name(dev)//': three repeats give identical results')
         call pftc%kill
     end subroutine test_candidates_and_tiles
 
@@ -1185,53 +1340,54 @@ contains
         integer                   :: st, b, c, nbad, kstop
         write(*,'(a)') 'test_refusals_rebuild'
         fx    = make_map_fixture(.false., .true.)
+        fx%route = dev
         pids  = half_pids(1)
         kstop = fx%kfrom + fx%nk - 1
         mb    = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
         call feed_calc(pftc, fx, nbad)
         call score_maps(pftc, mb, res, st)
-        call assert_true(st /= 0, device_name(dev)//': a calculator without maps refuses them')
+        call assert_true(st /= 0, route_name(dev)//': a calculator without maps refuses them')
         call prepare_half(fx, pftc)
         bad = mb
         bad%ptcl_ids(1) = 2
         call score_maps(pftc, bad, res, st)
-        call assert_true(st /= 0 .and. refused_for(pftc, 'halves'), device_name(dev)//': maps of particles of '//&
+        call assert_true(st /= 0 .and. refused_for(pftc, 'halves'), route_name(dev)//': maps of particles of '//&
             &'both halves are refused')
         nbad = set_ptcl(pftc, fx, pids(1))
         call score_maps(pftc, mb, res, st)
-        call assert_true(st /= 0 .and. refused_for(pftc, 'memoize_ptcls'), device_name(dev)//': maps are refused '//&
+        call assert_true(st /= 0 .and. refused_for(pftc, 'memoize_ptcls'), route_name(dev)//': maps are refused '//&
             &'when a particle was set and the particles were not memoized again')
         call pftc%memoize_ptcls
         bad = mb
         bad%cands(1, 1) = NREF + 1
         call score_maps(pftc, bad, res, st)
-        call assert_true(st /= 0 .and. refused_for(pftc, 'candidate'), device_name(dev)//': a candidate '//&
+        call assert_true(st /= 0 .and. refused_for(pftc, 'candidate'), route_name(dev)//': a candidate '//&
             &'outside the calculator''s references is refused')
         ! a refused replacement of the map leaves no map and the dense scoring intact
         call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, kstop + 1)
-        call assert_true(refused_for(pftc, 'band'), device_name(dev)//': a map whose last shell is beyond '//&
+        call assert_true(refused_for(pftc, 'band'), route_name(dev)//': a map whose last shell is beyond '//&
             &'the band is refused')
         call score_maps(pftc, mb, res, st)
-        call assert_true(st /= 0, device_name(dev)//': after a refused preparation the earlier maps are gone')
+        call assert_true(st /= 0, route_name(dev)//': after a refused preparation the earlier maps are gone')
         call dense_rows(pftc, pids, rows, st)
-        call assert_int(0, st, device_name(dev)//': a refused map preparation leaves the dense scoring intact')
+        call assert_int(0, st, route_name(dev)//': a refused map preparation leaves the dense scoring intact')
         call pftc%new_shiftmap(IMAP, fx%rho, 0, kstop)
-        call assert_true(refused_for(pftc, 'direction'), device_name(dev)//': a map without a direction '//&
+        call assert_true(refused_for(pftc, 'direction'), route_name(dev)//': a map without a direction '//&
             &'is refused')
         call pftc%new_shiftmap(NSHIFTMAPS + 1, fx%rho, fx%nalpha, kstop)
-        call assert_true(refused_for(pftc, 'no such shift map'), device_name(dev)//': a map outside the '//&
+        call assert_true(refused_for(pftc, 'no such shift map'), route_name(dev)//': a map outside the '//&
             &'calculator''s maps is refused')
         call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, kstop)
-        call assert_int(0, refused(pftc), device_name(dev)//': the maps are prepared again after the refusals')
+        call assert_int(0, refused(pftc), route_name(dev)//': the maps are prepared again after the refusals')
         call score_maps(pftc, mb, res, st)
-        call assert_int(0, st, device_name(dev)//': the maps prepared again are scored')
+        call assert_int(0, st, route_name(dev)//': the maps prepared again are scored')
         ! the references change (rings scaled by 1.1): memoized again, their maps are stale until made again
         fb = fx
         fb%rref = 1.1_real32 * fx%rref
         nbad = set_refs(pftc, fb, 1) + set_refs(pftc, fb, 2)
         call pftc%memoize_refs
         call score_maps(pftc, mb, res, st)
-        call assert_true(st /= 0, device_name(dev)//': after the references are memoized again their maps are refused')
+        call assert_true(st /= 0, route_name(dev)//': after the references are memoized again their maps are refused')
         call prepare_half(fb, pftc)
         call score_maps(pftc, mb, res, st)
         call assert_int(0, st, 'the rebuilt maps are scored')
@@ -1243,7 +1399,7 @@ contains
                 worst = max(worst, sqrt(sum((real(res%maps(:, :, :, c, b), real64) - lor)**2)) / sqrt(sum(lor**2)))
             end do
         end do
-        call assert_true(worst <= POLAR_MAP_CAP_L2, device_name(dev)//': the rebuilt maps follow the new references')
+        call assert_true(worst <= POLAR_MAP_CAP_L2, route_name(dev)//': the rebuilt maps follow the new references')
         call pftc%kill
     end subroutine test_refusals_rebuild
 
@@ -1256,6 +1412,7 @@ contains
         integer           :: live0, it, nbad
         write(*,'(a)') 'test_lifecycle (100 cycles)'
         fx   = make_map_fixture(.true., .true.)
+        fx%route = dev
         nbad = 0
         call map_cycle(fx, nbad)
         call mlx_synchronize()
@@ -1267,9 +1424,9 @@ contains
         end do
         call mlx_synchronize()
         call mlx_clear_cache()
-        call assert_int(0, nbad, device_name(dev)//': every cycle prepares and scores its maps')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': the live count returns to its warm value')
-        call assert_true(mlx_active_memory() == mem0, device_name(dev)//': the active memory returns to its warm '//&
+        call assert_int(0, nbad, route_name(dev)//': every cycle prepares and scores its maps')
+        call assert_int(live0, mlx_live_count(), route_name(dev)//': the live count returns to its warm value')
+        call assert_true(mlx_active_memory() == mem0, route_name(dev)//': the active memory returns to its warm '//&
             &'value')
     end subroutine test_lifecycle
 
@@ -1313,6 +1470,7 @@ contains
         integer                 :: st, k, j, h, i
         write(*,'(a)') 'test_mode_ties'
         fx = make_map_fixture(.false., .false.)
+        fx%route = dev
         do h = 1, 2
             do j = 1, NREF
                 do k = 1, fx%nk
@@ -1331,9 +1489,9 @@ contains
         call assert_int(0, st, 'the tie fixture is scored')
         if( st /= 0 ) return
         write(*,'(a,3(i0,a))') '    tie fixture: mode (', res%irot(1, 1), ', ', res%irho(1, 1), ', ', res%ialpha(1, 1), ')'
-        call assert_true(all(bits_equal(res%maps(:, :, 1, 1, 1), res%maps(1, 1, 1, 1, 1))), device_name(dev)//': the '//&
+        call assert_true(all(bits_equal(res%maps(:, :, 1, 1, 1), res%maps(1, 1, 1, 1, 1))), route_name(dev)//': the '//&
             &'first ring''s cells tie bit for bit')
-        call assert_true(res%irot(1, 1) == 1 .and. res%irho(1, 1) == 1 .and. res%ialpha(1, 1) == 1, device_name(dev)//&
+        call assert_true(res%irot(1, 1) == 1 .and. res%irho(1, 1) == 1 .and. res%ialpha(1, 1) == 1, route_name(dev)//&
             &': a tie goes to the first cell in SIMPLE''s order')
         call pftc%kill
     end subroutine test_mode_ties
@@ -1380,6 +1538,7 @@ contains
         write(*,'(a)') 'test_seeded_widths'
         do seed = 1, 3
             fx = seeded_fixture(seed)
+            fx%route = dev
             call prepare_half(fx, pftc)
             mb = map_block(half_pids(1), same_cands(CANDS(:, 1), size(half_pids(1))), [TEMP_T, TEMP_PHYS])
             mb%prior_w = PRIOR_SCREEN
@@ -1398,9 +1557,9 @@ contains
             end do
             write(*,'(a,i0,a,es10.3,a,es10.3)') '    seed ', seed, ': variance error ', varerr, ', log evidence error ', &
                 &logerr
-            call assert_true(varerr <= POLAR_MAP_CAP_VAR * max(1._real64, maxval(fx%rho)**2), device_name(dev)//&
+            call assert_true(varerr <= POLAR_MAP_CAP_VAR * max(1._real64, maxval(fx%rho)**2), route_name(dev)//&
                 &': the seeded widths match the oracle''s within the variance cap')
-            call assert_true(logerr <= POLAR_MAP_CAP_LOG, device_name(dev)//': the seeded evidence matches the oracle''s')
+            call assert_true(logerr <= POLAR_MAP_CAP_LOG, route_name(dev)//': the seeded evidence matches the oracle''s')
         end do
     end subroutine test_seeded_widths
 

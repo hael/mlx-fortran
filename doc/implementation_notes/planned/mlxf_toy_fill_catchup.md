@@ -1,11 +1,11 @@
 # The toys after SIMPLE's PCG-only reconstruction, and the table fill as SIMPLE runs it (runs `mlxf_fill_*`, M5 Ultra)
 
-Status, 2026-12-04: **ruled as recommended; Part A ready to run as `mlxf_fill_a`.** Drafted on the maintainer's
-word in a SIMPLE session ("We should draft both"; on the shift searches: "I am not opposed to looking into
-alternative ways of doing shift search on the GPU that we can transfer to the CPU side of SIMPLE before
-integration so we can verify scientific correctness before integration"). Revised on 2026-12-04 for SIMPLE's
-`ffe9b60a9`, the one commit of its master since the draft (section 2). On 2026-12-04 he ruled the 24 decisions of
-section 3 in one word: "As recommended". Nothing is built.
+Status, 2026-12-04: **ruled as recommended; Part A delivered as `db9466a` (run `mlxf_fill_a`); Parts B and C
+are run `mlxf_fill_bc`, launched on the M5 from `db9466a`.** Drafted on the maintainer's word in a SIMPLE session
+("We should draft both"; on the shift searches: "I am not opposed to looking into alternative ways of doing shift
+search on the GPU that we can transfer to the CPU side of SIMPLE before integration so we can verify scientific
+correctness before integration"). Revised on 2026-12-04 for SIMPLE's `ffe9b60a9`, the one commit of its master
+since the draft (section 2). On 2026-12-04 he ruled the 24 decisions of section 3 in one word: "As recommended".
 This file is the only thing that session wrote in this repository: it was written from the SIMPLE checkout by his
 choice ("Do it here"), against the rule of [the two repositories' note](mlxf_simple_crossings.md) that a session
 edits one repository. The exception is his and covers this one file.
@@ -18,7 +18,7 @@ Base: `20c2cf1` (2026-12-03); every premise below was read there. SIMPLE was rea
 Depends on: SIMPLE's benchmark record of one `solve3D` run on PorF, given by the maintainer on 2026-12-03
 (validated: no; by its labels its build is older than SIMPLE's `f2d47c6ac`, and the record names neither its
 commit nor its machine); no uncommitted work of rank 5c's Blackwell session on the files Phase 1 deletes
-(validated: no, the maintainer's to say).
+(validated: yes, the maintainer confirmed it at Part A's launch on 2026-12-04).
 
 ## 1. Why
 
@@ -288,6 +288,11 @@ Ruled by the maintainer on 2026-12-04, all 24: "As recommended". Each decision s
     (*derived*: the larger of the two stages in place of their sum). **No new map kernel.**
 16. **A layout is the workflow's GPU mode only at 1.30 times the next simpler one** (rule T), on `dense`. The
     others are reported.
+    *Ruled 2026-12-04 (Phase 13's stop, "Build host maps"):* the toy had its shift maps on the MLX backend only, so L0
+    and L1 had no host maps. The maps get a host route in SIMPLE's form (construction, mode and width under the team,
+    SIMPLE's single precision with its double-precision finishing), held to the oracle within the `POLAR_MAP` caps
+    and to the device's maps, and forced to a team against the team of one. It is the reference SIMPLE runs, not a
+    second path for speed: rule T does not gate it. L0 and L1 run their maps on it; Phase 13's box becomes 14 h.
 
 **Part C: the shift searches**
 
@@ -544,7 +549,7 @@ Decisions 11 and 12.
 
 Exit: acceptance 6 and its plant.
 
-### Phase 13: the workflow, the chain and the unit costs (box: 6 h)
+### Phase 13: the workflow, the chain and the unit costs (box: 14 h, by the ruling of 2026-12-04)
 
 Decisions 13 to 16. The unit costs on both routes: one scan; one memo of a shifted reference; one map's
 construction, selection and reduction at the screen's band and at the full band with 16 orders; the solve's
@@ -611,21 +616,32 @@ Exit: every gate of section 5; the report.
 | `src/test/bench/mlxf_bench_workflow_pcg.f90`, `mlxf_bench_recon_pcg.f90` | a caller of a changed dummy list, if needed | 2 |
 | `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90`, `mlxf_toy_pftc_shsrch_grad_tester.f90` | `set_limits`, the collapsed domain (3); the frame (11); the forms (21, 22) | 3, 11, 21, 22 |
 | `src/test/toys/polar/mlxf_toy_polarft_corr.f90`, `mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_objfun_tester.f90` | the scan at a shift | 11 |
+| `src/test/toys/polar/mlxf_toy_polarft_grad.f90`, `mlxf_polarft_host_fixture.f90` | the scan at a shift: the shifted reference by the continuous evaluators' shift matrix and transform; the fixture's calculator with those evaluators for its test (added in Phase 11) | 11 |
+| `src/test/toys/mlxf_toy_seam_tester.f90` | the refusal of a shifted score reworded: the scan at a shift needs the continuous evaluators (added in Phase 11) | 11 |
 | `src/test/toys/polar/mlxf_toy_eul_prob_tab.f90`, `mlxf_toy_eul_prob_tab_utils.f90`, `mlxf_toy_eul_prob_tab_tester.f90` | the map path; F0's read of the row | 12, 21 |
 | `src/test/toys/polar/mlxf_toy_eul_prob_tab_neigh.f90`, `mlxf_toy_eul_prob_tab_neigh_tester.f90` | decision 12, if built | 12 |
+| `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_shiftmap.f90`, `mlxf_toy_polarft_core.f90` | SIMPLE's `shiftmap_shift` (a map's grid shift), from which the map path takes its map's step, the box of the cell's refinement; the team a host calculator's work is sized for, which the map path's searches check (added in Phase 12) | 12 |
 | `src/test/toys/polar/mlxf_toy_polarft_block.f90`, `mlxf_toy_polarft_block_mlx.f90` | the row's maximum beside the draw (F0) | 21, 23 |
 | `src/test/toys/polar/mlxf_toy_polarft_shiftmap.f90`, `mlxf_toy_polarft_shiftmap_mlx.f90`, `mlxf_toy_polarft_shiftmap_tester.f90`, `mlxf_toy_polarft_workspace_shiftmap.f90`, `mlxf_toy_polarft_workspace_mapreduce.f90` | the mode's neighbours kept (F1); a map about a centre (F3) | 21, 22, 23 |
 | `src/test/toys/polar/mlxf_toy_polarft_workspace_score.f90`, `mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lists.f90` | rows of shifted references as a graph (F2); the row's maximum (F0) | 23 |
 | `src/test/toys/polar/mlxf_toy_polarft_workspace_fused.f90` and every other file with a kernel source | out of bounds | none |
 | `src/test/bench/mlxf_bench_workflow_match.f90` | the stages of `refine=map`; the forms' key | 13, 21, 22, 23 |
+| `src/test/toys/polar/mlxf_toy_eul_prob_tab.f90`, `mlxf_toy_eul_prob_tab_tester.f90` | the map path on the host backend and with its maps on either calculator (L0, L1, L2), its screen and refinement callable apart for the workflow's stages (added in Phase 13) | 13 |
+| `src/test/toys/polar/mlxf_toy_polarft_shiftmap.f90`, `mlxf_toy_polarft_shiftmap_host.f90` (new), `mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_block.f90`, `mlxf_toy_polarft_shiftmap_tester.f90`, `polar.inf`; `src/test/toys/mlxf_toy_seam_tester.f90` (its host-backend refusal of the maps becomes the host maps' seam check); `src/test/framework/mlxf_test_fftw.f90`, `mlxf_test_fftw_tester.f90`; `scripts/toy_seam.txt`, `scripts/toy_mirror.txt`; `test/offstate/CMakeLists.txt`, `mlxf_offstate_exec.f90`; `doc/code_base_map.md` | ruling 2026-12-04: host shift maps (the maps' host route in SIMPLE's form; the batched 2D transform it runs; SIMPLE's float32 exponential and compensated sums shared with the block submodule; its tests, ledgers, the off-state build and the code map) | 13 |
 | `src/test/bench/mlxf_bench_polar_table.f90` | a unit cost its suites do not time yet, if needed | 13 |
 | `src/test/oracles/mlxf_oracle_polar_objfun.f90`, `mlxf_oracle_polar_tester.f90` | the oracle of the cell and its self-check | 20 |
+| `src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90`, `src/test/framework/mlxf_test_registry.f90` | the judged set (decision 20) and the control's S1 to S4 against the oracle of the cell (decision 19), a named-only sub-suite of the search object's tester, where Phases 21 and 22 judge the forms (added in Phase 20) | 20 |
+| `src/test/toys/polar/mlxf_polar_judged_fixture.f90` (new), `doc/code_base_map.md` | the judged set's data and searches, a fixture beside the tester as the folder splits its fixtures (the tester holds 1,200 lines), and the code map regenerated for it (added in Phase 20) | 20 |
+| `src/test/toys/polar/mlxf_toy_eul_prob_tab.f90`, `mlxf_toy_eul_prob_tab_tester.f90` | the deferred map path refuses a screen or a refinement after the fill's rows were handed over (`batch_entries`), with the test that reproduced the fault (ruling 2026-12-04, Phase 20's stop; added in Phase 20) | 20 |
+| `src/test/framework/mlxf_test_defs.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_shiftmap_host.f90`, `mlxf_polar_judged_fixture.f90`, `scripts/run_workflow.sh`, `scripts/workflow_summary.py`, `doc/code_base_map.md` | F0 and F1 on the host route: the forms' codes and records, the calculator's interfaces of the rows' minima and the mode's neighbourhood, the host maps keeping that neighbourhood, the judged set running the forms beside the control, the workflow's `cell=` passed on (added in Phase 21) | 21 |
+| `src/test/framework/mlxf_test_defs.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_grad.f90`, `mlxf_toy_polarft_shiftmap_host.f90`, `mlxf_polar_judged_fixture.f90`, `mlxf_toy_pftc_shsrch_grad.f90`, `mlxf_toy_pftc_shsrch_grad_tester.f90`, `mlxf_toy_eul_prob_tab.f90`, `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_match.f90`, `scripts/run_workflow.sh`, `scripts/toy_mirror.txt`, `doc/code_base_map.md` | F3 on the host route, the form decision 22 selected: the local map (the full band's map about each pair's cell, the shifted reference's transform in place of its memo), its mode in the cell's box and the points about it, the guarded fit and one scan; the driver's and the workflow's form, the judged set and the tests (added in Phase 22) | 22 |
+| `src/test/framework/mlxf_test_defs.f90`, `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_core.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90`, `mlxf_toy_eul_prob_tab.f90`, `mlxf_toy_eul_prob_tab_tester.f90`, `scripts/run_workflow.sh`, `doc/code_base_map.md` | F0's device form: the block's request of the rows' minima, the calculator's and the workspace's copies of the device's minima, released with them, the driver's origin form on the device's fill with its test against the host's, the workflow's `cell=origin` in GPU mode (added in Phase 23) | 23 |
 | `src/test/toys/polar/polar.inf` | the directory as it is | 11, 12 |
 | `README.md`, `doc/how2s/how2run_workflows.md`, `doc/policies/toy_example_policy.md`, `doc/policies/test_environment_policy.md` | the workflows and the forms as they are | 4, 24 |
 | `doc/algorithms/04_compilation_and_kernels.md`, `05_reference_implementations.md`, `07_projection_and_insertion.md`, `09_pcg_reconstruction.md`, `10_kernel_forms.md`, `11_precision.md`, `12_determinism.md`, `13_cpu_and_gpu.md`, `doc/algorithms/README.md` | Part A | 4 |
 | `doc/algorithms/07_projection_and_insertion.md` | the insertion's sections shrunk to what was learned, since acceptance 1 holds `doc/algorithms` to the retired names (added in Phase 1) | 1 |
 | `doc/algorithms/06_polar_matching.md`, `13_cpu_and_gpu.md`, `14_polar_continuous_solve.md` | Parts B and C | 24 |
-| `doc/code_base_map.md` | regenerated (1, 2: the static gate holds it to the files and descriptions those phases change) | 1, 2, 4, 24 |
+| `doc/code_base_map.md` | regenerated (1, 2, 11, 12: the static gate holds it to the files and descriptions those phases change) | 1, 2, 4, 11, 12, 24 |
 | `doc/implementation_notes/completed/mlxf_toy_fill_catchup_a_report.md` (new) | run `mlxf_fill_a`'s report | 4 |
 | `doc/implementation_notes/completed/mlxf_toy_fill_catchup_report.md` (new) | the report | 24 |
 
@@ -1240,3 +1256,1330 @@ On the tree Phase 3 left (base `f72822d`). Records are under
 *What it means, in short:* Part A is complete. The toys mirror SIMPLE at `ffe9b60a9`, with the PCG toy in SIMPLE's
 form and names; the living documents describe the tree as it is; and every number Part B starts from is kept with
 its executable.
+
+### Phase 10: the base of the fill (2026-12-04, from 08:32 EST, the M5 Ultra; run `mlxf_fill_bc`)
+
+Base `db9466a` (Part A, committed by the maintainer), working tree clean at the start. SIMPLE read by commit only:
+`git -C ~/src/SIMPLE cat-file -t ffe9b60a9` gives `commit`. Phase 4's exit is in Progress above, so section 7's last
+stop does not apply. Files changed: this plan only (the Status line, the "Depends on" line and this entry). Every
+path below is under `/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep`; the command lines and the scripts are under
+`records/probe/`, and `records/SHA256SUMS_phase10.txt` holds every record's SHA-256 (its own:
+`8b00e924b20980ce619d6f3bebe821f409393e8574700027748c886d660cbd1e`).
+
+**Rulings applied** (`spec/rulings.md`, first applied here):
+- Part A was checked by the controller and committed by the maintainer as `db9466a`, this run's base; the Status
+  line says so.
+- Rank 5c's Blackwell checkout held no uncommitted work on the files Part A deleted (confirmed at Part A's launch):
+  the "Depends on" line's second item is validated.
+- The standing rulings (no dependency on SIMPLE, no rescaling on the posterior route, the PCG judged at 2 and 5
+  iterations, rule T at 1.30, no environment variable as an interface, one project per machine) change nothing
+  in this phase.
+
+**How the project is built here** (*read*): Homebrew's `gfortran-16` (GCC 16.2.0) and CMake 4.5 under
+`/opt/homebrew/bin`; FFTW 3.3.11, MLX 0.32.4 and mlx-c 0.8.0 from Homebrew; `nproc` 30 through the run's shim.
+The trees are `scratch/build_release` and `scratch/build_debug` (`-DBUILD_TESTS=ON -DFORTLS=OFF -DMLXF_WERROR=ON
+-DCMAKE_INSTALL_PREFIX=<tree>`, `cmake --build <tree> -j 12`, the fast gate, then the install), with Part A's
+scripts adapted (`records/probe/build.sh` and the others).
+
+**The gate** (*measured*):
+- Release and Debug built from scratch with `MLXF_WERROR=ON` and zero warnings; the fast gate passed 15 of 15 in
+  both with the GPU, and `check_tree` passed (`records/p10_build_{release,debug}.log`).
+- `scripts/check_toy_offstate.sh --exec` passed in Debug and Release without MLX. Its three tables (polar host 135
+  lines, neighbourhood 402, strategies 810) equal Part A's Phase 4 tables byte for byte (`records/p10_offstate.log`,
+  `records/offstate/`).
+- `mlxf_test_exec test=unit_core` reports one GPU device.
+- No Fortran file was touched, so neither formatter had anything to run on.
+
+**Part B's base executable:** `exe/mlxf_test_exec_partb_base_release`, SHA-256
+`bf6a589c7395e99f37e0ff011e7951cfb37ac25561f1fa69f7d1aa0401d47abb`. Part A's two executables were copied into
+`exe/` and their SHA-256 checked against Part A's: base `7d5a892a...`, end `afcf7735...`.
+
+**Assertion counts** (*measured*, `MLX_ENABLE_TF32=0`). These are what every later phase is compared with.
+- *At `device=all`*, the gate's form, twice (`records/counts_all/`, `records/counts_all_table.tsv`). The totals are:
+  core 268, array 262, ops 3,518, linalg 724, fft 256, compile 67, transforms 389, fast 153, random 494, io 1,475,
+  distributed 55, kernels 6,999.
+  - The named-only sub-suites: `recovery_half` 14, `polar_shiftmap_accuracy` 48, `reconstructor_n32` 144,
+    `kernel_sources` 18, `cartft_calc_n64` 182, `pftc_shsrch_grad_n64` 104, `pftc_shsrch_grad_n64_device` 208,
+    `reconstructor_teams` 4, `hybrid_cycle_checks` 24.
+  - Every assertion passed in both runs. Every count equals Part A's Phase 4, except `unit_core`'s `registry`, which
+    counts 35 to 37 by whether the allocator reuses a freed address (37 and 36 in the two runs here).
+- *By device* (`records/counts/`, `records/counts_table.tsv`). On the CPU device the totals are kernels 3,777, ops
+  2,001, io 783, linalg 444, random 248, transforms 243, core 232, fft 161, array 138, fast 47, compile 34 and
+  distributed 28. On the GPU they are kernels 5,056, ops 1,519, io 728, linalg 284, random 246, core 233, fft 154,
+  transforms 148, array 135, fast 108, compile 34 and distributed 28.
+  - One failure is the base's own, as at Part A's Phase 0: `unit_kernels`' `hybrid_cycle` fails 1 of 48 checks
+    under `device=cpu`, because its `test_chain gpu` builds the GPU chain whatever `device=` says, and the fused
+    form refuses the CPU device. It passes at `device=gpu` and at `device=all`.
+
+**Contract 7's digests** (*measured*; the base every later phase compares `refine=none` with):
+- *The chain* (`records/chain/`, `records/p10_chain.log`): `test=bench_workflow suite=hybrid size=small passes=1
+  nthr=10`. Two runs gave the same 12 digests, which are Part A's Phases 2 to 4's:
+  - `pcg_iters=2`: assignments `D8FA440FF01B17B8` in both modes. Poses and maps are `166CC2CF94BAAC78` and
+    `81FF8DB80CACAD7E` under `mode=cpu`, and `BD14021259F69BE2` and `DC8105D5A1F4ABDD` under `mode=hybrid`.
+  - `pcg_iters=5`: assignments `5CD36F765161F85E` in both modes. Poses and maps are `D4B106D50C355CBA` and
+    `410A26A305E6ECD5` under `cpu`, and `86804297B49135FA` and `31D3B745A9D5D2E0` under `hybrid`.
+- *The workflow `match`* (`records/match_digests/`, `records/p10_match_digests.log`). Today `match` prints no
+  digest, so a scratch probe adds two to its record, `records/probe/apply_match_probe.py`, never part of the
+  repository:
+  - `digest assignments`: each particle's best reference (`best`);
+  - `digest entries`: the table's order, drawn rotations and distances (`order`, `irots`, `dists`), all by
+    `digest_bits` as the chain digests its outputs.
+  - It ran one process of 10 threads holding every particle, one pass, at `size=small` and `size=bench`, both
+    modes, twice. Both runs gave the same digests:
+    - `small`: assignments `FE07FA19505B60BC` on both routes; entries `F5759C4E8BAF7D51` on the host route and
+      `57C31CC2B9F07E1C` on the GPU.
+    - `bench`: assignments `0EEF35BE1CB76335` on both routes; entries `EAE20EF20933729C` on the host route and
+      `48A364D64101E773` on the GPU.
+  - Phase 13, which owns `mlxf_bench_workflow_match.f90`, can add the probe's two lines as they are, so the
+    `refine=none` digests compare with these. Until then a phase that must show them reapplies the probe to a
+    scratch copy.
+
+**The three readings** (*read*, SIMPLE at `ffe9b60a9`; checked by the run at the lines cited after a read-only
+reader's pass):
+1. *Decision 12, the neighbourhood fill: another routine, so it is not built.*
+   - SIMPLE's neighbourhood driver (`simple_eul_prob_tab_neigh.f90`) never calls `finish_particle_map`. Its fills
+     (`fill_tab_stoch_range` for `shc`, `fill_tab_subspace_range` for `geom` and `state`) refine through their own
+     `refine_best_neighbors` (lines 1754 to 1880, called at 391, 802 and 850).
+   - It uses the same pieces: `gen_shiftmap`, `shiftmap_mode`, `update_screen_best`, `screen_pool_size`,
+     `shift_needs_disk`, and search objects made by `new_alternating` (lines 307 and 318) that run
+     `minimize_in_cell` (lines 1833 and 1861).
+   - Its path differs from the dense one in four ways:
+     - it works on the evaluated neighbours of each state, not a dense row;
+     - a window particle gets no screen: one window map for each of the best `npeaks_inpl` references, then one
+       search from that map's mode;
+     - a disk particle gets a screen of `max(2*nrefs_to_refine, screen_pool_size(...))` over the evaluated
+       candidates;
+     - the row is updated by `record_sparse_eval` (lines 1837 and 1864), not `insert_pose_loss`.
+   - So decision 12's condition does not hold, and the neighbourhood driver is not built. The report lists
+     `refine_best_neighbors` with these differences.
+   - Consequences: decision 14's `neigh` case is not built ("if decision 12 builds it"). Decision 20 names `neigh`
+     among the judged set, so Phase 20 records what its set is.
+   - `solve3D` runs the neighbourhood fill in `shc` before `PROB_REFINE_STAGE` and in `state` from
+     `PROB_NEIGH_REFINE_STAGE` on (`simple_solve3D_controller.f90:38` to 40, 394 to 401). These are the
+     neighbourhood stages of the record.
+2. *The prior's weight on the map path is zero.*
+   - Under the map every particle is centred, and the search's shift prior is turned off:
+     `simple_parameters_phases.f90:1196`, `if( self%l_centring ) self%l_shift_prior = .false.`.
+   - The search object's `prior_w` defaults to zero (`simple_pftc_shsrch_grad.f90:99`), and only `set_shift_prior`
+     sets it. The dense driver calls that only in `seed_particle` and `finish_particle`
+     (`simple_eul_prob_tab.f90:533` and 559), the path without the map. `seed_particle_map` and
+     `finish_particle_map` never call it.
+   - `minimize_in_cell` ends with `call self%objfun_vals([0.,0.], corrs)` and
+     `l_cont_refined = cxy(1) > maxval(corrs)` (lines 346 and 347). Without a prior, that is the bare
+     `gen_objfun_vals` at the origin.
+   - So the origin's scan is the dense row's score at every rotation, and section 2's premise for F0 holds as far as
+     the prior goes. The row's stored entry is still the drawn rotation's, not the maximum, which is why F0 keeps
+     the maximum beside the draw.
+   - The maps' own prior: the window map never has one. The disk map has one only for a particle not yet centred
+     (`if( l_prior ) prior_w_map = prior_w`, `simple_eul_prob_tab.f90:604`, with `l_prior` true when
+     `shsig < 0.`). It enters the insertion's loss through `insert_pose_loss`, never a search's objective.
+3. *Decision 13's defaults of `trs` and the prior's width in `solve3D`.*
+   - `trs` is 0 by default (`simple_parameters.f90:623`). `solve3D` sets it per stage: 0 in stages 1 and 2
+     (`simple_solve3D_controller.f90:527`), and the stage's `trslim` from stage 3 on (lines 539 and 549).
+     `stage_trslim = min(8., max(2.0, AHELIX_WIDTH / smpd_crop))`, with `AHELIX_WIDTH = 12` Å
+     (`simple_estimate_ssnr.f90:337` to 339; `simple_defs_conv.f90:22`). That is 12 Å at the stage's cropped
+     sampling, clamped to 2 to 8 pixels. A `trs` given by the user overrides every stage.
+   - The prior's width is `shift_sigma = 10.` Å (`simple_parameters.f90:610`). `solve3D` passes it to every stage
+     with `trs > 0` while the map is on (`simple_solve3D_controller.f90:701` to 705).
+   - The map's prior weight is `1 / (2 sigma_px**2)`, with `sigma_px = shift_sigma / smpd`, and the disk's radius
+     is `min(3 shift_sigma / smpd, box/2 - 1)`.
+   - The choice of disk or window is made per particle through `shsig`. A particle not yet centred (-1) searches
+     the disk under the prior; after each search `shsig` takes the posterior's width. A particle searches the disk
+     when `3 shsig > trs`.
+   - For Phase 13: the toy has no sampling of its own. The grid file the map suites already read holds SIMPLE's
+     bench values (*read*, from SIMPLE `0a8b0903e`'s bench rows): the window's radius 4.3548 pixels, which is
+     `stage_trslim` at a cropped sampling of 2.756 Å (*derived*), and the disk's 14.5161 pixels with the prior
+     weight 2.11151e-2.
+
+**The second premise that stays unvalidated.** SIMPLE's PorF record (section 2) names neither its commit nor its
+machine, and its build is older than `f2d47c6ac` by its labels. Nothing of Parts B and C is judged by it. Its
+shares say where a `solve3D` run spends its time; section 2's estimates for F0 to F2 are *derived* from SIMPLE's
+simulated run, and Phase 20's model replaces them with this machine's unit costs.
+
+**The bracket of today's `match`** (*measured*; `records/bracket_match/`, each arm's records, summary and machine
+state, `command.txt`). `scripts/run_workflow.sh match` at 3 parts of 10 threads, `size=bench`, 9 passes,
+`mode=both`. The arms are Part A's base executable, this phase's (Part B's base) and Part A's base again, back to
+back. Seconds a pass, the median of two invocations:
+
+| Mode | base | Part B's base | base again | bases apart | Part B's base over the bases' mean |
+| --- | --- | --- | --- | --- | --- |
+| `cpu` | 7.740 | 7.618 | 7.649 | 1.2 % | 0.990 |
+| `gpu` | 0.4973 | 0.5074 | 0.5090 | 2.3 % | 1.008 |
+
+- Both brackets judge, with bases within 5 %. Part A changed nothing that `match` measures, as its report says.
+- The table fill is 7.515 s on the host and 0.399 s on the GPU (slowest part, profile pass), 18.9 times. The
+  headline ratio is 15.0.
+- The machine during the bracket:
+  - the load was the run's own (1-minute load 8.4 at the start, 29 to 33 at the arms' ends);
+  - macOS's `mediaanalysisd` took 0.85 to 1.9 cores at every arm boundary, alike in all arms;
+  - no thermal or performance warning was recorded.
+
+**The map rates** (*measured*; `bench_polar_table suite=maps`, `case=2500_4`, SIMPLE's window and screen grids,
+32,000 maps a pass, the best of 3 passes; maps a second):
+- *This phase's build, on both devices* (`records/maps/`, twice each, the particle tile at its default of 16):
+  - On the GPU: window 5.94e4 and 5.94e4; screen 6.94e3 and 7.17e3.
+  - On `device=cpu`: window 1.71e3 and 1.73e3; screen 351 and 351. This is MLX's CPU device running the map graphs
+    on about one core, not the host route, and it compares with nothing.
+- *In brackets on the GPU, at the tiles K4 measured* (window 16, screen 4; no `OMP_NUM_THREADS`):
+  - Against Part A's base (`records/maps_bracket/`): window 59,452, 59,475 and 59,542; screen 11,765, 11,844 and
+    11,866. The digests are identical in all three arms. Part A moved nothing in the maps.
+  - Against the catch-up's base executable (`8f3106c`, before `c4b6c88`; `records/maps_bracket_catchup/`): window
+    78,706, 59,741 and 78,669; screen 20,259, 11,860 and 20,276. That is 0.759 and 0.585 of the catch-up's base,
+    with the bases 0.05 % and 0.08 % apart.
+  - The catch-up's base reproduces page 6's later figures (7.84e4 and 2.02e4). The digests differ across
+    `c4b6c88`, the commit that gave the toy's maps SIMPLE's form (the cross term removed before rounding,
+    compensated sums, the moments about the mode).
+- *What it means for later phases.*
+  - Page 6's 7.46e4 and 1.99e4 maps a second, and its comparison with SIMPLE's 30 threads (0.683 and 0.971), are
+    the maps' rates before that form. Today's GPU maps run at 0.55 and 0.58 of SIMPLE's measured rates on 30
+    threads (*derived*).
+  - Phase 24 corrects page 6 (in its row).
+  - Phase 13's unit costs and decision 15's L2 use today's rates, not the page's.
+
+**Exit.** The three readings, the bracket and the map rates are above, and the Release executable is kept. No
+premise failed, and no number moved under contract 3.
+
+**Decisions taken under delegation:**
+1. *`match`'s digests come from a scratch probe.* Phase 10 changes no code, and `match` printed no digest. The
+   probe's two lines are the form Phase 13 can adopt.
+2. *Decision 12 is read strictly.* SIMPLE's neighbourhood fill uses the same building blocks but not the same
+   routine or flow (no screen for window particles, a sparse row, `record_sparse_eval`). That is "another
+   routine", so it is listed and not built.
+3. *The map rates were bracketed twice beyond the plan's single measurement.* The rates were below page 6's, and
+   the brackets attribute the difference: Part A did nothing to it; the catch-up's `c4b6c88` did. They took about
+   12 minutes.
+4. *Copied for that bracket:* the catch-up's executables, with their SHA-256 checked against the catch-up's record
+   (`exe/catchup/`; the final one is not in that record's sums: `ccb191e7...`, *measured*, unused).
+
+*What it means, in short:* Part B starts from a clean, recorded base: the same counts and chain digests as Part A's
+end, `match`'s digests on both routes, and `match` timed as before. SIMPLE's map path searches without a prior, so
+the origin's scan is a dense row. The neighbourhood fill is SIMPLE's own routine and stays out. The maps on the
+GPU are slower than the pages say, since the toy took SIMPLE's form of them, and that is the rate later phases
+measure against.
+
+### Phase 11: the search object (2026-12-04, from 09:16 EST, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 10 left (base `db9466a`). SIMPLE read at `ffe9b60a9`: `simple_pftc_shsrch_grad.f90` whole (copy in
+`scratch/simple_read/`), `simple_polarft_corr.f90` (`gen_corrs`, `gen_euclids`, `term_sums`, `euclid_cross_sums`,
+`cc_sums`), `simple_polarft_geom.f90` (`gen_shmat4aln`, `shift_ref2ptcl`) and `simple_opt_lm.f90`
+(`spec_problem_accept`). Records are under `/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase11`
+(command lines in `commands_phase11.txt`, the SHA-256 of every record in `SHA256SUMS_phase11.txt`, its own
+`977479d68a912729f1e63265ea32f62aeb420d211e54a1bb0719e64f7f13dccf`).
+
+**Changed:**
+- *The search object* (`src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90`), decision 10, with SIMPLE's names:
+  - `new_alternating`: the shift search that alternates with the rotation.
+  - `minimize` in that mode. The start's all-rotation scan sets the rotation and the score to beat. Then come at
+    most `max_evals` rounds (`SHSRCH_MAX_EVALS = 5`, *read*, new in `mlxf_test_defs.f90`), each a solve at the
+    current rotation and a scan at its solution, until the rotation stays.
+  - The callback: every iterate the solver accepts is scanned and the rotation moved to its best. A change of
+    rotation is a change of the objective, so the engine evaluates the current point again (SIMPLE's
+    `opt_callback` through `spec_problem`'s accept; here a private `alternating_problem` extends `bounded_problem`).
+  - The last scan is reused at a bitwise-equal shift within `minimize`.
+  - `minimize_in_cell`: the box of one map step about the cell, cut by the limits; the prior centred at the stored
+    shift; the disk's test (`shift_inside_disk`); the cell at its best rotation when the refinement is rejected or
+    gains nothing; and always the scan at the stored shift for `l_cont_refined`.
+  - `get_scan_profile` and `reset_profile`: every scan, those inside the solver, and their seconds with the
+    solver's. `get_solve_counts` also returns the last alternation count.
+  - The fixed mode, the joint and view solves and the batch entries are unchanged. The device backend refuses the
+    alternating search and `minimize_in_cell` with a message naming the host route.
+- *The scan at a shift* (`gen_objfun_vals`, in `mlxf_toy_polarft_corr.f90`, with a new private module procedure
+  `shifted_ref_bins` in `mlxf_toy_polarft_grad.f90` and its interface in `mlxf_toy_polarft_calc.f90`).
+  - Beyond `SHERRSQ` the reference ring is shifted by the continuous evaluators' shift matrix and transformed shell
+    by shell. It is then summed against the particle's memos in SIMPLE's order: for the Euclidean score the
+    reference's power from the memos, then the cross term shell by shell; for the correlation the cross term in
+    shell order.
+  - The zero-shift path is unchanged.
+  - A shifted scan needs the continuous evaluators (`new_grad_work`), because the toy keeps the reference rings
+    only there. The refusal reason 7 says so, in place of "zero shift only".
+- *The fixture* (`mlxf_polarft_host_fixture.f90`): `polarft_host_calc` takes `grad` to set up those evaluators.
+- *The ledger* (`scripts/toy_mirror.txt`): mirrored lines for `new_alternating`, `minimize_in_cell`,
+  `get_scan_profile` and `reset_profile`, and the comments that declare what stays different (below).
+- *The file table:* Phase 11 took `mlxf_toy_polarft_grad.f90` and `mlxf_polarft_host_fixture.f90`, added to the
+  table before their edits. Their reasons: the shifted scan uses the continuous evaluators' shift matrix and
+  transform, which are private to that submodule; and the scan's test needs the fixture's calculator with those
+  evaluators. Both are within the phase's own scope.
+- *A seam test's refusal text* (`src/test/toys/mlxf_toy_seam_tester.f90`, added to the table in this phase). Its
+  check that a shifted score is refused looked for "zero shift only". It now looks for the new reason. The calculator
+  it uses has no continuous evaluators, so the refusal itself is unchanged.
+- *The code map* (`doc/code_base_map.md`), regenerated because the search object's description changed. Phase 11
+  was added to its row, as Phases 1 and 2 were.
+
+**What stays different from SIMPLE, declared in the ledger:**
+- The solve inside the alternation is the toy's bounded `lm`, where production runs L-BFGS-B (decision 10). Both
+  stop on the same `factr` and `pgtol`, so their answers agree to that stop and their costs do not.
+- `new_alternating` takes the toy's set-up list `(self, pftc, lims, maxits)`.
+  - Like `new_fixed`, it takes neither `lims_init`, `coarse_init` nor `solver`.
+  - It also takes neither `grid_fit` nor `grid_ptcl`. Both need the coarse grid, which belongs to the seeded path of
+    the multi-state tables, and section 4 leaves that path out.
+- A refusal is a message where SIMPLE stops.
+- Of SIMPLE's profile counters the toy keeps only the scans'. It does not keep `get_profile`, `get_fit_profile`,
+  `get_bank_builds` or `get_disk_rejects`.
+- A shifted scan needs the continuous evaluators.
+- The Euclidean score keeps the toy's form at every shift, `exp(-max(0, d))` of the kernel's distance. SIMPLE
+  re-evaluates a negative loss in double precision, a difference the zero shift already had.
+- A batch of alternating searches runs each search on a copy of the object, one per thread, so the copies' scan
+  profiles are not summed into the caller's. SIMPLE has no batch; the driver that needs the profile reads it from
+  its own objects (Phase 12).
+
+**Exit items** (acceptance 5 and its plant; every path below is under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase11`):
+- *The shifted scan inside the row calibrations, at eight shifts of each of three seeds* (*measured*, the new case
+  `test_shifted_scan` of `polarft_objfun`, `counts_all/unit_kernels_r1.log`).
+  - The shifts are radii 0.25, 0.75, 1.5 and 3 pixels in two directions each (*chosen*).
+  - At each shift every pair's row of the host route is held against the double-precision oracle's score at that
+    shift (`oracle_polar_pair`'s distance and correlation, whose formula is unchanged). The judges are the frozen
+    constants that judge the zero shift: `POLAR_CC_TOL` 4.978e-7 and `POLAR_SCORE_TOL` 4.768e-7, and
+    `POLAR_ROW_FACTOR` for the rotation.
+  - The largest table error over the eight shifts is 2.64e-7 to 3.24e-7 for the correlation and 3.09e-7 to 3.26e-7
+    for the Euclidean score over seeds 1 to 3.
+  - NaN rows, pairs without a finite rotation and the rotation are the oracle's at every shift.
+  - No number moved under contract 3.
+  - A negative control: the reference shifted by minus the shift fails the gate on every seed, with table errors of
+    0.38 to 0.86 (`plant_shift_sign.log`), so the gate tests the shift's direction.
+- *`minimize_in_cell`* (*measured*, the new case `test_cell` of `pftc_shsrch_grad`, seeds 1 to 3, the small shift
+  fixture). The particles are planted again by the objective's oracle: odd ones at their planted shift and grid
+  rotation, even ones at the origin. Each case holds on every seed:
+  - *A result outside the disk is rejected and the cell stands:* with a disk of half the planted shift's length,
+    the refinement's result is rejected. The cell returns at the best rotation of its own scan with that scan's
+    score, bit for bit, and a shift of the cell's length. Without the disk the same refinement reaches the planted
+    shift.
+  - *A search that gains nothing returns the cell at its best rotation:* in a box of no width, with the same
+    checks.
+  - *`l_cont_refined`:* true for a planted off-origin shift, from a cell 0.18 pixels from it. That search finds the
+    shift within 4.7e-7 to 1.2e-6 pixels of the planted one at the planted rotation, against the ceiling
+    `POLAR_CONT_REC_CEIL` 1e-3. It is false for a particle planted at the origin, from a cell whose box excludes
+    the origin.
+  - *The alternation ends in at most 5 rounds:* one round in every cell case. From the stored shift over the whole
+    box the search ends at the best rotation of the scan at its solution, with that scan's score, in one round, after
+    6 to 15 scans of the solver's callback.
+  - *The scans' profile:* the solver's scans are counted apart. Outside the solver a cell search makes 2 to
+    `nalternations + 2` scans, here 2.
+- *The device refuses `minimize_in_cell` with its reason* (`pftc_shsrch_grad_device`, both devices): a message
+  naming the host route, rotation 0, `l_cont_refined` false and a NaN result.
+- *The plant* (`plant_no_disk.py`, `run_plant.sh`): `minimize_in_cell` without its disk check fails the disk case on
+  all three seeds, 3 of 181 checks (`plant_no_disk.log`). It was applied in a scratch copy only.
+- *The common gate.*
+  - Release and Debug from scratch with `MLXF_WERROR=ON`: zero warnings, and the fast gate 15 of 15 in both with
+    the GPU (`p11_build_{release,debug}.log`).
+  - `check_tree` passed, and both formatters ran on every Fortran file touched.
+  - `check_toy_offstate.sh --exec` passed, and its three tables equal Phase 10's byte for byte (`p11_offstate.log`,
+    `offstate/`).
+- *Contract 7* (*measured*, `refine=` does not exist yet, so every run is today's). The chain's 12 digests
+  (`p11_chain.log`, `chain/`) and `match`'s digests on both routes at both sizes (`p11_match_digests.log`,
+  `match_digests/`, Phase 10's probe reapplied to a scratch copy) are Phase 10's, twice each.
+- *Counts* (`counts_all/`, two runs at `device=all`, every assertion passing). Every count equals Phase 10's except:
+  - `pftc_shsrch_grad` 181 against 139: the cell's cases, 14 a seed;
+  - `pftc_shsrch_grad_device` 256 against 252: the refusal and its fixture, on two devices;
+  - `polarft_objfun` 207 against 177: the shifted gate, 5 checks for each objective and seed;
+  - so `unit_kernels` 7,075 against 6,999, and `registry`'s allocator-dependent 36/37.
+  - The seam's 200 are unchanged: the reworded check replaced the old one.
+
+**Decisions taken under delegation:**
+1. *The shifted scan uses the continuous evaluators' reference rings.* The toy keeps no reference section after
+   memoization, which SIMPLE does (`pfts_refs`); the evaluators hold the rings once `new_grad_work` has run. A scan
+   at a shift therefore needs them, and the search object, which needs them for its solves, always has them.
+2. *`new_alternating`'s dummy list follows the toy's other set-ups* (decision 10 takes SIMPLE's "frame", and the
+   ledger already declares the set-ups' lists). `grid_fit` and `grid_ptcl` are left out with the coarse grid: they
+   belong to the seeded path, which section 4 leaves out, so they are no trim of what the toy models.
+3. *A test's premise was corrected after its first run.*
+   - The first cell's offset (0.3, -0.2) pixels put the cell, on seed 2, in a near tie between two rotations:
+     4 scored 0.926 and the planted 5 scored 0.921.
+   - The alternation then ended at rotation 4 with a score of 0.954, a local optimum. The alternation is a local
+     search in SIMPLE too.
+   - The case now states its premise and asserts it: the cell's scan takes the planted rotation, from an offset of
+     (0.15, -0.1) (*chosen*).
+   - The case from the stored shift over the whole box asserts what the method guarantees: it ends at the best
+     rotation of its own last scan.
+   - No floor or tolerance was involved.
+4. *`get_solve_counts` returns the alternation count* (an optional fifth dummy). SIMPLE sums its alternations in a
+   profile the toy does not keep; the acceptance's round count needed one number.
+5. *Fixes from an independent review of the diff against SIMPLE*, which found no defect in the alternation:
+   - the fixed and joint solves now run through `run_optimizer`, so that their seconds join the profile as in SIMPLE;
+   - a refused `minimize` no longer leaves the last count and message;
+   - a shifted scan from a team larger than the evaluators' work is refused, not answered with NaN.
+
+*What it means, in short:* the toy's search object now has SIMPLE's frame for the map path. It alternates solves and
+all-rotation scans, refines in a map's cell with the disk and the origin's check, and counts its scans as SIMPLE's
+record does, with the toy's `lm` as the one declared difference. The all-rotation scan at a shift, on which all of
+this rests, matches the double-precision oracle as closely as the zero-shift scan does.
+
+### Phase 12: the driver's map path (2026-12-04, from 10:30 EST, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 11 left (base `db9466a`). SIMPLE read at `ffe9b60a9`:
+- `simple_eul_prob_tab.f90`: `fill_tab_range`'s set-up of the map path, `process_block`, `seed_particle_map`,
+  `finish_particle_map` and `get_row`;
+- `simple_eul_prob_tab_utils.f90`: `SCREEN_QUANTILE`, `screen_pool_size`, `shift_needs_disk`, `disk_radius_px`,
+  `insert_pose_loss`, `update_screen_best`, `eulprob_dist_switch`, `posterior_temperature`, and the entry types;
+- `simple_polarft_shiftmap.f90`: `shiftmap_shift`, and `shiftmap_mode`'s strict cutoff;
+- `simple_srch_sort_loc.f90`: `minnloc`;
+- `simple_polarft_corr.f90`: `ptcl_posterior_temp`.
+
+Copies are in `scratch/simple_read/`. Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase12` (command lines in `commands_phase12.txt`, the
+SHA-256 of every record in `SHA256SUMS_phase12.txt`, its own
+`25aeae8391a8915c8aa6487c5172b7a86deeb4272b102569c85e849b5c9dc709`).
+
+**Decision 12 stands as Phase 10 settled it.** SIMPLE's neighbourhood fill runs its own routine,
+`refine_best_neighbors`, so the neighbourhood driver is not built and the report lists it. No neighbourhood file
+changed.
+
+**A finding the plan did not foresee: the toy's shift maps run on the MLX backend only.** `new_shiftmap` refuses
+the host backend ("the toy's shift maps run on the MLX backend only"). The all-rotation scans that the cell's
+refinement makes run on the host route only (Phase 11). So no single toy calculator can run SIMPLE's map path,
+which SIMPLE runs on its one CPU calculator.
+- *What Phase 12 does:* the map path reads its maps on the fill's calculator, which must be of the MLX backend. It
+  refines on a host calculator of the same references and particles, given with `set_map_path`. The ledger declares
+  this.
+- *What it means for Phase 13:* decision 15's L0 ("all on the host") and L1 ("maps and solves on the host") presume
+  host maps that the toy does not have. Only L2 (rows and maps on the device, solves on the host) is what the code
+  runs, with its maps either on the GPU or on MLX's CPU device. Phase 13 decides, or stops, on this; Phase 12 builds
+  nothing for it.
+
+**Changed:**
+- *The driver* (`src/test/toys/polar/mlxf_toy_eul_prob_tab.f90`), decision 11, SIMPLE's map path for one state.
+  - `set_iteration_model`, under SIMPLE's name and dummy list (`projs_ns`; the window's `sigma2_prior` is kept and
+    unused).
+  - `set_map_path`: each particle's prior width, and the host calculator of the searches.
+  - In `fill_tab_range`, SIMPLE's set-up: the two coarse maps by `setup_shiftmaps`, each map's step through
+    `shiftmap_shift`, and each thread's window search (±`trs`) and disk search (± the disk's radius) made by
+    `new_alternating`.
+  - Then, after each block's dense rows, SIMPLE's `finish_particle_map` in two parts:
+    - the screen on the calling thread: disk or window, the pool by `screen_pool_size` with the `2*projs_ns` floor,
+      each pooled pair's mode, and the running width cutoff;
+    - the refinement on the host team, a particle a thread: `nbest`, `minimize_in_cell`, the row's update rule, and
+      the refined entries with `insert_pose_loss`.
+  - `get_row`, under SIMPLE's name and dummy list. `batch_screen` and `map_path_profile` are inquiries.
+  - The fill refuses the map path on the host backend, without an iteration model, without positive `shift_sigma`,
+    `trs` and `prob_beta`, and with a search calculator that lacks the continuous evaluators or is sized for a
+    smaller team. With the map path off (the default), the fill is the one it was.
+- *SIMPLE's rules* (`mlxf_toy_eul_prob_tab_utils.f90`), with SIMPLE's names, dummy lists and arithmetic:
+  `screen_pool_size`, `shift_needs_disk`, `disk_radius_px`, `insert_pose_loss`, `update_screen_best`,
+  `eulprob_dist_switch` and `posterior_temperature`.
+- *The calculator*:
+  - `shiftmap_shift`, SIMPLE's member, with each map's grid kept on the host
+    (`mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_shiftmap.f90`);
+  - `get_nthr`, an inquiry (`mlxf_toy_polarft_core.f90`).
+- *Test definitions* (`mlxf_test_defs.f90`): `SCREEN_QUANTILE = 0.99` and `PROB_SCORE_TINY = 1e-10`, both *read*;
+  SIMPLE's `prob_dense_entry` and `prob_refined_entry`; and the toy's `prob_screen`.
+- *The tester* (`mlxf_toy_eul_prob_tab_tester.f90`): `test_map_path`, below.
+- *The ledger* (`scripts/toy_mirror.txt`): the mirrored lines and the additions, and the map path's comment, which
+  declares what stays different. That covers one state, the two calculators, the screen batched with the cutoff
+  applied after it, ties taken lower reference first, the scheduling, the caller's prior widths and the physical
+  temperature.
+- *The file table:* Phase 12 took four files before their edits, each within the phase's scope:
+  - `mlxf_toy_polarft_calc.f90` and `mlxf_toy_polarft_shiftmap.f90`, for `shiftmap_shift`;
+  - `mlxf_toy_polarft_core.f90`, for `get_nthr`;
+  - `doc/code_base_map.md`, regenerated because the descriptions changed.
+
+**Exit items** (acceptance 6 and its plant; every path below is under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase12`):
+- *The pool, the cutoff and `nbest` equal a brute-force replay of SIMPLE's rules on three seeds* (*measured*, the new
+  case `test_map_path` of `eul_prob_tab`).
+  - The fixture is the seeded host fixture (seeds 1 to 3; 40 references and 44 noisy, rotated particles, box 32),
+    with `projs_ns = 4`, `trs = 4`, `shift_sigma = 2` and prior widths -1, 0.5 and 2 taken in turn (all *chosen*).
+    So every particle meets one of the disk under the prior, the window, and the disk without the prior.
+  - The maps run on MLX's CPU device and on the GPU, and the searches on a host calculator of four threads.
+  - Per particle, the replay is a brute force written in the tester from SIMPLE's text:
+    - the pool: every distance at the origin selected in turn, the quantile summed in full, the floor and the cap;
+    - the screen: each pooled pair's map scored alone, with the running cutoff handed to the calculator;
+    - `nbest`: the `projs_ns` smallest losses selected in turn;
+    - the row's update: replayed on the replay's own searches from the same cells.
+  - All of it equals the driver's on every particle, seed and device. The screen's mode and shift are identical
+    for every pair. Its loss and width are identical on the CPU device and within 3.3e-7 on the GPU, against the
+    maps' frozen cap `POLAR_MAP_CAP_L2` 1e-4 (a batch of pairs against a pair alone, the last bits of a device
+    sum).
+  - The widths are kept exactly where the running cutoff keeps them and are -1 elsewhere.
+- *A row changes exactly where the rule says* (*measured*).
+  - Per seed, 118, 119 and 126 entries were replaced. 83, 87 and 91 of those searches beat the stored shift; the
+    rest beat the entry. Of 176 searches a seed, the others changed nothing, so every branch of the rule ran.
+  - Every changed entry is one the rule replaced, and every row is the replay's bit for bit.
+  - Every refined entry equals the replay's: the reference, the shift, `insert_pose_loss`'s loss and the screen's
+    width.
+- *The plant* (`plant_pool_short.py`, `run_plant.sh`): the pool one reference short fails the pool's check on every
+  particle of every seed on both devices, 6 of 207 checks (`plant_pool_short.log`, on the final code;
+  `plant_pool_short_first.log` before the review's fixes, the same failures). It was applied in a scratch copy
+  only.
+- *Refusals* (in the same case): a device calculator for the searches; the map path on the host backend; no
+  iteration model; a host calculator without the continuous evaluators; one sized for a smaller team.
+- *With `refine=none` the fill's digests are Phase 10's* (*measured*; the key comes in Phase 13, and the map path is
+  off by default).
+  - The chain's 12 digests (`p12_chain.log`, `chain/`) and `match`'s on both routes at both sizes, through Phase 10's
+    probe (`p12_match_digests.log`, `match_digests/`), are Phase 10's, twice each.
+- *The common gate.*
+  - Release and Debug from scratch with `MLXF_WERROR=ON`: zero warnings, and the fast gate 15 of 15 in both with
+    the GPU (`p12_build_{release,debug}.log`).
+  - `check_tree` passed, and both formatters ran on every Fortran file touched.
+  - `check_toy_offstate.sh --exec` passed, and its tables equal Phase 10's byte for byte (`p12_offstate.log`,
+    `offstate/`).
+  - The closing sequence ran twice; the second run, on the final code after the review's fixes, replaced the
+    first's record directories.
+- *Counts* (`counts_all/`, two runs at `device=all`, every assertion passing). Every count equals Phase 11's except
+  `eul_prob_tab`, 207 against 111: the map path's case, 16 checks on each of two devices and three seeds. That makes
+  `unit_kernels` 7,171 against 7,075, and `registry` varies with the allocator.
+
+**Decisions taken under delegation:**
+1. *The map path runs on two calculators*, as above: the toy's maps exist on its MLX backend only, and its scans on
+   its host route only. The other way would have been a host route of the maps, which is a second implementation
+   of a device graph and outside the phase's files. Phase 13 has to decide on decision 15's L0 and L1.
+2. *The screen is one call per particle, and the running cutoff is applied after it, in the pool's order.* SIMPLE's
+   cutoff only decides whether a width is kept (`shiftmap_mode`'s strict `>`), so the results are SIMPLE's. One
+   device call per reference would cost a graph per pair.
+3. *Ties are taken lower reference first* (a stable merge sort). SIMPLE's `minnloc` sorts by heap and leaves equal
+   values unordered.
+4. *`set_map_path` carries the prior widths and the search calculator together.* SIMPLE reads the widths from its
+   project.
+5. *The order of the work deviates from the phase's note.* The note asks for the replay to be written before the
+   driver changes and judged first on the present fill. The driver was written first, and the replay judges the new
+   path against the calculator's own pair-by-pair maps and against the dense-only fill of the same driver, which is
+   the present fill's code. The rules the replay restates are read from SIMPLE's text, not from the driver.
+6. *An independent review of the diff against SIMPLE* found no defect in the rules and two in the error handling,
+   both fixed:
+   - a search calculator unable to scan (no continuous evaluators, a smaller team) made the searches score NaN and
+     drop refinements silently, so the fill now refuses such a calculator, with `get_nthr` added for the team;
+   - a refused fill left the previous fill's order and screens behind, so they are now cleared before anything can
+     refuse.
+
+*What it means, in short:* the toy's driver now runs SIMPLE's map path for one state: the pool, the screen with its
+running cutoff, the refinements in their cells and the row's update, held to a brute-force replay of SIMPLE's rules.
+It needs a device calculator for its maps and a host calculator for its searches, because the toy has its maps on
+the device only. That is the first thing Phase 13 must settle for its layouts.
+
+### Phase 13: the workflow, the chain and the unit costs (2026-12-04, the M5 Ultra; run `mlxf_fill_bc`): stopped
+
+On the tree Phase 12 left (base `db9466a`). Phase 13 stopped before it changed any file but this entry. The stop is
+section 7's "the plan's fixed decisions contradict what the code needs".
+
+**What was found.** The toy's shift maps run on its MLX backend only. Its host route has no maps.
+- `polarft_calc%new_shiftmap` refuses a calculator of the host backend with "the toy's shift maps run on the MLX
+  backend only" (`src/test/toys/polar/mlxf_toy_polarft_shiftmap.f90:28` to 29). `shiftmap_shifts` refuses it the
+  same way (line 336).
+- No other host form of a map exists in the tree. The oracles' maps are double-precision references of the
+  testers, not a route.
+- The smallest case is the refusal Phase 12's tester asserts: a fill with the map path on a host-backend calculator
+  is refused, "the map path needs the MLX backend" (`test_map_path`, `eul_prob_tab`).
+- Phase 12 recorded the finding and built the map path on two calculators: the maps on the device calculator, the
+  searches on a host calculator.
+
+**What in the plan needs host maps:**
+- Decision 15's L0, "all on the host", and L1, "the rows on the device with maps and solves on the host". Decision
+  16's rule T judges L2 against L1, so it has no verdict without L1.
+- Phase 13's unit costs "on both routes": one map's construction, selection and reduction at the screen's band and at
+  the full band with 16 orders.
+- Decision 22's model, which Phase 20 builds from those unit costs "on the host and on the device", including F3's
+  host figure (a map about the cell).
+- Section 2 itself does not claim host maps: its "What the toys have" table and page 6 compare the toy's GPU maps
+  with SIMPLE's 30 threads. The assumption enters with decision 15.
+
+**What is sound.** Phases 10 to 12 are complete and gated, and the working tree holds their changes and this entry.
+Only L2 can be built as the code stands: the rows and maps on the device, the solves on the host.
+
+**Options for the maintainer:**
+1. *A host route of the maps, in SIMPLE's form.* That means Fortran under the team for the Fourier-Bessel
+   construction, the mode and the width, with the compensated sums, in the shift-map submodule's host branch. It is
+   held to the oracle within `POLAR_MAP_CAP_L2`, `_LOG` and `_VAR` and to the device's maps. L0, L1 and the host unit
+   costs then stand as written.
+   - Cost: a phase of its own, guessed at 6 to 8 h, with rows in the file table: the shift-map submodule and
+     probably a new host submodule beside it, its seam line, and its tests in `mlxf_toy_polarft_shiftmap_tester.f90`.
+   - It is a second form of the same computation beside the device's graphs. Whether rule T applies to a toy's host
+     route (SIMPLE's own form, the reference the device is judged against) is the maintainer's to say.
+2. *L0 and L1 with their maps on MLX's CPU device*, the code as it is.
+   - Cheap, but at Phase 10's rates (1.71e3 window and 351 screen maps a second on about one core, against 5.9e4 and
+     1.2e4 on the GPU, *measured*) the "host" figures would time MLX's single-core CPU graphs, not a host route.
+   - So rule T on `dense` and decision 22's host map costs would rest on a baseline that stands for nothing in
+     SIMPLE.
+3. *No L0 and L1.* Time L2 alone and give no rule-T verdict. Phase 20's model then has no host figure for a map,
+   and F3's host column stays empty.
+
+**Recommendation:** option 1. The toy's purpose is SIMPLE's form on the host beside a device form, and decision 22
+and F3 need a host map's cost. Until that route exists, the plan's L0 and L1 compare against something the toy does
+not have. Option 2 would be a fallback, if the maintainer only wants L2's verdict against a weaker baseline and says
+so.
+
+*What it means, in short:* the fill as SIMPLE runs it is built and tested (Phases 11 and 12). Its timing table
+cannot be made as the plan defines it, because the toy has no maps on the host. A ruling on how the host's maps
+stand is needed before Phase 13 can run.
+
+### Phase 13 resumed: the host maps, the workflow, the chain and the unit costs (2026-12-04, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree the stop left, under the maintainer's ruling of 2026-12-04 ("Build host maps", recorded under decision
+16 and in the box, 14 h). Records are under `/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase13`
+(`SHA256SUMS_phase13.txt`). The Release executable that every timed step ran is kept as
+`keep/exe/mlxf_test_exec_phase13_release` (SHA-256 `8443b32e...ff077e`). The executable of the final tree, which adds
+the review's error-path fixes below, is kept beside it (`mlxf_test_exec_phase13_final_release`, `8e693699...6eea47`).
+The scripts of the timed steps and the gate are copied into the records (`timed_p13.sh`, `seq_p13.sh`, `seq_p13b.sh`).
+
+**The host route of the maps, done first.** It is in SIMPLE's form: the construction, the mode and the width under
+the team, in plain Fortran with OpenMP, with SIMPLE's single-precision work and double-precision finishing.
+- *The code:*
+  - a new submodule of the calculator, `mlxf_toy_polarft_shiftmap_host.f90`, holds the work:
+    - the construction: `harmonic_order`, `cell_areas`, and the order sums of the full-ring spectra folded modulo
+      `nalpha`;
+    - FFTW's batched two-dimensional inverse transform (`new_c2r_2d` and `c2r_2d` in `mlxf_test_fftw`);
+    - the greedy mode: the log mass, each rotation's crossbase and the common row loss, the two-pass maximum;
+    - the width, with the compensated sums;
+    - the evidence, with `lse_prior`.
+  - The shift-map submodule routes the host backend to it and no longer refuses it.
+  - `exp_neg_array` and `sum_compensated` became separate module procedures, which both routes share.
+- *Held to the oracle and to the device* (*measured*, `polar_shiftmap`, 1,059 checks):
+  - The host maps against the device's on the same inputs: maps 7.4e-7 (L2), loss 3.6e-7, log evidence 3.3e-6,
+    variance 1.1e-7. All are inside the frozen `POLAR_MAP_CAP_L2`, `_LOG` and `_VAR` (1e-4 each).
+  - A team of four gives the team of one's bits.
+  - The accuracy sub-suite's host pass is within 1.05e-7 of the oracle.
+  - The 2D transform's own tests are within 3.0e-7 and 1.9e-7 of a direct sum.
+- No kernel source, oracle formula or calibration moved.
+
+**The driver** (`mlxf_toy_eul_prob_tab.f90`). The map path runs in all three layouts.
+- `set_map_path` takes `host_maps`, which reads the maps on the searches' host calculator, and `deferred`.
+- The host-backend fill now runs the map path, so its refusal is gone.
+- `screen_batch` and `refine_batch` run the deferred screen and refinement as stages of their own. Both are listed
+  in the mirror ledger as additions.
+- The replay of Phase 12 holds L0, L1 and L2 on every seed and device, with rows bit for bit except L2 on the GPU,
+  which stays inside `POLAR_MAP_CAP_L2`. Deferred stages equal the inline path bit for bit (`eul_prob_tab`, 366
+  checks).
+
+**The workflow and the chain** (decision 13).
+- *The `refine=` key:*
+  - `match` at `size=bench` takes `refine=none|map|map_device`.
+  - The chain (`hybrid`) takes `none|map`.
+  - `scripts/run_workflow.sh` passes the key on, tags the names with `_refine<value>`, and `workflow_summary.py`
+    shows it beside the size.
+  - With `none`, the default, no line of the map path runs, and the record gains no line.
+- *The stages under `map`:* `memoize_ptcls`, `fill_tab`, `screen`, `refine`, `assign`. The record adds:
+  - the counts a particle: maps, searches and refined entries;
+  - SIMPLE's names: `fill search scans`, `fill scans inside the solver`, `fill scans (thread-s)`, `fill solver alone
+    (thread-s)`;
+  - the screen's construction, selection and reduction (thread-seconds on the host);
+  - with `profile=parts`, the device's split under `map_device`.
+- *Each particle under `map`:*
+  - a shift planted uniformly in the window search's limits, drawn after the existing draws (*chosen*). The limits
+    are ±`trs` on each axis, so 21 % of plants lie beyond the window map's disk (*derived*, 1 - pi/4);
+  - SIMPLE's temperature, `prob_beta * pi * wsqsum / (2 pftsz)` over the full band.
+- *The calculators:*
+  - in `mode=cpu` the fill's calculator also runs the searches;
+  - in `mode=gpu` a second host calculator of the same references and particles runs them. The chain copies the
+    device's projected sections into it before the device's memos replace them.
+
+**Decision 14 and acceptance 7** (*measured*; `brackets/`, `unit/`).
+- *`dense`:* 2,500 references, `projs_ns = 119`, at 3 parts of 10 threads.
+  - Every particle gets 1,466 maps (the pool by `SCREEN_QUANTILE` at SIMPLE's temperature, above the 238 floor) and
+    exactly 119 searches; 118.5 of them replace an entry.
+  - A search makes 44.07 scans, beside SIMPLE's 5.1 in its simulated run. 95 % of them are inside the solver (800,996
+    of 839,076): the toy's alternation scans at every step of its rotation's update (decision 10). This is the
+    largest difference from SIMPLE this phase found, and Phase 20's control will measure it.
+- *The particles:* 480 in all, 160 a part (*chosen*), so that a host pass at 3 parts of 10 threads takes 25.2 s,
+  inside 10 to 30 s. A first sizing at 6,000 took 245 s a pass (`sizing/`).
+- *With `refine=none`, the digests are Phase 10's:*
+  - the chain's 12 digests are identical to Phase 12's record (`p13_chain.log`);
+  - `match`'s are identical on both routes at both sizes, twice, through Phase 10's probe (`p13_match_digests.log`).
+    The probe was applied by a copy whose import line is matched by pattern (`probe/apply_match_probe_p13.py`), as
+    the use block's column moved.
+- *Decision 15's table* is below.
+
+**The unit costs** (*measured*, `unit/`, the case `2500_4`, twice each, the repeats within 2 %; the host at 10
+threads in thread-seconds, the GPU in wall seconds):
+
+| Unit | Host route | GPU |
+| --- | --- | --- |
+| a scan at the origin (on the memos) | 1.10e-5 | 1.3e-7 a pair in the dense fill at 3 parts (*derived* from `fill_tab`, the GPU shared) |
+| a scan at a shift | 9.07e-5 | none: the device makes no shifted scan |
+| the memo of a shifted reference (the two above apart) | 7.97e-5 (*derived*) | none |
+| a window map at the screen band (shell 31, orders 0 to 16): construction, mode, width | 2.20e-4, 3.3e-5, 1.75e-4; 2.35e4 maps a second | 9.3e-6, 1.5e-6, 5.6e-6; 5.93e4 maps a second |
+| the same map at the full band (shell 62) | 4.30e-4, 3.2e-5, 1.90e-4; 1.56e4 maps a second | 1.69e-5, 1.5e-6, 5.7e-6; 4.00e4 maps a second |
+| the screen's disk map (shell 31, orders 0 to 32) | 9.59e-4, 1.99e-4, 1.08e-3; 4.48e3 maps a second | 4.47e-5, 4.2e-6, 9.5e-5; 7.1e3 maps a second |
+| a search's solve, its scans included | 5.55e-3 (scans 4.5e-3, the solver alone 1.1e-3) | none: the device refuses `minimize_in_cell` |
+| the width of the references not refined, a particle | 0.33 (*derived*: 1,347 of the 1,466 maps' share of the screen's reduction) | 5.6e-6 a map times 1,347 = 7.6e-3 s (*derived*) |
+
+- *The full band takes orders 0 to 23, not the plan's 16.* The order follows the band (SIMPLE's `harmonic_order`)
+  and is not a free parameter of a map.
+- *The suites that measure them* (in `bench_polar_table`, all Phase 13's row):
+  - `suite=maps device=host`, the host route's maps of one part under a team, with each stage's thread-seconds;
+  - an optional `kstop` in the grid file, for the band a map reads;
+  - `suite=scans`, the host route's scans at the origin and at a shift.
+- *The searches' figures* come from the workflow's L0 record: 19,040 searches a part.
+
+**Decision 15's table** (*measured*, `brackets/`, `scripts/run_workflow.sh match nparts=3 nthr=10 size=bench
+passes=5 refine=<map|map_device>`; seconds a pass, each arm the median of its two invocations, the stages the
+slowest part's profile pass):
+
+| Layout | Pass (s) | `fill_tab` | `screen` | `refine` | Note |
+| --- | --- | --- | --- | --- | --- |
+| L0, all on the host | 25.19 and 25.51 (bracket 1's bases, 1.27 % apart) | 0.589 | 13.68 to 14.01 | 10.91 to 10.96 | |
+| L1, rows on the device | 24.75 (bracket 1); 25.07 and 24.39 (bracket 2's L1 arms) | 0.053 | 13.69 to 14.02 | 10.90 to 10.93 | |
+| L2, rows and maps on the device, at 3 x 10 | not run | | | | `run_parts`' memory guard: 3 parts predicted at 2.55e11 B, above 0.8 of the 1.03e11 B host |
+| L2 at 1 part of 10 threads (all 480 particles) | 274.80, between L1's 58.02 and 58.54 (0.9 % apart) | 0.773 | 246.5 | 27.49 | L1 there: screen 30.2 and 30.8, refine 27.7 |
+| L2 overlapped, 1 x 10 (*derived*: the larger of screen and refine in place of their sum) | 247.3 | | | | |
+
+- *Why L2 is slow and large:*
+  - each particle's screen is one device graph over its own pool, and the map graphs are compiled per shape
+    (`shapeless=.false.`), so nearly every particle compiles and caches new graphs;
+  - the one-part run held 85 GB, MLX's cache 76 GB;
+  - the screen then runs at 2.8e3 maps a second against the bench's 5.9e4.
+  - The shape cause is read from the code, not measured apart.
+- *Where L2 was judged:* at 1 part of 10 threads, on `run_workflow`'s seed invocations (one timed pass each), which
+  the three arms of bracket 2 ran back to back. That is the only setting where it ran.
+
+**Rule T on `dense`** (decision 16):
+- L1 against L0 is 1.024: the bases' mean over the candidate. It is not 1.30: the device saves about 0.5 s of the
+  dense rows in a pass that the host's screen and refinement take.
+- L2 against L1 is 0.21 at 1 x 10. That is 4.7 times slower; overlapped, it is still 4.2 times slower.
+- So no layout passes. `refine=map` in GPU mode is L1, as built: the rows on the device are today's GPU mode of the
+  fill, and the maps and solves stay on the host. `map_device` stays a measured setting, not a mode.
+
+**The common gate** (`p13_build_{release,debug}.log`, `counts_all/`, `p13_offstate.log`, on the final tree):
+- *Builds:* Release and Debug from scratch with `MLXF_WERROR=ON`, zero warnings, the fast gate 15 of 15 in both.
+- *Static gate:* `check_tree` passed, and both formatters ran on every Fortran file touched.
+- *Off-state:* `check_toy_offstate.sh --exec` passed, with its tables identical to Phase 12's.
+- *Counts* (two runs at `device=all`, every assertion passing): every count equals Phase 12's except:
+  - `polar_shiftmap`: 834 → 1,059 (the host pass, host against device, the team);
+  - `eul_prob_tab`: 207 → 366 (L0, L1 and L2, deferred against inline);
+  - `seam`: 200 → 202;
+  - `unit_fft`: 256 → 264 (the 2D transform);
+  - the accuracy sub-suite: 48 → 72.
+  - `registry` varies with the allocator, as before (37 and 36 in the first runs, 36 in both second runs).
+- *The first closing sequence failed in `seam`:* the tester still asserted the host backend's refusal of the maps. Its
+  results were discarded. The check now asserts that a host map is made with no device object and has no modes'
+  shifts before a mode.
+- *The off-state program* asserted the same refusal. It now asserts the host map's refusal for want of FFTW alone.
+
+**File table, rows added under the ruling** (reason "ruling 2026-12-04: host shift maps"):
+- the shift-map files of the polar toys, the new host submodule, `polar.inf`, `mlxf_test_fftw` and its tester, the
+  seam and mirror ledgers, the off-state program and the code map;
+- the seam tester, added during the phase when the gate showed its refusal check;
+- the driver and its tester's row (added in Phase 13).
+
+The workflow's files, the chain's, `mlxf_test_defs`, `bench_polar_table` and the scripts were Phase 13's rows
+already.
+
+**Decisions taken under delegation:**
+1. *The layout is a value of `refine=`, not a key:* `map` (host maps: L0 in `mode=cpu`, L1 in `mode=gpu`) and
+   `map_device` (L2). The chain refuses `map_device` with its reason: its device reference route makes no host memos,
+   which the device's maps read.
+2. *The constants* (`mlxf_test_defs`):
+   - `projs_ns = 119` (*read*, decision 14).
+   - `trs` 4.3548 px and the disk's 14.5161 px (*read*, the grid file of SIMPLE `0a8b0903e`'s bench).
+   - `shift_sigma` 10 A, SIMPLE's default (*read*), at a sampling of 30 / 14.5161 = 2.0667 A (*derived*). The prior
+     weight is then 1 / (2 sigma_px^2) = 2.136e-2, beside the grid file's 2.11151e-2 (1.1 % apart). The window has
+     no prior, so this does not enter its maps.
+   - Each particle's prior width is 1 px, so every particle searches the window (*chosen*).
+3. *Bracket 2's third arm, second invocation, is void.* It overlapped the start of a build (the run's error, about
+   two minutes) and is not used (`b2/3_L1/VOID_invocation_2.txt`).
+4. *The brackets ran 5 passes* (*chosen*, for time).
+5. *An independent review against SIMPLE's text* found no defect in the host maps, the routing, the 2D plan, the
+   workflow's map path or the kill order. It found error-path faults, fixed on the final tree (no measured path
+   runs them):
+   - a refused search set-up left its searches allocated (now released);
+   - a second `screen_batch` on one fill re-allocated the screens (now replaced);
+   - the part rows labelled the host's thread-seconds as seconds;
+   - the plant's comment.
+
+   *Not fixed, recorded:* the temperatures reach the maps rounded to single precision, where SIMPLE keeps double.
+   The device path shares it, and changing it would move results the frozen caps judge.
+
+*What it means, in short:* the toy now has SIMPLE's maps on the host, and the workflow runs SIMPLE's map path in all
+three layouts at the record's counts. On the dense case the host's maps and searches take the whole pass. The device
+saves half a second of rows (L1, 1.02 times L0), and the device's maps as they are cost 4.7 times more (L2). No
+layout passes rule T. The unit costs on both routes are recorded for Phase 20's model. The toy's search makes 44 scans
+where SIMPLE makes 5.1, which is the first thing Phase 20's control will see.
+
+### Phase 20: the oracle of the cell, the control's profile and the model (2026-12-04, from 12:47 EST, the M5 Ultra; run `mlxf_fill_bc`): stopped
+
+On the tree Phase 13 left (base `db9466a`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase20` (`SHA256SUMS_phase20.txt`). **The phase stopped on
+section 7's "the control's S1 above 10 % of searches"**, after the oracle was built and checked and the control was
+measured on seed 1. No bar and no model is frozen, and no form's file was edited.
+
+**What was found** (*measured*, `judged_seed1_partial.log`; seed 1, 2,000 searches a case):
+
+| Set | Case | S1 | S2, 99th percentile | S3 | S4 | Largest S1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| noisy | dense | 766 (38.3 %) | 0.424 px | 833 (41.7 %) | 4 (0.20 %) | 0.87 |
+| noisy | neigh | 556 (27.8 %) | 0.326 px | 642 (32.1 %) | 3 (0.15 %) | 0.56 |
+| noise-free | dense | 764 (38.2 %) | 0.430 px | 843 (42.2 %) | 3 (0.15 %) | 0.52 |
+| noise-free | neigh | 620 (31.0 %) | 0.326 px | 713 (35.7 %) | 6 (0.30 %) | 0.46 |
+
+- **Every S1 event is a rotation the search did not take.**
+  - In all 766 and 556 noisy events (and all 764 and 620 noise-free ones), the search ends at another grid rotation
+    than the oracle's, one step away in 719 and 550 of them.
+  - Where the search ends at the oracle's rotation, its loss is within 0.01 of the draw's log-probability of the
+    oracle's.
+- **The cause is the search's form, not noise.** The control's alternation (decision 10, SIMPLE's form) stops where
+  the shift is best for its rotation and the rotation is best for its shift. In about a third of searches a
+  neighbouring rotation with its own best shift lies lower, inside the same box. The noise-free set shows the same
+  shares.
+- **The decisions barely move:** `l_cont_refined` and the row's update differ from the oracle's in at most 0.3 % of
+  searches (S4).
+- *The smallest case* (seed 1, noisy, dense search 3): particle 1, reference 111, the cell at rotation 110.
+  - The control ends at rotation 110 with loss 0.6731596.
+  - The oracle finds rotation 111 at 0.6730242: 1.35e-4 lower, 0.24 of the draw's log-probability at the
+    particle's inverse temperature 1,766. The shifts are 0.27 px apart.
+  - Both give the same `l_cont_refined` and the same update.
+- *The control's cost on this set* (*measured*): 5.4e-4 and 5.7e-4 thread-seconds a search. It makes 4.6 and 5.0
+  scans a search (18,429 and 19,937 for 4,000 searches; 10,429 and 11,935 inside the solver), near SIMPLE's 5.1. Phase
+  13's 44 scans a search came from the workflow's synthetic particles (random rings, shifts planted in the window's
+  square), not from these.
+- *The control's own cases of acceptance 5* pass (`pftc_shsrch_grad`, 181 checks, in the fast gate).
+
+**What is built and sound** (the working tree):
+- *The oracle of the cell* (`mlxf_oracle_polar_objfun.f90`, decision 17): the least Euclidean loss over every
+  rotation and every shift of the search's box.
+  - The grid is 1/64 of the map's step (129 by 129 nodes, cut by the limits and the disk), scored at every rotation.
+    A node's scan is a cyclic correlation over the full ring through a mixed-radix ring transform of the existing
+    score's terms (contract 4: the score is `pair_dist`'s).
+  - The refinement: at the grid's three best rotations, a bounded pattern refinement of the shift down to a
+    millionth of the grid's spacing. It also gives the least loss at the origin.
+  - *Self-check, at the small size* (three new checks of `oracle_polar_selfcheck`):
+    - the node scans against the direct losses: 1.1e-15 (limit 1e-12);
+    - the oracle against a grid four times finer: never worse, the excess 3.7e-16;
+    - the same rotation, and the shifts within two of the finer grid's spacings, on a planted copy with clutter and
+      on a box and disk that exclude the planted shift.
+  - *Cost at the bench size* (*measured*, `time_cell.f90`): 6.7 s a search on one thread.
+- *The judged set* (decision 20):
+  - The fixture, `mlxf_polar_judged_fixture.f90` (new): the chain's fixture at the match workflow's bench
+    geometry. That is the toy's noisy polar fixture: a phantom's projections with a CTF, planted shifts within ±3
+    px, noise of the band's mean signal power a pixel (SNR 1 a pixel). The references are the phantom's sections by
+    the toy's projector.
+  - The cases:
+    - `dense`: the dense table under SIMPLE's map path, each of the first 17 particles' screened best;
+    - `neigh`: each later particle's 10 best references by the row, one window map each, the search from its mode.
+      The neighbourhood driver was not built (decision 12), so this is the set's neighbourhood: SIMPLE's
+      `refine_best_neighbors` window path. Decision under delegation.
+  - The sub-suite: the named-only `pftc_shsrch_grad_judged` of the search object's tester, which prints every search
+    and holds the oracle no worse than the search and the search's score to its loss.
+  - The constants and records (`JUDGED_*`, `judged_search`, `judged_measures`, `oracle_polar_cell_spec` and
+    `_result`) are in `mlxf_test_defs`.
+- *Gate on the tree as it stands:*
+  - the Release and Debug trees build incrementally with `MLXF_WERROR=ON` and no warning;
+  - the fast gate passes 15 of 15 on Release (`p20_fastgate_release.log`);
+  - `check_tree` passes.
+  - Not run, because of the stop: the builds from scratch, the off-state check and the counts.
+
+**What is not sound, or is open:**
+- *The driver's `refine_batch` faulted* (SIGSEGV in every thread at once) when the set called it after its own searches
+  on the same calculator. That happened in five runs, at 7 to 20 minutes (`judged_segv*.log`).
+  - It is not a stack limit: a 256 MB thread stack faulted the same way (`judged_segv4_stack256.log`).
+  - `lldb` did not report the fault (`lldb*.log`). The cause is not found.
+  - The set does not need the call (`kill` closes the deferred path), and without it the set ran.
+  - Phase 13's workflows call `refine_batch` and ran clean. This is recorded for whoever touches the driver next.
+- *Decision 20's noise:* the set uses the chain's fixture's noise (SNR 1 a pixel). The shift-map tester's "noisy
+  fixture" (noise 0.05 of the ring's rms) and the match workflow's particles (0.3 of the shell's amplitude) were not
+  taken: they are near noise-free.
+- *Time box:* reached at 18:47, with the control measured on seed 1 only.
+
+**Options for the maintainer:**
+1. *Waive the 10 % stop for this cause, and freeze decision 19's bars from the control as measured.*
+   - The misses are structured: one rotation step, the alternation's coordinate-wise optimum. They are not noise,
+     and the bar still discriminates:
+     - a form that returns the cell unrefined fails S2;
+     - the forms that score every rotation at every point (F2, F3) aim at exactly this miss.
+   - Cost: the rest of seeds 2 and 3 (about 1.5 h), the bars and the model, then the gate.
+2. *Judge S1 at the search's own rotation, and leave the rotation to S3.* That changes decision 18's definition.
+   - The control's S1 would then be near 0 % (the shift solve is exact at its rotation).
+   - S3 at 32 to 42 % carries the miss, and the bar of S3 is the control's.
+3. *Treat the miss as a defect of the control and change decision 10's search,* for example a last scan of the
+   neighbouring rotations at their own best shifts.
+   - That moves the toy away from SIMPLE's form (contract 2), so it is a finding for SIMPLE first.
+
+**Recommendation:** option 1, and the finding as a line for SIMPLE (kind B):
+- SIMPLE's `minimize_in_cell` alternation stops one rotation step from the box's best in about a third of searches,
+  on the toy's synthetic set, by up to 0.87 of the draw's log-probability.
+- It almost never changes the decisions (S4 at most 0.3 %).
+
+*What it means, in short:* the oracle of the cell is built and checked, and it shows that the control's shift solve
+is exact at its rotation. But a third of the searches end one rotation step from the box's best, which the
+alternation cannot see. That is above the 10 % the plan set for the control to serve as the reference, so the bars
+are not frozen and the maintainer decides how S1 counts this miss.
+
+### Phase 20 resumed: the fault, the three seeds, the frozen bars and the model (2026-12-04 to 05, the M5 Ultra; run `mlxf_fill_bc`)
+
+Under two rulings of 2026-12-04, recorded here as they are first applied:
+- **Phase 20's stop, option 1:** the 10 % stop of section 7 is waived for this structured miss. Seeds 2 and 3 are
+  run, and decision 19's bars are frozen from the control on the three seeds before any form's file is edited, then
+  the model. The definitions of S1 to S4 and the control's search do not change. The miss is a finding for the
+  report's "For SIMPLE". A planted form of Phase 21 that passes the frozen bars is a stop. The controller added that
+  the `refine_batch` fault is diagnosed first.
+- **Time boxes:** from Phase 20 on, a reached box is not a stop.
+  - Phase 20's 6 h box was reached at 18:47 on 2026-12-04, with seed 1 measured and seeds 2 and 3, the bars, the
+    model and the gate left.
+  - The phase ended at 02:00 on 2026-12-05: 13 h 13 min from its start, including the stop's wait for the
+    rulings.
+
+**The fault, diagnosed and fixed** (*measured*; `repro_*.log`, `plant_refine_after_entries.log`).
+- *Why the earlier runs did not locate it:* their output went to a file and was buffered, so it was lost with the
+  crash.
+- *Locating it:* run unbuffered in a scratch copy of the tree (Debug, bounds checks), the set reached "refine_batch
+  next" and every thread faulted inside it. A bisection followed:
+  - `refine_batch` straight after the screen ran clean (`repro_C.log`);
+  - after the dense list it faulted (`repro_F.log`).
+- *The cause is the driver, delivered by this run:*
+  - `batch_entries` hands the rows over by `move_alloc`, and the set read the entries before it refined.
+  - `refine_batch` then wrote into rows the driver no longer held. `screen_batch` read them the same way.
+  - The workflow and the chain call the stages in order (screen, refine, then the entries), which is why nothing met
+    it before.
+- *The fix* (`mlxf_toy_eul_prob_tab.f90`): both stages refuse after the rows were handed over, with the reason.
+- *The test* (`test_map_path`, `eul_prob_tab` 396 checks): a deferred fill screened, its entries handed over, then
+  the refinement and a screen refused.
+  - Against the driver before the fix, that test faults (SIGSEGV, `plant_refine_after_entries.log`); with it, it
+    passes.
+  - The set no longer calls `refine_batch` (`kill` closes the path).
+
+**The control on the judged set** (*measured*, `judged_full_bars_measured.log`; 2,000 searches a case and seed;
+the same executable gave seed 1's earlier numbers bit for bit):
+
+| Seed | Set | Case | S1 | S2 (px) | S3 | S4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | noisy | dense | 38.30 % | 0.4237 | 41.65 % | 0.20 % |
+| 1 | noisy | neigh | 27.80 % | 0.3261 | 32.10 % | 0.15 % |
+| 2 | noisy | dense | 6.75 % | 0.2977 | 7.70 % | 0 |
+| 2 | noisy | neigh | 9.30 % | 0.3843 | 10.30 % | 0.05 % |
+| 3 | noisy | dense | 7.60 % | 0.4022 | 8.90 % | 0 |
+| 3 | noisy | neigh | 7.05 % | 0.3309 | 8.15 % | 0 |
+| 1 | noise-free | dense | 38.20 % | 0.4300 | 42.15 % | 0.15 % |
+| 1 | noise-free | neigh | 31.00 % | 0.3260 | 35.65 % | 0.30 % |
+| 2 | noise-free | dense | 8.05 % | 0.2998 | 9.20 % | 0.10 % |
+| 2 | noise-free | neigh | 9.90 % | 0.3836 | 10.70 % | 0.05 % |
+| 3 | noise-free | dense | 8.35 % | 0.3929 | 9.15 % | 0 |
+| 3 | noise-free | neigh | 9.10 % | 0.3334 | 10.35 % | 0 |
+
+- *What S1 is:* every S1 event on every seed is a rotation the search did not take (seed 1's analysis: one grid step
+  in about 95 %). The largest is 1.01 of the draw's log-probability (seed 2, noise-free, neigh).
+- *Seed 1 against seeds 2 and 3:* seed 1's fixture gives four to five times the miss of the others; the cause was not
+  looked into. That spread is what makes the bars of S1 and S3 wide (below).
+- *The control's cost* (noisy): 5.33e-4, 5.59e-4 and 5.43e-4 thread-seconds a search, mean 5.45e-4. Scans a search:
+  4.61, 4.96 and 4.85, mean 4.80, of which 2.61 to 2.96 inside the solver.
+
+**The frozen bars** (decision 19, *derived* from the noisy rows above; `JUDGED_BARS` in `mlxf_test_defs`, and the
+judged sub-suite holds the control to them). Each is the three seeds' mean plus twice their largest difference,
+never below the mean plus one search:
+
+| Case | S1 | S2 | S3 | S4 |
+| --- | --- | --- | --- | --- |
+| dense | 0.80650 | 0.62648 px | 0.87317 | 0.0046667 |
+| neigh | 0.56217 | 0.46346 px | 0.64750 | 0.0036667 |
+
+- These are frozen and are not moved.
+- *Their reach:* the bars of S1 and S3 are wide, because seed 1 differs from seeds 2 and 3 by about 0.3. They will
+  judge little. S2 and S4 carry the judgment: a form that returns the cell unrefined moves its shift by up to one map
+  step (1.29 px), and S4 allows about 9 searches in 2,000.
+- The ruling's guard stands: the two planted forms of Phase 21 must fail these bars, or Phase 21 stops.
+
+**The model of decision 22** (seconds a search, the host in thread-seconds; components from Phase 13's unit costs,
+*measured* there, and the local map's grid, *derived*):
+
+| Form | Host | Device |
+| --- | --- | --- |
+| control (*measured* here) | 5.45e-4 | none (the device refuses `minimize_in_cell`) |
+| F2, the stencil: 10 shifted scans (9 points and the fit) | 10 x 9.07e-5 = 9.1e-4 | 10 memos of a shifted reference on the host (10 x 7.97e-5 = 8.0e-4) and 10 rows on the device (10 x 1.3e-7): 8.0e-4 |
+| F3, the local map: the reference's memo at the cell, a local map, a scan at the fit | 7.97e-5 + 7.4e-4 + 9.07e-5 = 9.1e-4 | the two memos on the host (1.6e-4), the map on the device (2.7e-5), a row (1.3e-7): 1.9e-4 |
+
+- *The device has no measured unit for a shifted reference's memo* (Phase 13), so the host's is taken on both routes.
+  F2's tabulated phase ramps save some of the memo's trigonometry, which is not measured, and is taken as none.
+- *The local map* (decision 21's F3): radius h sqrt 2 = 1.83 px at step h/4 = 0.32 px, with h the window's step of
+  1.29 px. The maps' own rule then gives 6 radii and 12 directions; the full band (shells 2 to 62) takes about 16
+  orders.
+  - Its cost is scaled from the full band's measured window map (4 radii, 14 directions, orders 0 to 23): the
+    construction by radii times orders (102 / 96), the mode and width by cells (72 / 56).
+  - Host: 4.6e-4 + 2.9e-4 = 7.4e-4. Device: 1.8e-5 + 9.3e-6 = 2.7e-5.
+- **Selected: F3.**
+  - Its device figure, 1.9e-4, is the lower of the two and below the control's measured 5.45e-4 on the host.
+  - F2's device figure, 8.0e-4, is above the control's.
+  - So Phase 22 builds F3, and F2 is not built.
+- *On the host both forms are slower than the control* (9.1e-4 against 5.45e-4), because the control makes 4.8 scans
+  here, not the 8.5 section 2 estimated. Whether a form slower than the control on the host is worth a second path
+  there is reserved for the maintainer, and the report lays it out.
+
+**The common gate** (on the final tree; `p20_build_{release,debug}.log`, `counts_all/`, `p20_chain.log`,
+`p20_match_digests.log`, `p20_offstate.log`, `judged_final.log`):
+- *Builds:* Release and Debug from scratch with `MLXF_WERROR=ON`, no warning, the fast gate 15 of 15 in both.
+- *Static gate:* `check_tree` passed, and both formatters ran on every Fortran file touched.
+- *Contract 7:* the chain's 12 digests and `match`'s digests (both routes, both sizes, twice, through the probe) are
+  Phase 10's.
+- *Off-state:* `check_toy_offstate.sh --exec` passed.
+- *Counts:* equal to Phase 13's except `eul_prob_tab` 366 to 396 and `oracle_polar` 46 to 49, so `unit_kernels`
+  7,557 to 7,590. `registry` varies with the allocator.
+- *The judged sub-suite, rerun on the final executable:* 30 of 30. The control meets its frozen bars on every seed and
+  case, and every measure is identical to the run the bars came from.
+
+**Decisions taken under delegation:**
+1. *The judged set's noise* is the chain's fixture's (SNR 1 a pixel; decision 20's "toy's noisy polar fixture"), its
+   `neigh` case SIMPLE's window path.
+2. *The 10 % assertion of the sub-suite* became the control held to its own frozen bars, as the ruling waived the
+   stop. Its constant is deleted.
+3. *The bar of S2's resolution:* the mean of the seeds' next search's distance above the 99th percentile.
+4. *Records:* the raw per-search lines of both sets (24,000 searches) are in `judged_full_bars_measured.log`.
+
+**Files changed** in Phase 20:
+- the plan (rows, Progress);
+- `src/test/framework/mlxf_test_defs.f90` and `mlxf_test_registry.f90`;
+- `src/test/oracles/mlxf_oracle_polar_objfun.f90`;
+- `src/test/toys/polar/mlxf_polar_judged_fixture.f90` (new);
+- `mlxf_toy_pftc_shsrch_grad_tester.f90`, `mlxf_toy_eul_prob_tab.f90` and its tester;
+- `doc/code_base_map.md`.
+
+### Phase 21: F0 and F1 on the host (2026-12-05, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 20 left (base `db9466a`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase21` (`SHA256SUMS_phase21.txt`). The forms were judged
+by decision 19 against Phase 20's frozen bars (`JUDGED_BARS`), on decision 20's set. No ruling was added for this
+phase. Phase 20's ruling stands: a planted form that passes the bars is a stop.
+
+**What was built.**
+- *The forms of the cell's refinement* (`CELL_FORMS`), in the places decision 21 names:
+  - **the search object**: `refine_cell`, the cell's refinement under a form;
+  - **the driver**: `set_cell_form`, chosen per fill (`finish_particle_map`'s place);
+  - **the block score**: each pair's least distance over the rotations kept beside its draw (`set_block_minima`,
+    `copy_block_minima`);
+  - **the workflow**: `cell=control|origin` on `match` under `refine=map`, passed on by `scripts/run_workflow.sh`
+    and named by the summary.
+- *`minimize_in_cell` is unchanged in its arithmetic.* It now reads as SIMPLE's steps in order: `cell_ready`, then
+  `cell_solve` (the box, the alternating search, the disk's test, the fallback), then the scan at the origin.
+  `refine_cell` without a form gives its bits, and the replay of Phase 12 still holds the rows bit for bit.
+- *The judged sub-suite* runs every form beside the control on every search against the same oracle. It holds each
+  form to the frozen bars per seed and case, as Phase 20 holds the control.
+- *The ledger* adds `refine_cell`, `set_cell_form`, `batch_row_minima`, `set_block_minima` and
+  `copy_block_minima`.
+
+**F0, the origin from the row: kept.**
+- *The decisions are unchanged* (*measured*, `judged_plants.log` and `judged_final.log`): S1 to S4 are identical to
+  the control's on every seed and case, noisy and noise-free. The row's least distance gives the same
+  `l_cont_refined` and the same update as the scan at the origin on all 24,000 searches.
+- *Its cost:* it saves the scan at the origin, one a search, and 0.92 to 0.95 of the control's thread-seconds (noisy):
+
+  | Seed | Control: scans a search, thread-s | F0: scans a search, thread-s |
+  | --- | --- | --- |
+  | 1 | 4.61, 2.134 | 3.61, 1.970 |
+  | 2 | 4.96, 2.245 | 3.96, 2.126 |
+  | 3 | 4.85, 2.171 | 3.85, 2.055 |
+
+- *In the workflow* (`cell=origin`, `match` at 3 parts' first part, *measured*, `workflow_try_BENCH`): 43.07 scans a
+  search against the control's 44.07.
+- *Its test* (`test_cell_forms`, three seeds): the control's bits with one scan fewer, and a row's best above every
+  score leaves the cell unrefined.
+
+**F1, the map's own step: failed, recorded and removed.**
+- *Its quantities* (*measured*, noisy, `judged_plants.log`):
+
+  | Seed | Case | S1 | S2 (px) | S3 | S4 | Within the bars |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 1 | dense | 45.80 % | 0.6302 | 42.60 % | 0.60 % | no: S2 above 0.6265, S4 above 0.47 % |
+  | 1 | neigh | 47.40 % | 0.5816 | 35.65 % | 1.10 % | no: S2 above 0.4635, S4 above 0.37 % |
+  | 2 | dense | 12.45 % | 0.2996 | 7.75 % | 0 | yes |
+  | 2 | neigh | 19.10 % | 0.3960 | 11.00 % | 0.20 % | yes |
+  | 3 | dense | 12.35 % | 0.4040 | 9.20 % | 0.05 % | yes |
+  | 3 | neigh | 17.40 % | 0.3484 | 8.50 % | 0.10 % | yes |
+
+- *It fails* on seed 1, and also on the seeds' means (neigh S4 0.47 % against 0.37 %).
+- *The fraction of fits that passed* (*measured*): 16,372 of 24,000 searches kept the fit (68.2 %).
+  - 7,614 (31.7 %) had their mode at the map's rim, which has no outer neighbour.
+  - 12 had a step beyond the map's step, and 2 a fitted value that did not beat the cell's.
+  - No fit failed on its curvature, the limits or a singular system.
+- *Its cost while it existed:* 0.61 to 0.66 of the control's thread-seconds, at 3.6 to 3.9 scans a search.
+- *Why it fails:* where the fit is kept, it lands on the half-band quadratic's minimum. One full-band scan only
+  checks that this beats the cell, so the result is worse than the alternation's in about a fifth of searches more
+  than the control's, and on seed 1 its shift and decisions move.
+- *Removed from the tree:* the fit, the host maps' points about the mode, the screen's copy of them, the form's code
+  and key value, and its tests. The tree with F1 is kept as a record for Phase 22, which fits on a local map
+  (`tree_with_f0_f1.diff`, `shsrch_grad_with_f1.f90.txt`, `shiftmap_host_with_f1.f90.txt`).
+
+**The planted forms, run in a scratch copy and removed** (`plant_forms.py`; *measured*, noisy, `judged_plants.log`):
+- *The cell returned unrefined* fails S2 on every seed and case: 1.72, 1.82 and 1.83 px dense, 1.23, 1.05 and
+  1.05 px neigh. S1 is 98 to 99.6 %.
+- *F1 without its scan at the fit* (the fitted shift kept at the mode's rotation, scored by the fit's prediction)
+  fails S2 on seed 1: 0.6327 px dense against 0.6265, and 0.5903 px neigh against 0.4635.
+  - It meets the bars on seeds 2 and 3, and on the seeds' means it would pass. It fails as the frozen check judges
+    it: each seed and case on its own, as Phase 20 judges the control.
+  - The margin on dense is thin (1 %); on neigh it is 27 %.
+  - That the bars of S1 and S3 judge little was foreseen in Phase 20, and S2 carries the judgment here.
+- Neither plant passes, so the ruling's stop does not apply.
+
+**Exit (acceptance 8 for F0 and F1, both planted forms failing):**
+- *F0:* meets decision 19 on decision 20's set with the frozen bars.
+- *F1:* fails; it is recorded with its S1 to S4 and removed.
+- *The planted forms:* both fail and were never in the tree.
+- *The judged sub-suite on the final tree:* 36 of 36 (`judged_final.log`; the control and F0, noisy and noise-free,
+  three seeds).
+
+**The common gate** (on the final tree; `p21_build_{release,debug}.log`, `counts_all/`, `p21_chain.log`,
+`p21_match_digests.log`, `p21_offstate.log`):
+- *Builds:* Release and Debug from scratch with `MLXF_WERROR=ON`, no warning, the fast gate 15 of 15 in both.
+- *Static gate:* `check_tree` passed, and both formatters ran on every Fortran file touched.
+- *Contract 7:* the chain's and `match`'s digests are Phase 10's.
+- *Off-state:* passed.
+- *Counts:* Phase 20's except `pftc_shsrch_grad` 181 to 196 (the forms' test on three seeds), so `unit_kernels`
+  7,590 to 7,605. `registry` varies with the allocator.
+
+**Decisions taken under delegation:**
+1. *A form passes when it meets the bars on every seed and case*, the frozen check the sub-suite applies to the
+   control. That is the stricter of the two readings of decision 19's "each of its four". On the seeds' means F1
+   still fails, and the second plant would pass; both are recorded above.
+2. *F1's fit* is a least-squares quadratic of six terms on the polar neighbourhood (the mode's cell and its
+   neighbours in radius and direction, or the centre and the first ring), with `try_grid_fit`'s guards. The step's
+   guard is one map step in length; SIMPLE's is half a coarse step per axis on a Cartesian stencil.
+3. *The judged set runs all forms on every search*, so one oracle per search judges them all. The fill keeps the
+   rows' minima and the screen kept F1's points.
+4. *The plants were run on the noisy sets only*, in a scratch copy.
+5. *F0 needs the host backend's fill* (the rows' minima are kept there). The device's form is Phase 23's.
+
+**Files changed** in Phase 21:
+- the plan (rows, Progress);
+- `src/test/framework/mlxf_test_defs.f90`;
+- `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_core.f90` and `mlxf_toy_polarft_block.f90`;
+- `mlxf_toy_pftc_shsrch_grad.f90` and its tester;
+- `mlxf_toy_eul_prob_tab.f90`;
+- `mlxf_polar_judged_fixture.f90`;
+- `src/test/bench/mlxf_bench_workflow.f90` and `mlxf_bench_workflow_match.f90`;
+- `scripts/run_workflow.sh`, `scripts/workflow_summary.py` and `scripts/toy_mirror.txt`;
+- `doc/code_base_map.md`.
+
+The host maps' files (`mlxf_toy_polarft_shiftmap.f90`, `mlxf_toy_polarft_shiftmap_host.f90`) carried F1 and are back
+to their earlier text.
+
+*What it means, in short:*
+- **F0 is a free saving:** the dense row already holds the best score at the origin. Reading it in place of the
+  last scan saves one scan of about five in every search and leaves every decision as it was.
+- **F1 fails:** it is cheaper by a third, but its fit on the half-band map moves the shift and the decisions on one
+  seed in three.
+- **The bars caught both plants**, the second only by its shift on seed 1.
+
+### Phase 22: F3, the local map, on the host (2026-12-05, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 21 left (base `db9466a`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase22` (`SHA256SUMS_phase22.txt`). Decision 22's model
+(Phase 20) selected F3, so this phase built F3 alone and judged it by decision 19 against Phase 20's frozen bars
+(`JUDGED_BARS`), on decision 20's set. No ruling was added for this phase. The phase took about 2.4 h of its 6 h box.
+
+**What was built** (all of it removed again, see below):
+- *The local map, through the map routines the screen uses.* The full band's map slot (`SHIFTMAP_FULL`, which SIMPLE
+  keeps and the toy did not use) holds a map about a centre:
+  - radius h sqrt 2 at a radial step of h/4, with h the coarse map's step;
+  - a centre and a box for each pair: the reference is shifted to its cell by the scan's own shifted transform,
+    in place of its memo (its weighted power does not change under a shift);
+  - the host maps' mode taken only inside the cell's box (h about the cell, the search's limits, the disk), with
+    the points about the mode kept for the fit.
+- *The search object:* `refine_cell` under the local map did the following.
+  - It fitted F1's least-squares quadratic on those points, with SIMPLE's `try_grid_fit` guards: an edge, the
+    curvature, a step of at most h/4, the box and the limits, and the value.
+  - It then made one scan at the fitted shift, kept when it beat the mode's loss; otherwise one scan at the mode.
+  - The origin was scanned. The fits' outcomes were counted (`get_fit_profile`, SIMPLE's name).
+- *The driver and the workflow:* the driver built the local maps of each fill's screened best before the team's
+  refinements; the workflow took `cell=localmap`.
+- *The judged set* ran F3 beside the control and F0 on every search, with the maps' thread-seconds and the fits'
+  outcomes.
+- *Its unit test* (`test_cell_forms`, three seeds), which passed (*measured*):
+  - the local map's mode loss equals the scan's at the mode's shift and rotation (largest difference 2.8e-7);
+  - the kept fit ends at the control's rotation, within 1.6e-4 px of the control's shift;
+  - without points about the mode, the answer is the mode's scan.
+
+**F3 failed, was recorded and removed.**
+- *Its quantities* (*measured*, noisy, `judged_f3.log`; the control's beside it for scale):
+
+  | Seed | Case | S1 | S2 (px) | S3 | S4 | Within the bars | Control's S1, S2 |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 1 | dense | 25.25 % | 0.5304 | 19.45 % | 0.05 % | yes | 38.30 %, 0.4237 |
+  | 1 | neigh | 8.25 % | 0.2879 | 10.30 % | 0.05 % | yes | 27.80 %, 0.3261 |
+  | 2 | dense | 27.95 % | 0.6679 | 5.70 % | 0 | no: S2 above 0.6265 | 6.75 %, 0.2977 |
+  | 2 | neigh | 1.35 % | 0.2556 | 1.70 % | 0.05 % | yes | 9.30 %, 0.3843 |
+  | 3 | dense | 26.90 % | 0.6679 | 5.70 % | 0 | no: S2 above 0.6265 | 7.60 %, 0.4022 |
+  | 3 | neigh | 1.50 % | 0.2516 | 2.05 % | 0 | yes | 7.05 %, 0.3309 |
+
+- *It fails on dense, seeds 2 and 3.* The noise-free sets agree (dense S2 0.6679 and 0.7075 px).
+- *On neigh it does better than the control on every seed:* S1 a seventh to a third of the control's, S2 below it.
+- *The fraction of fits kept* (*measured*, noisy, of the 4,000 searches a seed): 3,674 (91.9 %), 3,464 (86.6 %) and
+  3,465 (86.6 %).
+  - Most refusals were a step beyond h/4: 246, 484 and 483.
+  - Then the box or the limits: 74, 48 and 46.
+  - Then the value: 6, 4 and 6.
+  - None failed on an edge, the curvature or a singular system.
+- *Its cost on the host* (*measured*, noisy, thread-seconds over 4,000 searches):
+  - the refinements: 0.47 s, at 2.0 scans a search (0 in a solver);
+  - the local maps: 15.06 to 15.17 s;
+  - in all about 3.9e-3 s a search, against the control's 5.3e-4 to 5.6e-4 (2.12 to 2.24 s).
+  - The map alone is 3.8e-3 s, about five times the 7.4e-4 that Phase 20's model scaled from the window map.
+  - So the host's form is about seven times the control. Its device form, the reason it was selected, is not built,
+    since the form failed.
+- *Why it fails* (*inferred*, not measured): its dense misses sit at the same distance from the oracle, 0.66792 px
+  to five digits, on different particles, references and seeds. That is the mark of geometry, not data.
+  - The distance is not the local map's step (h/4 = 0.32 px, with h = 1.29 px).
+  - The likely reading: those searches have their optimum at a corner of the cell's square box, as the oracle's
+    grid finds it. The polar map's points are sparsest near the box's corners, and the fit's guards refuse the
+    extrapolation there, so the answer is the nearest admissible map point.
+  - Dense searches include poor references whose optimum lies outside the cell, which is why dense shows it and
+    neigh does not. S1's largest excess on dense (5.4 to 9.6 in log-probability, against the control's below 0.9)
+    points the same way.
+- *Removed from the tree:*
+  - the local map, its centres, box and points in the calculator and the host maps;
+  - the shifted transform's entry;
+  - the fit in the search object and the form's code and key value;
+  - the driver's and the workflow's form, the judged set's form and the tests, and the ledger's lines.
+
+  The tree is Phase 21's again: the gate's counts are Phase 21's file for file. F3's code is kept as records
+  (`tree_with_f3.diff`, `f3_files/`).
+
+**Exit (acceptance 8 for F3):** F3 fails decision 19 on decision 20's set with the frozen bars (dense, seeds 2 and 3,
+on S2). It is recorded with its S1 to S4 and removed. The judged sub-suite on F3's tree ran 42 checks, of which 40
+passed; the two failures are F3's. The control's and F0's lines are Phase 21's, all 48,000 of them identical.
+
+**The common gate** (on the final tree; `p22_build_{release,debug}.log`, `counts_all/`, `p22_chain.log`,
+`p22_match_digests.log`, `p22_offstate.log`):
+- *Builds:* Release and Debug from scratch with `MLXF_WERROR=ON`, no warning, the fast gate 15 of 15 in both.
+- *Static gate:* `check_tree` passed, and both formatters ran on every Fortran file touched.
+- *Contract 7:* the chain's and `match`'s digests are Phase 21's, which are Phase 10's.
+- *Off-state:* passed.
+- *Counts:* Phase 21's, every file.
+
+**Decisions taken under delegation:**
+1. *F3's map is the full band's map slot, about a centre.* Decision 21 says the form goes through the map routines
+   the screen uses; a second map type was not added.
+2. *The reference at the cell comes from the scan's own shifted transform*, the memo's convention, so the map's
+   loss is the scan's: the unit test holds it to 2.8e-7.
+3. *The mode is restricted to the cell's box*, so the oracle's box holds the form's answer, as the judged suite
+   asserts for every form.
+4. *The step guard is h/4* (the local map's step), the analogue of F1's one map step.
+5. *No plant was run for F3.* The two plants of Phase 21 stand. The ruling's stop concerns a planted form that
+   passes, and F3 is not planted.
+6. *The removal reversed this phase's edits* in reverse order. The data-type block took Phase 21's own text. The
+   gate's counts and digests equal to Phase 21's confirm the tree.
+
+**Files changed** in Phase 22: the plan (the file table's row, Progress). The files of the row carried F3 and are
+back to Phase 21's text.
+
+*What it means, in short:*
+- **F3 fails:** the local map about each cell finds the cell's best well where the best lies inside the cell. Where
+  it lies at the cell's edge, it stops a fixed distance short, and on the dense case that is often enough to break
+  the bar on two seeds of three.
+- **It is also dearer on the host than the model said**, about seven times the control. With F2 not selected and F3
+  failed, no fixed-work form passes; F0 is the one form kept for Phase 23.
+
+### Phase 23: the device forms (2026-12-05, 07:56 to 08:50 EST, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 22 left (base `db9466a`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase23` (`SHA256SUMS_phase23.txt`). No ruling was added for
+this phase. F0 is the one form that passed (Phases 21 and 22), so F0 is the one device form built. The phase took
+about an hour of its 8 h box.
+
+**What was built** (all of it removed again, see below):
+- *F0's device form, a graph of existing operations.* The device's tail already finds each pair's least valid
+  distance before its draw. The block now also reduced each tile's rows to their minimum over the rotations (the
+  host kernel's `minval` of the same row) and concatenated them beside the distances. Only references times
+  particles floats crossed to the host, with the block's entries. Under the fused tail the minima came from the
+  tail's existing rows variant, so no kernel source was added or changed. The pair-list kernel refused the request.
+- *The plumbing:* the block's request (`polarft_block_spec%mins`), the workspace's copy (`take_mins`), the
+  calculator's (`copy_block_minima` on the device), and the driver's origin form on the device's fill. The workflow
+  took `cell=origin` in GPU mode (L1).
+- *Its test* (`test_row_minima` in the driver's tester; the CPU and GPU devices, the graph tail and, on the GPU, the
+  fused tail; seeds 1 to 3), which passed (*measured*):
+  - the device's minima are the minima of its own full rows, bit for bit;
+  - they are valid exactly where the host's are;
+  - they are the host's within the dense rows' bound (the two routes' frozen bounds, 2 x `POLAR_ROW_FACTOR` x
+    `POLAR_FIXTURE_ERR_CPU` = 9.59e-7 of the row's largest valid |d|): the largest difference was 1.94e-7.
+- *In the workflow* (`match` at bench size, 3 x 10, `refine=map cell=origin mode=gpu`, untimed, `untimed_check/`):
+  43.0 scans a search (the host's F0 measured 43.07, the control 44.07) and 119 searches a particle.
+
+**Decision 23's bracket** (*measured*, `brackets/`; `scripts/run_workflow.sh match nparts=3 nthr=10 size=bench
+passes=5 refine=map cell=origin mode=<cpu|gpu>` on the kept Release executable
+`keep/exe/mlxf_test_exec_phase23_release`, SHA-256 `5e4b40b0...`, each arm wrapped by `timed.sh`; seconds a pass,
+each arm the median of its two invocations, the stages the slowest part's profile pass). The times are the M5's
+alone.
+
+| Arm | Pass (s) | Invocations | `fill_tab` | `screen` | `refine` |
+| --- | --- | --- | --- | --- | --- |
+| F0 on the host (L0) | 25.19 | 25.53, 24.85 | 0.599 | 13.71 | 10.91 |
+| F0 on the device's fill (L1) | 24.81 | 24.98, 24.63 | 0.058 | 13.69 | 10.92 |
+| F0 on the host (L0) | 25.34 | 25.35, 25.32 | 0.595 | 13.90 | 10.90 |
+
+- *The bases are 0.60 % apart*, so the bracket judges.
+- *The device form is 1.018 times its host form* (the bases' mean over the candidate). It is below rule T's 1.30,
+  so it was deleted.
+- *The machine during the bracket:* load 28 to 31 from the bracket's own 30 threads, no thermal warning recorded.
+  macOS's `mediaanalysisd` ran at 84 to 196 % CPU in the second and third arms; it was recorded, not waited out.
+- *Its mechanism:* the device saves the dense rows, 0.54 s of a 25 s pass. The pass is the host's screen and
+  refinement, 24.6 s. F0's own saving, one scan a search, is the same on both routes, since the searches run on the
+  host either way. That is Phase 13's L1 against L0 again (1.024 there), with F0's saving on both sides.
+
+**Removed from the tree:** F0's device form, its plumbing, its test, the workflow's GPU mode for `cell=origin` and the
+ledger's lines. The five workspace and glue files came back from `HEAD`, where they stood at the phase's start. The
+others were reversed, and every changed file's content hash equals the driver's record of the phase's start, except
+this plan. F0 stays the host's alone: the origin's form refuses the device's fill, as before. The form and its test
+are kept as records (`tree_with_f0dev.diff`, `f0dev_files/`).
+
+**Exit (acceptance 9):** F0's device form equalled its host form inside the dense rows' constants. Decision 23's
+bracket put it at 1.018 times its host form, below 1.30, so it is gone from the tree with its mechanism above. No
+other form passed Phases 21 and 22, so there is no other device form.
+
+**The common gate:**
+- *On the tree with the device form* (`p23_build_{release,debug}.log`, `counts_all/`, `p23_chain.log`,
+  `p23_match_digests.log`, `p23_offstate.log`):
+  - Release and Debug from scratch with `MLXF_WERROR=ON`, no warning, the fast gate 15 of 15 in both;
+  - the chain's and `match`'s digests are Phase 22's (Phase 10's);
+  - off-state passed;
+  - counts: Phase 22's, except `unit_kernels` 7,605 → 7,689 (the minima's test) and `registry` ±1 (the allocator).
+- *On the final tree*, which is Phase 22's code byte for byte: `check_tree` passed; the incremental Release build, with no
+  warning, and the fast gate, 15 of 15, in `p23_final_release_gate.log`.
+
+**Decisions taken under delegation:**
+1. *F0's device form reduces the minima beside the draw*, in the block's graph, where the plan's note asks whether
+   the rows are resident when the screen runs. In L1 they are not: a block's rows are released when it is
+   collected. Decision 21 defines F0 as the block pass keeping the minimum beside the draw "on both routes", which
+   needs no residency, so that is what was built and judged.
+2. *The agreement uses the dense rows' frozen bound* (the workflow's `rows_gate` bound, relative to the row's largest
+   valid |d|), the constant that judges the device's rows against the host's today.
+3. *The bracket ran 5 passes an arm*, as Phase 13's did.
+
+**Files changed** in Phase 23: the plan (the file table's row, Progress). The files of the row carried the device
+form and are back to their text at the phase's start.
+
+*What it means, in short:* F0's saving is a host saving, and it stays one. Moving the row's minimum onto the device is
+easy and exact, but the fill's pass is the host's maps and searches, so the device form gains 2 % where 30 % is the
+bar.
+
+### Phase 24: the record (2026-12-05, 08:48 to 09:05 EST, the M5 Ultra; run `mlxf_fill_bc`)
+
+On the tree Phase 23 left, whose code is Phase 22's byte for byte (base `db9466a`). Records are under
+`/Users/hael/agent_runs/mlxf_fill_bc/scratch/keep/records/phase24` (`SHA256SUMS_phase24.txt`); the list of every
+record of the run is `scratch/keep/records/SHA256SUMS_all.txt`. No ruling was added for this phase.
+
+**What was done.**
+- *Page 6* takes the host route of the shift maps and a new section, "Refining the shifts in the table": SIMPLE's
+  map path, the search in a cell, the two declared differences, the scan at a shift's check, how a search is judged
+  against the oracle of its cell, the control's miss, and what was tried (F0 kept, F1 and F3 removed, F2 not built,
+  F0's device form not kept). "What stays on the host" adds the shift refinement. The map rates are corrected to
+  today's (5.94e4 window and 1.18e4 screen maps a second at a tile of 4, 0.55 and 0.58 of SIMPLE's 30 threads;
+  7.84e4 and 2.02e4 before the maps took SIMPLE's arithmetic, *measured* in Phase 10), with the host route's rates
+  (Phase 13).
+- *Page 13* takes `refine=map` on `match`, the routes' maps and searches, decision 15's table in plain words, and
+  "The shift refinement does not gain from the GPU".
+- *Page 14*'s first section: SIMPLE runs the shift and joint solves with L-BFGS-B (*read* at `ffe9b60a9`:
+  `SHSRCH_SOLVER` and `SHSRCH_JOINT_SOLVER` are `'lbfgsb'`), its `lm` 1.53 to 4.20 times slower there (*read*,
+  section 2); the toys run a bounded `lm` on the same tolerances.
+- *The toy policy:* alternatives judged beside a mirrored routine; the driver's map path; a host-only method refused
+  on the device; the host maps' and the deferred path's ordering. *The test-environment policy:* the judging of a
+  search that is not exact; the named sub-suite `pftc_shsrch_grad_judged`. *The workflows how-to:* `refine=` and
+  `cell=`. The README lists no workflow key the run added and is not edited.
+- *The code map* regenerated: identical.
+- *The report* `doc/implementation_notes/completed/mlxf_toy_fill_catchup_report.md`, with "For SIMPLE", the
+  reserved items laid out, the controller's texts and the commit message.
+
+**The gates (section 5).**
+- *The common gate* (`p24_build_{release,debug}.log`, `counts_all/`, `p24_chain.log`, `p24_match_digests.log`,
+  `p24_offstate.log`): Release and Debug from scratch with `MLXF_WERROR=ON`, no warning, the fast gate 15 of 15 in
+  both with one GPU device; contract 7's digests Phase 10's; off-state passed; counts Phase 22's, every file.
+- *The release gates* (`p24_release_gate.log`, `scripts/release_gate.sh --allow-dirty`, which runs
+  `scripts/check_install.sh --require-gpu` and `scripts/check_embed.sh` on the export): passed, Debug and Release,
+  no side effects.
+- *`check_tree`* passed on the final tree, the report included.
+- *The end's Release executable:* `keep/exe/mlxf_test_exec_phase24_release`, SHA-256
+  `f1c2f95e324d0a10b7452b8a40a665d5ce079504aad875e6c91e3bbe1da562cf`.
+
+**Exit:** every gate of section 5 passed; the report is written.
+
+**Decisions taken under delegation:**
+1. *The README is not edited:* it lists `nparts`, `nthr` and `size`, no key this run added.
+2. *Page text the run could not verify was left out:* the view solve's solver choice and a range of the scan test's
+   shifts, which a reading proposed.
+
+**Files changed** in Phase 24: the plan (Progress); `doc/algorithms/06_polar_matching.md`, `13_cpu_and_gpu.md`,
+`14_polar_continuous_solve.md`; `doc/policies/toy_example_policy.md`, `test_environment_policy.md`;
+`doc/how2s/how2run_workflows.md`; the report (new).
+
+*What it means, in short:* the documents now say what the toys run: SIMPLE's map path on both routes, the search in
+a cell, and the one form that passed. The tree passes every gate the plan names.

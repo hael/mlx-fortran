@@ -8,13 +8,17 @@
 ! A key the mode does not read stops the program. The workflow match has twelve 2D sizes besides, size=<box><l|h>
 ! <classes> (88l100 ... 128h500), in both modes and under mode=agree. pcg, reproject and pose take plan=: the host
 ! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
+! match at size=bench takes refine=none|map|map_device: SIMPLE's map path after the dense fill (none, the default,
+! runs none of it); map runs the maps on the host route, map_device (mode=gpu) on the device; hybrid none or map.
+! Under refine=map, match takes cell=control|origin, the form of the cell's refinement (origin: mode=cpu).
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
 use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
-                                       workflow_size, parameters, cartft_pose_batch, oris, polar_cont_fixture, &
-                                       polar_cont_solve_batch, hybrid_fixture
+                                       WORKFLOW_MATCH_REFINE_NWORK, CELL_FORMS, workflow_size, parameters, &
+                                       cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
+                                       hybrid_fixture
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
@@ -50,11 +54,14 @@ integer,          parameter :: NLONG     = 3
 ! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split); match's form of a
 ! row (form=, dense by default; l_form when the key is given) and its share of the bank kept in percent (keep=, 0
 ! when the form keeps every class); the planner of the host route's padded cubes (plan=, '' for a workflow without
-! one) and whether it measures
+! one) and whether it measures; match's map path (refine=: none, map with the maps on the host route, map_device
+! with them on the device)
 type :: workflow_cfg
     character(len=:), allocatable :: name, mode, size, go
     character(len=:), allocatable :: form
     character(len=:), allocatable :: plan
+    character(len=:), allocatable :: refine
+    integer                       :: cell = 1
     type(workflow_size)           :: ws
     integer                       :: nparts = 1
     integer                       :: part   = 1
@@ -176,10 +183,15 @@ end interface
 ! At a 2D size the row has a form (form, its prefix's length bound from keep=, keep): the keyed prefix's classes of each particle
 ! (kept, bound x particles), the pair list's entries (pdists, pirots), the classic batch (bat) and its solutions
 ! (os, every particle's previous class prev), and under the agreement the dense entries before a mask (ddists,
-! dirots) and the device's table of the reductions (tscores, tirots)
+! dirots) and the device's table of the reductions (tscores, tirots). Under a map path (refine) the searches' host
+! calculator (psrch: the fill's own in mode=cpu) and the maps' (pmaps), each particle's prior width and planted shift,
+! and the last pass's map path: the maps' stage seconds, the searches' seconds and scans, the maps, searches and
+! refined entries counted; l_map_parts when the device's map stages are timed apart
 type, extends(workflow) :: wf_match
     type(parameters)                :: params
     type(polarft_calc), pointer     :: pftc => null()
+    type(polarft_calc), pointer     :: psrch => null()
+    type(polarft_calc), pointer     :: pmaps => null()
     type(eul_prob_tab)              :: tab
     type(strategy3D_batch)          :: bat
     type(oris)                      :: os
@@ -192,6 +204,16 @@ type, extends(workflow) :: wf_match
     real(real32),       allocatable :: ctf(:,:,:), dists(:,:), rows(:,:,:), temps(:)
     real(real32),       allocatable :: pdists(:,:), ddists(:,:), tscores(:,:)
     real(real64),       allocatable :: w(:,:)
+    character(len=:),   allocatable :: refine
+    real(real32),       allocatable :: shsig(:), plant(:,:)
+    real(real64)                    :: map_s(4)    = 0._real64
+    real(real64)                    :: srch_s(3)   = 0._real64
+    integer(int64)                  :: nmaps       = 0_int64
+    integer(int64)                  :: nsrch       = 0_int64
+    integer(int64)                  :: scans(2)    = 0_int64
+    integer                         :: cell        = 1
+    integer                         :: nrefined    = 0
+    logical                         :: l_map_parts = .false.
 
 contains
 
@@ -204,6 +226,8 @@ contains
     procedure :: context    => match_context
     procedure :: agree      => match_agree
     procedure :: kill       => match_kill
+    procedure :: set_parts  => match_parts
+    procedure :: part_rows  => match_part_rows
 end type wf_match
 
 ! the reprojection of one state's two half volumes into the calculator's reference bank, as SIMPLE prepares its
@@ -481,6 +505,18 @@ interface
     module subroutine match_kill( self )
         class(wf_match), intent(inout) :: self
     end subroutine match_kill
+
+    ! the device's map stages timed apart under refine=map_device, and their rows
+    module subroutine match_parts( self, l_on )
+        class(wf_match), intent(inout) :: self
+        logical,         intent(in)    :: l_on
+    end subroutine match_parts
+
+    module subroutine match_part_rows( self, ts, rec )
+        class(wf_match),    intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+    end subroutine match_part_rows
 
     module subroutine reproject_prepare( self, cfg, msg )
         class(wf_reproject),           intent(inout) :: self
@@ -856,7 +892,8 @@ contains
             call check_keys(' mode nthr size form keep plan pcg_iters insert ')
             cfg%size = arg_str('size', 'small')
         else
-            call check_keys(' mode nparts part nthr go size passes profile form keep plan pcg_iters insert phase ')
+            call check_keys(' mode nparts part nthr go size passes profile form keep plan pcg_iters insert phase '// &
+                &'refine cell ')
             cfg%size = arg_str('size', 'bench')
             select case( arg_str('profile', '') )
                 case( '' )
@@ -887,6 +924,7 @@ contains
         call read_form(cfg)
         call read_plan(cfg)
         call read_chain(cfg)
+        call read_refine(cfg)
         ! the part's share of the work: contiguous, the first parts one larger where it does not divide
         cfg%lo = (cfg%part - 1) * cfg%ws%nwork / cfg%nparts + 1
         cfg%hi = cfg%part * cfg%ws%nwork / cfg%nparts
@@ -956,6 +994,52 @@ contains
         endif
         cfg%l_measure = cfg%plan == 'measure'
     end subroutine read_plan
+
+    ! refine=: none (the default), map or map_device; a key of match (at size=bench with form=dense, its particles
+    ! then WORKFLOW_MATCH_REFINE_NWORK in all, map_device with the GPU only) and of the chain (none or map)
+    subroutine read_refine( cfg )
+        type(workflow_cfg), intent(inout) :: cfg
+        character(len=:), allocatable :: why
+        why        = ''
+        cfg%refine = arg_str('refine', 'none')
+        if( arg_given('refine') .and. cfg%name /= 'match' .and. cfg%name /= 'hybrid' )then
+            why = 'refine= is a key of the workflow match and of the chain (hybrid)'
+        else if( cfg%refine /= 'none' .and. cfg%refine /= 'map' .and. cfg%refine /= 'map_device' )then
+            why = 'refine= is none, map (the maps on the host route) or map_device (the maps on the device)'
+        else if( cfg%refine /= 'none' .and. cfg%name == 'match' .and. (cfg%size /= 'bench' .or. cfg%form /= 'dense') )then
+            why = 'refine='//cfg%refine//' of match runs at size=bench with form=dense'
+        else if( cfg%refine == 'map_device' .and. .not. cfg%l_gpu )then
+            why = 'refine=map_device reads the maps on the device: mode=gpu'
+        else if( cfg%refine == 'map_device' .and. cfg%name == 'hybrid' )then
+            why = 'refine=map_device: the chain''s device reference route makes no host memos, which the device''s '// &
+                &'maps read (refine=map runs its maps on the host)'
+        endif
+        if( len(why) > 0 )then
+            write(*,'(a)') 'bench_workflow: refused: '//why
+            error stop 2
+        endif
+        if( cfg%refine /= 'none' .and. cfg%name == 'match' ) cfg%ws%nwork = WORKFLOW_MATCH_REFINE_NWORK
+        ! cell=: the form of the cell's refinement under match's map path (control by default), the origin's on the
+        ! host's fill (mode=cpu)
+        cfg%cell = CELL_FORMS%control
+        if( .not. arg_given('cell') ) return
+        select case( arg_str('cell', '') )
+            case( 'control' )
+                cfg%cell = CELL_FORMS%control
+            case( 'origin' )
+                cfg%cell = CELL_FORMS%origin
+            case default
+                why = 'cell= is control or origin'
+        end select
+        if( len(why) == 0 .and. (cfg%name /= 'match' .or. cfg%refine /= 'map') ) why = 'cell= is a key of match '// &
+            &'under refine=map'
+        if( len(why) == 0 .and. cfg%cell /= CELL_FORMS%control .and. cfg%l_gpu ) why = 'cell='//arg_str('cell', '')// &
+            &' runs on the host''s fill (mode=cpu)'
+        if( len(why) > 0 )then
+            write(*,'(a)') 'bench_workflow: refused: '//why
+            error stop 2
+        endif
+    end subroutine read_refine
 
     ! whether the workflow's host route transforms a padded cube (its owner takes the planner's choice)
     pure logical function plans_cubes( name )
@@ -1267,6 +1351,7 @@ contains
         call rec%add('share', itoa(cfg%lo)//' to '//itoa(cfg%hi)//' of '//itoa(cfg%ws%nwork))
         call rec%add('box', itoa(cfg%ws%box))
         if( len(cfg%plan) > 0 ) call rec%add('plan', cfg%plan)
+        if( cfg%refine /= 'none' ) call rec%add('refine', cfg%refine)
         call rec%add('MLX', mlx_runtime_version())
         call rec%add('FFTW', fftw_version_text()//', threads '//fftw_threads_library())
         call rec%add('chip', chip)

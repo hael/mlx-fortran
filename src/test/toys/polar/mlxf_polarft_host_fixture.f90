@@ -271,17 +271,24 @@ contains
     end subroutine write_polarft_neigh_table
 
     ! a calculator of the fixture on the backend and with the team of params: references and particles set and
-    ! memoized (on the MLX backend with the reference tiles); msg is the first refusal, empty when there was none
-    subroutine polarft_host_calc( fx, params, pftc, msg )
+    ! memoized (on the MLX backend with the reference tiles), with grad the continuous evaluators' work first (the
+    ! scans at a shift read it); msg is the first refusal, empty when there was none
+    subroutine polarft_host_calc( fx, params, pftc, msg, grad )
         type(polarft_host_fixture),    intent(in)    :: fx
         type(parameters),              intent(in)    :: params
         type(polarft_calc),            intent(inout) :: pftc
         character(len=:), allocatable, intent(out)   :: msg
+        logical, optional,             intent(in)    :: grad
         integer :: h, r, i
         msg = ''
         call pftc%new(params, PH_NREFS, [1, PH_NPTCLS], [PH_KFROM, PH_KFROM + PH_NK - 1])
         call note(pftc%message())
         if( len(msg) > 0 ) return
+        if( present(grad) )then
+            if( grad ) call pftc%new_grad_work()
+            call note(pftc%message())
+            if( len(msg) > 0 ) return
+        endif
         call pftc%set_sigma2_weights(fx%w)
         call note(pftc%message())
         if( params%l_mlx )then

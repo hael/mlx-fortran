@@ -3,17 +3,20 @@
 ! ring is z(p + P) = conj(z(p)). Rotation irot = 1 .. N reads the reference's full ring at p - (irot - 1). A shift
 ! (x, y), pixels of the box in the reference's frame, multiplies the unrotated reference by the phase
 ! exp(+i (2 pi k / box) (x sin - y cos)) before the extension. The CTF modulus is real with period P. Direct sums
-! in double precision, on intrinsic modules and mlxf_oracle_dft; the ring-transform route is a separate binding.
+! in double precision, on intrinsic modules and mlxf_oracle_dft; the ring-transform route is a separate binding. The
+! oracle of a search's cell scores a grid's nodes at every rotation by a mixed-radix ring transform, held to the sums.
 module mlxf_oracle_polar_objfun
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan, ieee_positive_inf
 use mlxf_oracle_dft,  only: oracle_dft_1d, oracle_idft_1d, oracle_rel_error, oracle_finite_or_inf
+use mlxf_test_defs,   only: ORACLE_CELL_NREFINE, ORACLE_CELL_FINER, oracle_polar_cell_spec, oracle_polar_cell_result
 use mlxf_test_reduce, only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_polar_pair, oracle_polar_fixture, oracle_polar_score, oracle_polar_valid, oracle_polar_clamp, &
           oracle_polar_angle, oracle_polar_frame, oracle_polar_best_dist, oracle_polar_best_score, &
-          oracle_polar_store, oracle_polar_greedy, oracle_polar_best_k, oracle_polar_shc, oracle_polar_selfcheck
+          oracle_polar_store, oracle_polar_greedy, oracle_polar_best_k, oracle_polar_shc, oracle_polar_selfcheck, &
+          oracle_polar_cell_work, oracle_polar_cell, oracle_polar_cell_loss
 private
 
 real(real64),             parameter :: PI              = acos(-1._real64)
@@ -47,7 +50,7 @@ real(real64),             parameter :: SCALE_EVEN       = 1._real64
 real(real64),             parameter :: SCALE_ODD        = -0.5_real64
 ! the self-check's limits: closed forms and identities between two routes; exact checks have limit 0
 real(real64),             parameter :: TOL_ROUTE        = 1.e-12_real64
-integer,                  parameter :: NCHECK           = 25
+integer,                  parameter :: NCHECK           = 28
 integer,                  parameter :: LABEL_LEN        = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
@@ -55,11 +58,13 @@ character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABE
     'unit correlation', 'planted rotation loss', 'planted rotation index', 'planted shift', &
     'planted rotation shift', 'particle-frame shift', 'scaled shells loss', 'scaled shells cc', &
     'scaled shells weighted', 'direct vs rings', 'cc bound', 'score clamp validity', 'angle and frame', &
-    'in-plane best', 'store', 'greedy', 'best k', 'hill climb', 'zero denominators', 'arrays and band']
+    'in-plane best', 'store', 'greedy', 'best k', 'hill climb', 'zero denominators', 'arrays and band', &
+    'cell scan vs direct', 'cell vs finer grid', 'cell pose vs finer grid']
 
 real(real64), parameter :: CHECK_LIMITS(NCHECK) = [0._real64, TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, &
     TOL_ROUTE, TOL_ROUTE, 0._real64, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, &
-    TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64]
+    TOL_ROUTE, TOL_ROUTE, TOL_ROUTE, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, 0._real64, &
+    TOL_ROUTE, TOL_ROUTE, 0._real64]
 
 ! one reference and one particle on the same shells, with the particle's CTF modulus and noise variances
 type :: oracle_polar_pair
@@ -82,7 +87,39 @@ type :: oracle_polar_pair
     procedure :: cc => pair_cc
     procedure :: cc_weighted => pair_cc_weighted
     procedure :: dists_by_rings => pair_dists_by_rings
+    procedure :: load => pair_load
 end type oracle_polar_pair
+
+! the ring transform's plan of the full ring's size n: its factors, its roots of both signs, the sign in use and
+! the scratch of a level's sums
+type :: cell_fft_plan
+    integer                      :: n = 0, sgn = 1
+    integer,         allocatable :: fac(:)
+    complex(real64), allocatable :: wp(:), wm(:), t(:)
+end type cell_fft_plan
+
+! the work of the oracle of a search's cell for one geometry, made before a team's region so that a search allocates
+! nothing: the full ring's size n and its factors, the transform's roots (both signs), per shell the particle's
+! weighted conjugate d (zero beyond the half ring) and its forward transform fd, the reference's full ring and its
+! wave number, the reference's weighted power by rotation, a node's phases (x, y, the x step), the scratch, and the
+! particle's weighted power
+type :: oracle_polar_cell_work
+    private
+    integer                      :: n = 0, nk = 0
+    type(cell_fft_plan)          :: plan
+    complex(real64), allocatable :: d(:,:), fd(:,:), afull(:,:), px(:,:), dx(:,:), py(:,:)
+    complex(real64), allocatable :: b(:), g(:), h(:)
+    real(real64),    allocatable :: refpow(:), dist(:), rotmin(:), rotarg(:,:), sinq(:), cosq(:), kap(:)
+    real(real64)                 :: wsq = 0._real64
+  contains
+    procedure :: new  => cell_work_new
+    procedure :: kill => cell_work_kill
+end type oracle_polar_cell_work
+
+! the box of a cell's refinement: its lower and upper corners, the disk's radius (0: none) and the grid's spacing
+type :: cell_box
+    real(real64) :: lo(2) = 0._real64, hi(2) = 0._real64, disk = 0._real64, delta = 0._real64
+end type cell_box
 
 contains
 
@@ -430,6 +467,8 @@ contains
             call check_routes(isize, errors(15:16))
             call check_band(isize, errors(25))
         end do
+        ! the oracle of a cell at the small size: its finer grid is the costly reference
+        call check_cell(SIZES(:, 1), errors(26:28))
         call check_scalars(errors(17:18))
         call check_reductions(errors(19:23))
         call check_guards(errors(24))
@@ -913,5 +952,403 @@ contains
             e = nan_max(0._real64, abs(cc) - 1._real64)
         endif
     end function bound_excess
+
+    ! ---- the oracle of a search's cell ----------------------------------------------------------------------
+
+    ! the pair's rings replaced by ref and ptcl of its own shapes, nothing allocated (a team's thread reloads its pair
+    ! inside a region); of other shapes, a new pair of the same box and first shell
+    subroutine pair_load( self, ref, ptcl )
+        class(oracle_polar_pair), intent(inout) :: self
+        complex(real64),          intent(in)    :: ref(:,:), ptcl(:,:)
+        if( self%exists )then
+            if( size(ref, 1) == self%pftsz .and. size(ref, 2) == self%nk )then
+                self%ref(:,:)  = ref
+                self%ptcl(:,:) = ptcl
+                return
+            endif
+        endif
+        call self%new(self%box, self%kfrom, ref, ptcl)
+    end subroutine pair_load
+
+    ! the work of pairs of pftsz samples on nk shells
+    subroutine cell_work_new( self, pftsz, nk )
+        class(oracle_polar_cell_work), intent(inout) :: self
+        integer,                       intent(in)    :: pftsz, nk
+        integer :: e, m, f
+        call self%kill()
+        self%n      = 2 * pftsz
+        self%nk     = nk
+        self%plan%n = self%n
+        allocate(self%plan%fac(0))
+        m = self%n
+        f = 2
+        do while( m > 1 )
+            if( mod(m, f) == 0 )then
+                self%plan%fac = [self%plan%fac, f]
+                m             = m / f
+            else
+                f = f + 1
+            endif
+        end do
+        allocate(self%plan%wp(0:self%n - 1), self%plan%wm(0:self%n - 1), self%plan%t(self%n))
+        do e = 0, self%n - 1
+            self%plan%wp(e) = exp(cmplx(0._real64, TWOPI * real(e, real64) / real(self%n, real64), real64))
+            self%plan%wm(e) = conjg(self%plan%wp(e))
+        end do
+        allocate(self%d(self%n, nk), self%fd(self%n, nk), self%afull(self%n, nk), self%px(self%n, nk), &
+            &self%dx(self%n, nk), self%py(self%n, nk), self%b(self%n), self%g(self%n), self%h(self%n), &
+            &self%refpow(self%n), self%dist(self%n), self%rotmin(self%n), self%rotarg(2, self%n), self%sinq(self%n), &
+            &self%cosq(self%n), self%kap(nk))
+        do e = 1, self%n
+            self%sinq(e) = sin(TWOPI * real(e - 1, real64) / real(self%n, real64))
+            self%cosq(e) = cos(TWOPI * real(e - 1, real64) / real(self%n, real64))
+        end do
+    end subroutine cell_work_new
+
+    subroutine cell_work_kill( self )
+        class(oracle_polar_cell_work), intent(inout) :: self
+        if( allocated(self%plan%fac) ) deallocate(self%plan%fac, self%plan%wp, self%plan%wm, self%plan%t)
+        if( allocated(self%d) ) deallocate(self%d, self%fd, self%afull, self%px, self%dx, self%py, self%b, self%g, &
+            &self%h, self%refpow, self%dist, self%rotmin, self%rotarg, self%sinq, self%cosq, self%kap)
+        self%n  = 0
+        self%nk = 0
+    end subroutine cell_work_kill
+
+    ! the least Euclidean loss of the pair over every rotation and every shift of the search's box (spec): the grid
+    ! of spec%ngrid nodes a step scored at every rotation, then at the grid's ORACLE_CELL_NREFINE best rotations a
+    ! bounded refinement of the shift from the rotation's best node; and the least loss at the origin. work is the
+    ! pair's geometry's (new); nothing is allocated
+    subroutine oracle_polar_cell( pair, spec, work, res )
+        class(oracle_polar_pair),     intent(in)    :: pair
+        type(oracle_polar_cell_spec), intent(in)    :: spec
+        type(oracle_polar_cell_work), intent(inout) :: work
+        type(oracle_polar_cell_result), intent(out) :: res
+        real(real64) :: lo(2), hi(2), delta, s(2), f, sref(2)
+        integer      :: jx, jy, ng, r, irf, q, i
+        res = oracle_polar_cell_result()
+        if( .not. pair%exists .or. work%n /= pair%nrots() .or. work%nk /= pair%nk ) return
+        call cell_prepare(pair, work)
+        ng    = spec%ngrid
+        delta = spec%step / real(ng, real64)
+        lo    = max(spec%lims(:, 1), spec%cell - spec%step)
+        hi    = min(spec%lims(:, 2), spec%cell + spec%step)
+        work%rotmin = huge(1._real64)
+        work%rotarg = 0._real64
+        ! the x phases at the first column and their step, made once; a row's y phases made exactly
+        do i = 1, work%nk
+            do q = 1, work%n
+                work%dx(q, i) = exp(cmplx(0._real64, work%kap(i) * delta * work%sinq(q), real64))
+            end do
+        end do
+        do jy = -ng, ng
+            s(2) = spec%cell(2) + real(jy, real64) * delta
+            if( s(2) < lo(2) .or. s(2) > hi(2) ) cycle
+            do i = 1, work%nk
+                do q = 1, work%n
+                    work%py(q, i) = work%afull(q, i) * exp(cmplx(0._real64, -work%kap(i) * s(2) * work%cosq(q), &
+                        &real64))
+                    work%px(q, i) = exp(cmplx(0._real64, work%kap(i) * (spec%cell(1) - real(ng, real64) * delta) * &
+                        &work%sinq(q), real64))
+                end do
+            end do
+            do jx = -ng, ng
+                if( jx > -ng ) work%px = work%px * work%dx
+                s(1) = spec%cell(1) + real(jx, real64) * delta
+                if( s(1) < lo(1) .or. s(1) > hi(1) ) cycle
+                if( spec%disk > 0._real64 .and. sum(s**2) > spec%disk**2 ) cycle
+                call node_scan(work)
+                res%nodes = res%nodes + 1
+                do r = 1, work%n
+                    if( work%dist(r) < work%rotmin(r) )then
+                        work%rotmin(r)    = work%dist(r)
+                        work%rotarg(:, r) = s
+                    endif
+                end do
+            end do
+        end do
+        if( res%nodes == 0 ) return
+        ! the grid's best rotations, each refined from its best node
+        do irf = 1, min(ORACLE_CELL_NREFINE, work%n)
+            r = minloc(work%rotmin, dim=1)
+            if( work%rotmin(r) >= huge(1._real64) ) exit
+            sref = work%rotarg(:, r)
+            call refine_shift(work, r, cell_box(lo=lo, hi=hi, disk=spec%disk, delta=delta), sref, f)
+            if( f < res%loss )then
+                res%loss  = f
+                res%irot  = r
+                res%shift = sref
+            endif
+            work%rotmin(r) = huge(1._real64)
+        end do
+        ! the origin at every rotation
+        do i = 1, work%nk
+            work%py(:, i) = work%afull(:, i)
+            work%px(:, i) = (1._real64, 0._real64)
+        end do
+        call node_scan(work)
+        res%irot_origin = minloc(work%dist, dim=1)
+        res%loss_origin = work%dist(res%irot_origin)
+    end subroutine oracle_polar_cell
+
+    ! the pair's terms of the oracle of a cell: per shell the weight, the wave number, the full ring of the reference,
+    ! the particle's weighted conjugate times the CTF on the half ring and its forward transform; the reference's
+    ! weighted power at every rotation (direct sums) and the particle's weighted power
+    subroutine cell_prepare( pair, work )
+        class(oracle_polar_pair),     intent(in)    :: pair
+        type(oracle_polar_cell_work), intent(inout) :: work
+        real(real64) :: w, acc
+        integer      :: i, p, r, u, np
+        np = pair%pftsz
+        work%wsq    = pair%wsq()
+        work%refpow = 0._real64
+        do i = 1, pair%nk
+            w = shell_weight(pair, i)
+            work%kap(i)             = TWOPI * real(pair%kfrom + i - 1, real64) / real(pair%box, real64)
+            work%afull(1:np, i)     = pair%ref(:, i)
+            work%afull(np+1:2*np, i) = conjg(pair%ref(:, i))
+            work%d(:, i)            = CZERO
+            work%d(1:np, i)         = w * conjg(pair%ptcl(:, i)) * pair%ctf(:, i)
+            call cell_fft(work%plan, -1, work%d(:, i), work%fd(:, i))
+            do r = 0, work%n - 1
+                acc = 0._real64
+                do p = 1, np
+                    u   = 1 + modulo(p - 1 - r, work%n)
+                    acc = acc + pair%ctf(p, i)**2 * (real(work%afull(u, i))**2 + aimag(work%afull(u, i))**2)
+                end do
+                work%refpow(r + 1) = work%refpow(r + 1) + w * acc
+            end do
+        end do
+    end subroutine cell_prepare
+
+    ! the loss at every rotation of the node whose shifted reference is py times px (per sample and shell): the cyclic
+    ! correlation over the full ring of the reference against the particle's weighted conjugate, summed over shells
+    ! through the ring transforms; rotation irot reads the reference at p - (irot - 1)
+    subroutine node_scan( work )
+        type(oracle_polar_cell_work), intent(inout) :: work
+        integer :: i
+        work%h = CZERO
+        do i = 1, work%nk
+            work%b = work%py(:, i) * work%px(:, i)
+            call cell_fft(work%plan, 1, work%b, work%g)
+            work%h = work%h + work%fd(:, i) * work%g
+        end do
+        call cell_fft(work%plan, 1, work%h, work%g)
+        work%dist = (work%refpow + work%wsq - 2._real64 * real(work%g, real64) / real(work%n, real64)) / work%wsq
+    end subroutine node_scan
+
+    ! the Euclidean loss of the last pair oracle_polar_cell prepared the work for, at rotation irot and shift s (the
+    ! reference's axes), by direct sums over the work's terms (no array on the stack: a team's thread may call it)
+    pure function oracle_polar_cell_loss( work, irot, s ) result(l)
+        type(oracle_polar_cell_work), intent(in) :: work
+        integer,                      intent(in) :: irot
+        real(real64),                 intent(in) :: s(2)
+        real(real64) :: l
+        l = cell_dist(work, irot - 1, s)
+    end function oracle_polar_cell_loss
+
+    ! the loss of rotation r (0-based) at shift s by direct sums over the work's terms
+    pure function cell_dist( work, r, s ) result(l)
+        type(oracle_polar_cell_work), intent(in) :: work
+        integer,                      intent(in) :: r
+        real(real64),                 intent(in) :: s(2)
+        real(real64)    :: l, cross
+        integer         :: i, p, u
+        cross = 0._real64
+        do i = 1, work%nk
+            do p = 1, work%n / 2
+                u     = 1 + modulo(p - 1 - r, work%n)
+                cross = cross + real(work%d(p, i) * work%afull(u, i) * exp(cmplx(0._real64, work%kap(i) * &
+                    &(s(1) * work%sinq(u) - s(2) * work%cosq(u)), real64)), real64)
+            end do
+        end do
+        l = (work%refpow(r + 1) + work%wsq - 2._real64 * cross) / work%wsq
+    end function cell_dist
+
+    ! the bounded refinement of rotation r's shift s (the loss f): a pattern of the eight neighbours at a spacing that
+    ! starts at half the grid's and halves when none is lower, inside the box lo..hi and the disk, down to a millionth
+    ! of the grid's spacing
+    subroutine refine_shift( work, r1, box, s, f )
+        type(oracle_polar_cell_work), intent(in)    :: work
+        integer,                      intent(in)    :: r1
+        type(cell_box),               intent(in)    :: box
+        real(real64),                 intent(inout) :: s(2)
+        real(real64),                 intent(out)   :: f
+        real(real64) :: h, t(2), ft, sbest(2), fbest
+        integer      :: ix, iy, r
+        r = r1 - 1
+        f = cell_dist(work, r, s)
+        h = 0.5_real64 * box%delta
+        do while( h > 1.e-6_real64 * box%delta )
+            sbest = s
+            fbest = f
+            do iy = -1, 1
+                do ix = -1, 1
+                    if( ix == 0 .and. iy == 0 ) cycle
+                    t = s + h * real([ix, iy], real64)
+                    if( any(t < box%lo) .or. any(t > box%hi) ) cycle
+                    if( box%disk > 0._real64 .and. sum(t**2) > box%disk**2 ) cycle
+                    ft = cell_dist(work, r, t)
+                    if( ft < fbest )then
+                        fbest = ft
+                        sbest = t
+                    endif
+                end do
+            end do
+            if( fbest < f )then
+                s = sbest
+                f = fbest
+            else
+                h = 0.5_real64 * h
+            endif
+        end do
+    end subroutine refine_shift
+
+    ! the ring transform of the work's full size, y(k) = sum over m of x(m) exp(sgn 2 pi i m k / n), sgn 1 or -1
+    subroutine cell_fft( plan, sgn, x, y )
+        type(cell_fft_plan), intent(inout) :: plan
+        integer,             intent(in)    :: sgn
+        complex(real64),     intent(in)    :: x(:)
+        complex(real64),     intent(inout) :: y(:)
+        plan%sgn = sgn
+        call fft_level(plan, plan%n, x, y, 1)
+    end subroutine cell_fft
+
+    ! one level of the mixed-radix split: the transform of length n of x (a strided view) into y, by the factor
+    ! fac(ifac) of n over the plan's roots of its sign; the plan's scratch holds the level's sums
+    recursive subroutine fft_level( plan, n, x, y, ifac )
+        type(cell_fft_plan), intent(inout) :: plan
+        integer,             intent(in)    :: n, ifac
+        complex(real64),     intent(in)    :: x(:)
+        complex(real64),     intent(inout) :: y(:)
+        complex(real64) :: acc, wq
+        integer         :: p, m, q, k, j, e, inc, nn, ws
+        if( n == 1 )then
+            y(1) = x(1)
+            return
+        endif
+        nn = plan%n
+        ws = nn / n
+        p  = plan%fac(ifac)
+        m  = n / p
+        do q = 0, p - 1
+            call fft_level(plan, m, x(1 + q::p), y(1 + q * m:(q + 1) * m), ifac + 1)
+        end do
+        do j = 0, p - 1
+            do k = 0, m - 1
+                inc = modulo((k + m * j) * ws, nn)
+                e   = 0
+                acc = y(1 + k)
+                do q = 1, p - 1
+                    e = e + inc
+                    if( e >= nn ) e = e - nn
+                    if( plan%sgn > 0 )then
+                        wq = plan%wp(e)
+                    else
+                        wq = plan%wm(e)
+                    endif
+                    acc = acc + wq * y(1 + q * m + k)
+                end do
+                plan%t(1 + k + m * j) = acc
+            end do
+        end do
+        y(1:n) = plan%t(1:n)
+    end subroutine fft_level
+
+    ! the oracle of a cell on the small sizes: its node scans against the direct losses at every rotation; the
+    ! oracle against a grid finer by ORACLE_CELL_FINER (no refinement), on a planted copy with clutter, a cell
+    ! beside the planted shift and one whose box and disk exclude it: the oracle's loss at most the finer grid's,
+    ! the same rotation, and the shifts within two of the finer grid's spacings
+    subroutine check_cell( sz, err )
+        integer,      intent(in)    :: sz(4)
+        real(real64), intent(inout) :: err(3)
+        type(oracle_polar_pair)        :: pair
+        type(oracle_polar_cell_work)   :: work
+        type(oracle_polar_cell_spec)   :: spec, fine
+        type(oracle_polar_cell_result) :: res, rfine
+        complex(real64)                :: x(sz(1), sz(3))
+        real(real64)                   :: d, step, zero(2), s(2)
+        integer                        :: icase, r, i, n
+        zero = 0._real64
+        n    = PLANT_TURN(1)
+        x    = fixture_ring(sz, REF_PTS(:, :, 1), n, PLANT_SHIFT) + CLUTTER_AMP * fixture_ring(sz, CLUTTER_PTS, &
+            &CLUTTER_TURN(2), zero)
+        call plant(pair, sz, 1, x)
+        call work%new(sz(1), sz(3))
+        step = 0.4_real64
+        do icase = 1, 2
+            spec      = oracle_polar_cell_spec()
+            spec%step = step
+            if( icase == 1 )then
+                spec%cell = PLANT_SHIFT + [0.25_real64, -0.15_real64]
+                spec%lims = reshape([-4._real64, -4._real64, 4._real64, 4._real64], [2, 2])
+            else
+                spec%cell = PLANT_SHIFT + [0.9_real64, 0.5_real64]
+                spec%lims = reshape([-4._real64, -4._real64, PLANT_SHIFT(1) + 1.15_real64, 4._real64], [2, 2])
+                spec%disk = norm2(PLANT_SHIFT) + 0.6_real64
+            endif
+            call oracle_polar_cell(pair, spec, work, res)
+            ! the node scans against the direct losses, at the cell and at the origin
+            do i = 1, 2
+                s = merge(spec%cell, zero, i == 1)
+                call scan_at(work, s)
+                do r = 1, 2 * sz(1)
+                    err(1) = nan_max(err(1), abs(work%dist(r) - pair%dist(r, s)) / max(1._real64, abs(pair%dist(r, s))))
+                end do
+            end do
+            fine       = spec
+            fine%ngrid = ORACLE_CELL_FINER * spec%ngrid
+            call grid_only(pair, fine, work, rfine)
+            err(2) = nan_max(err(2), max(0._real64, res%loss - rfine%loss) / max(1._real64, abs(rfine%loss)))
+            d = norm2(res%shift - rfine%shift)
+            if( res%irot /= rfine%irot .or. d > 2._real64 * step / real(fine%ngrid, real64) .or. res%nodes < 1 ) &
+                &err(3) = err(3) + 1._real64
+        end do
+        call work%kill()
+        call pair%kill()
+    end subroutine check_cell
+
+    ! the work's losses at every rotation at shift s, its phases made exactly
+    subroutine scan_at( work, s )
+        type(oracle_polar_cell_work), intent(inout) :: work
+        real(real64),                 intent(in)    :: s(2)
+        integer :: i, q
+        do i = 1, work%nk
+            do q = 1, work%n
+                work%py(q, i) = work%afull(q, i) * exp(cmplx(0._real64, -work%kap(i) * s(2) * work%cosq(q), real64))
+                work%px(q, i) = exp(cmplx(0._real64, work%kap(i) * s(1) * work%sinq(q), real64))
+            end do
+        end do
+        call node_scan(work)
+    end subroutine scan_at
+
+    ! the least loss over the grid of spec's nodes at every rotation alone, each node's phases made exactly
+    subroutine grid_only( pair, spec, work, res )
+        class(oracle_polar_pair),       intent(in)    :: pair
+        type(oracle_polar_cell_spec),   intent(in)    :: spec
+        type(oracle_polar_cell_work),   intent(inout) :: work
+        type(oracle_polar_cell_result), intent(out)   :: res
+        real(real64) :: lo(2), hi(2), delta, s(2)
+        integer      :: jx, jy, r
+        res = oracle_polar_cell_result()
+        call cell_prepare(pair, work)
+        delta = spec%step / real(spec%ngrid, real64)
+        lo    = max(spec%lims(:, 1), spec%cell - spec%step)
+        hi    = min(spec%lims(:, 2), spec%cell + spec%step)
+        do jy = -spec%ngrid, spec%ngrid
+            do jx = -spec%ngrid, spec%ngrid
+                s = spec%cell + real([jx, jy], real64) * delta
+                if( any(s < lo) .or. any(s > hi) ) cycle
+                if( spec%disk > 0._real64 .and. sum(s**2) > spec%disk**2 ) cycle
+                call scan_at(work, s)
+                res%nodes = res%nodes + 1
+                r = minloc(work%dist, dim=1)
+                if( work%dist(r) < res%loss )then
+                    res%loss  = work%dist(r)
+                    res%irot  = r
+                    res%shift = s
+                endif
+            end do
+        end do
+    end subroutine grid_only
 
 end module mlxf_oracle_polar_objfun

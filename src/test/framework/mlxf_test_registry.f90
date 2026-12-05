@@ -70,7 +70,8 @@ use mlxf_oracle_polar_cont_tester,      only: run_all_oracle_polar_cont_tests
 use mlxf_toy_pftc_shsrch_grad_tester,   only: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, &
                                               run_all_pftc_shsrch_grad_device_tests, &
                                               run_all_pftc_shsrch_grad_n64_device_tests, &
-                                              run_all_pftc_shsrch_grad_fused_tests
+                                              run_all_pftc_shsrch_grad_fused_tests, &
+                                              run_all_pftc_shsrch_grad_judged_tests
 use mlxf_toy_polarft_cont_calc_tester,  only: run_all_polarft_cont_calc_tests, run_all_polarft_cont_device_tests, &
                                               run_all_polarft_cont_fused_tests
 use mlxf_abi_tester,                    only: run_all_abi_tests
@@ -108,9 +109,9 @@ character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table',
     &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(10) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+character(len=*), parameter :: NAMED_ONLY(11) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
-    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks']
+    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged']
 
 ! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
 ! names a part of one of them, and of no other area
@@ -304,6 +305,7 @@ contains
                     call run_suite('pftc_shsrch_grad_device', run_all_pftc_shsrch_grad_device_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
+                    call run_suite('pftc_shsrch_grad_judged', run_all_pftc_shsrch_grad_judged_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
                 endif
             case default

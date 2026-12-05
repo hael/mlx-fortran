@@ -4,9 +4,12 @@
 ! another (grid=, maps=); the data are synthetic. Every suite hands the rings to the toy calculator and fills
 ! its tables through the toy driver; a key the suite does not read stops the program. The accuracy mode holds the 64,000-pair block to its oracle and the frozen bounds; the others append
 ! measure-only rows to ./bench_polar_table*.tsv. suite=time scores one part (nparts=, part=) after a go file (go=),
-! and so does suite=maps, one map's maps of one part, in the same row layout; suite=neigh the neighbourhood fill's
-! passes (the list route or the dense fill with selection) of one part, its list columns appended; suite=classic the
-! classic strategies' passes of one part on the MLX backend (an objective, a reduction, its peaks), in the time row.
+! and so does suite=maps, one map's maps of one part, in the same row layout (device=host: on the host route,
+! printed); suite=neigh the neighbourhood fill's passes (the list route or the dense fill with selection) of one part,
+! its list columns appended; suite=classic the classic strategies' passes of one part on the MLX backend (an
+! objective, a reduction, its peaks), in the time row. suite=scans times the host route's all-rotation scans (at the
+! origin, and at a shift, which first shifts and transforms the reference) under a team, printed in thread-seconds a
+! scan.
 module mlxf_bench_polar_table
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -23,7 +26,8 @@ use mlxf_test_defs,              only: POLAR_ROW_FACTOR, POLAR_BLOCK_ERR_CPU, PO
                                        SHIFTMAP_SCREEN, SHIFTMAP_WINDOW, NEIGH_ORDERS, POLAR_NEIGH_BLOCK_ERR_CPU, &
                                        POLAR_NEIGH_BLOCK_ROT_CPU, POLAR_DIST_INVALID, POLAR_DIST_MAX, &
                                        POLAR_VALID_MARGIN, polar_list_entries, OBJFUN_CC, OBJFUN_EUCLID, &
-                                       STRATEGY3D_REDUCE, NPEAKS_DEFAULT, oris
+                                       STRATEGY3D_REDUCE, NPEAKS_DEFAULT, SCANS_NREFS, SCANS_NPTCLS, SCANS_SHIFT, &
+                                       SCANS_PER_THREAD, oris
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -74,7 +78,7 @@ type :: bench_case
 end type bench_case
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
+character(len=*), parameter :: SUITE_KEYS(10) = [character(len=128) :: &
     &'accuracy cases case bt rt device tail', &
     &'time cases case cases_list bt rt device nthr nparts part go passes tail', &
     &'profile cases case bt rt device nthr tail', &
@@ -83,7 +87,8 @@ character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
     &'shiftmap cases case grid maps ptiles device evidence widths revision nthr', &
     &'maps cases case grid maps ptiles device nthr nparts part go passes revision', &
     &'neigh cases case bt rt device nthr nparts part go passes tail mode cone order orient lists check npeaks cells seed', &
-    &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form']
+    &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form', &
+    &'scans cases case nthr passes']
 
 ! one shift map of SIMPLE's measured grid (blocks [map name]) and SIMPLE's full-team rate on it (two invocations)
 type :: bench_map
@@ -92,6 +97,7 @@ type :: bench_map
     integer           :: nrots   = 0
     integer           :: kfrom   = 0
     integer           :: kscreen = 0
+    integer           :: kstop   = 0
     integer           :: nrho    = 0
     integer           :: nalpha  = 0
     integer           :: norder  = 0
@@ -278,6 +284,8 @@ contains
                 call bench_neigh
             case( 'classic' )
                 call bench_classic
+            case( 'scans' )
+                call bench_scans
             case default
                 found = .false.
         end select
@@ -732,14 +740,26 @@ contains
             &pftc%message())
     end subroutine set_refs
 
-    ! a calculator of the data's geometry with its shell weights and both parities' references, memoized
-    subroutine begin_calc( pftc, d )
+    ! a calculator of the data's geometry with its shell weights and both parities' references, memoized; with nthr
+    ! on the host route under a team of nthr, with grad its continuous evaluators made first
+    subroutine begin_calc( pftc, d, nthr, grad )
         type(polarft_calc), intent(inout) :: pftc
         type(bench_data),   intent(in)    :: d
+        integer, optional,  intent(in)    :: nthr
+        logical, optional,  intent(in)    :: grad
         integer :: h, nbad
-        call pftc%new(parameters(pftsz=d%cs%pftsz, box=d%cs%box, cc_objfun=arg_objfun()), d%cs%nrefs, [1, d%cs%nptcls], &
-            &[d%cs%kfrom, d%cs%kto])
+        if( present(nthr) )then
+            call pftc%new(parameters(pftsz=d%cs%pftsz, box=d%cs%box, cc_objfun=arg_objfun(), nthr=nthr, l_mlx=.false., &
+                &l_fft=.true.), d%cs%nrefs, [1, d%cs%nptcls], [d%cs%kfrom, d%cs%kto])
+        else
+            call pftc%new(parameters(pftsz=d%cs%pftsz, box=d%cs%box, cc_objfun=arg_objfun()), d%cs%nrefs, &
+                &[1, d%cs%nptcls], [d%cs%kfrom, d%cs%kto])
+        endif
         nbad = refused(pftc)
+        if( present(grad) )then
+            if( grad ) call pftc%new_grad_work()
+            nbad = nbad + refused(pftc)
+        endif
         call pftc%set_sigma2_weights(real(d%w, real64))
         call assert_int(0, nbad + refused(pftc), 'bench_polar_table: the calculator is made: '//pftc%message())
         do h = 1, 2
@@ -761,12 +781,15 @@ contains
         nbad = nbad + refused(pftc)
     end function set_ptcl
 
-    ! the calculator of data that kept its rings: both parities' references and every particle, set and memoized
-    subroutine feed_calc( pftc, d )
+    ! the calculator of data that kept its rings: both parities' references and every particle, set and memoized;
+    ! with nthr on the host route
+    subroutine feed_calc( pftc, d, nthr, grad )
         type(polarft_calc), intent(inout) :: pftc
         type(bench_data),   intent(in)    :: d
+        integer, optional,  intent(in)    :: nthr
+        logical, optional,  intent(in)    :: grad
         integer :: i, nbad
-        call begin_calc(pftc, d)
+        call begin_calc(pftc, d, nthr=nthr, grad=grad)
         nbad = 0
         do i = 1, d%cs%nptcls
             nbad = nbad + set_ptcl(pftc, i, d%x(:, :, i), d%ctf(:, :, i))
@@ -1890,6 +1913,10 @@ contains
         integer                       :: ptile, npasses, imap, np, i, rep
         character(len=:), allocatable :: label
         write(*,'(a)') '**** bench_polar_table suite=maps ****'
+        if( arg_str('device', 'gpu') == 'host' )then
+            call bench_maps_host
+            return
+        endif
         call mlx_set_default_device(device_of_arg())
         cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
         mp      = read_map(arg_str('grid', 'shiftmap_grid.txt'), arg_str('maps', 'screen'))
@@ -1910,9 +1937,10 @@ contains
         call prepare(pftc, bench_config(bt=POLAR_CANON_BT, rt=POLAR_CANON_RT))
         imap = map_index(mp)
         rho  = [(real(i - 1, real64) * mp%rho_max / real(mp%nrho - 1, real64), i = 1, mp%nrho)]
-        call pftc%new_shiftmap(imap, rho, mp%nalpha, mp%kscreen)
+        call pftc%new_shiftmap(imap, rho, mp%nalpha, map_kstop(mp))
         call assert_int(0, refused(pftc), 'bench_polar_table: the map is made: '//pftc%message())
         if( refused(pftc) /= 0 ) return
+        write(*,'(a,i0,a,i0)') '    map band to shell ', map_kstop(mp), ', orders 0 to ', pftc%shiftmap_order(imap)
         pids         = [(i, i = d%pfromto(1), d%pfromto(2))]
         np           = size(pids)
         cands        = map_candidates(d, mp)
@@ -1953,6 +1981,191 @@ contains
         call tab%kill
         call pftc%kill
     end subroutine bench_maps
+
+    ! suite=maps on the host route (device=host): one part's pairs (each particle's candidates) handed to the host
+    ! calculator's maps under a team of nthr in one call a pass, the mode and width of each; the passes' seconds, and
+    ! each stage's thread-seconds a map (construction, mode, width) from the calculator's profile of the timed passes
+    subroutine bench_maps_host
+        type(bench_case)          :: cs
+        type(bench_data)          :: d
+        type(bench_map)           :: mp
+        type(polarft_calc)        :: pftc
+        type(polar_map_results)   :: res
+        integer,      allocatable :: cands(:,:), iref(:), iptcl(:), irot(:), irho(:), ialpha(:)
+        real(real64), allocatable :: rho(:), walls(:), temp(:), tphys(:)
+        real(real32), allocatable :: loss(:), sdev(:)
+        real(real64)              :: t0, s0(4), s1(4), nmaps, temp_s
+        integer(int64)            :: dig
+        integer                   :: npasses, imap, np, nb, i, c, p, rep, nthr, kstop, h, n1
+        cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
+        mp      = read_map(arg_str('grid', 'shiftmap_grid.txt'), arg_str('maps', 'screen'))
+        npasses = arg_int('passes', 3)
+        nthr    = arg_int('nthr', 1)
+        if( npasses < 1 .or. nthr < 1 )then
+            write(*,'(a)') 'bench_polar_table: suite=maps device=host needs passes= and nthr= of at least 1'
+            error stop 2
+        endif
+        call check_map_case(cs, mp)
+        cs%box = map_box(mp)
+        call make_data(d, cs, POLAR_SEED_JUDGED, .false.)
+        d%pfromto = part_range(cs%nptcls)
+        call feed_calc(pftc, d, nthr=nthr)
+        call pftc%memoize_refs
+        call assert_int(0, refused(pftc), 'bench_polar_table: the host calculator is made: '//pftc%message())
+        imap  = map_index(mp)
+        kstop = map_kstop(mp)
+        rho   = [(real(i - 1, real64) * mp%rho_max / real(mp%nrho - 1, real64), i = 1, mp%nrho)]
+        call pftc%new_shiftmap(imap, rho, mp%nalpha, kstop)
+        call assert_int(0, refused(pftc), 'bench_polar_table: the host map is made: '//pftc%message())
+        if( refused(pftc) /= 0 ) return
+        ! the pairs, candidate fastest, half 1's particles first (a call reads one half), at the driver's temperature
+        ! of each particle's band
+        cands = map_candidates(d, mp)
+        nb    = d%pfromto(2) - d%pfromto(1) + 1
+        np    = nb * mp%ncand
+        allocate(iref(np), iptcl(np), temp(np), tphys(np), irot(np), irho(np), ialpha(np), loss(np), sdev(np))
+        p  = 0
+        n1 = 0
+        do h = 1, 2
+            do i = d%pfromto(1), d%pfromto(2)
+                if( half_of(i) /= h ) cycle
+                temp_s = POLAR_PROB_BETA * acos(-1._real64) * pftc%wsqsum_ptcl_band(i, kstop) / &
+                    &(2._real64 * real(cs%pftsz, real64))
+                do c = 1, mp%ncand
+                    p        = p + 1
+                    iref(p)  = cands(c, i)
+                    iptcl(p) = i
+                    temp(p)  = temp_s
+                    tphys(p) = temp_s / POLAR_PROB_BETA
+                end do
+            end do
+            if( h == 1 ) n1 = p
+        end do
+        write(*,'(a,i0,a,i0,a,i0,a,i0)') '    host route, team ', nthr, ', map band to shell ', kstop, ', orders 0 to ', &
+            &pftc%shiftmap_order(imap), ', maps a pass ', np
+        call host_maps_pass
+        allocate(walls(npasses))
+        s0 = pftc%shiftmap_seconds()
+        do rep = 1, npasses
+            t0 = clock_s()
+            call host_maps_pass
+            walls(rep) = clock_s() - t0
+        end do
+        s1    = pftc%shiftmap_seconds() - s0
+        nmaps = real(np, real64) * real(npasses, real64)
+        allocate(res%loss(mp%ncand, nb), res%sdev(mp%ncand, nb), res%irot(mp%ncand, nb), res%irho(mp%ncand, nb), &
+            &res%ialpha(mp%ncand, nb))
+        res%loss   = reshape(loss, [mp%ncand, nb])
+        res%sdev   = reshape(sdev, [mp%ncand, nb])
+        res%irot   = reshape(irot, [mp%ncand, nb])
+        res%irho   = reshape(irho, [mp%ncand, nb])
+        res%ialpha = reshape(ialpha, [mp%ncand, nb])
+        call assert_true(results_in_range(res, mp), 'bench_polar_table: every host '//trim(mp%name)// &
+            &' result is finite and on the grid')
+        dig = DIGEST_START
+        call digest_maps(dig, res, 1, nb)
+        write(*,'(a,z16.16)') '    digest maps '//map_label(mp)//' part '//trim(int_str(arg_int('part', 1)))// &
+            &' host ', dig
+        write(*,'(a,f9.4,a,es11.4,a,f9.4,a,es11.4,a)') '    maps '//map_label(mp)//' host best=', minval(walls), &
+            &' s, ', real(np, real64) / minval(walls), ' maps/s; median=', median_of(walls), ' s, ', &
+            &real(np, real64) / median_of(walls), ' maps/s'
+        write(*,'(a,3es12.5)') '    host thread-seconds a map: construction, mode, width ', s1(1:3) / nmaps
+        call pftc%kill
+
+      contains
+
+        subroutine host_maps_pass
+            call half_pass(1, n1)
+            call half_pass(n1 + 1, np)
+        end subroutine host_maps_pass
+
+        subroutine half_pass( p0, p1 )
+            integer, intent(in) :: p0, p1
+            if( p1 < p0 ) return
+            call pftc%gen_shiftmap(imap, iref(p0:p1), iptcl(p0:p1))
+            if( refused(pftc) == 0 ) call pftc%shiftmap_mode(imap, temp(p0:p1), 0._real64, irot(p0:p1), irho(p0:p1), &
+                &ialpha(p0:p1), loss(p0:p1), temp_phys=tphys(p0:p1), sdev=sdev(p0:p1))
+            call assert_int(0, refused(pftc), 'bench_polar_table: the host maps are read: '//pftc%message())
+        end subroutine half_pass
+
+    end subroutine bench_maps_host
+
+    ! the host route's scans of the case's geometry on a small bank under a team of nthr: each thread scans its
+    ! pairs in turn at the origin (on the memos) and at SCANS_SHIFT (the reference shifted and transformed, then
+    ! scanned); the best pass of each kind in thread-seconds a scan, and their difference
+    subroutine bench_scans
+        type(bench_case)          :: cs
+        type(bench_data)          :: d
+        type(polarft_calc)        :: pftc
+        real(real64), allocatable :: best(:)
+        real(real64)              :: t0, w
+        integer                   :: nthr, npasses, kind, rep
+        cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
+        nthr    = arg_int('nthr', 1)
+        npasses = arg_int('passes', 3)
+        if( nthr < 1 .or. npasses < 1 )then
+            write(*,'(a)') 'bench_polar_table: suite=scans needs nthr= and passes= of at least 1'
+            error stop 2
+        endif
+        write(*,'(a)') '**** bench_polar_table suite=scans ****'
+        cs%nrefs  = SCANS_NREFS
+        cs%nptcls = SCANS_NPTCLS
+        call make_data(d, cs, POLAR_SEED_JUDGED, .false.)
+        call feed_calc(pftc, d, nthr=nthr, grad=.true.)
+        call pftc%memoize_refs
+        call assert_int(0, refused(pftc), 'bench_polar_table: the host calculator of the scans is made: '// &
+            &pftc%message())
+        if( refused(pftc) /= 0 ) return
+        allocate(best(2))
+        do kind = 1, 2
+            call scan_pass(kind)
+            best(kind) = huge(1._real64)
+            do rep = 1, npasses
+                t0 = clock_s()
+                call scan_pass(kind)
+                w  = clock_s() - t0
+                best(kind) = min(best(kind), w)
+            end do
+        end do
+        ! every thread makes the same scans, so a thread's seconds a scan are the pass's over its scans
+        best = best / real(SCANS_PER_THREAD, real64)
+        write(*,'(a,i0,a,i0,a,i0,a)') '    host route, team ', nthr, ', pftsz ', cs%pftsz, ', shells ', &
+            &cs%kto - cs%kfrom + 1, ', the best pass of each'
+        write(*,'(a,3es12.5)') '    host thread-seconds a scan: at the origin, at a shift, the difference (the '// &
+            &'shifted reference''s memo) ', best, best(2) - best(1)
+        call pftc%kill
+
+      contains
+
+        ! every thread's SCANS_PER_THREAD scans of one kind, its pairs in turn
+        subroutine scan_pass( k )
+            integer, intent(in) :: k
+            real(real32) :: vals(2 * cs%pftsz)
+            integer      :: it, j, iref, iptcl
+            !$omp parallel do num_threads(nthr) default(shared) private(it, j, iref, iptcl, vals) &
+            !$omp schedule(static) proc_bind(close)
+            do it = 1, nthr
+                do j = 1, SCANS_PER_THREAD
+                    iref  = 1 + mod(j + it, SCANS_NREFS)
+                    iptcl = 1 + mod(7 * j + it, SCANS_NPTCLS)
+                    if( k == 1 )then
+                        call pftc%gen_objfun_vals(iref, iptcl, [0._real32, 0._real32], vals)
+                    else
+                        call pftc%gen_objfun_vals(iref, iptcl, SCANS_SHIFT, vals)
+                    endif
+                end do
+            end do
+            !$omp end parallel do
+        end subroutine scan_pass
+
+    end subroutine bench_scans
+
+    ! the band a map reads: the grid's kstop where it gives one, else its screen band
+    pure integer function map_kstop( mp )
+        type(bench_map), intent(in) :: mp
+        map_kstop = mp%kscreen
+        if( mp%kstop > 0 ) map_kstop = mp%kstop
+    end function map_kstop
 
     ! a maps row's form column: the map
     function map_label( mp ) result(label)
@@ -2061,6 +2274,8 @@ contains
                     read(val, *) mp%kfrom
                 case( 'kscreen' )
                     read(val, *) mp%kscreen
+                case( 'kstop' )
+                    read(val, *) mp%kstop
                 case( 'nrho' )
                     read(val, *) mp%nrho
                 case( 'nalpha' )
@@ -2098,7 +2313,7 @@ contains
     subroutine check_map_case( cs, mp )
         type(bench_case), intent(in) :: cs
         type(bench_map),  intent(in) :: mp
-        if( mp%pftsz /= cs%pftsz .or. mp%nrots /= 2 * cs%pftsz .or. mp%kfrom /= cs%kfrom .or. mp%kscreen > cs%kto &
+        if( mp%pftsz /= cs%pftsz .or. mp%nrots /= 2 * cs%pftsz .or. mp%kfrom /= cs%kfrom .or. map_kstop(mp) > cs%kto &
             &.or. mp%nrefs /= cs%nrefs .or. mp%nptcls /= cs%nptcls .or. mp%ncand > cs%nrefs )then
             write(*,'(a)') 'bench_polar_table: the map '//trim(mp%name)//' is not on the case '//trim(cs%name)
             error stop 2
@@ -2196,7 +2411,7 @@ contains
         tm%prep(1) = clock_s() - t0
         t0  = clock_s()
         rho = [(real(i - 1, real64) * mp%rho_max / real(mp%nrho - 1, real64), i = 1, mp%nrho)]
-        call pftc%new_shiftmap(imap, rho, mp%nalpha, mp%kscreen)
+        call pftc%new_shiftmap(imap, rho, mp%nalpha, map_kstop(mp))
         call assert_int(0, refused(pftc), 'bench_polar_table: the map is made: '//pftc%message())
         if( refused(pftc) /= 0 ) return
         ! the driver: every particle's candidates on this map, the maps' stage alone, one block per half

@@ -1,4 +1,4 @@
-!@descr: tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
+!@descr: tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows and of planes, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
 ! The direct sums are the transforms' definitions evaluated in double precision on inputs rounded once to single:
 ! the rows' Hermitian sums at the polar rings' length, the cube's separable sums (one axis at a time, each the full
 ! sum over that axis) at 64 per axis. A plan made once and executed by a team of four on its own arrays gives the
@@ -46,6 +46,8 @@ contains
         call test_rows_team()
         call test_rows_buffers()
         call test_fwd_buffers()
+        call test_planes_direct(35)
+        call test_planes_direct(14)
         call test_cube_direct()
         call test_cube_team()
         call test_cube_measure()
@@ -336,6 +338,60 @@ contains
 
     ! the cube's forward transform against the separable direct sums in double, and its inverse of the direct half
     ! spectrum (rounded to single) against the inverse direct sums of that spectrum
+    ! a batch of planes (n1 by NPLANE2, NPLANES of them; n1 odd or even, the halved axis): the half spectra of real
+    ! planes by their direct sums in double, rounded once, through the batched inverse real 2D transform, give the
+    ! planes times their size to FFTW_DIRECT_TOL of the largest value
+    subroutine test_planes_direct( n1 )
+        integer, intent(in) :: n1
+        integer,          parameter           :: NPLANE2 = 24, NPLANES = 3
+        type(fftw_plan)                       :: plan
+        complex(real32),  pointer, contiguous :: c(:,:)
+        real(real32),     pointer, contiguous :: r(:,:)
+        real(real64),     allocatable         :: xd(:,:,:)
+        complex(real64)                       :: acc
+        character(len=:), allocatable         :: msg
+        real(real64)                          :: err, ph
+        integer                               :: k1, k2, j1, j2, ip, st(2)
+        write(*,'(a)') 'test_planes_direct n1='//itoa(n1)
+        allocate(xd(n1, NPLANE2, NPLANES))
+        call set_fixed_seed(17)
+        call seeded_random(xd)
+        xd = real(real(2._real64 * xd - 1._real64, real32), real64)
+        call fftw_alloc_cbuf(c, n1 / 2 + 1, NPLANE2 * NPLANES, st(1))
+        call fftw_alloc_rbuf(r, n1, NPLANE2 * NPLANES, st(2))
+        call assert_true(all(st == 0), 'FFTW allocates the planes'' buffers')
+        if( any(st /= 0) ) return
+        do ip = 1, NPLANES
+            do k2 = 0, NPLANE2 - 1
+                do k1 = 0, n1 / 2
+                    acc = cmplx(0._real64, 0._real64, real64)
+                    do j2 = 0, NPLANE2 - 1
+                        do j1 = 0, n1 - 1
+                            ph  = -2._real64 * PI * (real(k1 * j1, real64) / real(n1, real64) + &
+                                &real(k2 * j2, real64) / real(NPLANE2, real64))
+                            acc = acc + xd(j1 + 1, j2 + 1, ip) * cmplx(cos(ph), sin(ph), real64)
+                        end do
+                    end do
+                    c(k1 + 1, (ip - 1) * NPLANE2 + k2 + 1) = cmplx(acc, kind=real32)
+                end do
+            end do
+        end do
+        call plan%new_c2r_2d([n1, NPLANE2, NPLANES], msg, cin=c, rout=r)
+        call assert_true(len(msg) == 0, 'a plan of a batch of inverse real 2D transforms is made: '//msg)
+        if( len(msg) == 0 )then
+            call plan%c2r_2d(c, r, st(1))
+            call assert_true(st(1) == 0, 'the batch of inverse real 2D transforms runs: '//fftw_status_text(st(1)))
+            err = nan_maxval(abs(real(reshape(r, [n1, NPLANE2, NPLANES]), real64) / real(n1 * NPLANE2, real64) - xd)) / &
+                &nan_maxval(abs(xd))
+            write(*,'(a,es10.3)') '    planes: largest error relative to the largest value ', err
+            call assert_true(err <= FFTW_DIRECT_TOL, 'the inverse real 2D transforms of the direct half spectra give '// &
+                &'the planes times their size (unscaled)')
+        endif
+        call plan%kill()
+        call fftw_free_cbuf(c)
+        call fftw_free_rbuf(r)
+    end subroutine test_planes_direct
+
     subroutine test_cube_direct
         type(fftw_plan)                     :: fwd, inv
         real(real32),           allocatable :: x(:,:,:), y(:,:,:)

@@ -58,8 +58,9 @@ A rotation where a power is not positive has no score, and a pair with no scored
 no reduction selects; SIMPLE divides without a guard there. Two differences from SIMPLE are declared: the hill
 climb's order is keyed by a seed, the particle and the reference (SIMPLE draws it from each thread's random stream,
 so an integration would change that stream), and the order among equal scores inside the best k is ascending index
-(SIMPLE's heapsort leaves it undefined). Only the unshifted scores are modelled; the shift search that follows a
-reduction in SIMPLE is not.
+(SIMPLE's heapsort leaves it undefined). The classic strategies are modelled on unshifted scores; the shift search
+that follows their reduction in SIMPLE is not. The posterior table's shift refinement is ("Refining the shifts in
+the table", below).
 
 ## How the work is laid out on the GPU
 
@@ -119,9 +120,13 @@ built because a free one could gain at most 1.15 and 1.21 times.
 ## Shift maps
 
 For refinement with shifts, SIMPLE builds per pair a map of the posterior over in-plane shifts by a truncated
-Fourier-Bessel expansion, and reduces it to its mode, width and evidence. The implementation builds these maps
-on the device from the resident tiles, with the reductions as compiled graphs. Three alternatives were built
-and measured, and none was kept:
+Fourier-Bessel expansion, and reduces it to its mode, width and evidence. The implementation builds them on both
+routes. On the device they come from the resident tiles, with the reductions as compiled graphs. On the host they
+follow SIMPLE's form: each map's construction, mode and width under the OpenMP team, FFTW's batched
+two-dimensional inverse transform, and single-precision work with double-precision finishing. The host's maps are
+within 7.4e-7 of the device's (losses 3.6e-7, log evidence 3.3e-6), inside the maps' frozen caps of 1e-4, and a
+team of four gives the bits of a team of one. Three alternatives on the device were built and measured, and none
+was kept:
 
 - **A lattice of shifts on the reference side** reproduces SIMPLE's cells exactly, but needs one ring transform
   per reference and shift and shares nothing at the benchmark's candidates: it reached 0.18 of the
@@ -134,6 +139,70 @@ and measured, and none was kept:
   108).
 - **Fused map reductions** (four Metal kernels) reproduced the graph's losses bit for bit and its modes and
   evidence to 3.3e-7, and made the driver 1.23 times faster at one, three and six processes: below 1.30.
+
+## Refining the shifts in the table
+
+After the rows, SIMPLE refines each particle's shift on the table's map path. It sorts the particle's references by
+their distance at the origin and pools the fewest that hold 0.99 of the posterior there, at least twice the number
+of searches. It builds each pooled reference's shift map on half the band: a window over the stage's shift range,
+or a disk under the shift prior for a particle not yet centred. It reduces each map to its mode, and keeps the width
+only while the mode's loss is under a running cutoff. It then refines the references with the lowest losses, as
+many as the stage's `projs_ns`, each in its map's cell.
+
+A search in a cell (`minimize_in_cell`) goes as follows:
+- it scans every rotation at the cell;
+- it then alternates, at most five times, a bounded shift solve in the cell plus or minus one map step with a scan
+  of every rotation at the solution, until the rotation stays;
+- a result outside the disk, or one that gains nothing, returns the cell at its best rotation;
+- a last scan at the origin decides whether the refined pose beats it.
+
+The refined entries replace the row's, with the pose's loss for the insertion (`insert_pose_loss`).
+
+The toy's driver `eul_prob_tab` and its search object `pftc_shsrch_grad` follow this path for one state, with
+SIMPLE's names. The split of the pool over several states is left out. Two differences are declared:
+- the solve is the toys' bounded Gauss-Newton `lm`, where SIMPLE runs L-BFGS-B; both stop on the same tolerances,
+  so their answers agree to that stop and their costs do not;
+- the searches run on the host route only, because the device makes no scan at a shift. With the GPU, the device
+  fills the rows and the host makes the maps and the searches.
+
+The scan at a shift is held to the double-precision oracle at eight shifts on each of three seeds, inside the zero
+shift's frozen tolerances: largest errors 3.2e-7 and 3.3e-7 against 4.98e-7 and 4.77e-7. A reference shifted the
+wrong way fails them, with errors of 0.38 to 0.86.
+
+**How a search is judged.** An oracle of the cell finds, in double precision, the least loss over every rotation
+and every shift of the search's box. It scores a grid of 1/64 of the map step at every rotation, then refines
+within bounds at the grid's three best rotations, and it is never worse than a grid four times finer. The judged
+set is 2,000 searches a case and seed, on three seeds, in two cases: the screened best of a dense table, and ten
+window maps a particle, as in SIMPLE's neighbourhood refinement. The particles are projected from a phantom with a
+CTF, planted shifts, and noise at the signal's power a pixel. Four things are measured against the oracle:
+- how often the search's loss lies above the oracle's by more than 0.01 of the draw's log-probability;
+- the 99th percentile of the shift's distance from the oracle's;
+- how often the rotation differs;
+- how often the decision to replace the entry differs.
+
+The toy's copy of SIMPLE's search misses the box's best in 7 to 38 % of searches. Nearly always it ends one
+rotation step away: it stops where the shift is best for its rotation and the rotation is best for its shift, while
+a neighbouring rotation with its own best shift lies lower. Its decisions differ from the oracle's in at most 0.3 %
+of searches. An alternative form is kept only if, on every seed and case, none of the four exceeds a bar taken from
+SIMPLE's search: its mean over the seeds plus twice its largest difference between seeds.
+
+**What was tried.**
+- *The origin's best from the row: kept.* The block keeps each pair's least distance over the rotations beside its
+  draw, and the search reads it in place of its last scan. Every decision on all 24,000 searches equals the scan's,
+  with one scan fewer of about five, at 0.92 to 0.95 of the thread-seconds. It runs on the host's fill only. The
+  same reduction on the device's rows was exact, but the pass is the host's maps and searches: it made the workflow
+  1.018 times faster, below the 1.30 a second form needs, so it was not kept.
+- *The map's own step: removed.* A quadratic fitted on the screen map about its mode, under SIMPLE's guards,
+  followed by one full-band scan. It cost about two thirds of the search, but on one seed in three it moved the
+  shift beyond the bar (0.630 px against 0.626 on the dense case, 0.582 against 0.463 on the neighbourhood case).
+- *A local full-band map about the cell: removed.* It beat SIMPLE's search on the neighbourhood case. On the dense
+  case, on two seeds of three, it ended 0.668 px from the oracle's shift, beyond the bar, probably where the optimum
+  lies at a corner of the cell's box, where the polar map has fewest points. It also cost about seven times SIMPLE's
+  search on the host.
+- *A stencil of nine scans and a fit: not built.* A model built from measured unit costs put it above SIMPLE's
+  search on both routes.
+
+The cost of the path in the workflow `match` is on [page 13](13_cpu_and_gpu.md).
 
 ## The classic strategies, on the host and on the device
 
@@ -186,10 +255,12 @@ before the classic strategies were added.
   climb's ranks, made from each particle's keyed order of the references by a stable merge sort (0.40 s a pass
   of the largest case on one process, the part of the hill climb that several processes run in parallel); and
   the strategies' assignment of each particle's peaks.
+- The table's shift refinement: the searches, and on the host route the shift maps. The device makes no scan at a
+  shift and refuses the search in a cell.
 
 A **host route** of the same calculator, a miniature of SIMPLE's block kernel in single precision run under
-OpenMP, is a model of control flow: never timed, held to the same oracle, and required to give the same bytes
-from a team of one thread and of four.
+OpenMP, is the CPU route of the workflows on [page 13](13_cpu_and_gpu.md) and makes the table's shift maps and
+searches. It is held to the same oracle and gives the same bytes from a team of one thread and of four.
 
 ## How it is judged
 
@@ -257,10 +328,12 @@ At the 10-degree cone the list route runs at 5.7e5 listed pairs per second, belo
 30 threads, and the pair-list kernel at about 2.1e6; the `state` fill runs at 7.1e6 to 7.5e6 listed pairs per
 second, about twice the 30 threads' dense rate.
 
-**Shift maps** on the GPU, on SIMPLE's two map grids (its window and screen grids): 7.46e4 and 1.99e4 maps
-per second against SIMPLE's 1.09e5 and 2.05e4 on 30 threads, that is 0.683 and 0.971 of the cores' rate, with
-construction 70 % of the GPU's time per map; 7.84e4 and 2.02e4 in a later measurement on the canonical driver of
-32,000 maps per grid. A negative result, reported as one.
+**Shift maps** on the GPU, on SIMPLE's two map grids (its window and screen grids), 32,000 maps per grid: 5.94e4
+and 1.18e4 maps per second (the screen grid at a tile of 4 particles; about 7.0e3 at the default of 16), against
+SIMPLE's 1.09e5 and 2.05e4 on 30 threads, that is 0.55 and 0.58 of the cores' rate. Before the maps took SIMPLE's
+arithmetic (the cross term removed before rounding, compensated sums, the moments about the mode) they ran at
+7.84e4 and 2.02e4. A negative result, reported as one. The host route's maps on ten threads make 2.35e4 window maps
+a second at the screen band and 4.48e3 disk maps, where the GPU makes 5.93e4 and 7.1e3.
 
 **Memory.** A part process holds 19.03e9 bytes of peak footprint for all 2,000 particles of the largest case
 (graph tail); three processes scoring maps share the GPU at 6.6e10 bytes summed.
@@ -321,7 +394,8 @@ gained 1 % on the dense score and broke its frozen bounds: a block's row error o
 1.45e-6.
 
 **Against a CPU route.** The dense table filled by the toy's own threaded CPU code and with the GPU, in the same
-processes and threads, is the workflow `match` of [page 13](13_cpu_and_gpu.md).
+processes and threads, is the workflow `match` of [page 13](13_cpu_and_gpu.md). With `refine=map` the same
+workflow goes on to the shift refinement above.
 
 ## At 2D sizes: a bank of classes
 

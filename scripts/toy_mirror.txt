@@ -60,11 +60,15 @@ mlxf_toy_polarft_calc polarft_calc%score_block_posterior simple_polarft_calc pol
 mlxf_toy_polarft_calc polarft_calc%set_draw_keys addition the keys of the host backend's draws (the seed and each reference's full index); SIMPLE's calculator is given its scope by set_rnd_scope and keys on its own reference index
 mlxf_toy_polarft_calc polarft_calc%check_block_work addition whether a team may score blocks on the host backend, asked before the team's region; SIMPLE stops inside it
 mlxf_toy_polarft_calc polarft_calc%copy_block_rows addition the calling thread's full rows of its last block on the host backend, copied without an allocation; SIMPLE's kernel keeps no rows
+mlxf_toy_polarft_calc polarft_calc%set_block_minima addition each pair's least distance over the rotations kept beside its draw on the host backend (the origin's form reads it in place of a scan at the origin); SIMPLE's kernel keeps the draw alone
+mlxf_toy_polarft_calc polarft_calc%copy_block_minima addition the calling thread's least distances of its last block, copied without an allocation
 mlxf_toy_polarft_calc keyed_variate addition the keyed variate of a pair's draw (SIMPLE's rnd_keyed of simple_rnd, which the toy does not model)
 mlxf_toy_polarft_calc polarft_calc%get_nrefs simple_polarft_calc polarft_calc%get_nrefs
 mlxf_toy_polarft_calc polarft_calc%get_pftsz simple_polarft_calc polarft_calc%get_pftsz
+mlxf_toy_polarft_calc polarft_calc%get_nthr addition inquiry: the team the host backend's work is sized for, which the map path checks for its searches; SIMPLE sizes its work by the process's team
 mlxf_toy_polarft_calc polarft_calc%ptcl_iseven simple_polarft_calc polarft_calc%ptcl_iseven
 mlxf_toy_polarft_calc polarft_calc%wsqsum_ptcl_band simple_polarft_calc polarft_calc%wsqsum_ptcl_band
+mlxf_toy_polarft_calc polarft_calc%shiftmap_shift simple_polarft_calc polarft_calc%shiftmap_shift
 # The shift maps' reductions (in the workspace's device graphs, mlxf_toy_polarft_workspace_mapreduce) were read at
 # the header's commit (shiftmap_draw) and take its steps in its order: the log mass from the construction's
 # parts with each rotation's largest cross term and the smallest row loss removed before float32 rounding; the mode
@@ -75,6 +79,18 @@ mlxf_toy_polarft_calc polarft_calc%wsqsum_ptcl_band simple_polarft_calc polarft_
 # exponential with the cut at 40 where SIMPLE has exp_neg_array; the physical map is built from the parts at the
 # physical temperature, the same map as SIMPLE's affine image of the tempered one, and defined at a tempered
 # temperature of zero, which the toy's interface admits; the toy has no draw (its modes are the greedy cells).
+# The maps' host route (mlxf_toy_polarft_shiftmap_host, the calculator's host backend) is SIMPLE's
+# gen_shiftmap_kernel and shiftmap_draw for the greedy cell, read at the header's commit, in their precisions: the
+# full-ring spectra from the memos, the shell sums of every order in single precision weighted by the Bessel table
+# per radius (polar_shiftmap's harmonic_order, cell areas and grid), the orders folded onto the directions as the
+# conjugate Hermitian half, one batched inverse real 2D transform per pair; the log mass with each rotation's largest
+# cross term and the smallest row loss removed before rounding, the two-pass mode and its loss, the width about the
+# physical mode as an affine image of the tempered log mass with compensated float32 row sums (exp_neg_array, cut at
+# 40) added in double, the cutoff, the evidence; a pair a thread, so that a team gives one thread's bits. What stays
+# different: the shell sums are a plain loop where SIMPLE calls sgemm (the order of the sums only); the reference's
+# weighted power is back-transformed by its direct sum in double where SIMPLE calls FFTW's single-precision ring
+# transform; the transforms are planned by the estimate; the physical map at a tempered temperature of zero, which
+# the toy admits and SIMPLE divides by, is made at the physical temperature; and the toy has no draw.
 mlxf_toy_polarft_calc polarft_calc%new_shiftmap simple_polarft_calc polarft_calc%new_shiftmap
 mlxf_toy_polarft_calc polarft_calc%setup_shiftmaps simple_polarft_calc polarft_calc%setup_shiftmaps
 mlxf_toy_polarft_calc polarft_calc%kill_shiftmap simple_polarft_calc polarft_calc%kill_shiftmap
@@ -105,6 +121,12 @@ mlxf_toy_polarft_calc polarft_calc%submit_block addition queues a block on the d
 mlxf_toy_polarft_calc polarft_calc%collect_block addition waits for a queued block and copies its entries out: the one place the host waits for the device
 mlxf_toy_polarft_calc polarft_calc%block_rows addition hands over the full rows of the last collected block, which the testers hold to the oracle
 mlxf_toy_polarft_calc polarft_calc%stage_seconds addition inquiry: the profiled stages' seconds of the benchmark's profile suite
+# gen_objfun_vals scores at any shift on the host route, as SIMPLE's gen_corrs and gen_euclids do: beyond SHERRSQ the
+# reference ring is shifted by the shift matrix, transformed shell by shell and summed against the particle's memos in
+# SIMPLE's order (the reference's power from the memos, then the cross term shell by shell). What stays different: the
+# toy keeps the reference rings only with the continuous evaluators (new_grad_work), so a shifted scan needs them
+# (SIMPLE keeps pfts_refs always), and its Euclidean score keeps the toy's form at every shift, exp(-max(0, d)) of the
+# kernel's distance with the invalid marker (SIMPLE re-evaluates a negative loss in double precision).
 mlxf_toy_polarft_calc polarft_calc%gen_objfun_vals simple_polarft_calc polarft_calc%gen_objfun_vals
 mlxf_toy_polarft_calc polarft_calc%gen_sect_euclid_grad_at_angle simple_polarft_calc polarft_calc%gen_sect_euclid_grad_at_angle
 mlxf_toy_polarft_calc polarft_calc%gen_raw_euclid_grad_at_angle simple_polarft_calc polarft_calc%gen_raw_euclid_grad_at_angle
@@ -163,13 +185,41 @@ mlxf_toy_strategy3D_matcher strategy3D_batch%batch_table addition the device's t
 mlxf_toy_strategy3D_matcher strategy3D_batch%message addition the reason the last call was refused
 
 # ---- the table driver (src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90) ----
+# The map path (finish_particle_map with its set-up in fill_tab_range) was read at the header's commit for one state:
+# the pool of the references by their distance at the origin, its size the leading SCREEN_QUANTILE of the posterior
+# there and twice projs_ns at least (screen_pool_size); the disk under the map's prior at a particle's first centring
+# or for a wide prior, the window otherwise (shift_needs_disk, disk_radius_px); each pooled pair's map mode, the width
+# kept where the loss is at most the worst of the projs_ns best so far (update_screen_best); the projs_ns best losses
+# refined from their cells by minimize_in_cell (the disk's radius on the disk; the box one map step, the step read
+# through shiftmap_shift); an entry replaced when the refinement beat the stored shift or its distance
+# (eulprob_dist_switch) beats the entry, each replacement a refined entry with insert_pose_loss and the screen's width.
+# What stays different: one state (the split over several states, and the seeded path, are not modelled); the maps
+# are read on the fill's calculator, which must be of the MLX backend (the toy's maps run there only), and the
+# searches run on a host calculator of the same references and particles (the toy's all-rotation scans run on the
+# host route only), where SIMPLE's one calculator does both; a particle's pool is screened in one call and the running
+# cutoff applied in the pool's order after it, which gives SIMPLE's results (the cutoff decides whether a width is
+# kept, never its value) and on the device the same work (a batch computes every width); equal distances or losses
+# are taken lower reference first, where SIMPLE's selection leaves them unordered; the screens run on the calling
+# thread and the refinements on the host team a particle a thread, where SIMPLE's thread does both for its block;
+# a particle's prior width comes from the caller (SIMPLE: the project's shsig), and the physical temperature of the
+# insertion's loss is the given tempered one over prob_beta; the window search's shift prior (sigma2_prior) is kept and
+# not used, as the map path's searches have none.
 mlxf_toy_eul_prob_tab eul_prob_tab simple_eul_prob_tab eul_prob_tab
 mlxf_toy_eul_prob_tab eul_prob_tab%new_pipeline simple_eul_prob_tab eul_prob_tab%new_pipeline
 mlxf_toy_eul_prob_tab eul_prob_tab%fill_tab_range simple_eul_prob_tab eul_prob_tab%fill_tab_range
 mlxf_toy_eul_prob_tab eul_prob_tab%kill simple_eul_prob_tab eul_prob_tab%kill
+mlxf_toy_eul_prob_tab eul_prob_tab%set_iteration_model simple_eul_prob_tab eul_prob_tab%set_iteration_model
+mlxf_toy_eul_prob_tab eul_prob_tab%get_row simple_eul_prob_tab eul_prob_tab%get_row
+mlxf_toy_eul_prob_tab eul_prob_tab%set_map_path addition each particle's prior width and the host calculator of the map path's searches; SIMPLE reads shsig from its project and searches on its one calculator
+mlxf_toy_eul_prob_tab eul_prob_tab%batch_screen addition hands a particle's screen over (its pool, modes, losses, widths and the references refined) for the replay of SIMPLE's rules; SIMPLE keeps it in its fill's local arrays
+mlxf_toy_eul_prob_tab eul_prob_tab%screen_batch addition the deferred map path's screen of every particle of the last fill, which the workflow times as a stage of its own; SIMPLE screens each particle inside its fill (finish_particle_map)
+mlxf_toy_eul_prob_tab eul_prob_tab%refine_batch addition the deferred map path's refinements of the screened particles on the host team, which the workflow times as a stage of its own; SIMPLE refines inside its fill (finish_particle_map)
+mlxf_toy_eul_prob_tab eul_prob_tab%map_path_profile addition inquiry: the map path's screens and searches and the searches' scans and seconds (SIMPLE: get_fill_profile)
+mlxf_toy_eul_prob_tab eul_prob_tab%set_cell_form addition the form of the map path's cell refinement (the control, the origin from the row); SIMPLE runs minimize_in_cell
+mlxf_toy_eul_prob_tab eul_prob_tab%batch_row_minima addition hands over each pair's least row distance under the origin's form, for the judged set
 mlxf_toy_eul_prob_tab eul_prob_tab%set_draw_keys addition the seed and each reference's full index of the keyed draws; SIMPLE takes its scope from the iteration (prob_rnd_scope) and the index from ref_full
 mlxf_toy_eul_prob_tab eul_prob_tab%set_temps addition the fixtures give each particle's inverse temperature; SIMPLE's fill takes it from the calculator (ptcl_posterior_temp)
-mlxf_toy_eul_prob_tab eul_prob_tab%set_candidates addition the candidates of the shift maps come from the fixture; SIMPLE's pool selects them from the dense rows
+mlxf_toy_eul_prob_tab eul_prob_tab%set_candidates addition the candidates of the map suites' shift maps come from the fixture; the map path selects SIMPLE's pool from the dense rows
 mlxf_toy_eul_prob_tab eul_prob_tab%set_width_cutoffs addition the fixture's loss above which a pair's width is skipped; SIMPLE takes it from the best widths so far
 mlxf_toy_eul_prob_tab eul_prob_tab%use_shiftmap addition reads the candidates on a map the fixture made on its own grid; SIMPLE's fill sets its two maps up by rule and chooses per particle
 mlxf_toy_eul_prob_tab eul_prob_tab%set_fill_options addition the particles of a block, one or two blocks in flight on the device, the full rows, the profile
@@ -193,6 +243,13 @@ mlxf_toy_eul_prob_tab_neigh eul_prob_tab_neigh%set_neigh_cover addition the dens
 mlxf_toy_eul_prob_tab_neigh eul_prob_tab_neigh%batch_list_entries addition hands the listed entries over for the oracle's comparison; SIMPLE keeps them in its table for the assignment
 mlxf_toy_eul_prob_tab_neigh eul_prob_tab_neigh%batch_pooled_cells addition hands each particle's pooled cells over for the oracle's rule; SIMPLE keeps them in its workspace
 mlxf_toy_eul_prob_tab_neigh eul_prob_tab_neigh%fill_occupancy addition inquiry: listed and computed pairs, blocks and the host step's seconds; SIMPLE scores per pair and counts nothing
+mlxf_toy_eul_prob_tab_utils screen_pool_size simple_eul_prob_tab_utils screen_pool_size
+mlxf_toy_eul_prob_tab_utils shift_needs_disk simple_eul_prob_tab_utils shift_needs_disk
+mlxf_toy_eul_prob_tab_utils disk_radius_px simple_eul_prob_tab_utils disk_radius_px
+mlxf_toy_eul_prob_tab_utils insert_pose_loss simple_eul_prob_tab_utils insert_pose_loss
+mlxf_toy_eul_prob_tab_utils update_screen_best simple_eul_prob_tab_utils update_screen_best
+mlxf_toy_eul_prob_tab_utils eulprob_dist_switch simple_eul_prob_tab_utils eulprob_dist_switch
+mlxf_toy_eul_prob_tab_utils posterior_temperature simple_eul_prob_tab_utils posterior_temperature
 mlxf_toy_eul_prob_tab_utils cone_view_dist addition SIMPLE's cone_view_dist in c1 without the mirror view, on unit vectors: SIMPLE's takes the point group, Euler angles and the mirror
 mlxf_toy_srchspace_map srchspace_map simple_srchspace_map srchspace_map
 mlxf_toy_srchspace_map srchspace_map%new simple_srchspace_map srchspace_map%new
@@ -513,8 +570,24 @@ mlxf_toy_polarft_cont_calc polarft_cont_calc%message addition the refusal of new
 # alone where the angular domain of the limits is collapsed (a request for the shifts alone). set_limits takes
 # lims(:,:). The set-ups' dummy lists differ: the calculators stand for SIMPLE's builder, view's adds the polar
 # sections' calculator (cont), and none takes SIMPLE's lims_init, coarse_init or solver (the toy has one solver,
-# its bounded lm, and starts from the caller's point).
+# its bounded lm, and starts from the caller's point); new_alternating takes neither grid_fit nor grid_ptcl, which
+# need the coarse grid (the seeded path of the multi-state tables, which the toy does not model).
+# The alternating mode (new_alternating, minimize) was read at the header's commit: the start's all-rotation scan
+# sets the rotation and the score to beat; then at most max_evals (SHSRCH_MAX_EVALS) rounds of a solve at the current
+# rotation and a scan at its solution, until the rotation stays; every iterate the solver accepts is scanned and the
+# rotation moved to its best (SIMPLE's opt_callback through spec_problem's accept, here alternating_problem, a
+# private extension of bounded_problem), a change of rotation a change of the objective; within minimize the last
+# scan is reused at a bitwise equal shift. minimize_in_cell is SIMPLE's: the box of one map step about the cell within
+# the limits, the prior centred at the stored shift, the disk's test (shift_inside_disk, a private function under
+# SIMPLE's name and dummy list), the cell at its best rotation when the refinement is rejected or gains nothing, and
+# always the scan at the stored shift for l_cont_refined. What stays different: the solve inside the alternation is
+# the toy's bounded lm, where production runs L-BFGS-B (SHSRCH_SOLVER); both stop on the same factr and pgtol, so
+# their answers agree to that stop and their costs do not. A refusal (not a shift object; the MLX backend, which has
+# no all-rotation scan at a shift) is a message where SIMPLE stops. Of SIMPLE's profile counters the toy keeps the
+# scans' (get_scan_profile, reset_profile), not get_profile, get_fit_profile, get_bank_builds or get_disk_rejects;
+# a batch's searches run on copies of the object, one a thread, whose profiles are not summed into the caller's.
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad simple_pftc_shsrch_grad pftc_shsrch_grad
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_alternating simple_pftc_shsrch_grad pftc_shsrch_grad%new_alternating
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_fixed simple_pftc_shsrch_grad pftc_shsrch_grad%new_fixed
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_joint simple_pftc_shsrch_grad pftc_shsrch_grad%new_joint
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%new_joint_view simple_pftc_shsrch_grad pftc_shsrch_grad%new_joint_view
@@ -524,11 +597,15 @@ mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%set_shift_prior simple_pftc_shsrch_gr
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%set_prior_centre simple_pftc_shsrch_grad pftc_shsrch_grad%set_prior_centre
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize simple_pftc_shsrch_grad pftc_shsrch_grad%minimize
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_joint simple_pftc_shsrch_grad pftc_shsrch_grad%minimize_joint
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_in_cell simple_pftc_shsrch_grad pftc_shsrch_grad%minimize_in_cell
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%get_scan_profile simple_pftc_shsrch_grad pftc_shsrch_grad%get_scan_profile
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%reset_profile simple_pftc_shsrch_grad pftc_shsrch_grad%reset_profile
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%kill simple_pftc_shsrch_grad pftc_shsrch_grad%kill
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%set_eval_form addition the device's form of a solve's stage (the view's cut, the shift's evaluation) as the graph or a fused kernel; SIMPLE has one CPU route
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%refine_cell addition the cell's refinement under a form: the origin's best read from the dense row in place of minimize_in_cell's scan at the origin; SIMPLE runs minimize_in_cell alone
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_batch addition the batch of shift solves at fixed grid rotations: each solve to its end on one thread of a team, the solves a SIMPLE strategy runs one per thread collected in one call
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%minimize_joint_batch addition the batch of joint or view solves from their seed cells: each solve to its end on one thread of a team
-mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%get_solve_counts addition the last solve's evaluations, engine iterations and accepted steps (SIMPLE keeps them in opt_spec)
+mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%get_solve_counts addition the last solve's evaluations, engine iterations and accepted steps (SIMPLE keeps them in opt_spec), and the last alternating minimize's alternations (SIMPLE sums them in its profile)
 mlxf_toy_pftc_shsrch_grad pftc_shsrch_grad%message addition the refusal of the last set-up or batch (SIMPLE stops instead)
 mlxf_toy_pftc_shsrch_grad bounded_problem addition SIMPLE's spec_problem of simple_opt_lm, held by the searches' module since the toy has no opt_lm: the cost's variables in their box, in the engine's resumable form
 mlxf_toy_pftc_shsrch_grad bounded_problem%start addition opt_lm's set-up of a solve: the start projected into the box

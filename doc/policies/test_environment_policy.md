@@ -99,6 +99,10 @@ A failed check must reach the process exit status. Use the assertions in
 - Name each tolerance. Derive it from the arithmetic or calibrate it on the CPU device
   and freeze it before running the checks it will judge. Investigate a miss before
   proposing a change to the bound.
+- Judge a search whose result is not exact (a local optimiser) against an oracle of
+  its whole domain, by rates over many searches and seeds. Take the bars from the
+  reference method's own spread over seeds, freeze them before an alternative is
+  built, and show that a planted wrong form fails them.
 - Keep storage identity, numerical correctness, robustness across seeds, and timing
   distinct. Use `bits_equal` for storage identity. Check conventions explicitly,
   including order, index base, dimensions, FFT sign, and normalization.
@@ -242,6 +246,7 @@ the full version.
 | `unit_distributed suite=distributed_ring` | Requires two processes on MLX's ring backend. |
 | `unit_kernels suite=cartft_calc_n64` | Checks the larger Cartesian fixture and reduction settings. |
 | `unit_kernels suite=polar_shiftmap_accuracy` | Uses production geometry and compares against direct residuals. |
+| `unit_kernels suite=pftc_shsrch_grad_judged` | Runs 24,000 shift searches (three seeds, two cases, with and without noise) against a double-precision oracle of each search's cell and holds each form of the search to its frozen bars; the oracle costs seconds a search. Needs FFTW. |
 | `unit_fast suite=kernel_sources` | Checks backend source coverage and refusals. With `records=<dir>` it prepares input for `scripts/check_cuda_sources.sh`, which compiles CUDA sources with NVRTC for Blackwell without a GPU. |
 
 Match the arithmetic when porting a kernel. Where Metal turns contraction off,

@@ -2,9 +2,9 @@
 ! A map is a polar grid of shifts (radii and directions) over the shells kfromto(1)..kstop; the workspaces of
 ! both parities hold its resident data. gen_shiftmap takes the pairs of a block, every particle's candidates in
 ! turn, and shiftmap_mode reads their modes: the calculator checks what SIMPLE's checks (the memos are current,
-! one half, known particles and references), gathers the block's host inputs and hands them through the glue to
-! the parity's workspace, which builds the maps and reduces them on the device. The maps run on the MLX backend
-! only.
+! one half, known particles and references), gathers the block's host inputs and hands them on the MLX backend
+! through the glue to the parity's workspace, which builds and reduces the maps on the device; on the host backend
+! to the host route, which does both on the team as SIMPLE does.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_shiftmap
 use mlxf_test_defs, only: SHIFTMAP_SCREEN, SHIFTMAP_WINDOW
 implicit none
@@ -25,19 +25,17 @@ contains
             self%msg = 'polarft_calc%new_shiftmap: refused: no such shift map'
             return
         endif
-        if( .not. self%l_mlx )then
-            self%msg = 'polarft_calc%new_shiftmap: refused: the toy''s shift maps run on the MLX backend only'
-            return
-        endif
         if( self%route == POLARFT_REF_ROUTES%device )then
             self%msg = 'polarft_calc%new_shiftmap: refused: the maps read the host memos, which the device route does '// &
                 &'not make'
             return
         endif
         ! the map's earlier state goes first: a refusal leaves no such map
-        self%map_ref_gen(imap) = -1_int64
+        self%map_ref_gen(imap)        = -1_int64
+        self%map_grid(imap)%nalpha    = 0
         if( self%sm_imap == imap ) self%sm_imap = 0
-        call kill_shiftmap_mlx(self, imap)
+        if( self%l_mlx ) call kill_shiftmap_mlx(self, imap)
+        call kill_shiftmap_host(self, imap)
         if( kstop <= self%kfromto(1) .or. kstop > self%kfromto(2) )then
             self%msg = 'polarft_calc%new_shiftmap: refused: the map''s last shell must lie in the band'
         else if( self%ldim(1) < 2 )then
@@ -56,11 +54,17 @@ contains
         spec%kstop  = kstop
         spec%nalpha = nalpha
         spec%rho    = rho
-        call new_shiftmap_mlx(self, spec)
+        if( self%l_mlx )then
+            call new_shiftmap_mlx(self, spec)
+        else
+            call new_shiftmap_host(self, spec)
+        endif
         if( len(self%msg) > 0 ) return
-        self%map_ref_gen(imap) = self%ref_gen
-        self%map_wk_gen(imap)  = self%wk_gen
-        self%map_kstop(imap)   = kstop
+        self%map_ref_gen(imap)     = self%ref_gen
+        self%map_wk_gen(imap)      = self%wk_gen
+        self%map_kstop(imap)       = kstop
+        self%map_grid(imap)%rho    = rho
+        self%map_grid(imap)%nalpha = nalpha
     end subroutine new_shiftmap
 
     module subroutine setup_shiftmaps( self, sigma_px, radius_px, radius_win, prior_w, kscreen )
@@ -143,7 +147,9 @@ contains
         self%map_wk_gen  = -1_int64
         self%map_kstop   = 0
         self%sm_imap     = 0
+        self%map_grid(:)%nalpha = 0
         if( self%l_mlx ) call kill_shiftmap_mlx(self, 0)
+        call kill_shiftmap_host(self, 0)
     end subroutine kill_shiftmap
 
     module subroutine gen_shiftmap( self, imap, iref, iptcl )
@@ -301,7 +307,11 @@ contains
         do b = 1, nb
             mblk%ptclpow(b) = wsqsum_band(self, self%sm_islots(b), self%sm_ieo, self%map_kstop(imap))
         end do
-        if( self%l_mlx ) call shiftmap_mode_mlx(self, mblk, res)
+        if( self%l_mlx )then
+            call shiftmap_mode_mlx(self, mblk, res)
+        else
+            call shiftmap_mode_host(self, mblk, res)
+        endif
         if( len(self%msg) > 0 ) return
         irot   = reshape(res%irot, [np])
         irho   = reshape(res%irho, [np])
@@ -328,15 +338,25 @@ contains
         class(polarft_calc),       intent(inout) :: self
         real(real64), allocatable, intent(out)   :: xy(:,:)
         integer :: shp(3)
-        if( .not. self%l_mlx )then
-            self%msg = 'polarft_calc%shiftmap_shifts: refused: the toy''s shift maps run on the MLX backend only'
-            return
-        endif
         self%msg = ''
         if( .not. allocated(self%sm_shifts) ) return
         shp = shape(self%sm_shifts)
         xy  = reshape(self%sm_shifts, [2, shp(2) * shp(3)])
     end subroutine shiftmap_shifts
+
+    pure module function shiftmap_shift( self, imap, irho, ialpha ) result(s)
+        class(polarft_calc), intent(in) :: self
+        integer,             intent(in) :: imap, irho, ialpha
+        real(real64) :: s(2), th
+        s = 0._real64
+        if( imap < 1 .or. imap > NSHIFTMAPS ) return
+        if( self%map_grid(imap)%nalpha < 1 .or. .not. allocated(self%map_grid(imap)%rho) ) return
+        if( irho < 1 .or. irho > size(self%map_grid(imap)%rho) .or. ialpha < 1 .or. &
+            &ialpha > self%map_grid(imap)%nalpha ) return
+        ! the device's convention of the mode's shift
+        th = 2._real64 * acos(-1._real64) * real(ialpha - 1, real64) / real(self%map_grid(imap)%nalpha, real64)
+        s  = self%map_grid(imap)%rho(irho) * [cos(th), sin(th)]
+    end function shiftmap_shift
 
     module subroutine shiftmap_evidence( self, logz )
         class(polarft_calc),       intent(inout) :: self
@@ -359,7 +379,11 @@ contains
         class(polarft_calc), intent(in) :: self
         integer,             intent(in) :: imap
         shiftmap_order = 0
-        if( self%l_mlx ) shiftmap_order = shiftmap_order_mlx(self, imap)
+        if( self%l_mlx )then
+            shiftmap_order = shiftmap_order_mlx(self, imap)
+        else if( imap >= 1 .and. imap <= NSHIFTMAPS )then
+            shiftmap_order = self%hmaps(imap)%nmax
+        endif
     end function shiftmap_order
 
     pure module function shiftmap_term_counts( self, imap ) result(counts)
@@ -367,13 +391,19 @@ contains
         integer,             intent(in) :: imap
         integer(int64) :: counts(2)
         counts = 0_int64
-        if( self%l_mlx ) counts = shiftmap_term_counts_mlx(self, imap)
+        if( self%l_mlx )then
+            counts = shiftmap_term_counts_mlx(self, imap)
+        else if( imap >= 1 .and. imap <= NSHIFTMAPS )then
+            if( .not. allocated(self%hmaps(imap)%nharm) ) return
+            counts(1) = sum(int(self%hmaps(imap)%nharm + 1, int64))
+            counts(2) = int(self%hmaps(imap)%nmax + 1, int64) * int(size(self%hmaps(imap)%nharm), int64)
+        endif
     end function shiftmap_term_counts
 
     pure module function shiftmap_seconds( self ) result(t)
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(4)
-        t = 0._real64
+        t = self%hmap_s
         if( self%l_mlx ) t = shiftmap_seconds_mlx(self)
     end function shiftmap_seconds
 

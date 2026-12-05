@@ -6,25 +6,37 @@
 ! part's particles and memoizes them, fills the table (the posterior draw of every pair), then reads the entries
 ! and takes each particle's best pair, which stands for SIMPLE's assignment (the toy has none). At a 2D size form=
 ! changes the row: a keyed prefix masked on the dense table, the prefix's pairs alone, or a classic reduction.
+! Under a map path (refine=) each particle also carries a shift planted in the window search's limits and SIMPLE's
+! temperature, and the pass screens and refines between the fill and the assignment, as SIMPLE's map path does.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_match
-!$ use omp_lib,                 only: omp_get_max_threads, omp_get_thread_num
-use mlxf,                       only: mlx_synchronize
-use mlxf_test_defs,             only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_FACTOR, POLAR_FIXTURE_ERR_CPU, &
-                                      POLAR_DIST_VALID, POLAR_DIST_INVALID, POLAR_SCORE_TOL_DEV, STRATEGY3D_REDUCE, &
-                                      WORKFLOW_MATCH_SEED, WORKFLOW_MATCH_POOL, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, &
-                                      WORKFLOW_MATCH2D_BT, WORKFLOW_REF_MATCH, polar_table_entries, polar_row_check
-use mlxf_toy_polarft_calc,      only: keyed_variate
-use mlxf_toy_polarft_workspace, only: pair_kernel_builds
-use mlxf_oracle_polar,          only: polar_compare_rows, polar_draws_off, polar_keyed_u
-use mlxf_test_utils,            only: bits_equal
-use mlxf_test_random,           only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,           only: nan_max
-use mlxf_test_fftw,             only: fftw_available
+!$ use omp_lib,                  only: omp_get_max_threads, omp_get_thread_num
+use mlxf,                        only: mlx_synchronize
+use mlxf_test_defs,              only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_FACTOR, POLAR_FIXTURE_ERR_CPU, &
+                                       POLAR_DIST_VALID, POLAR_DIST_INVALID, POLAR_SCORE_TOL_DEV, STRATEGY3D_REDUCE, &
+                                       WORKFLOW_MATCH_SEED, WORKFLOW_MATCH_POOL, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, &
+                                       WORKFLOW_MATCH2D_BT, WORKFLOW_REF_MATCH, WORKFLOW_MATCH_PROJS_NS, &
+                                       WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, &
+                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, CELL_FORM_NAMES, &
+                                       polar_table_entries, polar_row_check
+use mlxf_toy_polarft_calc,       only: keyed_variate
+use mlxf_toy_polarft_workspace,  only: pair_kernel_builds
+use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature
+use mlxf_oracle_polar,           only: polar_compare_rows, polar_draws_off, polar_keyed_u
+use mlxf_test_utils,             only: bits_equal
+use mlxf_test_random,            only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,            only: nan_max
+use mlxf_test_fftw,              only: fftw_available
 implicit none
 
-character(len=*), parameter :: STAGES(3)  = [character(len=16) :: 'memoize_ptcls', 'fill_tab', 'assign']
+character(len=*), parameter :: STAGES(3) = [character(len=16) :: 'memoize_ptcls', 'fill_tab', 'assign']
+
+! the stages under a map path: the dense fill's rows, SIMPLE's screen of each particle's pool, the refinement of
+! its best in their cells, then the assignment
+character(len=*), parameter :: STAGES_MAP(5) = [character(len=16) :: 'memoize_ptcls', 'fill_tab', 'screen', 'refine', &
+                                                'assign']
+
 ! the share of the decisions the two routes of a classic reduction may differ in by a near-tie
-real(real64),     parameter :: NEAR_SHARE = 0.01_real64
+real(real64), parameter :: NEAR_SHARE = 0.01_real64
 
 contains
 
@@ -36,8 +48,9 @@ contains
         real(real32),    allocatable :: re(:,:), im(:,:), s2(:,:)
         real(real64)                 :: amp
         integer                      :: nk, npool, npart, h, r, k, g
-        msg       = ''
-        self%form = cfg%form
+        msg         = ''
+        self%form   = cfg%form
+        self%refine = cfg%refine
         npart     = cfg%hi - cfg%lo + 1
         nk        = cfg%ws%kto - cfg%ws%kfrom + 1
         npool = min(WORKFLOW_MATCH_POOL, cfg%ws%nrefs)
@@ -66,14 +79,25 @@ contains
             end do
         end do
         call make_particles(self, cfg, pool)
+        self%pids = [(g, g = cfg%lo, cfg%hi)]
         ! the calculator of the part's particles, its references memoized once (both halves); the GPU's forms
         ! explicitly: the fused tail on the canonical tile plan. The memoization is host code in both modes: its
         ! transforms are FFTW's wherever the build has it
         self%params = parameters(pftsz=cfg%ws%pftsz, box=cfg%ws%box, nthr=cfg%nthr, l_mlx=cfg%l_gpu, &
             &l_fft=(.not. cfg%l_gpu) .or. fftw_available())
+        if( self%refine /= 'none' )then
+            self%params%trs         = WORKFLOW_MATCH_TRS
+            self%params%shift_sigma = WORKFLOW_MATCH_SHIFT_SIGMA
+            self%params%smpd        = WORKFLOW_MATCH_SMPD
+        endif
         allocate(self%pftc)
         call self%pftc%new(self%params, cfg%ws%nrefs, [cfg%lo, cfg%hi], [cfg%ws%kfrom, cfg%ws%kto])
         if( note(self%pftc%message()) ) return
+        ! on the host route the searches run on the fill's calculator, whose continuous evaluators come first
+        if( self%refine /= 'none' .and. .not. cfg%l_gpu )then
+            call self%pftc%new_grad_work()
+            if( note(self%pftc%message()) ) return
+        endif
         call self%pftc%set_sigma2_weights(self%w)
         if( note(self%pftc%message()) ) return
         if( cfg%l_gpu )then
@@ -90,8 +114,11 @@ contains
         end do
         call self%pftc%memoize_refs()
         if( note(self%pftc%message()) ) return
+        if( self%refine /= 'none' )then
+            call prepare_map_path(self, cfg, pool, msg)
+            if( len(msg) > 0 ) return
+        endif
         ! the driver of the part's particles: its draws keyed by the data's seed and the references' indices
-        self%pids = [(g, g = cfg%lo, cfg%hi)]
         call self%tab%new_pipeline(self%params, self%pftc, self%pids)
         if( note(self%tab%message()) ) return
         call self%tab%set_draw_keys(WORKFLOW_MATCH_SEED, [(r, r = 1, cfg%ws%nrefs)])
@@ -104,6 +131,15 @@ contains
             call self%tab%set_fill_options(PFTC_BLOCK_NB, 1, cfg%l_agree, .false.)
         endif
         if( note(self%tab%message()) ) return
+        if( self%refine /= 'none' )then
+            call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
+            if( note(self%tab%message()) ) return
+            self%cell = cfg%cell
+            call self%tab%set_cell_form(cfg%cell)
+            if( note(self%tab%message()) ) return
+            call self%tab%set_map_path(self%shsig, self%psrch, host_maps=self%refine == 'map', deferred=.true.)
+            if( note(self%tab%message()) ) return
+        endif
         allocate(self%best(npart))
         self%best = 0
         call prepare_form(self, cfg, msg)
@@ -119,20 +155,86 @@ contains
 
     end subroutine match_prepare
 
-    ! the part's particles: ring, CTF in [0.2, 1), temperature, from the seed of each particle's global index
+    ! the map path's calculators and particles: the searches on the fill's calculator in mode=cpu, else on a host
+    ! calculator of the same references (its continuous evaluators first); the maps on the host's (refine=map) or the
+    ! device's; every particle's prior width, and SIMPLE's posterior temperature of its weighted power on the host
+    subroutine prepare_map_path( self, cfg, pool, msg )
+        class(wf_match),               intent(inout) :: self
+        type(workflow_cfg),            intent(in)    :: cfg
+        complex(real64),               intent(in)    :: pool(:,:,:,:)
+        character(len=:), allocatable, intent(inout) :: msg
+        type(parameters) :: ph
+        integer          :: h, r, i
+        if( cfg%l_gpu )then
+            ph       = self%params
+            ph%l_mlx = .false.
+            ph%l_fft = .true.
+            allocate(self%psrch)
+            call self%psrch%new(ph, cfg%ws%nrefs, [cfg%lo, cfg%hi], [cfg%ws%kfrom, cfg%ws%kto])
+            if( len(self%psrch%message()) == 0 ) call self%psrch%set_sigma2_weights(self%w)
+            if( len(self%psrch%message()) == 0 ) call self%psrch%new_grad_work()
+            do h = 1, 2
+                do r = 1, cfg%ws%nrefs
+                    if( len(self%psrch%message()) == 0 ) call self%psrch%set_ref_pft(r, &
+                        &pool(:, :, mod(r - 1, size(pool, 3)) + 1, h), h == 1)
+                end do
+            end do
+            if( len(self%psrch%message()) == 0 ) call self%psrch%memoize_refs()
+        else
+            self%psrch => self%pftc
+        endif
+        if( len(self%psrch%message()) == 0 ) call set_particles(self%psrch, self%pids, self%ctf, self%x)
+        if( len(self%psrch%message()) > 0 )then
+            msg = 'the map path''s host calculator: '//self%psrch%message()
+            return
+        endif
+        self%pmaps => self%pftc
+        if( self%refine == 'map' ) self%pmaps => self%psrch
+        allocate(self%shsig(size(self%pids)))
+        self%shsig = WORKFLOW_MATCH_SHSIG
+        do i = 1, size(self%pids)
+            self%temps(i) = real(self%params%prob_beta * real(posterior_temperature(self%psrch%wsqsum_ptcl_band( &
+                &self%pids(i), cfg%ws%kto), cfg%ws%pftsz), real64), real32)
+        end do
+    end subroutine prepare_map_path
+
+    ! the particles pids read and prepared on a calculator (each CTF before its section), then memoized; a refusal
+    ! in the calculator's message
+    subroutine set_particles( calc, pids, ctf, x )
+        type(polarft_calc), intent(inout) :: calc
+        integer,            intent(in)    :: pids(:)
+        real(real32),       intent(in)    :: ctf(:,:,:)
+        complex(real32),    intent(in)    :: x(:,:,:)
+        integer :: i, g
+        do i = 1, size(pids)
+            g = pids(i)
+            call calc%set_eo(g, mod(g, 2) == 1)
+            call calc%set_ptcl_ctfmat(g, ctf(:, :, i))
+            call calc%set_ptcl_pft(g, x(:, :, i))
+            if( len(calc%message()) > 0 ) return
+        end do
+        call calc%memoize_ptcls()
+    end subroutine set_particles
+
+    ! the part's particles: ring, CTF in [0.2, 1), temperature, from the seed of each particle's global index; under a
+    ! map path the reference shifted by a shift drawn in the window search's limits (trs on each axis, so some lie
+    ! beyond the window map's disk) after the other draws (the oracle's phase)
     subroutine make_particles( self, cfg, pool )
         class(wf_match),    intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
         complex(real64),    intent(in)    :: pool(:,:,:,:)
+        real(real64), parameter      :: TWOPI = 2._real64 * acos(-1._real64)
         real(real32),    allocatable :: re(:,:), noise(:,:,:)
         complex(real64), allocatable :: z(:)
-        real(real64)                 :: amp
+        real(real32)                 :: u(2)
+        real(real64)                 :: amp, arg, theta
         integer                      :: nk, n, nrots, npart, g, i, h, src, shift, k, j
         nk    = size(pool, 2)
         n     = cfg%ws%pftsz
         nrots = 2 * n
         npart = cfg%hi - cfg%lo + 1
         allocate(self%x(n, nk, npart), self%ctf(n, nk, npart), self%temps(npart), re(n, nk), noise(n, nk, 2), z(nrots))
+        if( map_path(self) ) allocate(self%plant(2, npart))
         do g = cfg%lo, cfg%hi
             i     = g - cfg%lo + 1
             h     = merge(1, 2, mod(g, 2) == 1)
@@ -141,11 +243,23 @@ contains
             call set_fixed_seed(WORKFLOW_MATCH_SEED + g)
             call seeded_random(re)
             call seeded_random(noise)
+            if( map_path(self) )then
+                call seeded_random(u)
+                self%plant(:, i) = WORKFLOW_MATCH_TRS * (2._real32 * u - 1._real32)
+            endif
             self%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
             do k = 1, nk
                 amp = exp(-real(k - 1, real64) / real(max(1, nk / 2), real64))
                 z(1:n)       = pool(:, k, src, h)
                 z(n+1:nrots) = conjg(pool(:, k, src, h))
+                if( map_path(self) )then
+                    do j = 1, nrots
+                        theta = TWOPI * real(j - 1, real64) / real(nrots, real64)
+                        arg   = TWOPI * real(cfg%ws%kfrom + k - 1, real64) / real(cfg%ws%box, real64) * &
+                            &(real(self%plant(1, i), real64) * sin(theta) - real(self%plant(2, i), real64) * cos(theta))
+                        z(j)  = z(j) * cmplx(cos(arg), sin(arg), real64)
+                    end do
+                endif
                 do j = 1, n
                     self%x(j, k, i) = cmplx(real(self%ctf(j, k, i), real64) * z(1 + mod(j - 1 - shift + nrots, nrots)) &
                         &+ 0.3_real64 * amp * cmplx(real(2 * noise(j, k, 1) - 1, real64), real(2 * noise(j, k, 2) - 1, &
@@ -159,36 +273,59 @@ contains
     pure module integer function match_nstages( self )
         class(wf_match), intent(in) :: self
         match_nstages = size(STAGES)
+        if( map_path(self) ) match_nstages = size(STAGES_MAP)
     end function match_nstages
+
+    ! whether the workflow runs the map path (refine= other than none)
+    pure logical function map_path( self )
+        class(wf_match), intent(in) :: self
+        map_path = .false.
+        if( allocated(self%refine) ) map_path = self%refine /= 'none'
+    end function map_path
 
     module function match_stage_name( self, k ) result(s)
         class(wf_match), intent(in) :: self
         integer,         intent(in) :: k
         character(len=:), allocatable :: s
-        s = trim(STAGES(k))
+        if( map_path(self) )then
+            s = trim(STAGES_MAP(k))
+        else
+            s = trim(STAGES(k))
+        endif
     end function match_stage_name
 
     module subroutine match_stage( self, cfg, k )
         class(wf_match),    intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
         integer,            intent(in)    :: k
-        integer :: i, g, j
+        integer :: i, j, kk
         if( len(self%msg) > 0 ) return
-        select case( k )
+        ! under a map path stages 3 and 4 are the screen and the refinement, and the assignment is the fifth
+        kk = k
+        if( map_path(self) )then
+            select case( k )
+                case( 3 )
+                    call screen_stage(self)
+                    return
+                case( 4 )
+                    call refine_stage(self)
+                    return
+                case( 5 )
+                    kk = 3
+            end select
+        endif
+        select case( kk )
             case( 1 )
-                ! the part's particles read and prepared, then memoized
-                do i = 1, size(self%pids)
-                    g = self%pids(i)
-                    call self%pftc%set_eo(g, mod(g, 2) == 1)
-                    call self%pftc%set_ptcl_ctfmat(g, self%ctf(:, :, i))
-                    call self%pftc%set_ptcl_pft(g, self%x(:, :, i))
-                    if( len(self%pftc%message()) > 0 )then
-                        self%msg = 'match: '//self%pftc%message()
-                        return
-                    endif
-                end do
-                call self%pftc%memoize_ptcls()
+                ! the part's particles read and prepared, then memoized (and on the searches' host calculator)
+                call set_particles(self%pftc, self%pids, self%ctf, self%x)
                 if( len(self%pftc%message()) > 0 ) self%msg = 'match: memoize_ptcls: '//self%pftc%message()
+                if( len(self%msg) == 0 .and. associated(self%psrch) )then
+                    if( .not. associated(self%psrch, self%pftc) )then
+                        call set_particles(self%psrch, self%pids, self%ctf, self%x)
+                        if( len(self%psrch%message()) > 0 ) self%msg = 'match: memoize_ptcls (searches): '// &
+                            &self%psrch%message()
+                    endif
+                endif
             case( 2 )
                 select case( self%form )
                     case( 'pairs' )
@@ -236,6 +373,43 @@ contains
                 end select
         end select
     end subroutine match_stage
+
+    ! SIMPLE's screen of every particle of the fill on the maps' calculator: the maps' stage seconds (construction,
+    ! mode, width, copy-out) and the maps made, of this pass
+    subroutine screen_stage( self )
+        class(wf_match), intent(inout) :: self
+        integer(int64) :: n0(2), n1(2), sc(2)
+        real(real64)   :: t0(4), s(3)
+        t0 = self%pmaps%shiftmap_seconds()
+        call self%tab%map_path_profile(n0(1), n0(2), sc, s)
+        call self%tab%screen_batch()
+        if( len(self%tab%message()) > 0 )then
+            self%msg = 'match: screen_batch: '//self%tab%message()
+            return
+        endif
+        call self%tab%map_path_profile(n1(1), n1(2), sc, s)
+        self%map_s = self%pmaps%shiftmap_seconds() - t0
+        self%nmaps = n1(1) - n0(1)
+    end subroutine screen_stage
+
+    ! the refinement of every particle's best in their cells on the host team: the searches, their scans (all, the
+    ! solver's) and seconds (the scans, the solver's, the solver with them), and the refined entries, of this pass
+    subroutine refine_stage( self )
+        class(wf_match), intent(inout) :: self
+        integer(int64) :: n0(2), n1(2), sc0(2), sc1(2)
+        real(real64)   :: s0(3), s1(3)
+        call self%tab%map_path_profile(n0(1), n0(2), sc0, s0)
+        call self%tab%refine_batch()
+        if( len(self%tab%message()) > 0 )then
+            self%msg = 'match: refine_batch: '//self%tab%message()
+            return
+        endif
+        call self%tab%map_path_profile(n1(1), n1(2), sc1, s1)
+        self%nsrch    = n1(2) - n0(2)
+        self%scans    = sc1 - sc0
+        self%srch_s   = s1 - s0
+        self%nrefined = sum(self%tab%batch_nrefined)
+    end subroutine refine_stage
 
     ! the device's queue complete (the fill collects its blocks, so this waits for nothing the host needs)
     module subroutine match_settle( self, cfg )
@@ -309,10 +483,50 @@ contains
         write(b, '(es14.6)') real(size(self%pids), real64) * real(merge(self%bound, cfg%ws%nrefs, &
             &self%form == 'pairs'), real64)
         call rec%add('units fill_tab', trim(adjustl(b))//' pairs')
+        if( map_path(self) ) call map_context(self, cfg, rec)
         h = 0
         if( allocated(self%best) ) h = count(self%best == 1)
         call rec%add('best pair is reference 1', itoa_m(h)//' particles')
     end subroutine match_context
+
+    ! the map path's lines: its layout and constants, and the last pass's counts a particle, scans and seconds under
+    ! the names of SIMPLE's record (thread-seconds where the team ran them)
+    subroutine map_context( self, cfg, rec )
+        class(wf_match),    intent(in)    :: self
+        type(workflow_cfg), intent(in)    :: cfg
+        type(bench_record), intent(inout) :: rec
+        real(real64) :: np
+        np = real(max(1, size(self%pids)), real64)
+        if( .not. cfg%l_gpu )then
+            call rec%add('map path', 'refine='//self%refine//', layout L0: rows, maps and searches on the host')
+        else if( self%refine == 'map' )then
+            call rec%add('map path', 'refine='//self%refine//', layout L1: rows on the device, maps and searches on '// &
+                &'the host')
+        else
+            call rec%add('map path', 'refine='//self%refine//', layout L2: rows and maps on the device, searches on '// &
+                &'the host')
+        endif
+        call rec%add('map path model', 'projs_ns '//itoa_m(WORKFLOW_MATCH_PROJS_NS)//', trs '//es_m(real( &
+            &WORKFLOW_MATCH_TRS, real64))//' px, shift_sigma '//es_m(real(WORKFLOW_MATCH_SHIFT_SIGMA, real64))// &
+            &' A, smpd '//es_m(real(WORKFLOW_MATCH_SMPD, real64))//' A, prior width '//es_m(real(WORKFLOW_MATCH_SHSIG, &
+            &real64))//' px (the window), prob_beta '//es_m(self%params%prob_beta))
+        call rec%add('cell form', trim(CELL_FORM_NAMES(self%cell)))
+        call rec%add('maps a particle', es_m(real(self%nmaps, real64) / np))
+        call rec%add('searches a particle', es_m(real(self%nsrch, real64) / np))
+        call rec%add('refined entries a particle', es_m(real(self%nrefined, real64) / np))
+        call rec%add('fill search scans', itoa_m(int(self%scans(1))))
+        call rec%add('fill scans inside the solver', itoa_m(int(self%scans(2))))
+        call rec%add('scans a search', es_m(real(self%scans(1), real64) / real(max(1_int64, self%nsrch), real64))// &
+            &' (SIMPLE''s simulated run: 5.1)')
+        call rec%add('fill scans (thread-s)', es_m(self%srch_s(1)))
+        call rec%add('fill solver scans (thread-s)', es_m(self%srch_s(2)))
+        call rec%add('fill solver alone (thread-s)', es_m(self%srch_s(3) - self%srch_s(2)))
+        if( .not. associated(self%pmaps, self%pftc) .or. .not. cfg%l_gpu )then
+            call rec%add('screen construction (thread-s)', es_m(self%map_s(1)))
+            call rec%add('screen selection (thread-s)', es_m(self%map_s(2)))
+            call rec%add('screen reduction (thread-s)', es_m(self%map_s(3)))
+        endif
+    end subroutine map_context
 
     ! the two routes' outputs as the form promises: the rows of the dense table (dense, prefix, pairs) and the
     ! form's own gates (the prefix's set, order and mask; the pair lists and their entries; the classic reductions'
@@ -956,6 +1170,14 @@ contains
         class(wf_match), intent(inout) :: self
         call self%tab%kill()
         call self%bat%kill()
+        if( associated(self%psrch) )then
+            if( .not. associated(self%psrch, self%pftc) )then
+                call self%psrch%kill()
+                deallocate(self%psrch)
+            endif
+            nullify(self%psrch)
+        endif
+        nullify(self%pmaps)
         if( associated(self%pftc) )then
             call self%pftc%kill()
             deallocate(self%pftc)
@@ -984,6 +1206,44 @@ contains
             gpu_tile = merge(WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, which == 1)
         endif
     end function gpu_tile
+
+    ! the device's map stages timed apart (refine=map_device: each stage evaluated), the profile pass's rows (under
+    ! refine=map the host's stages, which are always timed, in thread-seconds)
+    module subroutine match_parts( self, l_on )
+        class(wf_match), intent(inout) :: self
+        logical,         intent(in)    :: l_on
+        if( .not. map_path(self) ) return
+        if( self%refine /= 'map_device' ) return
+        call self%pmaps%set_shiftmap_options(WORKFLOW_MATCH_MAP_TILE, .false., .false., l_on)
+        self%l_map_parts = l_on
+    end subroutine match_parts
+
+    module subroutine match_part_rows( self, ts, rec )
+        class(wf_match),    intent(in)    :: self
+        real(real64),       intent(in)    :: ts(:)
+        type(bench_record), intent(inout) :: rec
+        character(len=:), allocatable :: u
+        if( .not. map_path(self) ) return
+        ! the device's stages are its wall seconds, the host's maps the team's thread-seconds
+        u = ' (thread-s)'
+        if( self%refine == 'map_device' ) u = ' (s)'
+        call rec%add('parts screen construction'//u, es_m(self%map_s(1)))
+        call rec%add('parts screen selection'//u, es_m(self%map_s(2)))
+        call rec%add('parts screen reduction'//u, es_m(self%map_s(3)))
+        if( self%refine == 'map_device' ) call rec%add('parts screen copy-out (s)', es_m(self%map_s(4)))
+        call rec%add('parts screen, the stage in this pass (s)', es_m(ts(3)))
+        call rec%add('parts refine, the stage in this pass (s)', es_m(ts(4)))
+        call rec%add('parts maps a particle', es_m(real(self%nmaps, real64) / real(max(1, size(self%pids)), real64)))
+    end subroutine match_part_rows
+
+    ! a real as text in the record's form
+    pure function es_m( x ) result(s)
+        real(real64), intent(in) :: x
+        character(len=:), allocatable :: s
+        character(len=24)             :: b
+        write(b, '(es14.6)') x
+        s = trim(adjustl(b))
+    end function es_m
 
     pure function itoa_m( i ) result(s)
         integer, intent(in) :: i

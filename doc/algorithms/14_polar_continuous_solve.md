@@ -4,8 +4,10 @@ After the discrete search, SIMPLE can refine a particle's pose without leaving t
 central section out of the Cartesian reference at the trial orientation, resamples it on the particle's polar grid,
 and compares the two as a sum over the samples. Three solves use it: the shift alone (two unknowns, at a fixed
 rotation), the shift with the in-plane rotation (three), and the full view (five: two tilts, the in-plane rotation
-and two shifts). SIMPLE runs each with a damped Gauss-Newton solver (`lm`) that takes one particle through its whole
-solve on one thread. This page explains how the toys do the same solves on the host and on the GPU, how the GPU
+and two shifts). SIMPLE runs the shift and joint solves with L-BFGS-B; on its fill's bench its damped Gauss-Newton
+solver `lm` was 1.53 to 4.20 times slower there. The toys run all three solves with a bounded `lm` that takes one
+particle through its whole solve on one thread; it stops on L-BFGS-B's tolerances, so its answers agree with
+SIMPLE's to that stop and its costs do not. This page explains how the toys do the same solves on the host and on the GPU, how the GPU
 route advances many solves in step, what the two routes measured, and what that says about where the GPU pays.
 The code is the polar toys under [`src/test/toys/polar/`](../../src/test/toys/polar/) and the benchmark
 [`src/test/bench/mlxf_bench_polar_solve.f90`](../../src/test/bench/mlxf_bench_polar_solve.f90).

@@ -1,4 +1,4 @@
-!@descr: tests of the toy table driver: the fill's order, blocks and keyed draws, the two coarse maps set up by SIMPLE's rule, refusals
+!@descr: tests of the toy table driver: the fill's order, blocks and keyed draws, the two coarse maps set up by SIMPLE's rule, SIMPLE's map path against a brute-force replay of its rules, refusals
 ! The fixture is analytic (no random numbers): low-harmonic reference rings, angularly varying CTFs, particles
 ! as a reference of their half rotated, shifted to a cell of the window's grid and multiplied by their CTF. The
 ! dense entries are held to the construction (the known rotation) and, bit for bit, to the calculator scoring the
@@ -7,37 +7,51 @@
 module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, SHIFTMAP_WINDOW, POLARFT_TAILS, &
-                                      parameters, polar_map_results
+use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
+                                      POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
+                                      polar_map_results, polarft_host_fixture, prob_dense_entry, prob_refined_entry, &
+                                      prob_screen
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
+use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad
+use mlxf_polarft_host_fixture,  only: make_polarft_host_fixture, polarft_host_calc
 use mlxf_toy_polarft_workspace, only: tail_kernel_builds
 use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
-use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run
+use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
+                                      family_seeds
+use mlxf_test_fftw,             only: fftw_available
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 implicit none
 private
 public :: run_all_eul_prob_tab_tests
 
-integer,      parameter :: NROT        = 24
-integer,      parameter :: PFTSZ       = NROT / 2
-integer,      parameter :: NK          = 4
-integer,      parameter :: BOX         = 32
-integer,      parameter :: NREF        = 5
-integer,      parameter :: NPTCL       = 6
-integer,      parameter :: NCAND       = 2
-integer,      parameter :: SEED        = 7
+integer,      parameter :: NROT           = 24
+integer,      parameter :: PFTSZ          = NROT / 2
+integer,      parameter :: NK             = 4
+integer,      parameter :: BOX            = 32
+integer,      parameter :: NREF           = 5
+integer,      parameter :: NPTCL          = 6
+integer,      parameter :: NCAND          = 2
+integer,      parameter :: SEED           = 7
 ! the window of the maps (pixels) and the shift prior's width; with the box and the shells 1..NK, SIMPLE's rule
 ! gives the band's last shell max(1 + 1, NK / 2), radii a step of BOX / KSCREEN / 4 apart out to the window, and
 ! the smallest count of directions of small prime factors at or above 2 ceiling(2 pi KSCREEN TRS / BOX) + 3
-real(real32), parameter :: TRS         = 8._real32
-real(real32), parameter :: SHIFT_SIGMA = 4._real32
-integer,      parameter :: KSCREEN     = 2
-integer,      parameter :: NRHO        = 3
-integer,      parameter :: NALPHA      = 12
-real(real64), parameter :: RHO_STEP    = 4._real64
+real(real32), parameter :: TRS            = 8._real32
+real(real32), parameter :: SHIFT_SIGMA    = 4._real32
+integer,      parameter :: KSCREEN        = 2
+integer,      parameter :: NRHO           = 3
+integer,      parameter :: NALPHA         = 12
+real(real64), parameter :: RHO_STEP       = 4._real64
 ! the dense draws' inverse temperature: high enough that a draw is the minimising rotation
-real(real32), parameter :: TEMP_SHARP  = 1.e4_real32
+real(real32), parameter :: TEMP_SHARP     = 1.e4_real32
+! the map path's case on the seeded host fixture (box 32): the references refined a particle, the window and the
+! prior's width (pixels), the prior widths the particles take in turn (not yet centred: the disk under the prior; a
+! narrow one: the window; a wide one: the disk without it), the host team of the searches
+integer,      parameter :: MP_PROJS_NS    = 4
+real(real32), parameter :: MP_TRS         = 4._real32
+real(real32), parameter :: MP_SHIFT_SIGMA = 2._real32
+real(real32), parameter :: MP_SHSIG(3)    = [-1._real32, 0.5_real32, 2._real32]
+integer,      parameter :: MP_NTHR        = 4
 
 ! the analytic fixture: rings of the references (per half) and of the particles, the CTFs, the weights per half,
 ! each particle's source reference, rotation (0-based) and cell of the window's grid, and the tail's form
@@ -53,15 +67,25 @@ end type tab_fixture
 contains
 
     subroutine run_all_eul_prob_tab_tests
-        integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer, allocatable :: devs(:), seeds(:)
+        integer              :: i, is, original
         write(*,'(a)') '**** running all eul_prob_tab tests ****'
         call test_devices(devs)
         original = mlx_default_device()
+        seeds    = family_seeds()
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call run_device_tests(devs(i), POLARFT_TAILS%graph)
+            if( fftw_available() )then
+                do is = 1, size(seeds)
+                    call test_map_path(devs(i), seeds(is), 2)
+                    call test_map_path(devs(i), seeds(is), 1)
+                    if( i == 1 ) call test_map_path(devs(i), seeds(is), 0)
+                end do
+            else
+                write(*,'(a)') 'SKIP: the map path''s searches need FFTW'
+            endif
             if( devs(i) == MLX_DEVICES%gpu )then
                 ! the fused form where MLX builds its kernel
                 if( tail_kernel_builds() )then
@@ -86,6 +110,336 @@ contains
         call test_refusals(dev, form)
         write(*,'(a,i0,a)') '    ', tests_run - n0, ' checks of the device'
     end subroutine run_device_tests
+
+    ! SIMPLE's map path against a brute-force replay of its rules, on the seeded host fixture with the MLX backend's
+    ! maps on device dev and the searches on a host calculator. Per particle: the pool (every distance at the origin
+    ! selected in turn, the quantile summed in full), the screen (each pooled pair's map alone, the running cutoff
+    ! handed to the calculator), the references refined (the projs_ns smallest losses), and the row's update replayed
+    ! on searches of the replay's own from the same cells: the row is the replay's bit for bit, it changes exactly
+    ! where the rule replaces an entry, and every refined entry is the replay's
+    subroutine test_map_path( dev, seed, layout )
+        integer, intent(in) :: dev, seed, layout
+        type(polarft_host_fixture)     :: hf
+        type(polarft_calc), target     :: pdev, phost
+        type(polarft_calc), pointer    :: pf, pm
+        type(parameters)               :: params_f
+        type(eul_prob_tab)             :: tab, tab0
+        type(pftc_shsrch_grad)         :: srch(2)
+        type(prob_screen)              :: scr
+        type(prob_dense_entry)         :: row(PH_NREFS), row0(PH_NREFS), rowe(PH_NREFS)
+        type(prob_refined_entry)       :: refd(MP_PROJS_NS), expd(MP_PROJS_NS)
+        type(parameters)               :: params, params_h
+        character(len=:), allocatable  :: msg, label
+        real(real64)                   :: w(PH_NREFS), tot, acc, prior_w, prior_w_map, temp_i, temp_s, step(2)
+        real(real32)                   :: shsig(PH_NPTCLS), pdist(PH_NREFS), eloss(PH_NREFS), best(MP_PROJS_NS)
+        real(real32)                   :: loss1(1), sd1(1), cxy(3), dist, radius, lims(2, 2), tphys, xy(2)
+        integer                        :: order(PH_NREFS), ebest(MP_PROJS_NS), eirot(PH_NREFS), irot1(1), irho1(1)
+        integer                        :: ialpha1(1), i, k, r, m, ri, npool, nbest, im, kscreen, irot, n0, nref, nexp
+        integer                        :: nbad(6), nchanged, nrefined, nflag
+        real(real64)                   :: derr
+        real(real32),     allocatable  :: hd(:,:)
+        integer,          allocatable  :: hi(:,:), ho(:)
+        logical                        :: used(PH_NREFS), l_disk, l_ref
+        label = 'map path L'//itoa(layout)//' '//device_name(dev)//' seed '//itoa(seed)
+        write(*,'(a)') 'test_map_path '//label
+        hf     = make_polarft_host_fixture(seed)
+        params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=MP_NTHR, l_mlx=.true., shift_sigma=MP_SHIFT_SIGMA, &
+            &trs=MP_TRS)
+        params_h       = params
+        params_h%l_mlx = .false.
+        call polarft_host_calc(hf, params, pdev, msg)
+        call assert_int(0, len(msg), label//': the device calculator is made: '//msg)
+        call polarft_host_calc(hf, params_h, phost, msg, grad=.true.)
+        call assert_int(0, len(msg), label//': the host calculator of the searches is made: '//msg)
+        do i = 1, PH_NPTCLS
+            shsig(i) = MP_SHSIG(1 + mod(i, size(MP_SHSIG)))
+        end do
+        ! the layout: L0 the rows and maps on the host, L1 the rows on the device and the maps on the host, L2 both on
+        ! the device; the searches on the host in every layout
+        pf       => pdev
+        pm       => pdev
+        params_f =  params
+        if( layout < 2 ) pm => phost
+        if( layout == 0 )then
+            pf       => phost
+            params_f =  params_h
+        endif
+        ! the dense fill alone, and the fill with the map path
+        call tab0%new_pipeline(params_f, pf, [(i, i = 1, PH_NPTCLS)])
+        call tab0%set_draw_keys(seed, hf%ref_full)
+        call tab0%set_temps(hf%temps)
+        call tab0%fill_tab_range(1, PH_NPTCLS)
+        call assert_int(0, len(tab0%message()), label//': the dense fill runs: '//tab0%message())
+        call tab%new_pipeline(params_f, pf, [(i, i = 1, PH_NPTCLS)])
+        call tab%set_draw_keys(seed, hf%ref_full)
+        call tab%set_temps(hf%temps)
+        call tab%set_iteration_model(MP_PROJS_NS, 0._real32)
+        call tab%set_map_path(shsig, phost, host_maps=layout == 1)
+        call tab%fill_tab_range(1, PH_NPTCLS)
+        call assert_int(0, len(tab%message()), label//': the fill with the map path runs: '//tab%message())
+        if( len(tab%message()) > 0 .or. len(tab0%message()) > 0 ) return
+        ! the replay's maps (SIMPLE's set-up again), steps and searches
+        radius = min(3._real32 * MP_SHIFT_SIGMA, 0.5_real32 * real(2 * PH_PFTSZ, real32) - 1._real32)
+        call pm%setup_shiftmaps(real(MP_SHIFT_SIGMA, real64), real(radius, real64), real(MP_TRS, real64), prior_w, &
+            &kscreen)
+        step(1) = norm2(pm%shiftmap_shift(SHIFTMAP_SCREEN, 2, 1) - pm%shiftmap_shift(SHIFTMAP_SCREEN, 1, 1))
+        step(2) = norm2(pm%shiftmap_shift(SHIFTMAP_WINDOW, 2, 1) - pm%shiftmap_shift(SHIFTMAP_WINDOW, 1, 1))
+        lims(:, 1) = -radius
+        lims(:, 2) =  radius
+        call srch(1)%new_alternating(phost, lims, maxits=POLAR_CONT_MAXITS)
+        lims(:, 1) = -MP_TRS
+        lims(:, 2) =  MP_TRS
+        call srch(2)%new_alternating(phost, lims, maxits=POLAR_CONT_MAXITS)
+        nbad     = 0
+        derr     = 0._real64
+        nchanged = 0
+        nrefined = 0
+        nflag    = 0
+        do i = 1, PH_NPTCLS
+            call tab0%get_row(i, row0, refd, n0)
+            call tab%get_row(i, row, refd, nref)
+            call tab%batch_screen(i, scr)
+            ! the pool: every distance at the origin selected in turn, the lower reference first among equals
+            used = .false.
+            do k = 1, PH_NREFS
+                m = 0
+                do r = 1, PH_NREFS
+                    if( used(r) ) cycle
+                    if( m == 0 )then
+                        m = r
+                    else if( row0(r)%dist < row0(m)%dist )then
+                        m = r
+                    endif
+                end do
+                order(k) = m
+                used(m)  = .true.
+                pdist(k) = row0(m)%dist
+            end do
+            temp_i = real(hf%temps(i), real64)
+            do k = 1, PH_NREFS
+                w(k) = exp(-max(0._real64, temp_i) * real(pdist(k) - pdist(1), real64))
+            end do
+            tot   = sum(w)
+            npool = PH_NREFS
+            acc   = 0._real64
+            do k = 1, PH_NREFS
+                acc = acc + w(k)
+                if( acc >= 0.99_real64 * tot )then
+                    npool = k
+                    exit
+                endif
+            end do
+            npool = min(PH_NREFS, max(2 * MP_PROJS_NS, npool))
+            if( scr%npool /= npool )then
+                nbad(1) = nbad(1) + 1
+                cycle
+            endif
+            if( any(scr%pool /= order(1:npool)) ) nbad(1) = nbad(1) + 1
+            ! the screen: each pooled pair's map alone, the running cutoff of the projs_ns best losses so far
+            l_disk = shsig(i) < 0._real32 .or. 3._real32 * shsig(i) > MP_TRS
+            if( l_disk .neqv. scr%l_disk ) nbad(2) = nbad(2) + 1
+            im          = merge(SHIFTMAP_SCREEN, SHIFTMAP_WINDOW, l_disk)
+            prior_w_map = 0._real64
+            if( l_disk .and. shsig(i) < 0._real32 ) prior_w_map = prior_w
+            ! the tempered temperature over the screen's band: the physical one in single precision, times prob_beta
+            temp_s = params%prob_beta * real(real(acos(-1._real64) * pm%wsqsum_ptcl_band(i, kscreen) / &
+                &(2._real64 * real(PH_PFTSZ, real64)), real32), real64)
+            ! the rules are judged on the screen's own losses: the running cutoff keeps a width exactly where the loss
+            ! is at most the worst of the projs_ns best so far; each pair's map alone gives the same mode and shift and,
+            ! within the maps' cap on the GPU (bit for bit on the CPU device), the same loss and width
+            best   = huge(1._real32)
+            eloss  = huge(1._real32)
+            eirot  = 0
+            do k = 1, npool
+                ri = order(k)
+                l_ref = .not. scr%loss(ri) > maxval(best)
+                if( l_ref .neqv. scr%sdev(ri) >= 0._real32 ) nbad(2) = nbad(2) + 1
+                if( .not. l_ref .and. .not. bits_equal(scr%sdev(ri), -1._real32) ) nbad(2) = nbad(2) + 1
+                call pm%gen_shiftmap(im, [ri], [i])
+                call pm%shiftmap_mode(im, [temp_s], prior_w_map, irot1, irho1, ialpha1, loss1, &
+                    &temp_phys=[temp_s / params%prob_beta], sdev=sd1, width_cutoff=[maxval(best)])
+                xy = real(pm%shiftmap_shift(im, irho1(1), ialpha1(1)), real32)
+                if( irot1(1) /= scr%irot(ri) .or. .not. all(bits_equal(xy, scr%xy(:, ri))) ) nbad(2) = nbad(2) + 1
+                derr = nan_max(derr, abs(real(loss1(1), real64) - real(scr%loss(ri), real64)) / &
+                    &max(1._real64, abs(real(scr%loss(ri), real64))))
+                derr = nan_max(derr, abs(real(sd1(1), real64) - real(scr%sdev(ri), real64)) / &
+                    &max(1._real64, abs(real(scr%sdev(ri), real64))))
+                if( (layout < 2 .or. dev /= MLX_DEVICES%gpu) .and. .not. (bits_equal(loss1(1), scr%loss(ri)) .and. bits_equal(sd1(1), &
+                    &scr%sdev(ri))) ) nbad(2) = nbad(2) + 1
+                if( scr%loss(ri) < maxval(best) ) best(maxloc(best, dim=1)) = scr%loss(ri)
+                eloss(ri) = scr%loss(ri)
+                eirot(ri) = scr%irot(ri)
+            end do
+            ! the references refined: the projs_ns smallest losses selected in turn
+            nbest = min(MP_PROJS_NS, npool)
+            used  = .false.
+            do k = 1, nbest
+                m = 0
+                do r = 1, PH_NREFS
+                    if( used(r) ) cycle
+                    if( m == 0 )then
+                        m = r
+                    else if( eloss(r) < eloss(m) )then
+                        m = r
+                    endif
+                end do
+                ebest(k) = m
+                used(m)  = .true.
+            end do
+            if( scr%nbest /= nbest )then
+                nbad(3) = nbad(3) + 1
+            else if( any(scr%best /= ebest(1:nbest)) )then
+                nbad(3) = nbad(3) + 1
+            endif
+            ! the row's update replayed: the searches from the cells, an entry replaced when the refinement beat the
+            ! stored shift or its distance beats the entry
+            rowe  = row0
+            nexp  = 0
+            tphys = real(real(hf%temps(i), real64) / params%prob_beta, real32)
+            do k = 1, nbest
+                ri = ebest(k)
+                if( eloss(ri) >= huge(1._real32) / 2._real32 ) cycle
+                m    = merge(1, 2, l_disk)
+                irot = eirot(ri)
+                call srch(m)%set_indices(ri, i)
+                if( l_disk )then
+                    call srch(m)%minimize_in_cell(irot, scr%xy(:, ri), real(step(1), real32), cxy, l_ref, &
+                        &disk_radius=radius)
+                else
+                    call srch(m)%minimize_in_cell(irot, scr%xy(:, ri), real(step(2), real32), cxy, l_ref)
+                endif
+                if( l_ref ) nflag = nflag + 1
+                dist = huge(1._real32)
+                if( .not. cxy(1) < 1.e-10_real32 ) dist = -log(cxy(1))
+                if( .not. l_ref .and. .not. dist < rowe(ri)%dist ) cycle
+                rowe(ri)   = prob_dense_entry(dist, irot)
+                nexp       = nexp + 1
+                ! the pose's loss: the map's prior on the increment at the physical temperature, when it is positive
+                expd(nexp) = prob_refined_entry(i, ri, cxy(2), cxy(3), dist, scr%sdev(ri))
+                if( tphys > 0._real32 ) expd(nexp)%loss = dist + real(prior_w * sum(real(cxy(2:3), real64)**2) / &
+                    &real(tphys, real64), real32)
+            end do
+            if( .not. (all(bits_equal(row%dist, rowe%dist)) .and. all(row%inpl == rowe%inpl)) ) nbad(4) = nbad(4) + 1
+            ! the row changes exactly where the rule replaced an entry
+            do r = 1, PH_NREFS
+                if( bits_equal(row(r)%dist, row0(r)%dist) .and. row(r)%inpl == row0(r)%inpl ) cycle
+                nchanged = nchanged + 1
+                if( .not. any(expd(1:nexp)%ri == r) ) nbad(5) = nbad(5) + 1
+            end do
+            if( nref /= nexp )then
+                nbad(6) = nbad(6) + 1
+            else
+                do k = 1, nref
+                    if( .not. (refd(k)%i == expd(k)%i .and. refd(k)%ri == expd(k)%ri .and. bits_equal(refd(k)%x, &
+                        &expd(k)%x) .and. bits_equal(refd(k)%y, expd(k)%y) .and. bits_equal(refd(k)%loss, expd(k)%loss) &
+                        &.and. bits_equal(refd(k)%sdev, expd(k)%sdev)) )then
+                        nbad(6) = nbad(6) + 1
+                    endif
+                end do
+            endif
+            nrefined = nrefined + nexp
+        end do
+        write(*,'(a,i0,a,i0,a,i0,a,es10.3)') '    '//label//': ', nrefined, ' entries refined (', nflag, &
+            &' searches beat the stored shift), ', nchanged, ' row entries changed; a pair''s map alone against '// &
+            &'the pool''s: largest relative difference ', derr
+        call assert_true(derr <= POLAR_MAP_CAP_L2, label//': each pooled pair''s map alone gives the screen''s loss '// &
+            &'and width within the maps'' cap')
+        call assert_int(0, nbad(1), label//': every pool is the brute force''s: the leading quantile of the origin''s '// &
+            &'posterior, twice projs_ns at least, in the order of the origin''s distances')
+        call assert_int(0, nbad(2), label//': every screen is the brute force''s: the disk or the window, each pooled '// &
+            &'pair''s mode and shift as its map alone gives them, its width where the running cutoff keeps it and none '// &
+            &'elsewhere')
+        call assert_int(0, nbad(3), label//': the references refined are the projs_ns smallest screen losses')
+        call assert_int(0, nbad(4), label//': every row is the replay''s rule applied to the dense row, bit for bit')
+        call assert_int(0, nbad(5), label//': a row changes exactly where the rule replaces an entry')
+        call assert_int(0, nbad(6), label//': every refined entry is the replay''s: reference, shift, the pose''s '// &
+            &'loss and the screen''s width')
+        ! deferred, the screens and the refinements called apart (the workflow's stages) give the fill's bits
+        call tab0%kill()
+        call tab0%new_pipeline(params_f, pf, [(i, i = 1, PH_NPTCLS)])
+        call tab0%set_draw_keys(seed, hf%ref_full)
+        call tab0%set_temps(hf%temps)
+        call tab0%set_iteration_model(MP_PROJS_NS, 0._real32)
+        call tab0%set_map_path(shsig, phost, host_maps=layout == 1, deferred=.true.)
+        call tab0%fill_tab_range(1, PH_NPTCLS)
+        call tab0%screen_batch()
+        call tab0%refine_batch()
+        call assert_int(0, len(tab0%message()), label//': the deferred map path runs: '//tab0%message())
+        nbad = 0
+        do i = 1, PH_NPTCLS
+            call tab%get_row(i, row, refd, nref)
+            call tab0%get_row(i, rowe, expd, nexp)
+            if( .not. (all(bits_equal(row%dist, rowe%dist)) .and. all(row%inpl == rowe%inpl) .and. nref == nexp) ) &
+                &nbad(1) = nbad(1) + 1
+        end do
+        call assert_int(0, nbad(1), label//': the map path deferred to the workflow''s stages gives the fill''s rows '// &
+            &'bit for bit')
+        ! rows handed over (batch_entries) before the refinement: the refinement and a screen are refused, not run on
+        ! rows the driver no longer holds, and kill closes the path
+        call tab0%fill_tab_range(1, PH_NPTCLS)
+        call tab0%screen_batch()
+        call tab0%batch_entries(hd, hi, ho)
+        call tab0%refine_batch()
+        call assert_true(index(tab0%message(), 'handed over') > 0, label//': the refinement is refused after the rows '// &
+            &'were handed over: '//tab0%message())
+        call tab0%screen_batch()
+        call assert_true(index(tab0%message(), 'handed over') > 0, label//': a screen is refused after the rows were '// &
+            &'handed over: '//tab0%message())
+        ! the refusals: a device calculator for the searches; the map path without an iteration model
+        call tab0%set_map_path(shsig, pdev)
+        call assert_true(index(tab0%message(), 'host calculator') > 0, label//': the searches are refused a device '// &
+            &'calculator: '//tab0%message())
+        call tab0%kill()
+        call tab0%new_pipeline(params, pdev, [(i, i = 1, PH_NPTCLS)])
+        call tab0%set_draw_keys(seed, hf%ref_full)
+        call tab0%set_temps(hf%temps)
+        call tab0%set_map_path(shsig, phost)
+        call tab0%fill_tab_range(1, PH_NPTCLS)
+        call assert_true(index(tab0%message(), 'no iteration model') > 0, label//': the map path is refused without '// &
+            &'an iteration model: '//tab0%message())
+        ! a host calculator of the searches without its continuous evaluators, or sized for a smaller team: refused
+        ! before any search, where the scans would score NaN
+        call phost%kill()
+        call polarft_host_calc(hf, params_h, phost, msg)
+        call map_path_refusal(phost, 'continuous evaluators', 'without its continuous evaluators')
+        call phost%kill()
+        params_h%nthr = 1
+        call polarft_host_calc(hf, params_h, phost, msg, grad=.true.)
+        call map_path_refusal(phost, 'smaller team', 'sized for a smaller team than the fill''s')
+        call srch(1)%kill()
+        call srch(2)%kill()
+        call tab%kill()
+        call tab0%kill()
+        call pdev%kill()
+        call phost%kill()
+
+      contains
+
+        ! a fill with the map path on the host calculator pc is refused, its message holding key
+        subroutine map_path_refusal( pc, key, what )
+            type(polarft_calc), target, intent(inout) :: pc
+            character(len=*),           intent(in)    :: key, what
+            call tab0%new_pipeline(params, pdev, [(i, i = 1, PH_NPTCLS)])
+            call tab0%set_draw_keys(seed, hf%ref_full)
+            call tab0%set_temps(hf%temps)
+            call tab0%set_iteration_model(MP_PROJS_NS, 0._real32)
+            call tab0%set_map_path(shsig, pc)
+            call tab0%fill_tab_range(1, PH_NPTCLS)
+            call assert_true(index(tab0%message(), key) > 0, label//': the map path is refused a host calculator '// &
+                &what//': '//tab0%message())
+            call tab0%kill()
+        end subroutine map_path_refusal
+
+    end subroutine test_map_path
+
+    ! an integer as text
+    function itoa( n ) result(s)
+        integer, intent(in) :: n
+        character(len=:), allocatable :: s
+        character(len=16)             :: b
+        write(b, '(i0)') n
+        s = trim(b)
+    end function itoa
 
     ! ---- the fixture -------------------------------------------------------------------------------------
 

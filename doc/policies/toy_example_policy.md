@@ -56,6 +56,14 @@ added, and changed members or procedures under **Differences from SIMPLE**.
 Explain the reason for each difference, including changes to arithmetic and
 arguments.
 
+A toy may carry an alternative to a mirrored routine as a candidate for SIMPLE.
+It lives where SIMPLE would hold it, its procedures are additions in the mirror
+ledger, and it is judged beside the mirrored routine on the same inputs against
+an independent oracle. The bars come from the mirrored routine's own spread over
+seeds and are frozen before the alternative is built; a deliberately wrong form
+must fail them. An alternative that fails is removed, and so is a device form
+below 1.30 times its host form in the workflow.
+
 ## 4. The mirror ledger and its check
 
 Record each public type, type-bound procedure, and public module procedure in
@@ -102,7 +110,11 @@ spec type when they need more than five arguments. Toy tests stay in the
 Use a driver named after the strategy it models. Examples include
 `eul_prob_tab%fill_tab_range` for the dense table, the `eul_prob_tab_neigh`
 extension for neighborhood matching, `cartft_pose_opt` for Cartesian refinement,
-and `pftc_shsrch_grad` for continuous polar searches. Keep a parent's components
+and `pftc_shsrch_grad` for continuous polar searches. `eul_prob_tab` also
+carries SIMPLE's map path (the screen's pool, the searches in their cells, the
+refined entries) with `pftc_shsrch_grad`'s alternating search and
+`minimize_in_cell`; its deferred stages (`screen_batch`, `refine_batch`) are
+additions. Keep a parent's components
 accessible where an extension in another module needs them. Other callers use
 the bindings. Record batch methods and drivers without a SIMPLE counterpart as
 additions.
@@ -159,7 +171,9 @@ Each class needs a working host route. Write it in plain Fortran with OpenMP,
 following SIMPLE's single-precision work and double-precision finishing steps
 where applicable. Use single-precision FFTW for transforms that need it, and
 report the missing dependency before using a fixture that requires it.
-Reject device-only settings on the host route.
+Reject device-only settings on the host route. Refuse a host-only method on the
+device route with a message that names the host route: the device makes no scan
+at a shift, so the alternating search and the search in a cell refuse there.
 
 The host route is the CPU case of the [workflow comparison](../algorithms/13_cpu_and_gpu.md).
 Its times describe the toy. Record any arithmetic difference that could matter
@@ -173,7 +187,9 @@ PCG reconstruction's batch walk gives the bytes of a serial reference written
 after SIMPLE's own at every supported team size and range layout, and the
 density's shell sums are added in one order whatever the team.
 A pose or continuous solve must preserve its result across the batch and team
-settings covered by its repeatability tests. Consult the algorithms pages
+settings covered by its repeatability tests. The host shift maps give the bits of
+a team of one from a team of four, and the driver's deferred screen and
+refinement give the inline path's bits. Consult the algorithms pages
 and each toy's tester for its fixtures and bounds.
 
 ### Building without MLX

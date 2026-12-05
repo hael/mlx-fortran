@@ -4,24 +4,27 @@
 ! the PCG toy's host accumulation on both routes, its packed accumulators handed to the device's PCG on the GPU's.
 ! The particles are a fixture's, each one image's two forms (Cartesian, polar); every stage takes what the one before
 ! handed over (hybrid_poses) and records its route. A refusal of a calculator stops the iteration with its message.
+! Under a map path the matching runs SIMPLE's screen and refinement after the rows, its searches on a host calculator.
 module mlxf_toy_hybrid_cycle
 use, intrinsic :: iso_fortran_env, only: real32, real64
-!$ use omp_lib,               only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs,           only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, PROJ_FORMS, &
-                                    PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, WORKFLOW_MATCH_BT, &
-                                    WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                    CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
-                                    CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
-                                    parameters, fplane_type, ori, cartft_pose_batch, hybrid_fixture, hybrid_cycle_spec, &
-                                    hybrid_poses
-use mlxf_test_fftw,           only: fftw_available
-use mlxf_toy_polarft_calc,    only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,       only: projector
-use mlxf_toy_eul_prob_tab,    only: eul_prob_tab
-use mlxf_toy_cartft_calc,     only: cartft_calc
-use mlxf_toy_cartft_pose_opt, only: cartft_pose_opt
-use mlxf_toy_reconstructor,   only: reconstructor
-use mlxf_toy_pcg_solver,      only: pcg_solver_outcome
+!$ use omp_lib,                  only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,              only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, PROJ_FORMS, &
+                                       PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, WORKFLOW_MATCH_BT, &
+                                       WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
+                                       CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
+                                       CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
+                                       WORKFLOW_MATCH_PROJS_NS, WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, &
+                                       WORKFLOW_MATCH_SMPD, WORKFLOW_MATCH_SHSIG, parameters, fplane_type, ori, &
+                                       cartft_pose_batch, hybrid_fixture, hybrid_cycle_spec, hybrid_poses
+use mlxf_test_fftw,              only: fftw_available
+use mlxf_toy_polarft_calc,       only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,          only: projector
+use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature
+use mlxf_toy_cartft_calc,        only: cartft_calc
+use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
+use mlxf_toy_reconstructor,      only: reconstructor
+use mlxf_toy_pcg_solver,         only: pcg_solver_outcome
 implicit none
 
 public :: hybrid_cycle, pack_raw_accum
@@ -35,13 +38,15 @@ integer,          parameter :: NSTAGE = 5
 character(len=*), parameter :: STAGE_NAMES(NSTAGE) = [character(len=18) :: 'prepare_references', 'match', 'pose', &
     &'insert', 'pcg']
 
-! the chain: its setting, the fixture it reads (its particles are never copied), the calculators, the current half
-! maps and the reference generation they made, the poses handed over, and per stage the route it took
+! the chain: its setting, the fixture it reads (its particles are never copied), the calculators (psrch: the map
+! path's host calculator of the searches, the polar one itself on the host route), the current half maps and the
+! reference generation they made, the poses handed over, and per stage the route it took
 type :: hybrid_cycle
     type(hybrid_cycle_spec)           :: spec
     type(hybrid_fixture), pointer     :: fx => null()
     type(parameters)                  :: params
     type(polarft_calc),   pointer     :: pftc => null()
+    type(polarft_calc),   pointer     :: psrch => null()
     type(projector)                   :: vol, vol_pad
     type(eul_prob_tab)                :: tab
     type(cartft_calc),    allocatable :: cftc
@@ -97,6 +102,11 @@ contains
         self%params = parameters(pftsz=fx%spec%pftsz, box=n, nthr=spec%nthr, nspace=fx%spec%nrefs, nstates=1, &
             &box_crop=n, l_mlx=spec%l_gpu, l_fft=(.not. spec%l_gpu) .or. fftw_available(), &
             &l_fftw_measure=spec%l_measure)
+        if( spec%refine /= 'none' )then
+            self%params%trs         = WORKFLOW_MATCH_TRS
+            self%params%shift_sigma = WORKFLOW_MATCH_SHIFT_SIGMA
+            self%params%smpd        = WORKFLOW_MATCH_SMPD
+        endif
         ! the polar calculator: both halves' references, every particle's slot, the shells' weights k / sigma2
         allocate(self%pftc)
         call self%pftc%new(self%params, fx%spec%nrefs, [fx%id(1), fx%id(size(fx%id))], fx%spec%kfromto)
@@ -110,6 +120,8 @@ contains
         end do
         call self%pftc%set_sigma2_weights(wk)
         if( note(self, 'new: set_sigma2_weights', self%pftc%message()) ) return
+        if( spec%refine /= 'none' ) call new_search_calc(self, wk)
+        if( len(self%msg) > 0 ) return
         if( spec%l_gpu )then
             call self%pftc%set_ref_route(POLARFT_REF_ROUTES%device)
             if( note(self, 'new: set_ref_route', self%pftc%message()) ) return
@@ -168,10 +180,41 @@ contains
         self%exists = .true.
     end subroutine new
 
+    ! the map path's host calculator of the searches, its continuous evaluators made before any reference: on the
+    ! host route the polar calculator itself, on the GPU's a host calculator of the same weights
+    subroutine new_search_calc( self, wk )
+        class(hybrid_cycle), intent(inout) :: self
+        real(real64),        intent(in)    :: wk(:,:)
+        type(parameters) :: ph
+        if( .not. self%spec%l_gpu )then
+            self%psrch => self%pftc
+        else
+            ph       = self%params
+            ph%l_mlx = .false.
+            ph%l_fft = .true.
+            allocate(self%psrch)
+            call self%psrch%new(ph, self%fx%spec%nrefs, [self%fx%id(1), self%fx%id(size(self%fx%id))], &
+                &self%fx%spec%kfromto)
+            if( note(self, 'new: polarft_calc%new (searches)', self%psrch%message()) ) return
+            call self%psrch%set_sigma2_weights(wk)
+            if( note(self, 'new: set_sigma2_weights (searches)', self%psrch%message()) ) return
+        endif
+        call self%psrch%new_grad_work()
+        if( note(self, 'new: new_grad_work', self%psrch%message()) ) return
+    end subroutine new_search_calc
+
     ! the calculators released, the fixture let go; idempotent
     subroutine kill( self )
         class(hybrid_cycle), intent(inout) :: self
         integer :: h
+        if( associated(self%psrch) )then
+            call self%tab%kill()
+            if( .not. associated(self%psrch, self%pftc) )then
+                call self%psrch%kill()
+                deallocate(self%psrch)
+            endif
+            nullify(self%psrch)
+        endif
         if( associated(self%pftc) )then
             call self%tab%kill()
             call self%pftc%kill()
@@ -258,6 +301,9 @@ contains
             call self%vol%kill()
             call self%vol_pad%kill()
         end do
+        ! the map path's host calculator takes the projected sections before the memos replace them
+        if( associated(self%psrch) .and. self%spec%l_gpu ) call copy_refs(self)
+        if( stopped(self) ) return
         call self%pftc%memoize_refs()
         if( note(self, 'prepare_references: memoize_refs', self%pftc%message()) ) return
         self%ref_gen = self%map_gen
@@ -268,6 +314,24 @@ contains
             self%routes(1) = 'host: FFTW''s padded transform, the host gather and memos'
         endif
     end subroutine prep_refs
+
+    ! the device's projected sections of both halves set on the map path's host calculator, then its memos
+    subroutine copy_refs( self )
+        class(hybrid_cycle), intent(inout) :: self
+        complex(real32), allocatable :: pft(:,:)
+        integer                      :: h, r
+        allocate(pft(self%fx%spec%pftsz, self%fx%spec%kfromto(1):self%fx%spec%kfromto(2)))
+        do h = 1, 2
+            do r = 1, self%fx%spec%nrefs
+                call self%pftc%get_ref_pft(r, h == 1, pft)
+                if( note(self, 'prepare_references: get_ref_pft', self%pftc%message()) ) return
+                call self%psrch%set_ref_pft(r, cmplx(pft, kind=real64), h == 1)
+                if( note(self, 'prepare_references: set_ref_pft (searches)', self%psrch%message()) ) return
+            end do
+        end do
+        call self%psrch%memoize_refs()
+        if( note(self, 'prepare_references: memoize_refs (searches)', self%psrch%message()) ) return
+    end subroutine copy_refs
 
     ! the particles set and memoized (their polar sections unshifted: matching searches no shift), the dense table
     ! filled with its draws, and each particle's best pair taken (its smallest drawn distance, the first reference
@@ -284,14 +348,10 @@ contains
                 &itoa(self%ref_gen)//', maps '//itoa(self%map_gen)//')'
             return
         endif
-        do i = 1, size(self%fx%id)
-            call self%pftc%set_eo(self%fx%id(i), self%fx%half(i) == 1)
-            call self%pftc%set_ptcl_ctfmat(self%fx%id(i), self%fx%pctf(:, :, i))
-            call self%pftc%set_ptcl_pft(self%fx%id(i), self%fx%pft(:, :, i))
-            if( note(self, 'match: set_ptcl_pft', self%pftc%message()) ) return
-        end do
-        call self%pftc%memoize_ptcls()
-        if( note(self, 'match: memoize_ptcls', self%pftc%message()) ) return
+        call set_particles(self, self%pftc)
+        if( stopped(self) ) return
+        if( associated(self%psrch) .and. self%spec%l_gpu ) call set_particles(self, self%psrch)
+        if( stopped(self) ) return
         ! the table of these references: every particle, its draws keyed by the fixture's seed and the references'
         ! indices
         call self%tab%new_pipeline(self%params, self%pftc, self%fx%id)
@@ -299,10 +359,24 @@ contains
         call self%tab%set_draw_keys(HYBRID_SEED, [(r, r = 1, self%fx%spec%nrefs)])
         if( note(self, 'match: set_draw_keys', self%tab%message()) ) return
         allocate(temps(size(self%fx%id)), source=1._real32)
+        ! under the map path SIMPLE's posterior temperatures of the particles' weighted power, and its model
+        if( associated(self%psrch) )then
+            do i = 1, size(self%fx%id)
+                temps(i) = real(self%params%prob_beta * real(posterior_temperature(self%psrch%wsqsum_ptcl_band( &
+                    &self%fx%id(i), self%fx%spec%kfromto(2)), self%fx%spec%pftsz), real64), real32)
+            end do
+        endif
         call self%tab%set_temps(temps)
         if( note(self, 'match: set_temps', self%tab%message()) ) return
         call self%tab%set_fill_options(self%spec%match_nb, 1, .false., .false.)
         if( note(self, 'match: set_fill_options', self%tab%message()) ) return
+        if( associated(self%psrch) )then
+            call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
+            if( note(self, 'match: set_iteration_model', self%tab%message()) ) return
+            call self%tab%set_map_path(spread(WORKFLOW_MATCH_SHSIG, 1, size(self%fx%id)), self%psrch, &
+                &host_maps=self%spec%refine == 'map')
+            if( note(self, 'match: set_map_path', self%tab%message()) ) return
+        endif
         call self%tab%fill_tab_range(1, size(self%fx%id))
         if( note(self, 'match: fill_tab_range', self%tab%message()) ) return
         call self%tab%batch_entries(dists, irots, order)
@@ -324,6 +398,9 @@ contains
         else
             self%routes(2) = 'host: the block kernel and FFTW''s inverse transform'
         endif
+        if( associated(self%psrch) ) self%routes(2) = trim(self%routes(2))//'; map path '// &
+            &trim(self%spec%refine)
+
     end subroutine match
 
     ! the poses refined from the starts, in batches of the team's slots: the references of both halves set from the
@@ -595,6 +672,21 @@ contains
         endif
         stopped = len(self%msg) > 0
     end function stopped
+
+    ! the fixture's particles set on a polar calculator (each CTF before its section), then memoized
+    subroutine set_particles( self, calc )
+        class(hybrid_cycle), intent(inout) :: self
+        type(polarft_calc),  intent(inout) :: calc
+        integer :: i
+        do i = 1, size(self%fx%id)
+            call calc%set_eo(self%fx%id(i), self%fx%half(i) == 1)
+            call calc%set_ptcl_ctfmat(self%fx%id(i), self%fx%pctf(:, :, i))
+            call calc%set_ptcl_pft(self%fx%id(i), self%fx%pft(:, :, i))
+            if( note(self, 'match: set_ptcl_pft', calc%message()) ) return
+        end do
+        call calc%memoize_ptcls()
+        if( note(self, 'match: memoize_ptcls', calc%message()) ) return
+    end subroutine set_particles
 
     ! keeps the first refusal of a stage; true when there is one
     logical function note( self, what, m )

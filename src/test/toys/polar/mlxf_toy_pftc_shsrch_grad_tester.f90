@@ -5,10 +5,11 @@
 ! its minimum),
 ! returns the seed in each of the transaction's branches bit for bit, and
 ! gives every solve the same bits alone, in a batch of 64 and under teams of one and four. The named-only sub-suite
-! holds the middle fixture's sections, terms and recovery to their frozen measures. Host only.
+! holds the middle fixture's sections, terms and recovery to their frozen measures; the judged one measures the
+! control's four quantities against the oracle of each search's cell on the judged set. Host only.
 module mlxf_toy_pftc_shsrch_grad_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
 !$ use omp_lib,                 only: omp_get_max_threads, omp_set_num_threads
 use mlxf,                       only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
 use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_MAXITS, &
@@ -19,13 +20,18 @@ use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_C
                                       POLAR_CONT_DEV_N64_TERM_ERR, POLAR_CONT_DEV_FACTOR, POLAR_ROW_FACTOR, &
                                       ELEM_SEED_CALIBRATION, polar_cont_fixture, oracle_polar_cont_spec, &
                                       oracle_polar_cont_outcome, polar_cont_solve_batch, polar_cont_round, &
-                                      polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS
+                                      polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, SHSRCH_MAX_EVALS, &
+                                      JUDGED_NSEEDS, JUDGED_NSEARCH, JUDGED_DENSE, JUDGED_NEIGH, JUDGED_LOGP_TOL, &
+                                      JUDGED_BARS, JUDGED_NFORMS, CELL_FORMS, CELL_FORM_NAMES, judged_search, &
+                                      judged_measures, judged_profile, cell_inputs, cell_outputs
 use mlxf_toy_lm_solver,         only: lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_cartft_calc,       only: cartft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
 use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad, bounded_problem, bounded_lm_options
 use mlxf_oracle_polar_cont,     only: oracle_polar_cont
+use mlxf_oracle_polar_objfun,   only: oracle_polar_pair
+use mlxf_polar_judged_fixture,  only: judged_set, judged_measure
 use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_oracle_particle, &
                                       polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_measure_sections, &
                                       polar_cont_measure_terms, polar_cont_compare_terms, polar_cont_round_terms
@@ -36,7 +42,8 @@ use mlxf_test_fftw,             only: fftw_available
 implicit none
 private
 public :: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, run_all_pftc_shsrch_grad_device_tests, &
-       run_all_pftc_shsrch_grad_n64_device_tests, run_all_pftc_shsrch_grad_fused_tests
+       run_all_pftc_shsrch_grad_n64_device_tests, run_all_pftc_shsrch_grad_fused_tests, &
+       run_all_pftc_shsrch_grad_judged_tests
 
 ! the displacement of a start from the planted pose (shift x, shift y, rotation index, tilt x, tilt y), and the lower
 ! shift bound's distance above the planted shift in the start on a bound
@@ -60,6 +67,14 @@ real(real32),     parameter :: HEAVY_SIGMA2   = 1.e-8_real32
 real(real64),     parameter :: BOUND_INSIDE   = 0.3_real64
 real(real32),     parameter :: SMALL_DISK     = 0.25_real32
 integer,          parameter :: FAR_CELLS      = 3
+! the cell's refinement: a cell's offset from the planted shift (near enough that the cell's scan takes the planted
+! rotation on the small fixture) and the map's step; the cell of a particle planted at the origin and its step (the
+! box about it excludes the origin); the disk's radius as a share of the planted shift's length
+real(real64),     parameter :: CELL_OFFSET(2) = [0.15_real64, -0.1_real64]
+real(real32),     parameter :: CELL_STEP      = 0.5_real32
+real(real32),     parameter :: ORIGIN_CELL(2) = [0.6_real32, 0.5_real32]
+real(real32),     parameter :: ORIGIN_STEP    = 0.4_real32
+real(real64),     parameter :: DISK_SHARE     = 0.5_real64
 
 contains
 
@@ -81,10 +96,130 @@ contains
             call test_recovery(POLAR_CONT_SOLVES%view, seeds(is), .false.)
         end do
         call test_transaction
+        do is = 1, size(seeds)
+            call test_cell(seeds(is))
+            call test_cell_forms(seeds(is))
+        end do
         call test_repeatability(POLAR_CONT_SOLVES%shift)
         call test_repeatability(POLAR_CONT_SOLVES%joint)
         call test_repeatability(POLAR_CONT_SOLVES%view)
     end subroutine run_all_pftc_shsrch_grad_tests
+
+    ! the judged set (named only: an oracle of the cell a search, 24,000 searches): on each seed, with the fixture's
+    ! noise and without, every search's forms (the control, the origin from the row) and oracle
+    ! printed; held per search and form: the oracle no worse than the form (its box holds the form's), the form's
+    ! score its loss in double precision at its pose; on the noisy set every form within the frozen bars of decision
+    ! 19 (JUDGED_BARS). The control's bars printed again from the noisy seeds
+    subroutine run_all_pftc_shsrch_grad_judged_tests
+        type(judged_search), allocatable :: s(:)
+        type(judged_measures)            :: m(JUDGED_NSEEDS, 2, 2, JUDGED_NFORMS)
+        type(judged_profile)             :: prof
+        character(len=:),    allocatable :: msg
+        character(len=*),    parameter   :: NOISE(2) = [character(len=10) :: 'noisy', 'noise-free']
+        character(len=*),    parameter   :: CASES(2) = [character(len=5) :: 'dense', 'neigh']
+        real(real64)                     :: excess, sc_err
+        integer                          :: seed, inz, ic, k, nbad, f
+        write(*,'(a)') '**** running all pftc_shsrch_grad_judged tests ****'
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the judged set needs FFTW'
+            return
+        endif
+        do seed = 1, JUDGED_NSEEDS
+            do inz = 1, 2
+                call judged_set(seed, inz == 1, s, prof, msg)
+                call assert_int(0, len(msg), 'the judged set of seed '//itoa(seed)//' ('//trim(NOISE(inz))//') is made: '// &
+                    &msg)
+                if( len(msg) > 0 ) return
+                excess = 0._real64
+                sc_err = 0._real64
+                nbad   = 0
+                do k = 1, size(s)
+                    if( .not. s(k)%valid )then
+                        nbad = nbad + 1
+                        cycle
+                    endif
+                    do f = 1, JUDGED_NFORMS
+                        excess = nan_max(excess, (s(k)%d_o - s(k)%d_s(f)) / max(1._real64, abs(s(k)%d_s(f))))
+                        sc_err = nan_max(sc_err, abs(exp(-max(0._real64, s(k)%d_s(f))) - real(s(k)%score_s(f), real64)))
+                        write(*,'(a,i0,1x,a,1x,a,1x,a,1x,i0,1x,i0,1x,i0,3(1x,i0),3(1x,es23.16),4(1x,es12.5),4(1x,l1))') &
+                            &'    judged ', seed, trim(NOISE(inz)), trim(CASES(s(k)%icase)), trim(CELL_FORM_NAMES(f)), k, &
+                            &s(k)%pid, s(k)%iref, s(k)%irot_cell, s(k)%irot_s(f), s(k)%irot_o, s(k)%d_s(f), s(k)%d_o, &
+                            &s(k)%d_origin, s(k)%temp, s(k)%temp * (s(k)%d_s(f) - s(k)%d_o), &
+                            &norm2(s(k)%u_s(:, f) - s(k)%u_o), real(s(k)%stored, real64), s(k)%l_s(f), s(k)%l_o, &
+                            &s(k)%upd_s(f), s(k)%upd_o
+                    end do
+                end do
+                call assert_int(0, nbad, 'every search of seed '//itoa(seed)//' ('//trim(NOISE(inz))//') and its '// &
+                    &'oracle answered')
+                call assert_true(excess <= 1.e-6_real64, 'the oracle of the cell is no worse than every form (its '// &
+                    &'largest excess '//es(excess)//')')
+                call assert_true(sc_err <= 1.e-5_real64, 'every form''s score is its loss at its pose (largest '// &
+                    &'difference '//es(sc_err)//')')
+                do f = 1, JUDGED_NFORMS
+                    write(*,'(a,i0,a,es12.5,a,i0,a,i0,a)') '    seed ', seed, ' '//trim(NOISE(inz))//' '// &
+                        &trim(CELL_FORM_NAMES(f))//': thread-seconds ', prof%secs(f), ', scans ', prof%scans(1, f), ' (', &
+                        &prof%scans(2, f), ' in the solver)'
+                end do
+                do ic = 1, 2
+                    do f = 1, JUDGED_NFORMS
+                        m(seed, inz, ic, f) = judged_measure(s, merge(JUDGED_DENSE, JUDGED_NEIGH, ic == 1), f)
+                        associate( q => m(seed, inz, ic, f) )
+                            write(*,'(a,i0,a,i0,a,i0,a,f8.5,a,es12.5,a,es12.5,a,es12.5,a,i0,a,f8.5,a,i0,a,f8.5,a)') &
+                                &'    measures seed ', seed, ' '//trim(NOISE(inz))//' '//trim(CASES(ic))//' '// &
+                                &trim(CELL_FORM_NAMES(f))//': n ', q%n, ', S1 ', q%s1, ' (', real(q%s1, real64) / &
+                                &real(max(1, q%n), real64), '), S2 ', q%s2, ' px (next ', q%s2_next, '), S1 largest ', &
+                                &q%s1_max, ', S3 ', q%s3, ' (', real(q%s3, real64) / real(max(1, q%n), real64), '), S4 ', &
+                                &q%s4, ' (', real(q%s4, real64) / real(max(1, q%n), real64), ')'
+                            if( inz == 1 ) call assert_true(within_bars(q, JUDGED_BARS(:, ic)), 'the form '// &
+                                &trim(CELL_FORM_NAMES(f))//' on seed '//itoa(seed)//' '//trim(CASES(ic))//' meets the '// &
+                                &'frozen bars')
+                        end associate
+                    end do
+                end do
+            end do
+        end do
+        do ic = 1, 2
+            call print_bars(m(:, 1, ic, CELL_FORMS%control), trim(CASES(ic)))
+        end do
+    end subroutine run_all_pftc_shsrch_grad_judged_tests
+
+    ! whether a set's four quantities meet a case's bars (S1, S2, S3, S4)
+    pure logical function within_bars( q, bars )
+        type(judged_measures), intent(in) :: q
+        real(real64),          intent(in) :: bars(4)
+        real(real64) :: n
+        n           = real(max(1, q%n), real64)
+        within_bars = real(q%s1, real64) / n <= bars(1) .and. q%s2 <= bars(2) .and. real(q%s3, real64) / n <= bars(3) &
+            &.and. real(q%s4, real64) / n <= bars(4)
+    end function within_bars
+
+    ! decision 19's bars of a case from the noisy seeds' measures: each quantity's mean over the seeds plus twice its
+    ! largest difference between seeds, and never below the mean plus one search (the set's resolution: one search
+    ! of n for a share, the next search's distance for S2)
+    subroutine print_bars( m, label )
+        type(judged_measures), intent(in) :: m(:)
+        character(len=*),      intent(in) :: label
+        character(len=*), parameter :: QNAMES(3) = [character(len=2) :: 'S1', 'S3', 'S4']
+        real(real64)                :: q(size(m), 3), mean, spread, nmean, s2next
+        integer                     :: j
+        do j = 1, size(m)
+            q(j, 1) = real(m(j)%s1, real64) / real(max(1, m(j)%n), real64)
+            q(j, 2) = real(m(j)%s3, real64) / real(max(1, m(j)%n), real64)
+            q(j, 3) = real(m(j)%s4, real64) / real(max(1, m(j)%n), real64)
+        end do
+        nmean = sum(real(m%n, real64)) / real(size(m), real64)
+        do j = 1, 3
+            mean   = sum(q(:, j)) / real(size(m), real64)
+            spread = maxval(q(:, j)) - minval(q(:, j))
+            write(*,'(a,es12.5,a,es12.5,a,es12.5)') '    bar '//label//' '//QNAMES(j)//': mean ', mean, ', largest '// &
+                &'difference ', spread, ', bar ', max(mean + 2._real64 * spread, mean + 1._real64 / nmean)
+        end do
+        mean   = sum(m%s2) / real(size(m), real64)
+        spread = maxval(m%s2) - minval(m%s2)
+        s2next = sum(m%s2_next) / real(size(m), real64)
+        write(*,'(a,es12.5,a,es12.5,a,es12.5)') '    bar '//label//' S2 (px): mean ', mean, ', largest difference ', &
+            &spread, ', bar ', max(mean + 2._real64 * spread, s2next)
+    end subroutine print_bars
 
     ! the middle fixture (box 64, 72 samples a half ring, shells 2 to 25): its sections, the three solves' terms and
     ! their recovery, each held to its frozen measure; named only (a fixture's oracle transforms a 128-cube)
@@ -128,6 +263,7 @@ contains
                 call test_recovery(POLAR_CONT_SOLVES%view, seeds(is), .false., .true.)
             end do
             call test_device_transaction
+            call test_device_cell_refusal
             call test_device_repeatability(POLAR_CONT_SOLVES%shift)
             call test_device_repeatability(POLAR_CONT_SOLVES%joint)
             call test_device_repeatability(POLAR_CONT_SOLVES%view)
@@ -778,6 +914,216 @@ contains
         call prob%kill()
     end subroutine test_transaction
 
+    ! the cell's refinement (minimize_in_cell) of the alternating search on seed's small shift fixture, its particles
+    ! planted again by the objective's oracle: odd ones at their planted shift and grid rotation, even ones at the origin
+    ! and that rotation. From a cell near a planted shift it finds the shift at the planted rotation, in at most
+    ! SHSRCH_MAX_EVALS alternations, and beats the stored shift; from a cell whose box excludes the origin of a particle
+    ! planted there it does not; a result outside the disk, and a box that allows no gain, return the cell at its best
+    ! rotation (the cell's own scan); the scans' profile counts the solver's apart
+    subroutine test_cell( seed )
+        integer, intent(in) :: seed
+        type(oracle_polar_cont)          :: prob
+        type(polar_cont_fixture)         :: fx
+        type(polarft_calc),      target  :: pftc
+        type(cartft_calc),       target  :: cftc
+        type(polarft_cont_calc), target  :: cont
+        type(pftc_shsrch_grad)           :: obj
+        real(real32),        allocatable :: vals(:)
+        real(real32)                     :: lims(2, 2), cxy(3), cell(2), disk
+        real(real64)                     :: s0(2), u0(2), err, secs(3)
+        integer(int64)                   :: scans(2)
+        integer                          :: i, j, irot, irot0, irot_cell, nevals, niter, nacc, nalt
+        logical                          :: refined
+        character(len=16)                :: label
+        write(label,'(a,i0)') 'seed ', seed
+        write(*,'(a)') 'test_cell '//trim(label)
+        fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, seed)
+        call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
+        call plant_particles(fx, pftc)
+        ! the odd particle of the longest planted shift, the first even one
+        i = 1
+        do j = 3, fx%nptcls, 2
+            if( norm2(fx%planted(1:2, j)) > norm2(fx%planted(1:2, i)) ) i = j
+        end do
+        j  = 2
+        s0 = fx%planted(1:2, i)
+        call assert_true(norm2(s0) > 4._real64 * norm2(CELL_OFFSET), 'cell '//trim(label)//': the planted shift is '// &
+            &'well off the origin, beyond the cell''s offset')
+        lims(:, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(:, 2) =  real(POLAR_CONT_TRS, real32)
+        call obj%new_alternating(pftc, lims, maxits=POLAR_CONT_MAXITS)
+        call assert_true(len(obj%message()) == 0, 'cell '//trim(label)//': the alternating search is made: '// &
+            &obj%message())
+        allocate(vals(2 * fx%pftsz))
+        ! from a cell near the planted shift (its scan's best rotation the planted one, the alternation being a local
+        ! search): the planted shift and rotation, beyond the stored shift
+        irot0 = nint(fx%planted(3, i))
+        u0    = stored_shift(s0, irot0, 2 * fx%pftsz)
+        cell  = real(s0 + CELL_OFFSET, real32)
+        call pftc%gen_objfun_vals(fx%iref(i), i, cell, vals)
+        irot_cell = maxloc(vals, dim=1)
+        call assert_int(irot0, irot_cell, 'cell '//trim(label)//': the cell''s scan takes the planted rotation')
+        call obj%set_indices(fx%iref(i), i)
+        call obj%reset_profile()
+        irot = irot0
+        call obj%minimize_in_cell(irot, cell, CELL_STEP, cxy, refined)
+        call obj%get_solve_counts(nevals, niter, nacc, nalternations=nalt)
+        call obj%get_scan_profile(scans, secs)
+        err = nan_maxval(abs(real(cxy(2:3), real64) - u0))
+        write(*,'(a,es10.3,a,i0,a,i0,a,i0,a)') '    cell '//trim(label)//': shift error ', err, ', ', nalt, &
+            &' alternations, ', scans(1), ' scans (', scans(2), ' the solver''s)'
+        call assert_true(irot == irot0 .and. refined .and. err <= POLAR_CONT_REC_CEIL(1), 'cell '//trim(label)// &
+            &': from a cell near a planted shift the refinement finds it at the planted rotation and beats the '// &
+            &'stored shift')
+        call assert_true(nalt >= 1 .and. nalt <= SHSRCH_MAX_EVALS, 'cell '//trim(label)//': the alternation ends '// &
+            &'in at most max_evals rounds')
+        call assert_true(scans(2) <= scans(1) .and. scans(1) - scans(2) >= 2_int64 .and. scans(1) - scans(2) <= &
+            &int(nalt + 2, int64) .and. secs(3) >= secs(2), 'cell '//trim(label)//': the profile counts the start''s, '// &
+            &'the solves'' and the origin''s scans and the solver''s apart')
+        ! the alternating search from the stored shift over the whole box: it ends at the best rotation of the scan at its
+        ! solution, whose score it returns, in at most max_evals alternations
+        call obj%reset_profile()
+        irot = 0
+        cxy  = obj%minimize(irot, sh_rot=.false.)
+        call obj%get_solve_counts(nevals, niter, nacc, nalternations=nalt)
+        call obj%get_scan_profile(scans, secs)
+        write(*,'(a,i0,a,i0,a,i0,a,i0,a,i0,a)') '    alternating '//trim(label)//': rotation ', irot, ' (planted ', &
+            &irot0, '), ', nalt, ' alternations, ', scans(1), ' scans (', scans(2), ' the solver''s)'
+        call assert_true(irot > 0 .and. nalt >= 1 .and. nalt <= SHSRCH_MAX_EVALS, 'cell '//trim(label)//': the '// &
+            &'alternating search from the stored shift improves on it in at most max_evals alternations')
+        if( irot > 0 )then
+            call pftc%gen_objfun_vals(fx%iref(i), i, cxy(2:3), vals)
+            call assert_true(maxloc(vals, dim=1) == irot .and. bits_equal(cxy(1), vals(irot)), 'cell '//trim(label)// &
+                &': the alternating search ends at the best rotation of the scan at its solution, with its score')
+        endif
+        ! a particle planted at the origin, from a cell whose box excludes it: not refined beyond the stored shift
+        irot = nint(fx%planted(3, j))
+        call obj%set_indices(fx%iref(j), j)
+        call obj%minimize_in_cell(irot, ORIGIN_CELL, ORIGIN_STEP, cxy, refined)
+        call assert_true(irot > 0 .and. .not. refined, 'cell '//trim(label)//': for a particle planted at the '// &
+            &'origin the refinement in a cell off it does not beat the stored shift')
+        ! a disk inside the planted shift: the refinement's result is rejected and the cell stands at its best rotation;
+        ! without the disk the same refinement is kept
+        call obj%set_indices(fx%iref(i), i)
+        call pftc%gen_objfun_vals(fx%iref(i), i, cell, vals)
+        disk      = real(DISK_SHARE * norm2(s0), real32)
+        irot      = irot0
+        call obj%minimize_in_cell(irot, cell, CELL_STEP, cxy, refined)
+        call assert_true(irot == irot0 .and. nan_maxval(abs(real(cxy(2:3), real64) - u0)) <= POLAR_CONT_REC_CEIL(1), &
+            &'cell '//trim(label)//': without the disk the refinement reaches the planted shift')
+        irot = irot0
+        call obj%minimize_in_cell(irot, cell, CELL_STEP, cxy, refined, disk_radius=disk)
+        call assert_true(cell_returned(cxy, irot, cell, vals, irot_cell), 'cell '//trim(label)//': a result outside '// &
+            &'the disk is rejected: the cell stands at its best rotation with its own score')
+        ! a box of no width allows no gain: the cell at its best rotation
+        irot = irot0
+        call obj%minimize_in_cell(irot, cell, 0._real32, cxy, refined)
+        call assert_true(cell_returned(cxy, irot, cell, vals, irot_cell), 'cell '//trim(label)//': a refinement '// &
+            &'that gains nothing returns the cell at its best rotation with its own score')
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_cell
+
+    ! the forms of the cell's refinement on seed's small shift fixture, from a cell near the odd particle's planted
+    ! shift: refine_cell without a form is minimize_in_cell bit for bit; the origin read from the row (its scan's best)
+    ! gives the same answer with one scan fewer, and a row's best above every score leaves the cell unrefined
+    subroutine test_cell_forms( seed )
+        integer, intent(in) :: seed
+        type(oracle_polar_cont)          :: prob
+        type(polar_cont_fixture)         :: fx
+        type(polarft_calc),      target  :: pftc
+        type(cartft_calc),       target  :: cftc
+        type(polarft_cont_calc), target  :: cont
+        type(pftc_shsrch_grad)           :: obj
+        type(cell_inputs)                :: ci
+        type(cell_outputs)               :: co
+        real(real32),        allocatable :: vals(:)
+        real(real32)                     :: lims(2, 2), cxy(3), cell(2)
+        real(real64)                     :: s0(2), u0(2), secs(3)
+        integer(int64)                   :: scans(2), scans_f(2)
+        integer                          :: i, j, irot, irot0
+        logical                          :: refined
+        character(len=16)                :: label
+        write(label,'(a,i0)') 'seed ', seed
+        write(*,'(a)') 'test_cell_forms '//trim(label)
+        fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, seed)
+        call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
+        call plant_particles(fx, pftc)
+        i = 1
+        do j = 3, fx%nptcls, 2
+            if( norm2(fx%planted(1:2, j)) > norm2(fx%planted(1:2, i)) ) i = j
+        end do
+        s0         = fx%planted(1:2, i)
+        irot0      = nint(fx%planted(3, i))
+        u0         = stored_shift(s0, irot0, 2 * fx%pftsz)
+        cell       = real(s0 + CELL_OFFSET, real32)
+        lims(:, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(:, 2) =  real(POLAR_CONT_TRS, real32)
+        call obj%new_alternating(pftc, lims, maxits=POLAR_CONT_MAXITS)
+        allocate(vals(2 * fx%pftsz))
+        ! the control, and refine_cell without a form
+        call obj%set_indices(fx%iref(i), i)
+        call obj%reset_profile()
+        irot = irot0
+        call obj%minimize_in_cell(irot, cell, CELL_STEP, cxy, refined)
+        call obj%get_scan_profile(scans, secs)
+        ci = cell_inputs(irot=irot0, xy_cell=cell, step=CELL_STEP)
+        call obj%refine_cell(ci, co)
+        call assert_true(co%irot == irot .and. all(bits_equal(co%cxy, cxy)) .and. (co%l_cont_refined .eqv. refined), &
+            &'forms '//trim(label)//': refine_cell without a form is minimize_in_cell bit for bit')
+        ! the origin from the row: its best in place of its scan
+        call pftc%gen_objfun_vals(fx%iref(i), i, [0._real32, 0._real32], vals)
+        ci%origin_best = maxval(vals)
+        call obj%reset_profile()
+        call obj%refine_cell(ci, co)
+        call obj%get_scan_profile(scans_f, secs)
+        call assert_true(co%irot == irot .and. all(bits_equal(co%cxy, cxy)) .and. (co%l_cont_refined .eqv. refined) &
+            &.and. scans_f(1) == scans(1) - 1_int64, 'forms '//trim(label)//': the origin read from the row gives '// &
+            &'the control''s answer with one scan fewer')
+        ci%origin_best = 2._real32
+        call obj%refine_cell(ci, co)
+        call assert_true(.not. co%l_cont_refined, 'forms '//trim(label)//': a row''s best above every score leaves '// &
+            &'the cell unrefined')
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_cell_forms
+
+    ! the device backend refuses the cell's refinement, naming the host route, and returns no result
+    subroutine test_device_cell_refusal
+        type(oracle_polar_cont)          :: prob
+        type(polar_cont_fixture)         :: fx
+        type(polarft_calc),      target  :: pftc
+        type(cartft_calc),       target  :: cftc
+        type(polarft_cont_calc), target  :: cont
+        type(pftc_shsrch_grad)           :: obj
+        real(real32)                     :: lims(2, 2), cxy(3)
+        integer                          :: irot
+        logical                          :: refined
+        write(*,'(a)') 'test_device_cell_refusal'
+        fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, ELEM_SEED_CALIBRATION)
+        call polar_cont_device_calcs(fx, pftc, cftc, cont)
+        lims(:, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(:, 2) =  real(POLAR_CONT_TRS, real32)
+        call obj%new_alternating(pftc, lims, maxits=POLAR_CONT_MAXITS)
+        call obj%set_indices(fx%iref(1), 1)
+        irot = nint(fx%planted(3, 1))
+        call obj%minimize_in_cell(irot, ORIGIN_CELL, ORIGIN_STEP, cxy, refined)
+        call assert_true(index(obj%message(), 'host route only') > 0 .and. irot == 0 .and. .not. refined .and. &
+            &all(ieee_is_nan(cxy)), 'the device backend refuses the cell''s refinement, naming the host route: '// &
+            &obj%message())
+        call obj%kill()
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+    end subroutine test_device_cell_refusal
+
     ! every solve of a batch of 64 (each particle of the solve's small fixture of seed 1 from NSTART starts) alone on one
     ! thread, in the batch on a team of one, twice on a team of four: the same bits; the digest of the results printed
     ! (equal over invocations). The team is set before the calculators are made and restored after
@@ -864,6 +1210,54 @@ contains
     end subroutine test_middle
 
     ! ---- helpers ---------------------------------------------------------------------------------------------------
+
+    ! fx's particles planted again by the objective's oracle, in double precision and rounded once: the CTF times the
+    ! reference's ring shifted and rotated to the planted grid rotation; odd particles at their planted shift, even ones
+    ! at the origin; each CTF set again before its section (a section staged alone takes a unit CTF); memoized
+    subroutine plant_particles( fx, pftc )
+        type(polar_cont_fixture), intent(in)    :: fx
+        type(polarft_calc),       intent(inout) :: pftc
+        type(oracle_polar_pair)      :: pair
+        complex(real64), allocatable :: a(:,:)
+        real(real64)                 :: sh(2)
+        integer                      :: i, nbad
+        nbad = 0
+        do i = 1, fx%nptcls
+            call pair%new(fx%box, fx%kfromto(1), cmplx(fx%rings(:, :, fx%iref(i)), kind=real64), &
+                &cmplx(fx%ptcls(:, :, i), kind=real64))
+            sh = 0._real64
+            if( mod(i, 2) == 1 ) sh = fx%planted(1:2, i)
+            a = pair%rotated(nint(fx%planted(3, i)), sh)
+            call pftc%set_ptcl_ctfmat(i, fx%ctf(:, :, i))
+            nbad = nbad + len(pftc%message())
+            call pftc%set_ptcl_pft(i, cmplx(real(fx%ctf(:, :, i), real64) * a, kind=real32))
+            nbad = nbad + len(pftc%message())
+        end do
+        call pftc%memoize_ptcls()
+        nbad = nbad + len(pftc%message())
+        call assert_int(0, nbad, 'the particles are planted again, each CTF before its section')
+        call pair%kill()
+    end subroutine plant_particles
+
+    ! the stored shift (the particle's axes) of the shift s of the reference at grid rotation irot of nrots, R^T s
+    pure function stored_shift( s, irot, nrots ) result(u)
+        real(real64), intent(in) :: s(2)
+        integer,      intent(in) :: irot, nrots
+        real(real64) :: u(2), a
+        a    = 2._real64 * acos(-1._real64) * real(irot - 1, real64) / real(nrots, real64)
+        u(1) = s(1) * cos(a) - s(2) * sin(a)
+        u(2) = s(1) * sin(a) + s(2) * cos(a)
+    end function stored_shift
+
+    ! whether a refinement returned the cell: the cell's best rotation of its scan vals and that score, bit for bit,
+    ! and the cell's shift in the particle's axes (a rotation of it: its length)
+    pure logical function cell_returned( cxy, irot, cell, vals, irot_cell ) result(ok)
+        real(real32), intent(in) :: cxy(3), cell(2), vals(:)
+        integer,      intent(in) :: irot, irot_cell
+        ok = irot == irot_cell
+        if( ok ) ok = bits_equal(cxy(1), vals(irot_cell))
+        if( ok ) ok = abs(norm2(real(cxy(2:3), real64)) - norm2(real(cell, real64))) <= 1.e-5_real64
+    end function cell_returned
 
     ! the calculators of fx on the host backend with a team of nthr, or on the default device when nthr is zero
     subroutine make_calcs( fx, nthr, pftc, cftc, cont )
@@ -1010,5 +1404,23 @@ contains
         write(line,'(a,f0.1,a)') 'pftc_shsrch_grad '//label//' within ', limit(2), ' times its frozen value'
         if( limit(1) > 0._real64 ) call assert_true(err <= limit(2) * limit(1), trim(line))
     end subroutine judge
+
+    ! an integer as text
+    pure function itoa( i ) result(str)
+        integer, intent(in) :: i
+        character(len=:), allocatable :: str
+        character(len=16)             :: b
+        write(b, '(i0)') i
+        str = trim(b)
+    end function itoa
+
+    ! a real as text
+    pure function es( x ) result(str)
+        real(real64), intent(in) :: x
+        character(len=:), allocatable :: str
+        character(len=16)             :: b
+        write(b, '(es12.5)') x
+        str = trim(adjustl(b))
+    end function es
 
 end module mlxf_toy_pftc_shsrch_grad_tester

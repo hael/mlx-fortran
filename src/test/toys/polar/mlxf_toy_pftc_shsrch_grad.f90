@@ -1,15 +1,16 @@
-!@descr: host toy of SIMPLE's continuous polar searches (pftc_shsrch_grad) under lm: the shift, joint and view solves, the shift prior, the transaction, the host batch entries, and the bounded problem opt_lm hands the engine
+!@descr: host toy of SIMPLE's continuous polar searches (pftc_shsrch_grad) under lm: the shift (fixed or alternating with the rotation), joint and view solves, the cell's refinement, the shift prior, the transaction, the scans' profile, the host batch entries, and the bounded problem opt_lm hands the engine
 ! pftc_shsrch_grad keeps SIMPLE's names and transaction: the start from the seed (single precision), the prior's centre
-! as a stored shift, the joint mode's loosened relative stops, the solve by the resumable engine on the bounded problem
-! (SIMPLE's spec_problem of opt_lm: the start projected into the box, a coordinate on a bound whose gradient points
-! outward frozen, the step clipped, the trial clamped, opt_lm's stops from factr and pgtol), the validity and the
-! material improvement tests, the seed returned otherwise. The batch entries run each solve to its end on one thread.
+! as a stored shift, the alternation of solves and all-rotation scans (each accepted iterate scanned, the last scan
+! cached), the joint mode's loosened relative stops, the solve by the resumable engine on the bounded problem (SIMPLE's
+! spec_problem of opt_lm: the start projected into the box, outward-frozen bounds, the step clipped, the trial clamped,
+! opt_lm's stops), the validity and material improvement tests. The batch entries run each solve on one thread.
 module mlxf_toy_pftc_shsrch_grad
-use, intrinsic :: iso_fortran_env, only: real32, real64
+use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
 !$ use omp_lib,                 only: omp_get_thread_num
 use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
-                                      POLAR_CONT_PGTOL, lm_options, polar_cont_solve_batch, polar_cont_round
+                                      POLAR_CONT_PGTOL, SHSRCH_MAX_EVALS, lm_options, polar_cont_solve_batch, &
+                                      polar_cont_round, cell_inputs, cell_outputs
 use mlxf_toy_lm_solver,         only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
@@ -29,10 +30,12 @@ integer,      parameter :: NVARS(3)              = [2, 3, 5]
 
 ! SIMPLE's members, for those the toy has: the calculators instead of the builder (the polar calculator, and the
 ! sections of the view solve), the reference and particle, the grid's rotations, maxits, the current grid rotation
-! and continuous rotation index, the solve (POLAR_CONT_SOLVES), the first evaluation's cost, factr as specified, the
-! shift solve's matrix and its rotation, the prior's weight and centre, the rotations' cosines and sines; the opt_spec
-! members the toy reads (ndim, limits, x, x_8, factr). The toy's own: the angular step (degrees), the last solve's
-! evaluations, iterations and accepted steps, the refusal of a set-up
+! and continuous rotation index, the alternations' cap and whether the rotation alternates with the shift, the solve
+! (POLAR_CONT_SOLVES), the first evaluation's cost, factr as specified, the shift solve's matrix and its rotation, the
+! scans' counts and seconds (all, the solver's; the solver with them) and whether the solver runs, the last scan and
+! its shift, the prior's weight and centre, the rotations' cosines and sines; the opt_spec members the toy reads (ndim,
+! limits, x, x_8, factr). The toy's own: the angular step (degrees), the last solve's evaluations, iterations and
+! accepted steps, the last minimize's alternations, the refusal of a set-up or a search
 type :: pftc_shsrch_grad
     private
     class(polarft_calc),      pointer :: pftc                     => null()
@@ -43,12 +46,21 @@ type :: pftc_shsrch_grad
     integer                           :: maxits                   = 100
     integer                           :: cur_inpl_idx             = 0
     real(real32)                      :: cur_inpl_rotind          = 0._real32
+    integer                           :: max_evals                = SHSRCH_MAX_EVALS
+    logical                           :: opt_angle                = .false.
     integer                           :: search_mode              = 0
     real(real64)                      :: joint_initial_cost       = 0._real64
     logical                           :: joint_initial_cost_valid = .false.
     real(real64)                      :: factr0                   = POLAR_CONT_FACTR
     real(real64)                      :: shift_curv(2, 2)         = 0._real64
     integer                           :: shift_curv_irot          = 0
+    integer(int64)                    :: profile_scans(2)         = 0_int64
+    real(real64)                      :: profile_secs(3)          = 0._real64
+    logical                           :: in_solver                = .false.
+    real(real32),         allocatable :: vals_cache(:)
+    real(real32)                      :: vals_cache_xy(2)         = 0._real32
+    logical                           :: vals_cache_on            = .false.
+    logical                           :: vals_cache_valid         = .false.
     real(real64)                      :: prior_w                  = 0._real64
     real(real64)                      :: prior_u0(2)              = 0._real64
     real(real64),         allocatable :: rot_cs(:,:)
@@ -68,9 +80,11 @@ type :: pftc_shsrch_grad
     integer                           :: nevals                   = 0
     integer                           :: niter                    = 0
     integer                           :: naccepted                = 0
+    integer                           :: nalternations            = 0
     logical                           :: exists                   = .false.
     character(len=:),     allocatable :: msg
   contains
+    procedure          :: new_alternating
     procedure          :: new_fixed
     procedure          :: new_joint
     procedure          :: new_joint_view
@@ -81,9 +95,13 @@ type :: pftc_shsrch_grad
     procedure          :: set_eval_form
     procedure          :: minimize
     procedure          :: minimize_joint
+    procedure          :: minimize_in_cell
     procedure          :: minimize_batch
     procedure          :: minimize_joint_batch
     procedure          :: get_solve_counts
+    procedure          :: get_scan_profile
+    procedure          :: refine_cell
+    procedure          :: reset_profile
     procedure          :: message
     procedure          :: kill
     procedure, private :: new_common
@@ -94,6 +112,8 @@ type :: pftc_shsrch_grad
     procedure, private :: add_prior
     procedure, private :: solve_lm
     procedure, private :: solve_finish
+    procedure, private :: objfun_vals
+    procedure, private :: run_optimizer
 end type pftc_shsrch_grad
 
 ! what a finished joint or view solve is asked (whether the shift is rotated to the reference's frame, the disk's radius, none
@@ -121,6 +141,15 @@ type, extends(lm_problem) :: bounded_problem
     procedure :: propose    => problem_propose
     procedure :: accept     => problem_accept
 end type bounded_problem
+
+! the problem of a solve whose accepted iterates call back the search (SIMPLE's spec_problem with an opt_callback): the
+! alternating search scans every rotation at the iterate and moves to the best one, which changes the objective;
+! without srch an accept only adopts the trial
+type, extends(bounded_problem) :: alternating_problem
+    class(pftc_shsrch_grad), pointer :: srch => null()
+  contains
+    procedure :: accept => alternating_accept
+end type alternating_problem
 
 ! one solve of a lockstep batch: its own copy of the search object (the start, the prior, the stops), the bounded
 ! problem and the engine's state, the engine's last request and the point it asks for (its variables), the start's
@@ -203,6 +232,22 @@ contains
         changed = .false.
     end function problem_accept
 
+    ! the trial adopted; with a search, SIMPLE's callback of the alternating search: every rotation scanned at the
+    ! new iterate and the best one taken, a change of rotation a change of the objective (the engine asks again)
+    logical function alternating_accept( self, ratio ) result(changed)
+        class(alternating_problem), intent(inout) :: self
+        real(real64),               intent(in)    :: ratio
+        integer :: prev
+        self%x  = self%trial
+        changed = .false.
+        if( .not. associated(self%srch) ) return
+        self%srch%x_8(1:2) = self%x
+        self%srch%x(1:2)   = real(self%x, real32)
+        prev = self%srch%cur_inpl_idx
+        call update_discrete_angle(self%srch)
+        changed = self%srch%cur_inpl_idx /= prev
+    end function alternating_accept
+
     ! the engine's options of a solve of n variables: maxits, both relative stops at factr machine epsilons, the
     ! stationary stop at pgtol, unit scales, every coordinate active
     function bounded_lm_options( n, maxits, factr, pgtol ) result(options)
@@ -218,6 +263,22 @@ contains
     end function bounded_lm_options
 
     ! ---- the searches -----------------------------------------------------------------------------------------------
+
+    ! the shift solve alternating with the rotation on the calculator pftc (its continuous evaluators set up) within
+    ! lims (2, 2): SIMPLE's alternating mode without the coarse grid, each solve by lm; maxits 100 unless given
+    subroutine new_alternating( self, pftc, lims, maxits )
+        class(pftc_shsrch_grad),     intent(inout) :: self
+        class(polarft_calc), target, intent(in)    :: pftc
+        real(real32),                intent(in)    :: lims(:,:)
+        integer, optional,           intent(in)    :: maxits
+        integer :: mx
+        mx = 100
+        if( present(maxits) ) mx = maxits
+        call self%new_common(pftc, POLAR_CONT_SOLVES%shift, lims, mx)
+        if( .not. self%exists ) return
+        self%opt_angle = .true.
+        allocate(self%vals_cache(self%nrots))
+    end subroutine new_alternating
 
     ! the shift solve at a grid rotation on the calculator pftc (its continuous evaluators set up) within lims (2, 2):
     ! SIMPLE's fixed-angle mode (no discrete angle, no coarse grid), solved by lm; maxits 100 unless given
@@ -347,9 +408,10 @@ contains
         if( present(refuse) ) self%l_refuse = refuse
     end subroutine set_eval_form
 
-    ! the shift solve at grid rotation irot from xy_in (zero when absent): the start's score exp(-L) against the
-    ! solve's, cxy = (score, shift; rotated to the reference's frame when sh_rot, the default); irot 0 when no better
-    ! shift was found. prior_origin centres the prior at the stored shift zero
+    ! the shift search from xy_in (zero when absent): at grid rotation irot (fixed mode) the start's score exp(-L)
+    ! against the solve's; alternating, the start's best rotation and score, then solves and scans until the rotation
+    ! stays (at most max_evals). cxy = (score, shift; rotated to the reference's frame when sh_rot, the default); irot
+    ! the rotation, 0 when no better shift was found. prior_origin centres the prior at the stored shift zero
     function minimize( self, irot, sh_rot, xy_in, prior_origin ) result(cxy)
         class(pftc_shsrch_grad), intent(inout)        :: self
         integer,                 intent(inout)        :: irot
@@ -360,10 +422,23 @@ contains
         real(real64) :: lowest_cost_overall, f0, g0(2)
         logical      :: l_sh_rot, l_prior_origin
         cxy = ieee_value(1._real32, ieee_quiet_nan)
-        if( .not. self%exists .or. self%search_mode /= POLAR_CONT_SOLVES%shift .or. irot < 1 .or. irot > self%nrots )then
+        if( .not. self%exists .or. self%search_mode /= POLAR_CONT_SOLVES%shift )then
             irot = 0
             return
         endif
+        self%nalternations = 0
+        if( self%opt_angle )then
+            if( self%pftc%uses_device() )then
+                self%msg = 'pftc_shsrch_grad%minimize: refused: the alternating search runs on the host route only: '// &
+                    &'its all-rotation scans are gen_objfun_vals on the host memos'
+                irot = 0
+                return
+            endif
+        else if( irot < 1 .or. irot > self%nrots )then
+            irot = 0
+            return
+        endif
+        self%msg = ''
         l_sh_rot = .true.
         if( present(sh_rot) ) l_sh_rot = sh_rot
         self%x(1:2) = 0._real32
@@ -378,14 +453,61 @@ contains
         endif
         call self%pftc%load_ref_aln_8(self%reference, self%particle)
         self%shift_curv_irot = 0
+        if( self%opt_angle )then
+            cxy = minimize_alternating(self, irot, l_sh_rot)
+            return
+        endif
         self%cur_inpl_idx    = irot
         self%cur_inpl_rotind = real(irot, real32)
         ! the start's score exp(-L), the residual sum of the shift evaluator
         call self%pftc%gen_shift_curv_for_rot_8_aln(self%reference, self%particle, self%x_8(1:2), irot, f0, g0)
         lowest_cost_overall = -exp(-f0)
-        call self%solve_lm(lowest_cost)
+        call self%run_optimizer(lowest_cost)
         cxy = shift_end(self, lowest_cost, lowest_cost_overall, irot, l_sh_rot)
     end function minimize
+
+    ! SIMPLE's alternation from the start x: the start's all-rotation scan (the rotation its best), then solves at the
+    ! current rotation each followed by a scan at its solution (the cached one when the solve ended on the iterate
+    ! its callback scanned), until the rotation stays or max_evals; the better of the start and the end is kept
+    function minimize_alternating( self, irot, sh_rot ) result(cxy)
+        class(pftc_shsrch_grad), intent(inout) :: self
+        integer,                 intent(inout) :: irot
+        logical,                 intent(in)    :: sh_rot
+        real(real32) :: cxy(3), corrs(self%nrots), lowest_cost, rotmat(2, 2)
+        real(real64) :: lowest_cost_overall
+        integer      :: i, loc
+        cxy = ieee_value(1._real32, ieee_quiet_nan)
+        self%vals_cache_on    = .true.
+        self%vals_cache_valid = .false.
+        self%nalternations    = 0
+        call self%objfun_vals(self%x(1:2), corrs)
+        self%cur_inpl_idx    = maxloc(corrs, dim=1)
+        self%cur_inpl_rotind = real(self%cur_inpl_idx, real32)
+        lowest_cost_overall  = -corrs(self%cur_inpl_idx)
+        do i = 1, self%max_evals
+            self%nalternations = i
+            call self%run_optimizer(lowest_cost)
+            loc = self%cur_inpl_idx
+            call self%objfun_vals(self%x(1:2), corrs)
+            self%cur_inpl_idx    = maxloc(corrs, dim=1)
+            self%cur_inpl_rotind = real(self%cur_inpl_idx, real32)
+            if( self%cur_inpl_idx == loc ) exit
+        end do
+        lowest_cost = -corrs(self%cur_inpl_idx)
+        if( lowest_cost < lowest_cost_overall )then
+            irot    = self%cur_inpl_idx
+            cxy(1)  = -lowest_cost
+            cxy(2:) = self%x(1:2)
+            if( sh_rot )then
+                call rotmat2d(self%get_rot(irot), rotmat)
+                cxy(2:) = matmul(cxy(2:), rotmat)
+            endif
+        else
+            irot = 0
+        endif
+        self%vals_cache_on    = .false.
+        self%vals_cache_valid = .false.
+    end function minimize_alternating
 
     ! the result of a finished shift solve (lowest_cost lm's cost, the start's score lowest_cost_overall): the score and
     ! shift when the solve found a better shift, rotated to the reference's frame when sh_rot; irot 0 otherwise
@@ -441,7 +563,7 @@ contains
             &irot_in > self%nrots ) return
         call joint_begin(self, irot_in, xy_in, rotind_seed)
         if( present(xsol) ) xsol = self%x_8(1:size(xsol))
-        call self%solve_lm(lowest_cost)
+        call self%run_optimizer(lowest_cost)
         res%sh_rot = sh_rot
         res%disk   = 0._real32
         if( present(disk_radius) ) res%disk = disk_radius
@@ -454,6 +576,103 @@ contains
         if( present(initial_cost_out) ) initial_cost_out = res%initial_cost
         if( present(xsol) .and. res%improved ) xsol = self%x_8(1:size(xsol))
     end function minimize_joint
+
+    ! the refinement from a coarse map's cell xy_cell (the reference's axes at irot, the map's step): the alternating
+    ! search from the cell in a box of one step about it within the limits, the prior centred at the stored shift; a
+    ! result outside the disk (disk_radius positive) or none falls back to the cell at its best rotation. cxy is the
+    ! score and the shift in the particle's axes; l_cont_refined says it beat the stored shift's best rotation
+    subroutine minimize_in_cell( self, irot, xy_cell, step, cxy, l_cont_refined, disk_radius )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        integer,                 intent(inout) :: irot
+        real(real32),            intent(in)    :: xy_cell(2), step
+        real(real32),            intent(out)   :: cxy(3)
+        logical,                 intent(out)   :: l_cont_refined
+        real(real32), optional,  intent(in)    :: disk_radius
+        type(cell_inputs)         :: ci
+        real(real32), allocatable :: corrs(:)
+        cxy            = ieee_value(1._real32, ieee_quiet_nan)
+        l_cont_refined = .false.
+        if( .not. cell_ready(self) )then
+            irot = 0
+            return
+        endif
+        ci = cell_inputs(irot=irot, xy_cell=xy_cell, step=step)
+        if( present(disk_radius) ) ci%disk = disk_radius
+        call cell_solve(self, ci, irot, cxy)
+        ! the stored shift at its best rotation, the prior's centre
+        allocate(corrs(self%nrots))
+        call self%objfun_vals([0._real32, 0._real32], corrs)
+        l_cont_refined = cxy(1) > maxval(corrs)
+    end subroutine minimize_in_cell
+
+    ! whether the cell's refinement can run: a shift search object on the host route (else refused, message)
+    logical function cell_ready( self ) result(ok)
+        class(pftc_shsrch_grad), intent(inout) :: self
+        ok = .false.
+        if( .not. self%exists .or. self%search_mode /= POLAR_CONT_SOLVES%shift )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell: refused: the cell''s refinement needs a shift search object'
+            return
+        endif
+        if( self%pftc%uses_device() )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell: refused: the cell''s refinement runs on the host route '// &
+                &'only: its all-rotation scans are gen_objfun_vals on the host memos, which the MLX backend does not hold'
+            return
+        endif
+        self%msg = ''
+        ok       = .true.
+    end function cell_ready
+
+    ! minimize_in_cell's search of the cell ci (rotation, shift, step, disk): the alternating search in a box of one
+    ! step about the cell within the limits, the prior centred at the stored shift; a result outside the disk or
+    ! none falls back to the cell at its best rotation; irot and cxy (score, shift in the particle's axes) answer
+    subroutine cell_solve( self, ci, irot, cxy )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(cell_inputs),       intent(in)    :: ci
+        integer,                 intent(out)   :: irot
+        real(real32),            intent(out)   :: cxy(3)
+        real(real32), allocatable :: corrs(:)
+        real(real32)              :: lims_orig(2, 2), lims_box(2, 2)
+        allocate(corrs(self%nrots))
+        irot           = ci%irot
+        lims_orig      = self%limits(1:2, 1:2)
+        lims_box(:, 1) = max(lims_orig(:, 1), ci%xy_cell - ci%step)
+        lims_box(:, 2) = min(lims_orig(:, 2), ci%xy_cell + ci%step)
+        call self%set_limits(lims_box)
+        cxy = self%minimize(irot, sh_rot=.true., xy_in=ci%xy_cell, prior_origin=.true.)
+        call self%set_limits(lims_orig)
+        if( irot > 0 .and. ci%disk > 0._real32 )then
+            if( .not. shift_inside_disk(cxy(2:3), ci%disk) ) irot = 0
+        endif
+        if( irot < 1 )then
+            ! a rejected refinement keeps the cell, scored at its own best rotation
+            call self%objfun_vals(ci%xy_cell, corrs)
+            irot     = maxloc(corrs, dim=1)
+            cxy(1)   = corrs(irot)
+            cxy(2:3) = shift_ref2ptcl(ci%xy_cell, self%get_rot(irot))
+        endif
+    end subroutine cell_solve
+
+    ! the cell's refinement under a form: cell_solve, then the stored shift's best read from the row (ci%origin_best,
+    ! the origin from the row) in place of its scan; co answers
+    subroutine refine_cell( self, ci, co )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(cell_inputs),       intent(in)    :: ci
+        type(cell_outputs),      intent(out)   :: co
+        real(real32), allocatable :: corrs(:)
+        integer                   :: irot
+        co     = cell_outputs()
+        co%cxy = ieee_value(1._real32, ieee_quiet_nan)
+        if( .not. cell_ready(self) ) return
+        call cell_solve(self, ci, irot, co%cxy)
+        co%irot = irot
+        if( ci%origin_best >= 0._real32 )then
+            co%l_cont_refined = co%cxy(1) > ci%origin_best
+        else
+            allocate(corrs(self%nrots))
+            call self%objfun_vals([0._real32, 0._real32], corrs)
+            co%l_cont_refined = co%cxy(1) > maxval(corrs)
+        endif
+    end subroutine refine_cell
 
     ! the set-up of a joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the start,
     ! the box (the rotation two cells either side of the seed, or at the seed where the angular domain is collapsed),
@@ -597,6 +816,10 @@ contains
         integer                             :: e, ithr, irot
         if( .not. batch_ready(self, batch, nthr, POLAR_CONT_SOLVES%shift) ) return
         if( self%pftc%uses_device() )then
+            if( self%opt_angle )then
+                self%msg = 'pftc_shsrch_grad: refused: the alternating search runs on the host route only'
+                return
+            endif
             call lockstep(self, batch, nthr)
             return
         endif
@@ -885,14 +1108,35 @@ contains
         batch%naccepted(e) = le%obj%naccepted
     end subroutine lock_finish
 
-    ! the last solve's evaluations (the start's included), engine iterations and accepted steps
-    subroutine get_solve_counts( self, nevals, niter, naccepted )
+    ! the last solve's evaluations (the start's included), engine iterations and accepted steps; the last alternating
+    ! minimize's alternations (solves)
+    subroutine get_solve_counts( self, nevals, niter, naccepted, nalternations )
         class(pftc_shsrch_grad), intent(in)  :: self
         integer,                 intent(out) :: nevals, niter, naccepted
+        integer, optional,       intent(out) :: nalternations
         nevals    = self%nevals
         niter     = self%niter
         naccepted = self%naccepted
+        if( present(nalternations) ) nalternations = self%nalternations
     end subroutine get_solve_counts
+
+    ! the all-rotation scans since the object was made or reset (all, those the solver's callback asked for) and their
+    ! seconds (the scans, the callback's, the solver with them)
+    subroutine get_scan_profile( self, scans, secs )
+        class(pftc_shsrch_grad), intent(in)  :: self
+        integer(int64),          intent(out) :: scans(2)
+        real(real64),            intent(out) :: secs(3)
+        scans = self%profile_scans
+        secs  = self%profile_secs
+    end subroutine get_scan_profile
+
+    ! the scans' counts and seconds back to zero
+    subroutine reset_profile( self )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        self%profile_scans = 0_int64
+        self%profile_secs  = 0._real64
+        self%in_solver     = .false.
+    end subroutine reset_profile
 
     ! the refusal of the last set-up or batch, empty when there was none
     function message( self ) result(msg)
@@ -906,9 +1150,15 @@ contains
     subroutine kill( self )
         class(pftc_shsrch_grad), intent(inout) :: self
         if( allocated(self%rot_cs) ) deallocate(self%rot_cs)
+        if( allocated(self%vals_cache) ) deallocate(self%vals_cache)
         self%pftc        => null()
         self%cont        => null()
         self%search_mode = 0
+        self%opt_angle   = .false.
+        self%vals_cache_on    = .false.
+        self%vals_cache_valid = .false.
+        self%nalternations    = 0
+        call self%reset_profile()
         self%ndim        = 0
         self%nrots       = 0
         self%prior_w     = 0._real64
@@ -1019,14 +1269,15 @@ contains
     ! as SIMPLE's opt_spec), the engine on the bounded problem with opt_lm's stops, every requested point's terms from
     ! costs; x and x_8 the solution, lowest_cost the objective there in single precision
     subroutine solve_lm( self, lowest_cost )
-        class(pftc_shsrch_grad), intent(inout) :: self
-        real(real32),            intent(out)   :: lowest_cost
-        type(bounded_problem) :: problem
-        type(lm_state)        :: st
-        real(real64)          :: f, g(self%ndim), c(self%ndim, self%ndim)
-        integer               :: n, req
-        logical               :: ok
+        class(pftc_shsrch_grad), target, intent(inout) :: self
+        real(real32),                    intent(out)   :: lowest_cost
+        type(alternating_problem) :: problem
+        type(lm_state)            :: st
+        real(real64)              :: f, g(self%ndim), c(self%ndim, self%ndim)
+        integer                   :: n, req
+        logical                   :: ok
         n = self%ndim
+        if( self%opt_angle .and. self%search_mode == POLAR_CONT_SOLVES%shift ) problem%srch => self
         call problem%start(real(self%x(1:n), real64), real(self%limits(1:n, 1), real64), real(self%limits(1:n, 2), real64))
         call self%costs(problem%x, f, g, c)
         ok = lm_begin(st, bounded_lm_options(n, self%maxits, self%factr, POLAR_CONT_PGTOL), f, g, c)
@@ -1042,7 +1293,7 @@ contains
                 call lm_answer(st, problem, f, g, c)
             end do
         endif
-        call self%solve_finish(problem, st, lowest_cost)
+        call self%solve_finish(problem%bounded_problem, st, lowest_cost)
     end subroutine solve_lm
 
     ! the solution of a finished solve and its counts kept in the object; lowest_cost the objective there in single
@@ -1061,6 +1312,65 @@ contains
         self%niter     = st%outcome%niter
         self%naccepted = st%outcome%naccepted
     end subroutine solve_finish
+
+    ! SIMPLE's objective over all rotations at shift xy (the score, times the prior's factor at each rotation when there
+    ! is a prior): within minimize the last vector is reused at a bitwise equal shift; every scan counted and timed,
+    ! apart those the solver's callback asks for
+    subroutine objfun_vals( self, xy, vals )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real32),            intent(in)    :: xy(2)
+        real(real32),            intent(out)   :: vals(:)
+        real(real64) :: t0
+        integer      :: irot
+        if( self%vals_cache_valid )then
+            if( all(transfer(xy, 0, 2) == transfer(self%vals_cache_xy, 0, 2)) )then
+                vals = self%vals_cache
+                return
+            endif
+        endif
+        t0 = clock_s()
+        call self%pftc%gen_objfun_vals(self%reference, self%particle, xy, vals)
+        if( self%prior_w > 0._real64 )then
+            ! the same xy is a different stored shift at every rotation
+            do irot = 1, self%nrots
+                vals(irot) = vals(irot) * real(exp(-self%prior_w * sum((real(xy, real64) - &
+                    &self%prior_centre_rot(irot))**2)), real32)
+            end do
+        endif
+        if( self%vals_cache_on )then
+            self%vals_cache       = vals
+            self%vals_cache_xy    = xy
+            self%vals_cache_valid = .true.
+        endif
+        t0 = clock_s() - t0
+        self%profile_scans(1) = self%profile_scans(1) + 1_int64
+        self%profile_secs(1)  = self%profile_secs(1) + t0
+        if( self%in_solver )then
+            self%profile_scans(2) = self%profile_scans(2) + 1_int64
+            self%profile_secs(2)  = self%profile_secs(2) + t0
+        endif
+    end subroutine objfun_vals
+
+    ! the solve from x, timed with the scans its callback asks for
+    subroutine run_optimizer( self, lowest_cost )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real32),            intent(out)   :: lowest_cost
+        real(real64) :: t0
+        t0 = clock_s()
+        self%in_solver = .true.
+        call self%solve_lm(lowest_cost)
+        self%in_solver = .false.
+        self%profile_secs(3) = self%profile_secs(3) + (clock_s() - t0)
+    end subroutine run_optimizer
+
+    ! SIMPLE's discrete-angle callback: every rotation scanned at the current shift, the best one current
+    subroutine update_discrete_angle( self )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        real(real32) :: corrs(self%nrots)
+        call self%objfun_vals(self%x(1:2), corrs)
+        self%cur_inpl_idx    = maxloc(corrs, dim=1)
+        self%cur_inpl_rotind = real(self%cur_inpl_idx, real32)
+    end subroutine update_discrete_angle
 
     ! a batch's set-up checked: the object made for the solve, a team, and the record's arrays of one length (the
     ! outputs allocated here); the refusal in msg
@@ -1128,6 +1438,37 @@ contains
         if( radius <= 0._real32 ) return
         pinned = sqrt(sum(real(xy, real64)**2)) > real(radius, real64) * (1._real64 - 2._real64 * rel_tol)
     end function shift_pinned_at_disk
+
+    ! SIMPLE's test of a shift inside the disk of radius (the rounding of a single-precision rotation allowed at the
+    ! rim); no radius, or one not positive, keeps the box alone
+    pure logical function shift_inside_disk( xy, radius ) result(inside)
+        real(real32),           intent(in) :: xy(2)
+        real(real32), optional, intent(in) :: radius
+        real(real64) :: bound
+        inside = .true.
+        if( .not. present(radius) ) return
+        if( radius <= 0._real32 ) return
+        bound  = real(radius, real64) * (1._real64 + 8._real64 * real(epsilon(1._real32), real64))
+        inside = all(ieee_is_finite(xy))
+        if( inside ) inside = sum(real(xy, real64)**2) <= bound**2
+    end function shift_inside_disk
+
+    ! SIMPLE's shift of the reference at in-plane angle rot (degrees) as a stored shift (the particle's axes),
+    ! u = R(rot)^T s
+    pure function shift_ref2ptcl( s, rot ) result(u)
+        real(real32), intent(in) :: s(2), rot
+        real(real32) :: u(2), rotmat(2, 2)
+        call rotmat2d(rot, rotmat)
+        u(1) = s(1) * rotmat(1, 1) + s(2) * rotmat(2, 1)
+        u(2) = s(1) * rotmat(1, 2) + s(2) * rotmat(2, 2)
+    end function shift_ref2ptcl
+
+    ! seconds of a monotonic clock
+    real(real64) function clock_s()
+        integer(int64) :: count, rate
+        call system_clock(count, rate)
+        clock_s = real(count, real64) / real(rate, real64)
+    end function clock_s
 
     ! SIMPLE's 2D rotation matrix of ang degrees, [[c, s], [-s, c]]
     pure subroutine rotmat2d( ang, mat )

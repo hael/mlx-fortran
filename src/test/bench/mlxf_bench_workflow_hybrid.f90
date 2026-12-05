@@ -42,6 +42,7 @@ contains
             &pftsz=cfg%ws%pftsz, kfromto=[cfg%ws%kfrom, cfg%ws%kto], share=[cfg%lo, cfg%hi]), self%fx)
         spec = hybrid_cycle_spec(l_gpu=cfg%l_gpu, l_measure=cfg%l_measure, nthr=cfg%nthr, pcg_iters=cfg%pcg_iters, &
             &batch=cfg%ws%batch)
+        spec%refine = cfg%refine
         if( cfg%l_gpu )then
             spec%proj_form = PROJ_FORMS%graph
             spec%proj_tile = PROJ_TILE_DEFAULT

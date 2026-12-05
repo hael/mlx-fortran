@@ -151,6 +151,7 @@ contains
                             dists(r0 + ir - 1, b) = bw%rot_dists(irot)
                         endif
                         if( self%l_rows ) bw%rows(:, r0 + ir - 1, b) = bw%rot_dists
+                        if( self%l_mins .and. allocated(bw%mins) ) bw%mins(r0 + ir - 1, b) = minval(bw%rot_dists)
                     end do
                 end do
             end do
@@ -346,8 +347,9 @@ contains
 
     ! SIMPLE's float32 compensated total: the correction is lost under reassociation, so the arithmetic is kept as
     ! written
-    pure real(real32) function sum_compensated( x ) result(total)
+    pure module function sum_compensated( x ) result(total)
         real(real32), intent(in) :: x(:)
+        real(real32) :: total
         real(real32) :: correction, y, next
         integer      :: i
         total      = 0._real32
@@ -380,7 +382,7 @@ contains
     ! SIMPLE's y = exp(-x) element by element for x >= 0 in single precision, exactly 0 from x = 80 on: exp(-x) =
     ! 2^-k exp(t) with t = k ln2 - x in [-ln2/2, ln2/2] exact (ln2 in two parts) and a polynomial in t; selects, no
     ! branches
-    pure subroutine exp_neg_array( n, x, y )
+    pure module subroutine exp_neg_array( n, x, y )
         integer,      intent(in)  :: n
         real(real32), intent(in)  :: x(n)
         real(real32), intent(out) :: y(n)
@@ -426,6 +428,7 @@ contains
                 &self%bwork(ithr)%prods(PFTC_BLOCK_NB, PFTC_BLOCK_NR, n1), self%bwork(ithr)%ct(n1), &
                 &self%bwork(ithr)%out(self%nrots), self%bwork(ithr)%norms(PFTC_BLOCK_NB), &
                 &self%bwork(ithr)%rot_dists(self%nrots), self%bwork(ithr)%rot_cdf(self%nrots))
+            if( self%l_mins ) allocate(self%bwork(ithr)%mins(self%nrefs, PFTC_BLOCK_NB))
         end do
         ! under l_fft SIMPLE's work: each thread's buffers of a block's pairs from FFTW, and the plans of a
         ! particle's tile and of one pair made on the first thread's, serially (the team shares them)
@@ -710,6 +713,38 @@ contains
             if( allocated(bw%rows) .and. all(bw%last > 0) ) rows = bw%rows(:, 1:bw%last(1), 1:bw%last(2))
         end associate
     end subroutine block_rows
+
+    module subroutine set_block_minima( self, mins )
+        class(polarft_calc), intent(inout) :: self
+        logical,             intent(in)    :: mins
+        integer :: ithr
+        self%msg = ''
+        if( mins .and. self%l_mlx )then
+            self%msg = 'polarft_calc%set_block_minima: refused: the rows'' minima are kept on the host backend'
+            return
+        endif
+        self%l_mins = mins
+        if( .not. allocated(self%bwork) ) return
+        do ithr = 1, size(self%bwork)
+            if( allocated(self%bwork(ithr)%mins) ) deallocate(self%bwork(ithr)%mins)
+            if( mins ) allocate(self%bwork(ithr)%mins(self%nrefs, PFTC_BLOCK_NB))
+        end do
+    end subroutine set_block_minima
+
+    module subroutine copy_block_minima( self, mins )
+        class(polarft_calc), intent(inout) :: self
+        real(real32),        intent(inout) :: mins(:,:)
+        integer :: ithr
+        ithr = 1
+        !$ ithr = omp_get_thread_num() + 1
+        if( .not. allocated(self%bwork) ) return
+        if( ithr > size(self%bwork) ) return
+        associate( bw => self%bwork(ithr) )
+            if( .not. allocated(bw%mins) ) return
+            if( size(mins, 1) > bw%last(1) .or. size(mins, 2) > bw%last(2) ) return
+            mins = bw%mins(1:size(mins, 1), 1:size(mins, 2))
+        end associate
+    end subroutine copy_block_minima
 
     module subroutine copy_block_rows( self, rows )
         class(polarft_calc), intent(inout) :: self
