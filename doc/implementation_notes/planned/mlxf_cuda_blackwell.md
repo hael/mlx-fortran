@@ -445,6 +445,7 @@ Exit: the report exists and opens with its findings; the tarball's path is in Pr
 | any other file under `src/`, `test/`, `scripts/` or `cmake/` | what a phase cannot finish without (decision 15): a row here first, with the reason | 1 to 8 |
 | `src/test/toys/projector/mlxf_toy_projector_tester.f90` | added 2026-11-29: the Release build stops under `MLXF_WERROR` on a `-Wuninitialized` false positive of GNU Fortran 15.2 in `test_chain_rows` (a reallocating assignment to an unallocated component); the component is allocated explicitly with the same values | 1 |
 | `src/core/runtime/mlxf_error.f90` | added 2026-11-29: the hard stop made by one thread (a named OpenMP critical section in `mlxf_fail`), decision 7 (c), ruled by Hans; library code a Mac build compiles | 1 |
+| `src/core/runtime/mlxf_error.f90`, `src/core/runtime/mlxf_error_tester.f90` | added 2026-12-03: the CUDA runtime's out-of-memory message ("<call> failed: out of memory") given the class memory, and a test of it that runs only on a CUDA build with a card (decision 27 (d), class (c)); library code a Mac build compiles | 2 |
 | `README.md` | added 2026-11-29: its sentence on the workflow driver's third invocation, which Hans's ruling removed from `scripts/run_workflow.sh` | 4 |
 | `benchmarks/<label>_<MonDD_YY>.md` | new: the workflows' record on the card (decision 16) | 4 |
 | `doc/code_base_map.md` | regenerated if a `!@descr:` line changed | 1, 2 |
@@ -1237,3 +1238,81 @@ first dry run), `phase4/dry_run_2.log` with `workflows_small/` (the second), `ph
 - **Seen in the dry run, for the report:** the records' `cores` is 96, the logical count; a CPU pass's "parts'
   share" of the card is not always 0 (up to 0.7 GB): the card drives the desktop and its graphics clients' memory
   moves under the measurement.
+
+### The second visit (2026-12-03 and 04, `fwl-c143206`, base `20c2cf1` on `main`)
+
+Written at the end of the visit; the report is
+[`completed/mlxf_cuda_blackwell_report_2.md`](../completed/mlxf_cuda_blackwell_report_2.md) and holds the numbers,
+the findings and the open items. Evidence: `$HOME/mlxf_evidence/cuda_blackwell/2026-12-03/` (decision 18), its
+`NOTES.md` the running record, `commands.txt` every command; packed as `2026-12-03.tar.gz` beside it. The session's
+environment (`env.sh`): `CUDA_VISIBLE_DEVICES=0`, `MLX_ENABLE_TF32=0`, `TMPDIR` outside `/tmp`, Python 3.12 first on
+`PATH`, GCC 15.2's runtime on `LD_LIBRARY_PATH`; no `CUDA_HOME` and no `MLXC_ROOT` (the build found
+`.deps/install-cuda` by itself, decision 25). The tree under test was `build/`, the Release build of the first visit
+brought to `20c2cf1` and built incrementally. Upstream moved during the visit (`20c2cf1` to `db9466a`: the gridding
+family removed, the PCG toy rewritten, `run_workflow.sh`'s `insert` removed); nothing was pulled, and the report marks
+every result that measured removed or rewritten code as measured at `20c2cf1` (Hans, 2026-12-04: "go with your
+plan").
+
+Files changed: `scripts/cuda_session.sh` (decisions 17 and 19: `nthr=`, `parts=`, `steps=`, `release=`, `record=`,
+`best=`; the steps E5 to E9; the accuracy runs' repeat check), `src/core/runtime/mlxf_error.f90` and its tester (a row
+added to the file table), this document. A temporary diagnostic of 21 (b) was applied and removed
+(`patches/d21b_diagnostic.diff`).
+
+- **Decision 27 (a) to (f)** (2026-12-03): the version check passes (no status 86); `check_cuda_sources.sh` 18
+  records x 2 architectures as expected, with a gap (the polar continuous kernels have no record); the fused pose
+  kernel's CUDA source compiles and 21 (a) closes; the two polar continuous kernels run on a card for the first time,
+  every sub-suite passing; the user aids: NVRTC's message names `no_such_buffer`, `print` and the counter tests pass,
+  CUDA's out-of-memory message was class `mlx` (fixed, class (c)), decision 16's loop never stops here (host memory
+  is the limit); the safeguards: the golden files read and written to their bytes, `ops_index` and
+  `test_merge_gradient` pass on the card, rows D22, S8, S9 pass; the gates: `release_gate.sh` refuses Linux, its steps
+  run by hand (`d27f/release_gate_linux.sh`): both builds 0 warnings, both fast gates 15 of 15 with the one expected
+  failure, `check_install.sh` fails only on RHEL 8's pkgconf with spaces in the prefix, `check_embed.sh` and
+  `check_toy_offstate.sh` pass.
+- **Decision 21 (a)** closed: `cartft_calc` 414/414, `cartft_pose_opt` 606/606 on both devices; the noisy
+  correlation case of seed 1 at 0.41 and 0.68 of Metal's frozen values (14.8 and 4.4 times at the first visit),
+  passes `5 5 4 3` on every route. `cartft_calc_n64` (named-only) 180/182: the two bit-identity assertions at P=1,
+  class (e) proposed (MLX CUDA picks its column reduction from the output's size).
+- **Decision 21 (b)**: the sample is half 2, direction 962, ring 22, sample 37; the graph gather gives the same
+  sample (2.972e-05 against 2.975e-05), so it is rounding upstream of the gather, 2.05 times the M5's value; decision 6
+  cannot be followed (one seed): left to Hans.
+- **Decision 28, the connected chain** (measured at `20c2cf1`; the PCG toy and the table fill change upstream):
+  `PHASE3_TABLES.txt` beside the report. The first checks on CUDA pass (`hybrid_cycle` 76/76, `mode=agree` 256 of
+  256). The hybrid pass at 1 x 48 13.96 s against 49.38 on the CPU route (3.54), at 1 x 8 19.42 against 236.6 (12.2);
+  ceilings 1.050 (PCG assembly) and 1.047 (reference preparation); the parts' phase refused at 6 parts (93.7 GB
+  predicted) and run at 2.
+- **Decision 27 (c)'s timed stages**: both polar continuous kernels keep by the 30 % rule at both settings (F2 3.25
+  and 2.81, F1 2.55 and 2.24, every row loaded by the user's jobs); the sweep's tiles reported, the constants
+  unchanged; four failures, all reproduced and explained (the card's memory at tiles 256 and 512 with six parts; the
+  CUDA reduction's bits at tile 4).
+- **Phase 2** (items 1, 3 to 6): every accuracy suite twice, passing, the stable lines repeating but the gridding
+  graph form's own count (MLX's scatter-add is atomic on CUDA); the pull bit identical to the host route on T3 and T4
+  of seeds 1 to 3 (measured at `20c2cf1`); the fused forms' deviations at 0 to 1.57 of the Metal values, inside the 2x
+  gate; a launch above the grid cap returns a status, unreachable at SIMPLE's sizes on this card; no tolerance needed
+  a CUDA value.
+- **Phase 3**: the bus costs 0.35 ns a byte for a copy in and out on the card against 0.27 on the CPU device (2.8
+  against 3.8 GB/s); the host pointer of a GPU array is usable (managed memory), `mlx_alloc` shares no buffer.
+- **Phase 4, items 3 and 4**: the stage tables at 6 x 8 and 12 x 8 against the M5 and the M2 (`session/E8/
+  compare_stages_{6,12}.md`); the stages slower on the card than on this host's CPU are bus-bound where they upload
+  or download a whole accumulator (`pcg`'s `set_raw_accum`, predicted 0.139 s, measured 0.167) and transform-bound
+  elsewhere (`pose`'s `set_ref`). The card's memory per part tabulated; MLX's cache is most of what the guard sees.
+  The record was not retaken (decision 24: no fix changed a route).
+- **Phase 5**: the polar table runs at 1 part only (one process holds 46.9 GB), so **the best part count is 1**; maps
+  best at 2; `match` scales to 3.7 times at 6 parts and `pose` to 3.4 times (flat from 4); 12 parts never fit. MPS
+  started and costs 1 to 4 %. Decision 22's checks hold.
+- **Phase 6**: the card against the host's CPU device: polar table 124 to 178 times, maps 103 times, the PCG
+  reconstructor 12 to 22 times.
+- **Phase 7**, at one process (the best part count): K2 2.04, K5 1.85, K6 2.52 (measured at `20c2cf1`) **kept**; K1
+  1.22 and K3 1.14 **below 1.30**; nothing deleted.
+- **Phase 8**: TF32 makes `match` disagree (1.598e-04 against the bound 9.589e-07) and its `fill_tab` 1.59 times
+  faster; `pcg` unchanged. One card model here. A custom kernel's first call costs 1.2 to 1.8 s in every process
+  (Apple question 48).
+- **Phase 9**: this entry, the report, `commands.txt`, `patches/`, the tarball. A check at the end of the visit on the
+  working tree: `check_tree.sh` passed, `unit_core` 242/242, the fast gate 15 of 15 with the one expected failure
+  (57.7 s; `final/`).
+
+What it means, in short: on this card the library is correct wherever the Mac's tests look, but a discrete card's
+memory and bus change the design inputs a Mac never measured. One card holds one polar-table process, six `match`
+or `pose` parts and never twelve; what fills it is MLX's cache more than the arrays. A whole accumulator crossing the
+bus each pass costs thirty times what it costs on the M5. Two of the five kept kernels do not reach 1.30 on this
+card. The record stands as the first visit's. The visit is committed on `main`, rebased onto `db9466a` (Hans,
+2026-12-04: no branch), and a short addendum was run at the new `HEAD` (the report's section 12).

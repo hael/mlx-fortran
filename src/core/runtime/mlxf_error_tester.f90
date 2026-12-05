@@ -3,7 +3,8 @@ module mlxf_error_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32
 use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, mlx_clear_cache, mlx_active_memory, &
                            mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
-                           mlx_device_info_size, MLX_DEVICES, MLX_ERROR_CLASSES, mlx_last_error_class
+                           mlx_device_info_size, MLX_DEVICES, MLX_ERROR_CLASSES, mlx_last_error_class, &
+                           mlx_cuda_is_available, mlx_zeros
 use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, metal_check_runs
 implicit none
 private
@@ -22,6 +23,7 @@ contains
         call test_checked_status
         call test_examples
         call test_recovery
+        call test_cuda_out_of_memory
     end subroutine run_all_error_tests
 
     ! the half-batch form of the recovery gate, run only when named: it allocates half the maximum buffer
@@ -54,6 +56,31 @@ contains
         call assert_true(index(mlx_last_error(), 'differ in size') > 0 .and. k == MLX_ERROR_CLASSES%argument, &
             &'a success keeps the last failure''s message and class')
     end subroutine test_checked_status
+
+    ! on a CUDA build with a card, an evaluation the card cannot hold (1 TiB of float32) returns a status, the CUDA
+    ! runtime's message and the class memory, and the device stays usable; Metal's limit is the recovery gate's
+    subroutine test_cuda_out_of_memory
+        integer, allocatable :: devs(:)
+        type(mlx_array)      :: big
+        real(real32)         :: probe(2)
+        integer              :: st, original
+        write(*,'(A)') 'test_cuda_out_of_memory'
+        call test_devices(devs)
+        if( .not. mlx_cuda_is_available() .or. .not. any(devs == MLX_DEVICES%gpu) ) return
+        original = mlx_default_device()
+        call mlx_set_default_device(MLX_DEVICES%gpu)
+        big = mlx_zeros([2**19, 2**19])
+        call mlx_eval(big, status=st)
+        call assert_true(st /= 0, 'gpu: an evaluation of 1 TiB returns a status')
+        call assert_true(index(mlx_last_error(), 'out of memory') > 0, 'gpu: the message is the CUDA runtime''s: '// &
+            &mlx_last_error())
+        call assert_int(MLX_ERROR_CLASSES%memory, mlx_last_error_class(), 'gpu: and its class is memory')
+        call big%kill()
+        call mlx_to(probe, mlx_from([1._real32, 2._real32]) + 2._real32, status=st)
+        call assert_true(st == 0 .and. all(abs(probe - [3._real32, 4._real32]) <= epsilon(1._real32)), &
+            &'gpu: MLX and the library stay usable')
+        call mlx_set_default_device(original)
+    end subroutine test_cuda_out_of_memory
 
     ! the recovery gate of the fast gate: the failing evaluation is refused before its output is allocated, and
     ! the same graph at 1 GiB then evaluates

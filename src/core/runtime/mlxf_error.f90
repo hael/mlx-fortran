@@ -15,14 +15,16 @@ public :: mlxf_guard_thread
 private
 
 ! fragments of MLX's messages that give an error a class of its own (MLX 0.32.4's allocators, and mlx-c 0.8.0's
-! closures, which raise it when a Fortran callback returned a failure); any other message of MLX's is of class mlx
-integer, parameter :: NFRAGMENTS = 3
+! closures, which raise it when a Fortran callback returned a failure); any other message of MLX's is of class mlx.
+! The CUDA allocator reports the runtime's own failure as "<call> failed: out of memory" (cudaMallocAsync,
+! cudaMalloc, cudaMallocManaged, cudaMallocHost), and its pool's refusal as "[malloc] Unable to allocate"
+integer, parameter :: NFRAGMENTS = 4
 
 character(len=32), parameter :: FRAGMENTS(NFRAGMENTS) = [character(len=32) :: '[metal::malloc]', &
-    &'[malloc] Unable to allocate', 'returned a non-zero value']
+    &'[malloc] Unable to allocate', 'failed: out of memory', 'returned a non-zero value']
 
 integer, parameter :: FRAGMENT_CLASSES(NFRAGMENTS) = [MLX_ERROR_CLASSES%memory, MLX_ERROR_CLASSES%memory, &
-    &MLX_ERROR_CLASSES%callback]
+    &MLX_ERROR_CLASSES%memory, MLX_ERROR_CLASSES%callback]
 
 ! the last error MLX or the library reported: its message and its class
 type :: last_error_record
