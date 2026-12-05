@@ -393,4 +393,26 @@ visit; a file-table row.
 
 ## 12. The addendum at the new `HEAD`
 
-Written after the rebase onto `db9466a`, in the commit that follows this one.
+Run 2026-12-04 23:04 to 23:33 on the same card, the host quiet (load 1.5), at `91e7790` (this visit's commit rebased
+onto `db9466a`) with the change below in the working tree; the Release tree rebuilt incrementally (149 files, 0
+warnings). Evidence: `addendum/` of the evidence directory.
+
+**The change.** `scripts/cuda_session.sh` loses the steps of the suites Part A removed: E5's gridding accuracy
+(seeds 1 to 3) and repeat runs, E6's gridding driver pair and its split, E7's `reconstructor_n16` and the gridding
+log among `forms.txt`'s sources; the header's E6 and E7 lines no longer name the pull. Upstream's rename
+(`reconstructor_n32`) came in with the rebase without a conflict.
+
+| Check | Result |
+| --- | --- |
+| `scripts/check_tree.sh` | passed |
+| the fast gate | 15 of 15, 43.8 s, the one expected failure (MLX exception 40) |
+| `unit_core` | 242/242, `error` 11 checks (the CUDA out-of-memory test among them) |
+| `unit_kernels suite=reconstructor device=all` | 471/471 |
+| `bench_recon_pcg suite=accuracy n=160 device=gpu`, twice | 7/7 each; the stable lines the same |
+| `bench_workflow suite=pcg mode=agree size=small` | agree, the digits of `20c2cf1` (5.943e-06 to 8.972e-06, bound 3.346e-05) |
+| `pcg` at 1 x 8, bench, `passes=3` | CPU 3.665, 3.732 s; GPU 0.5881, 0.5939 s; 6.26 (4.38 at `20c2cf1`) |
+| `cuda_session.sh steps=E5,E6,E7 nthr=8` | 30 steps ok, one skipped (the split at the best part count, which is 1); E5's four suites 0 lines differ between invocations |
+
+The rewritten PCG toy on the card: `end_accum` 0.120 s (0.332 at `20c2cf1`), `solve_2` 0.111, `solve_5` 0.175,
+`set_raw_accum` 0.169 (unchanged: finding 5 stands). Phase 7's ratios again at this `HEAD`: K1 1.254 (cells 0.884 to
+1.319), K2 2.03, K3 1.14, K5 1.93: the same verdicts.

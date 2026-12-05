@@ -21,10 +21,10 @@
 #          n = 160 and 256
 #   E5     precision: the accuracy suites on the GPU, two invocations each, their lines compared (E5/repeat.txt)
 #   E6     the kernel twins: each kept kernel's form against its graph form at one process (the polar tail, the
-#          projector's gather, the pair list, the pose evaluation, the pull), and at the best part count each
-#          benchmark that splits into parts
-#   E7     the fused forms against their graph forms and the pull against the host route: the unit sub-suites that
-#          print them, on the GPU, their lines gathered in E7/forms.txt
+#          projector's gather, the pair list, the pose evaluation), and at the best part count each benchmark that
+#          splits into parts
+#   E7     the fused forms against their graph forms: the unit sub-suites that print them, on the GPU, their lines
+#          gathered in E7/forms.txt
 #   E8     the workflows: a dry run (all, 2 x 2, small), the record (all, bench, passes=3, at each record= part count
 #          of nthr= threads, a one-process workflow at nthr=), and the match and pose workflows on the GPU at each
 #          parts= count (the series of parts sharing the card)
@@ -395,12 +395,6 @@ if want E5; then
         twice E5 "projector suite=accuracy device=gpu" projector_accuracy "$EXE" test=bench_projector \
             suite=accuracy device=gpu
         twice E5 "cartft suite=accuracy device=gpu" cartft_accuracy "$EXE" test=bench_cartft suite=accuracy device=gpu
-        for seed in 1 2 3; do
-            twice E5 "gridding reconstructor suite=accuracy seed=$seed device=gpu" "gridding_accuracy_$seed" "$EXE" \
-                test=bench_reconstructor suite=accuracy seed=$seed device=gpu
-        done
-        twice E5 "gridding reconstructor suite=repeat device=gpu" gridding_repeat "$EXE" test=bench_reconstructor \
-            suite=repeat device=gpu
         twice E5 "PCG reconstructor suite=accuracy n=160 device=gpu" recon_accuracy "$EXE" test=bench_recon_pcg \
             suite=accuracy n=160 device=gpu
         # the two invocations' lines compared (Phase 2 item 1): the count of lines that differ, and the lines
@@ -416,19 +410,18 @@ if want E5; then
     fi
 fi
 
-# ---- E7: the fused forms against their graph forms, and the pull against the host route ----
+# ---- E7: the fused forms against their graph forms ----
 if want E7; then
     if [[ $GPU -eq 1 ]]; then
-        for suite in polarft_calc projector eul_prob_tab_neigh cartft_calc reconstructor_n16 polarft_cont_device \
-                polarft_cont_fused; do
+        for suite in polarft_calc projector eul_prob_tab_neigh cartft_calc polarft_cont_device polarft_cont_fused; do
             run_step E7 "unit_kernels suite=$suite device=gpu" "$suite.log" "$EXE" test=unit_kernels suite=$suite \
                 device=gpu
         done
-        # the lines that state a fused form's difference from its graph form, its error against the oracle beside
-        # the graph form's, or the pull's voxels against the host route and the graph form (Phase 2 items 3 and 4)
+        # the lines that state a fused form's difference from its graph form, or its error against the oracle
+        # beside the graph form's (Phase 2 item 3)
         grep -h -E 'fused against compiled|forms (phantom|seeded)|reused fused against graph|pairs .*dense table|'\
-'cartft (euclid|cc) (fused )?(objective|gradient|matrix|scale)|bits differ|polarft_cont_calc (fused|device)' \
-            "$OUT"/E7/*.log "$OUT"/E5/gridding_accuracy_*_1.log 2> /dev/null > "$OUT/E7/forms.txt"
+'cartft (euclid|cc) (fused )?(objective|gradient|matrix|scale)|polarft_cont_calc (fused|device)' \
+            "$OUT"/E7/*.log 2> /dev/null > "$OUT/E7/forms.txt"
     else
         skip E7 "the fused forms against their graph forms" "no CUDA GPU in this session"
     fi
@@ -453,10 +446,6 @@ if want E6; then
             twice E6 "cartft suite=time form=$form" "cartft_$form" "$EXE" test=bench_cartft suite=time form=$form \
                 passes=3
         done
-        for form in graph pull; do
-            twice E6 "gridding reconstructor suite=driver form=$form" "gridding_$form" "$EXE" \
-                test=bench_reconstructor suite=driver device=gpu form=$form passes=3
-        done
         if [[ $BEST_N -gt 1 ]]; then
             # each pair at one part (the guard's measured row) and at the best count, a table a form
             pnthr=${NTHR:-$(( NCORES / BEST_N > 0 ? NCORES / BEST_N : 1 ))}
@@ -474,9 +463,6 @@ if want E6; then
             done
             for lists in route pairs; do
                 split_pair "neigh_$lists" pairs test=bench_polar_table suite=neigh cases="$CASES" lists=$lists passes=3
-            done
-            for form in graph pull; do
-                split_pair "gridding_$form" copies test=bench_reconstructor suite=driver device=gpu form=$form passes=3
             done
         fi
         if [[ $BEST_N -gt 1 && -f "$OUT/E3/time_mps_off.tsv" ]]; then
