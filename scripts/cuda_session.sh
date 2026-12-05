@@ -1,33 +1,49 @@
 #!/usr/bin/env bash
 # scripts/cuda_session.sh -- the CUDA plan's measurements on one CUDA machine from one command, packed to carry home.
 #
-#   scripts/cuda_session.sh [--gate] [--out DIR] [--cases FILE] [--grid FILE] [mlx=<tree|archive>] [nthr=<n>]
-#                           [parts=<list>] [steps=<list>] [release=<tree>]
+#   scripts/cuda_session.sh [--gate] [--plan] [--out DIR] [--cases FILE] [--grid FILE] [tier=check|full]
+#                           [steps=<list>] [release=<tree>] [repeat=1|2] [budget=<minutes>] [estimates=<tsv>]
+#                           [mlx=<tree|archive>] [nthr=<n>] [parts=<list>] [record=<list>] [best=<n>]
+#                           [cpu=yes|no] [cpu_device=no|yes] [dry=no|yes]
 #
-# The experiments of doc/implementation_notes/completed/mlxf_cuda.md (decision 11), each with fixed parameters, every
-# log and table under one directory (default build/cuda_session/<date>):
+# Two tiers (the plan mlxf_cuda_blackwell.md, decision 29). tier=check (the default) is the card check, about half an
+# hour on a Release tree with the tests (release=, or the build step): the fast gate, every workflow's agreement of
+# its CPU and GPU routes at size small, the accuracy suites once, the fused forms against their graph forms, and the
+# kernel twins at one cell of the polar table; run it after a change that touches a CUDA path. tier=full is the
+# characterization, hours: every step below; run it when a question it answers is open, unattended, on a quiet host.
+# steps= replaces the tier's list. Before it starts the script prints its plan, each step with its estimate (the
+# wall seconds of an earlier session on this card, estimates=, default scripts/cuda_session_estimates.tsv) and the
+# total; --plan prints the plan alone and runs nothing. With budget= a step whose estimate would end it past the
+# budget is skipped (named in skips.txt); the builds and the gates are never skipped. At the end TABLES.md holds the
+# tables of what ran (scripts/cuda_session_tables.py). The steps, each with fixed parameters, every log and table
+# under one directory (default build/cuda_session/<date>):
 #   facts  the machine: nvidia-smi -q and -L, the driver, the toolkit, cuDNN, glibc, the compilers, the CPU, memory,
 #          the load, the commit and its uncommitted files, the mlx-c prefix's mlxf_deps.txt
 #   build  Debug and Release trees from scratch against MLXC_ROOT (warnings as errors, the tests; MLXF_REQUIRE_GPU on
 #          a GPU session)
 #   E1     bring-up: the fast gate in both builds, the named-only sub-suites in Release (distributed_ring aside), and
 #          the CUDA sources compiled as MLX compiles them (scripts/check_cuda_sources.sh, when mlx= is given)
-#   E2     transfer costs: bench_user_costs suite=costs on both devices, two invocations
+#   gate   the fast gate of the Release tree (release= or the build's); the card check's first step
+#   agree  every workflow's agreement of its CPU and GPU routes: bench_workflow mode=agree size=small
+#   E2     transfer costs: bench_user_costs suite=costs on both devices
 #   E3     parts sharing one card: scripts/run_parts.sh at parts= parts (default 1, 2, 3, 4 and 6; nthr= threads a
 #          part, default cores / parts) on the polar table (suite time) and the shift maps (suite maps), without and
 #          with MPS when nvidia-cuda-mps-control starts
-#   E4     the toys' graph forms at SIMPLE's sizes on the GPU and on the host's CPU device, two invocations each: the
-#          polar table and maps, the projector (GPU only: its suite=time selects the GPU), the PCG reconstructor at
-#          n = 160 and 256
-#   E5     precision: the accuracy suites on the GPU, two invocations each, their lines compared (E5/repeat.txt)
+#   E4     the toys' graph forms at SIMPLE's sizes on the GPU: the polar table and maps, the projector, the PCG
+#          reconstructor at n = 160 and 256; with cpu_device=yes the same on the host's CPU device (the polar table
+#          there takes hours: the card was 124 to 178 times faster on 2026-12-04)
+#   E5     precision: the accuracy suites on the GPU; with repeat=2 their two invocations' lines compared
+#          (E5/repeat.txt)
 #   E6     the kernel twins: each kept kernel's form against its graph form at one process (the polar tail, the
 #          projector's gather, the pair list, the pose evaluation), and at the best part count each benchmark that
-#          splits into parts
+#          splits into parts; with repeat=1 a second invocation of the pairs whose ratio lies within 15 % of
+#          acceptance 4's 1.30. The card check times the polar tail at one cell (B=250 R=250)
 #   E7     the fused forms against their graph forms: the unit sub-suites that print them, on the GPU, their lines
 #          gathered in E7/forms.txt
-#   E8     the workflows: a dry run (all, 2 x 2, small), the record (all, bench, passes=3, at each record= part count
-#          of nthr= threads, a one-process workflow at nthr=), and the match and pose workflows on the GPU at each
-#          parts= count (the series of parts sharing the card)
+#   E8     the workflows: the record (all, bench, passes=3, at each record= part count of nthr= threads, a
+#          one-process workflow at nthr=; cpu=no times the GPU passes alone, for a change that leaves the CPU routes
+#          as they were), and the match and pose workflows on the GPU at each parts= count (the series of parts
+#          sharing the card); dry=yes runs a dry run first (all, 2 x 2, small)
 #   E9     TF32 (an experiment, never a default): the match and pcg workflows' agreement at small and their GPU
 #          pass at bench, with MLX_ENABLE_TF32=1 beside 0
 # A GPU session needs nvidia-smi to list a GPU and MLXC_ROOT's MLX to be a CUDA build (its libmlx.so links
@@ -35,11 +51,20 @@
 # its maps need --cases and --grid (SIMPLE's case and grid files). Every step records its wall time, the load and the
 # card's processes before it (steps.tsv). The directory is packed as <dir>.tar.gz without the build trees and MLX's
 # caches. --gate runs facts, build and E1 alone and exits 1 on any failure: the CUDA release check. Exit status: 1
-# when the build or E1 failed, 2 on a usage error, else 0 (E2 to E9 are reported, not gated). MLX_ENABLE_TF32=0.
+# when the build, E1 or gate failed, 2 on a usage error, else 0 (the other steps are reported, not gated).
+# MLX_ENABLE_TF32=0.
+#   tier=                 check (default) or full: the steps when steps= is not given (above)
+#   repeat=               the invocations of a repeated step: 1 (the card check's default) or 2 (the full tier's)
+#   budget=               minutes: a step whose estimate would end past them is skipped (default: no budget)
+#   estimates=            a steps.tsv-like table (what, wall seconds) of an earlier session on this card
+#   cpu=                  no: E8's record times the GPU passes alone (default yes)
+#   cpu_device=           yes: E4 also on the host's CPU device (default no)
+#   dry=                  yes: E8 begins with a dry run (default no)
 #   mlx=                  MLX's source tree or its tag's archive, for the source check (without it, skipped)
 #   nthr=                 the threads a part of E3's series and E6's split (default: the cores over the parts)
 #   parts=                E3's part counts, comma separated (default 1,2,3,4,6)
-#   steps=                the steps after facts, comma separated, from build, E1, ..., E9 (default all); E1 needs build
+#   steps=                the steps after facts, comma separated, from build, E1, gate, agree, E2, ..., E9 (default
+#                         the tier's); E1 needs build
 #   release=              a Release tree built with the tests, used in place of build's (steps= without build)
 #   record=               E8's part counts of the workflows' record, comma separated (default 3)
 #   best=                 the best part count E6 splits at when E3 does not run (default E3's, else 1)
@@ -50,22 +75,32 @@
 #   CUDA_VISIBLE_DEVICES  NVIDIA's: pins the card
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ARGS=("$@")
 GATE=0
+PLAN=0
 OUT=""
 CASES=""
 GRID=""
 MLX_SOURCE=""
 NTHR=""
 PARTS="1,2,3,4,6"
-ALL_STEPS="build,E1,E2,E3,E4,E5,E6,E7,E8,E9"
+ALL_STEPS="build,E1,gate,agree,E2,E3,E4,E5,E6,E7,E8,E9"
 RECORD="3"
 BEST_GIVEN=""
-SEL=$ALL_STEPS
+SEL=""
 RELEASE_TREE=""
-usage() { sed -n '2,5p' "$0" >&2; exit 2; }
+TIER=check
+REPEAT=""
+BUDGET=""
+ESTIMATES="$ROOT/scripts/cuda_session_estimates.tsv"
+CPU_PASSES=yes
+CPU_DEVICE=no
+DRY=no
+usage() { sed -n '4,7p' "$0" >&2; exit 2; }
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --gate) GATE=1 ;;
+        --plan) PLAN=1 ;;
         --out) [[ $# -ge 2 ]] || usage; shift; OUT="$1" ;;
         --cases) [[ $# -ge 2 ]] || usage; shift; CASES="$1" ;;
         --grid) [[ $# -ge 2 ]] || usage; shift; GRID="$1" ;;
@@ -76,7 +111,14 @@ while [[ $# -gt 0 ]]; do
         release=?*) RELEASE_TREE="${1#*=}" ;;
         record=?*) RECORD="${1#*=}" ;;
         best=?*) BEST_GIVEN="${1#*=}" ;;
-        -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+        tier=check|tier=full) TIER="${1#*=}" ;;
+        repeat=1|repeat=2) REPEAT="${1#*=}" ;;
+        budget=?*) BUDGET="${1#*=}" ;;
+        estimates=?*) ESTIMATES="${1#*=}" ;;
+        cpu=yes|cpu=no) CPU_PASSES="${1#*=}" ;;
+        cpu_device=yes|cpu_device=no) CPU_DEVICE="${1#*=}" ;;
+        dry=yes|dry=no) DRY="${1#*=}" ;;
+        -h|--help) sed -n '/^# scripts/,/^set -uo pipefail/p' "$0" | sed '$d'; exit 0 ;;
         *) usage ;;
     esac
     shift
@@ -89,6 +131,19 @@ done
     { echo "cuda_session: record= is a list of positive integers" >&2; exit 2; }
 [[ -z "$BEST_GIVEN" || "$BEST_GIVEN" =~ ^[1-9][0-9]*$ ]] || \
     { echo "cuda_session: best= is a positive integer" >&2; exit 2; }
+[[ -z "$BUDGET" || "$BUDGET" =~ ^[1-9][0-9]*$ ]] || { echo "cuda_session: budget= is minutes, an integer" >&2; exit 2; }
+[[ -f "$ESTIMATES" ]] || ESTIMATES=""
+# the card check runs on the checkout's Release tree when it has the tests and no tree is named
+if [[ -z "$SEL" && -z "$RELEASE_TREE" && $TIER == check && -x "$ROOT/build/test/mlxf_test_exec" ]]; then
+    RELEASE_TREE="$ROOT/build"
+fi
+if [[ -z "$SEL" ]]; then
+    case "$TIER" in
+        check) SEL="gate,agree,E5,E7,E6" ;;
+        full) SEL="agree,E2,E3,E4,E5,E6,E7,E8,E9"; [[ -n "$RELEASE_TREE" ]] && SEL="gate,$SEL" || SEL="build,E1,$SEL" ;;
+    esac
+fi
+[[ -n "$REPEAT" ]] || { [[ $TIER == full ]] && REPEAT=2 || REPEAT=1; }
 for st in ${SEL//,/ }; do
     [[ ",$ALL_STEPS," == *",$st,"* ]] || { echo "cuda_session: steps= takes $ALL_STEPS: $st" >&2; exit 2; }
 done
@@ -100,7 +155,7 @@ if want build; then
 else
     want E1 && { echo "cuda_session: E1 runs the builds' gates: steps= with E1 needs build" >&2; exit 2; }
     [[ -n "$RELEASE_TREE" && -x "$RELEASE_TREE/test/mlxf_test_exec" ]] || \
-        { echo "cuda_session: steps= without build needs release=<a Release tree built with the tests>" >&2; exit 2; }
+        { echo "cuda_session: the steps without build need release=<a Release tree built with the tests>" >&2; exit 2; }
     RELEASE_TREE="$(cd "$RELEASE_TREE" && pwd)"
 fi
 MLXC_ROOT="${MLXC_ROOT:-$ROOT/.deps/install-cuda}"
@@ -114,8 +169,14 @@ done
 case "$MLX_SOURCE" in ""|/*) ;; *) MLX_SOURCE="$PWD/$MLX_SOURCE" ;; esac
 [[ -n "$CASES" ]] && CASES="$(cd "$(dirname "$CASES")" && pwd)/$(basename "$CASES")"
 [[ -n "$GRID" ]] && GRID="$(cd "$(dirname "$GRID")" && pwd)/$(basename "$GRID")"
-[[ -n "$OUT" ]] || OUT="$ROOT/build/cuda_session/$(date +%Y-%m-%d_%H%M%S)"
-[[ -e "$OUT" ]] && { echo "cuda_session: $OUT exists" >&2; exit 2; }
+if [[ $PLAN -eq 1 ]]; then
+    # the plan writes nothing to keep: its rows go to a scratch directory removed at the end
+    OUT=$(mktemp -d) || exit 2
+    trap 'rm -rf "$OUT"' EXIT
+else
+    [[ -n "$OUT" ]] || OUT="$ROOT/build/cuda_session/$(date +%Y-%m-%d_%H%M%S)"
+    [[ -e "$OUT" ]] && { echo "cuda_session: $OUT exists" >&2; exit 2; }
+fi
 mkdir -p "$OUT/tmp" || exit 2
 OUT="$(cd "$OUT" && pwd)"
 CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
@@ -142,16 +203,41 @@ gpu_apps() { nvidia-smi --query-compute-apps=pid,process_name,used_memory --form
 STEPS="$OUT/steps.tsv"
 printf 'step\twhat\tstatus\twall_s\tload_before\tlog\n' > "$STEPS"
 FAILED_E1=0
+START=$(now)
+PLANNED=0
+UNKNOWN=0
+# estimate WHAT: WHAT's wall seconds in estimates= (a steps.tsv: its largest row that ran), empty when it has none
+estimate() {
+    [[ -n "$ESTIMATES" ]] || return 0
+    awk -F'\t' -v w="$1" '$2 == w && $3 != "skipped" && $4 + 0 > m {m = $4 + 0} END {if (m > 0) printf "%.0f", m}' \
+        "$ESTIMATES"
+}
 # skip STEP WHAT REASON: the step's SKIP line and its row
 skip() {
+    if [[ $PLAN -eq 1 ]]; then
+        printf '  %-6s %8s  %s: SKIP, %s\n' "$1" - "$2" "$3"
+        return 0
+    fi
     echo "SKIP $1 ($2): $3" | tee -a "$OUT/skips.txt"
     printf '%s\t%s\tskipped\t0\t%s\t%s\n' "$1" "$2" "$(load1)" "$3" >> "$STEPS"
 }
 # run_step STEP WHAT LOG CMD...: CMD in $OUT/STEP/run, its output in $OUT/STEP/LOG with the load and the card's
-# processes before it and the load after it; a row of steps.tsv; returns CMD's status
+# processes before it and the load after it; a row of steps.tsv; returns CMD's status. Under --plan the step's line
+# and estimate instead; with budget= a step past the budget is skipped (never a build or a gate)
 run_step() {
-    local step=$1 what=$2 log=$3 d lb t0 t1 rc st
+    local step=$1 what=$2 log=$3 d lb t0 t1 rc st est
     shift 3
+    est=$(estimate "$what")
+    if [[ $PLAN -eq 1 ]]; then
+        printf '  %-6s %8s  %s\n' "$step" "${est:-?}" "$what"
+        if [[ -n "$est" ]]; then PLANNED=$((PLANNED + est)); else UNKNOWN=$((UNKNOWN + 1)); fi
+        return 0
+    fi
+    if [[ -n "$BUDGET" && -n "$est" && $step != build && $step != E1 && $step != gate ]] && \
+            awk -v a="$START" -v b="$(now)" -v e="$est" -v m="$BUDGET" 'BEGIN {exit !(b - a + e > 60 * m)}'; then
+        skip "$step" "$what" "beyond the budget of $BUDGET minutes (estimate $est s)"
+        return 0
+    fi
     d="$OUT/$step"
     mkdir -p "$d/run"
     lb=$(load1)
@@ -174,8 +260,18 @@ run_step() {
     return $rc
 }
 
+# plan_end: the plan's total, then the end of a --plan run
+plan_end() {
+    echo "cuda_session: planned about $(( (PLANNED + 59) / 60 )) minutes$([[ $UNKNOWN -gt 0 ]] && \
+        echo ", and $UNKNOWN steps without an estimate")$([[ -n "$BUDGET" ]] && echo "; budget $BUDGET minutes")"
+    exit 0
+}
+if [[ $PLAN -eq 1 ]]; then
+    echo "cuda_session --plan: tier $TIER, steps $SEL, repeat=$REPEAT; estimates ${ESTIMATES:-none} (seconds)"
+fi
+
 # ---- facts ----
-{
+[[ $PLAN -eq 1 ]] || {
     echo "date: $(date '+%F %T %Z')"
     echo "host: $(hostname)"
     echo "session: $([[ $GPU -eq 1 ]] && echo GPU || echo 'CPU only (no CUDA GPU, or MLX is not a CUDA build): the GPU parts skip')"
@@ -201,8 +297,12 @@ run_step() {
     echo "---- mlxf_deps.txt"
     cat "$MLXC_ROOT/mlxf_deps.txt" 2>/dev/null || echo "none"
 } > "$OUT/facts.txt"
-nvidia-smi -q > "$OUT/facts_nvidia_smi_q.txt" 2>&1 || echo "no nvidia-smi" > "$OUT/facts_nvidia_smi_q.txt"
-cat "$OUT/facts.txt"
+if [[ $PLAN -eq 0 ]]; then
+    nvidia-smi -q > "$OUT/facts_nvidia_smi_q.txt" 2>&1 || echo "no nvidia-smi" > "$OUT/facts_nvidia_smi_q.txt"
+    cat "$OUT/facts.txt"
+    # the plan, each step with its estimate, before anything runs
+    "$0" --plan "${ARGS[@]}" | tee "$OUT/plan.txt"
+fi
 
 # ---- build ----
 REQ=OFF
@@ -234,9 +334,9 @@ elif [[ $FAILED_E1 -eq 0 ]]; then
         skip E1 "CUDA sources compiled with NVRTC" "needs mlx= and the toolkit's libnvrtc"
     fi
     # the fast gate's transcripts, and their counts per entry
-    cp "$RELEASE/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_release.log"
-    cp "$DEBUG/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_debug.log"
-    "$PY" -I - "$OUT/E1/LastTest_release.log" "$OUT/E1/LastTest_debug.log" > "$OUT/E1/counts.tsv" <<'PYEOF'
+    [[ $PLAN -eq 0 ]] && cp "$RELEASE/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_release.log"
+    [[ $PLAN -eq 0 ]] && cp "$DEBUG/Testing/Temporary/LastTest.log" "$OUT/E1/LastTest_debug.log"
+    [[ $PLAN -eq 0 ]] && "$PY" -I - "$OUT/E1/LastTest_release.log" "$OUT/E1/LastTest_debug.log" > "$OUT/E1/counts.tsv" <<'PYEOF'
 import re
 import sys
 print('build\tentry\tgroups_run\tgroups_failed\tassertions\tassertions_failed\tguard_members_ok\tskips\texpected')
@@ -277,33 +377,52 @@ pack() {
         | tar --null -czf "$base.tar.gz" -T -)
     echo "cuda_session: packed $OUT.tar.gz"
 }
+[[ $GATE -eq 1 && $PLAN -eq 1 ]] && plan_end
 if [[ $GATE -eq 1 ]]; then
     pack
     [[ $FAILED_E1 -eq 0 ]] && echo "cuda_session --gate: passed" || echo "cuda_session --gate: FAILED (steps.tsv)"
     exit $FAILED_E1
 fi
 
-if [[ ! -x "$EXE" ]]; then
+if [[ $PLAN -eq 0 && ! -x "$EXE" ]]; then
     skip E2-E9 "the measurements" "no Release build"
     pack
     exit 1
 fi
 
+# ---- gate: the fast gate of the Release tree ----
+if want gate; then
+    run_step gate "fast gate, Release" gate_release.log "$ROOT/scripts/run_fast_gate.sh" "$RELEASE" || FAILED_E1=1
+fi
+
+# ---- agree: every workflow's CPU and GPU routes against each other ----
+if want agree; then
+    if [[ $GPU -eq 1 ]]; then
+        anthr=${NTHR:-8}
+        for wf in match reproject pose pcg shift joint view hybrid; do
+            run_step agree "$wf agreement at small" "agree_$wf.log" "$EXE" test=bench_workflow suite=$wf mode=agree \
+                size=small nthr=$anthr
+        done
+    else
+        skip agree "the workflows' agreement" "no CUDA GPU in this session"
+    fi
+fi
+
 # the best part count E6 splits at: E3's, else best=, else 1
 BEST_N=${BEST_GIVEN:-1}
-twice() {  # twice STEP WHAT LOG CMD...: two invocations into one run directory
+twice() {  # twice STEP WHAT LOG CMD...: repeat= invocations into one run directory
     local step=$1 what=$2 log=$3 k
     shift 3
-    for k in 1 2; do run_step "$step" "$what, invocation $k" "${log}_$k.log" "$@"; done
+    for k in $(seq 1 "$REPEAT"); do run_step "$step" "$what, invocation $k" "${log}_$k.log" "$@"; done
 }
 # ---- E2: transfer costs ----
 if want E2; then
     if [[ $GPU -eq 1 ]]; then
-        for k in 1 2; do run_step E2 "bench_user_costs suite=costs device=all, invocation $k" "user_costs_$k.log" \
-            "$EXE" test=bench_user_costs suite=costs device=all; done
+        twice E2 "bench_user_costs suite=costs device=all" user_costs "$EXE" test=bench_user_costs suite=costs \
+            device=all
     else
-        for k in 1 2; do run_step E2 "bench_user_costs suite=costs device=cpu, invocation $k" "user_costs_cpu_$k.log" \
-            "$EXE" test=bench_user_costs suite=costs device=cpu; done
+        twice E2 "bench_user_costs suite=costs device=cpu" user_costs_cpu "$EXE" test=bench_user_costs suite=costs \
+            device=cpu
         skip E2 "bench_user_costs on the GPU" "no CUDA GPU in this session"
     fi
 fi
@@ -331,7 +450,10 @@ if want E3; then
         series maps maps off
         export CUDA_MPS_PIPE_DIRECTORY="$OUT/tmp/mps_pipe" CUDA_MPS_LOG_DIRECTORY="$OUT/E3/mps_log"
         mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
-        if command -v nvidia-cuda-mps-control > /dev/null 2>&1 && \
+        if [[ $PLAN -eq 1 ]]; then
+            series time pairs on
+            series maps maps on
+        elif command -v nvidia-cuda-mps-control > /dev/null 2>&1 && \
                 nvidia-cuda-mps-control -d > "$OUT/E3/mps_start.log" 2>&1; then
             series time pairs on
             series maps maps on
@@ -354,10 +476,14 @@ if want E4; then
             cases="$CASES" device=gpu passes=3
         twice E4 "polar table suite=maps device=gpu" polar_maps_gpu "$EXE" test=bench_polar_table suite=maps \
             cases="$CASES" grid="$GRID" maps=screen device=gpu passes=3
-        twice E4 "polar table suite=time device=cpu" polar_time_cpu "$EXE" test=bench_polar_table suite=time \
-            cases="$CASES" device=cpu nthr="$NCORES" passes=3
-        twice E4 "polar table suite=maps device=cpu" polar_maps_cpu "$EXE" test=bench_polar_table suite=maps \
-            cases="$CASES" grid="$GRID" maps=screen device=cpu nthr="$NCORES" passes=3
+        if [[ $CPU_DEVICE == yes ]]; then
+            twice E4 "polar table suite=time device=cpu" polar_time_cpu "$EXE" test=bench_polar_table suite=time \
+                cases="$CASES" device=cpu nthr="$NCORES" passes=3
+            twice E4 "polar table suite=maps device=cpu" polar_maps_cpu "$EXE" test=bench_polar_table suite=maps \
+                cases="$CASES" grid="$GRID" maps=screen device=cpu nthr="$NCORES" passes=3
+        else
+            skip E4 "the polar table and its maps on the CPU device" "cpu_device=yes runs them (hours)"
+        fi
     elif [[ $GPU -eq 1 ]]; then
         skip E4 "the polar table and its maps" "needs --cases and --grid"
     else
@@ -376,8 +502,12 @@ if want E4; then
     fi
     skip E4 "projector on the CPU device" "its suite=time selects the GPU"
     for n in 160 256; do
-        twice E4 "reconstructor n=$n device=cpu" "recon_${n}_cpu" env OMP_NUM_THREADS="$NCORES" "$EXE" \
-            test=bench_recon_pcg suite=time n=$n device=cpu
+        if [[ $CPU_DEVICE == yes ]]; then
+            twice E4 "reconstructor n=$n device=cpu" "recon_${n}_cpu" env OMP_NUM_THREADS="$NCORES" "$EXE" \
+                test=bench_recon_pcg suite=time n=$n device=cpu
+        else
+            skip E4 "reconstructor n=$n device=cpu" "cpu_device=yes runs it"
+        fi
     done
 fi
 
@@ -398,7 +528,7 @@ if want E5; then
         twice E5 "PCG reconstructor suite=accuracy n=160 device=gpu" recon_accuracy "$EXE" test=bench_recon_pcg \
             suite=accuracy n=160 device=gpu
         # the two invocations' lines compared (Phase 2 item 1): the count of lines that differ, and the lines
-        for first in "$OUT"/E5/*_1.log; do
+        [[ $PLAN -eq 0 && $REPEAT -eq 2 ]] && for first in "$OUT"/E5/*_1.log; do
             second=${first%_1.log}_2.log
             [[ -f "$second" ]] || continue
             n=$(diff <(stable_lines "$first") <(stable_lines "$second") | grep -c '^[<>]')
@@ -419,7 +549,7 @@ if want E7; then
         done
         # the lines that state a fused form's difference from its graph form, or its error against the oracle
         # beside the graph form's (Phase 2 item 3)
-        grep -h -E 'fused against compiled|forms (phantom|seeded)|reused fused against graph|pairs .*dense table|'\
+        [[ $PLAN -eq 0 ]] && grep -h -E 'fused against compiled|forms (phantom|seeded)|reused fused against graph|pairs .*dense table|'\
 'cartft (euclid|cc) (fused )?(objective|gradient|matrix|scale)|polarft_cont_calc (fused|device)' \
             "$OUT"/E7/*.log 2> /dev/null > "$OUT/E7/forms.txt"
     else
@@ -430,22 +560,42 @@ fi
 # ---- E6: the kernel twins ----
 if want E6; then
     if [[ $GPU -eq 1 && -n "$CASES" ]]; then
-        for tail in graph metal; do
-            twice E6 "polar table suite=time tail=$tail" "polar_tail_$tail" "$EXE" test=bench_polar_table suite=time \
-                cases="$CASES" device=gpu tail=$tail passes=3
+        # the polar tail on the whole grid of cells, or in the card check at one cell
+        cell=()
+        what_cell=""
+        [[ $TIER == check ]] && { cell=(bt=250 rt=250); what_cell=" at B=250 R=250"; }
+        # twin KERNEL K: invocation K of both forms of a kernel pair
+        twin() {
+            local f
+            case "$1" in
+                'K1 tail') for f in graph metal; do
+                    run_step E6 "polar table suite=time tail=$f$what_cell, invocation $2" "polar_tail_${f}_$2.log" \
+                        "$EXE" test=bench_polar_table suite=time cases="$CASES" device=gpu tail=$f passes=3 \
+                        "${cell[@]}"; done ;;
+                'K2 gather') for f in graph fused; do
+                    run_step E6 "projector suite=time form=$f, invocation $2" "projector_${f}_$2.log" "$EXE" \
+                        test=bench_projector suite=time form=$f passes=3; done ;;
+                'K3 pair list') for f in route pairs; do
+                    run_step E6 "polar table suite=neigh lists=$f, invocation $2" "neigh_${f}_$2.log" "$EXE" \
+                        test=bench_polar_table suite=neigh cases="$CASES" device=gpu lists=$f passes=3; done ;;
+                'K5 pose evaluation') for f in graph fused; do
+                    run_step E6 "cartft suite=time form=$f, invocation $2" "cartft_${f}_$2.log" "$EXE" \
+                        test=bench_cartft suite=time form=$f passes=3; done ;;
+            esac
+        }
+        KERNELS=('K1 tail' 'K2 gather' 'K3 pair list' 'K5 pose evaluation')
+        for kern in "${KERNELS[@]}"; do
+            for k in $(seq 1 "$REPEAT"); do twin "$kern" "$k"; done
         done
-        for form in graph fused; do
-            twice E6 "projector suite=time form=$form" "projector_$form" "$EXE" test=bench_projector suite=time \
-                form=$form passes=3
-        done
-        for lists in route pairs; do
-            twice E6 "polar table suite=neigh lists=$lists" "neigh_$lists" "$EXE" test=bench_polar_table suite=neigh \
-                cases="$CASES" device=gpu lists=$lists passes=3
-        done
-        for form in graph fused; do
-            twice E6 "cartft suite=time form=$form" "cartft_$form" "$EXE" test=bench_cartft suite=time form=$form \
-                passes=3
-        done
+        # with one invocation, a second of each pair whose ratio lies near acceptance 4's 1.30 (or has none)
+        if [[ $REPEAT -eq 1 && $PLAN -eq 0 ]]; then
+            mapfile -t near < <("$PY" -I "$ROOT/scripts/cuda_session_tables.py" near "$OUT/E6")
+            for kern in "${near[@]}"; do
+                [[ -n "$kern" ]] && twin "$kern" 2
+            done
+        elif [[ $REPEAT -eq 1 ]]; then
+            echo "  E6: a second invocation of each pair whose ratio lies within 15 % of 1.30"
+        fi
         if [[ $BEST_N -gt 1 ]]; then
             # each pair at one part (the guard's measured row) and at the best count, a table a form
             pnthr=${NTHR:-$(( NCORES / BEST_N > 0 ? NCORES / BEST_N : 1 ))}
@@ -487,12 +637,17 @@ fi
 # ---- E8: the workflows ----
 if want E8; then
     WF="$ROOT/scripts/run_workflow.sh"
-    run_step E8 "workflows: dry run, all at 2 x 2, small" dry_run.log "$WF" all nparts=2 nthr=2 size=small \
-        out="$OUT/E8/workflows_small" exec="$EXE"
+    if [[ $DRY == yes ]]; then
+        run_step E8 "workflows: dry run, all at 2 x 2, small" dry_run.log "$WF" all nparts=2 nthr=2 size=small \
+            out="$OUT/E8/workflows_small" exec="$EXE"
+    fi
+    rmode=both
+    [[ $CPU_PASSES == no ]] && rmode=gpu
     for n in ${RECORD//,/ }; do
         wnthr=${NTHR:-$(( NCORES / n > 0 ? NCORES / n : 1 ))}
-        run_step E8 "workflows: the record, all at $n x $wnthr, bench" "record_$n.log" "$WF" all nparts=$n \
-            nthr=$wnthr one_nthr=$wnthr size=bench passes=3 out="$OUT/E8/workflows_$n" exec="$EXE"
+        run_step E8 "workflows: the record, all at $n x $wnthr, bench$([[ $rmode == gpu ]] && echo ', gpu')" \
+            "record_$n.log" "$WF" all nparts=$n nthr=$wnthr one_nthr=$wnthr size=bench passes=3 mode=$rmode \
+            out="$OUT/E8/workflows_$n" exec="$EXE"
     done
     if [[ $GPU -eq 1 ]]; then
         for wf in match pose; do
@@ -527,9 +682,12 @@ if want E9; then
 fi
 
 # ---- the record ----
+[[ $PLAN -eq 1 ]] && plan_end
+"$PY" -I "$ROOT/scripts/cuda_session_tables.py" all "$OUT" "$ROOT/benchmarks" > "$OUT/TABLES.md" 2> "$OUT/tables.err" || \
+    echo "cuda_session: the tables failed (tables.err)"
 {
     echo "cuda_session: $(date '+%F %T'), $([[ $GPU -eq 1 ]] && echo 'a GPU session' || echo 'a CPU-only session')"
-    echo "E1: $([[ $FAILED_E1 -eq 0 ]] && echo passed || echo FAILED)"
+    echo "E1 and gate: $([[ $FAILED_E1 -eq 0 ]] && echo passed || echo FAILED)"
     echo "steps: $(awk -F'\t' 'NR > 1 {n[$3]++} END {for (s in n) printf "%s %d; ", s, n[s]}' "$STEPS")"
 } | tee "$OUT/summary.txt"
 pack

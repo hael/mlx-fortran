@@ -1,0 +1,173 @@
+# wall seconds of scripts/cuda_session.sh's steps on fwl-c143206 (RTX PRO 5000 Blackwell, two Xeon 8268, 8 threads a part), 2026-12-03 to 05, every step that ran (a refused split's 0.1 s is its estimate); the default estimates= of the plan the script prints
+step	what	status	wall_s
+E2	bench_user_costs suite=costs device=all, invocation 1	ok	7.1
+E2	bench_user_costs suite=costs device=all, invocation 2	ok	2.6
+E3	time at 1 parts, MPS off	ok	266.0
+E3	time at 2 parts, MPS off	failed	0.1
+E3	time at 3 parts, MPS off	failed	0.1
+E3	time at 4 parts, MPS off	failed	0.0
+E3	time at 6 parts, MPS off	failed	0.1
+E3	time at 12 parts, MPS off	failed	0.0
+E3	maps at 1 parts, MPS off	ok	151.4
+E3	maps at 2 parts, MPS off	ok	80.5
+E3	maps at 3 parts, MPS off	ok	87.0
+E3	maps at 4 parts, MPS off	failed	0.1
+E3	maps at 6 parts, MPS off	failed	0.0
+E3	maps at 12 parts, MPS off	failed	0.1
+E3	time at 1 parts, MPS on	ok	241.6
+E3	time at 2 parts, MPS on	failed	0.1
+E3	time at 3 parts, MPS on	failed	0.1
+E3	time at 4 parts, MPS on	failed	0.1
+E3	time at 6 parts, MPS on	failed	0.1
+E3	time at 12 parts, MPS on	failed	0.1
+E3	maps at 1 parts, MPS on	ok	81.6
+E3	maps at 2 parts, MPS on	ok	81.6
+E3	maps at 3 parts, MPS on	ok	86.9
+E3	maps at 4 parts, MPS on	failed	0.1
+E3	maps at 6 parts, MPS on	failed	0.1
+E3	maps at 12 parts, MPS on	failed	0.1
+E4	polar table suite=time device=gpu, invocation 1	ok	199.1
+E4	polar table suite=time device=gpu, invocation 2	ok	199.3
+E4	polar table suite=maps device=gpu, invocation 1	ok	41.4
+E4	polar table suite=maps device=gpu, invocation 2	ok	41.5
+E4	polar table suite=time device=cpu, invocation 1	ok	11816.7
+E4	polar table suite=time device=cpu, invocation 2	ok	11532.7
+E4	polar table suite=maps device=cpu, invocation 1	ok	1402.0
+E4	polar table suite=maps device=cpu, invocation 2	ok	1343.0
+E4	projector suite=time, invocation 1	ok	5.5
+E4	projector suite=time, invocation 2	ok	5.4
+E4	reconstructor n=160 device=gpu, invocation 1	ok	21.7
+E4	reconstructor n=160 device=gpu, invocation 2	ok	21.7
+E4	reconstructor n=256 device=gpu, invocation 1	ok	84.6
+E4	reconstructor n=256 device=gpu, invocation 2	ok	86.4
+E4	reconstructor n=160 device=cpu, invocation 1	ok	103.6
+E4	reconstructor n=160 device=cpu, invocation 2	ok	99.3
+E4	reconstructor n=256 device=cpu, invocation 1	ok	419.2
+E4	reconstructor n=256 device=cpu, invocation 2	ok	424.3
+E6	polar table suite=time tail=graph, invocation 1	ok	198.4
+E6	polar table suite=time tail=graph, invocation 2	ok	198.8
+E6	polar table suite=time tail=metal, invocation 1	ok	253.5
+E6	polar table suite=time tail=metal, invocation 2	ok	255.0
+E6	projector suite=time form=graph, invocation 1	ok	5.6
+E6	projector suite=time form=graph, invocation 2	ok	5.5
+E6	projector suite=time form=fused, invocation 1	ok	5.5
+E6	projector suite=time form=fused, invocation 2	ok	5.3
+E6	polar table suite=neigh lists=route, invocation 1	ok	31.0
+E6	polar table suite=neigh lists=route, invocation 2	ok	27.6
+E6	polar table suite=neigh lists=pairs, invocation 1	ok	29.0
+E6	polar table suite=neigh lists=pairs, invocation 2	ok	28.8
+E6	cartft suite=time form=graph, invocation 1	ok	9.2
+E6	cartft suite=time form=graph, invocation 2	ok	9.0
+E6	cartft suite=time form=fused, invocation 1	ok	8.9
+E6	cartft suite=time form=fused, invocation 2	ok	8.8
+E6	gridding reconstructor suite=driver form=graph, invocation 1	ok	9.1
+E6	gridding reconstructor suite=driver form=graph, invocation 2	ok	4.1
+E6	gridding reconstructor suite=driver form=pull, invocation 1	ok	5.5
+E6	gridding reconstructor suite=driver form=pull, invocation 2	ok	5.2
+E8	workflows: dry run, all at 2 x 2, small	ok	2834.5
+E8	workflows: the record, all at 6 x 8, bench	failed	4923.1
+E8	workflows: the record, all at 12 x 8, bench	failed	4750.6
+E8	series: match at 1 x 8, gpu, bench	ok	47.4
+E8	series: match at 2 x 8, gpu, bench	ok	31.8
+E8	series: match at 3 x 8, gpu, bench	ok	27.8
+E8	series: match at 4 x 8, gpu, bench	ok	25.5
+E8	series: match at 6 x 8, gpu, bench	ok	24.2
+E8	series: match at 12 x 8, gpu, bench	failed	0.2
+E8	series: pose at 1 x 8, gpu, bench	ok	31.9
+E8	series: pose at 2 x 8, gpu, bench	ok	36.6
+E8	series: pose at 3 x 8, gpu, bench	ok	37.7
+E8	series: pose at 4 x 8, gpu, bench	ok	39.2
+E8	series: pose at 6 x 8, gpu, bench	ok	49.1
+E8	series: pose at 12 x 8, gpu, bench	failed	0.2
+E9	match agreement at small, MLX_ENABLE_TF32=0	ok	153.9
+E9	match on the GPU at 6 x 8, bench, MLX_ENABLE_TF32=0	ok	41.9
+E9	pcg agreement at small, MLX_ENABLE_TF32=0	ok	13.4
+E9	pcg on the GPU at 6 x 8, bench, MLX_ENABLE_TF32=0	ok	73.2
+E9	match agreement at small, MLX_ENABLE_TF32=1	failed	148.3
+E9	match on the GPU at 6 x 8, bench, MLX_ENABLE_TF32=1	ok	41.5
+E9	pcg agreement at small, MLX_ENABLE_TF32=1	ok	12.2
+E9	pcg on the GPU at 6 x 8, bench, MLX_ENABLE_TF32=1	ok	73.1
+E5	polar table suite=accuracy device=gpu, invocation 1	ok	44.6
+E5	polar table suite=accuracy device=gpu, invocation 2	ok	17.2
+E5	projector suite=accuracy device=gpu, invocation 1	ok	3.9
+E5	projector suite=accuracy device=gpu, invocation 2	ok	1.6
+E5	cartft suite=accuracy device=gpu, invocation 1	ok	12.1
+E5	cartft suite=accuracy device=gpu, invocation 2	ok	9.3
+E5	gridding reconstructor suite=accuracy seed=1 device=gpu, invocation 1	ok	118.7
+E5	gridding reconstructor suite=accuracy seed=1 device=gpu, invocation 2	ok	112.8
+E5	gridding reconstructor suite=accuracy seed=2 device=gpu, invocation 1	ok	112.3
+E5	gridding reconstructor suite=accuracy seed=2 device=gpu, invocation 2	ok	112.5
+E5	gridding reconstructor suite=accuracy seed=3 device=gpu, invocation 1	ok	111.3
+E5	gridding reconstructor suite=accuracy seed=3 device=gpu, invocation 2	ok	111.5
+E5	gridding reconstructor suite=repeat device=gpu, invocation 1	ok	5.9
+E5	gridding reconstructor suite=repeat device=gpu, invocation 2	ok	5.9
+E5	PCG reconstructor suite=accuracy n=160 device=gpu, invocation 1	ok	34.0
+E5	PCG reconstructor suite=accuracy n=160 device=gpu, invocation 2	ok	31.6
+E7	unit_kernels suite=polarft_calc device=gpu	ok	7.8
+E7	unit_kernels suite=projector device=gpu	ok	10.6
+E7	unit_kernels suite=eul_prob_tab_neigh device=gpu	ok	11.8
+E7	unit_kernels suite=cartft_calc device=gpu	ok	6.1
+E7	unit_kernels suite=reconstructor_n16 device=gpu	ok	6.5
+E7	unit_kernels suite=polarft_cont_device device=gpu	ok	6.3
+E7	unit_kernels suite=polarft_cont_fused device=gpu	ok	9.2
+E5	polar table suite=accuracy device=gpu, invocation 1	ok	45.1
+E5	polar table suite=accuracy device=gpu, invocation 2	ok	17.2
+E5	projector suite=accuracy device=gpu, invocation 1	ok	3.9
+E5	projector suite=accuracy device=gpu, invocation 2	ok	1.6
+E5	cartft suite=accuracy device=gpu, invocation 1	ok	11.8
+E5	cartft suite=accuracy device=gpu, invocation 2	ok	9.3
+E5	PCG reconstructor suite=accuracy n=160 device=gpu, invocation 1	ok	31.8
+E5	PCG reconstructor suite=accuracy n=160 device=gpu, invocation 2	ok	32.2
+E7	unit_kernels suite=polarft_calc device=gpu	ok	7.9
+E7	unit_kernels suite=projector device=gpu	ok	10.3
+E7	unit_kernels suite=eul_prob_tab_neigh device=gpu	ok	11.9
+E7	unit_kernels suite=cartft_calc device=gpu	ok	6.2
+E7	unit_kernels suite=polarft_cont_device device=gpu	ok	6.4
+E7	unit_kernels suite=polarft_cont_fused device=gpu	ok	9.3
+E6	polar table suite=time tail=graph, invocation 1	ok	199.6
+E6	polar table suite=time tail=graph, invocation 2	ok	200.4
+E6	polar table suite=time tail=metal, invocation 1	ok	253.9
+E6	polar table suite=time tail=metal, invocation 2	ok	254.2
+E6	projector suite=time form=graph, invocation 1	ok	5.5
+E6	projector suite=time form=graph, invocation 2	ok	5.5
+E6	projector suite=time form=fused, invocation 1	ok	5.5
+E6	projector suite=time form=fused, invocation 2	ok	5.3
+E6	polar table suite=neigh lists=route, invocation 1	ok	27.6
+E6	polar table suite=neigh lists=route, invocation 2	ok	27.8
+E6	polar table suite=neigh lists=pairs, invocation 1	ok	28.8
+E6	polar table suite=neigh lists=pairs, invocation 2	ok	29.1
+E6	cartft suite=time form=graph, invocation 1	ok	9.3
+E6	cartft suite=time form=graph, invocation 2	ok	9.3
+E6	cartft suite=time form=fused, invocation 1	ok	9.2
+E6	cartft suite=time form=fused, invocation 2	ok	8.9
+gate	fast gate, Release	ok	75.1
+agree	match agreement at small	ok	156.4
+agree	reproject agreement at small	failed	5.6
+agree	pose agreement at small	ok	8.7
+agree	pcg agreement at small	ok	11.6
+agree	shift agreement at small	ok	31.4
+agree	joint agreement at small	ok	9.8
+agree	view agreement at small	ok	29.1
+agree	hybrid agreement at small	ok	17.5
+E5	polar table suite=accuracy device=gpu, invocation 1	ok	40.0
+E5	projector suite=accuracy device=gpu, invocation 1	ok	1.6
+E5	cartft suite=accuracy device=gpu, invocation 1	ok	9.5
+E5	PCG reconstructor suite=accuracy n=160 device=gpu, invocation 1	ok	33.0
+E7	unit_kernels suite=polarft_calc device=gpu	ok	7.8
+E7	unit_kernels suite=projector device=gpu	ok	10.3
+E7	unit_kernels suite=eul_prob_tab_neigh device=gpu	ok	11.9
+E7	unit_kernels suite=cartft_calc device=gpu	ok	6.1
+E7	unit_kernels suite=polarft_cont_device device=gpu	ok	1.8
+E7	unit_kernels suite=polarft_cont_fused device=gpu	ok	9.4
+E6	polar table suite=time tail=graph at B=250 R=250, invocation 1	ok	32.4
+E6	polar table suite=time tail=metal at B=250 R=250, invocation 1	ok	32.4
+E6	projector suite=time form=graph, invocation 1	ok	5.5
+E6	projector suite=time form=fused, invocation 1	ok	5.5
+E6	polar table suite=neigh lists=route, invocation 1	ok	28.2
+E6	polar table suite=neigh lists=pairs, invocation 1	ok	29.2
+E6	cartft suite=time form=graph, invocation 1	ok	9.2
+E6	cartft suite=time form=fused, invocation 1	ok	9.1
+E6	polar table suite=time tail=graph at B=250 R=250, invocation 2	ok	32.5
+E6	polar table suite=time tail=metal at B=250 R=250, invocation 2	ok	32.3
+E6	polar table suite=neigh lists=route, invocation 2	ok	28.1
+E6	polar table suite=neigh lists=pairs, invocation 2	ok	29.3

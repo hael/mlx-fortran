@@ -436,6 +436,7 @@ Exit: the report exists and opens with its findings; the tarball's path is in Pr
 | `scripts/build_mlx_deps.sh` | the `--cuda` branch; the header comment (Phase 1, item 5) | 1 |
 | `scripts/check_cuda_sources.sh` | if needed | 1 |
 | `scripts/run_parts.sh`, `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | the branch a CUDA host takes, if a defect shows there | 4, 5 |
+| `scripts/cuda_session_tables.py`, `scripts/cuda_session_estimates.tsv` | added 2026-12-05: the session's tables at its end and its steps' estimates (decision 29) | 9 |
 | `CMakeLists.txt`, `cmake/`, `test/CMakeLists.txt` | the CUDA build's branch, if needed | 1 |
 | `src/core/fast/mlxf_fast.f90`, `src/core/runtime/mlxf_device.f90` | a defect the card shows (decision 7 (c)) | 1 |
 | `src/core/fast/mlxf_fast_tester.f90` and the other `*_tester.f90` files | a CUDA source string; a Metal-only check gated with a named skip (decision 7 (e)); decision 6's function at an assertion | 1, 2 |
@@ -773,6 +774,35 @@ recommended, open to his read.
       written on the M5 and their commands tried on a Linux host without a card; `nvidia-smi`'s lines have not
       run anywhere. A line of the kit that fails on the host is repaired there in the kit, and the repair is in
       the report's list "To check on a Mac".
+
+29. **Two tiers: a card check in minutes, characterization only for an open question** (added 2026-12-05 after the
+    second visit; Hans: "this run was far too long. We cannot have a dev cycle that depends on tests that take so
+    long to run", then "yes, go ahead"). The second visit's long run took 12 h 6 min and the polar kernels' session
+    12 h 16 min. Of the long run, 7.3 h went to the polar table and its maps on MLX's CPU device (a number nobody
+    acts on: the card 124 to 178 times faster), 2.7 h to two workflow records where one setting answers (the hybrid
+    chain's CPU route at 1 x 8 alone 16 min a pass, four times), 47 min to a dry run the record repeats. Of the
+    polar session, about 6 h to the verdict at four invocations and two settings and about 5 h to a sweep of eight
+    tiles on a loaded host. So, in `scripts/cuda_session.sh`:
+    - **The gate** (about a minute): every change, as before.
+    - **The card check** (`tier=check`, the default; 12.5 min on this card, measured 2026-12-05): the fast gate of
+      the Release tree, every workflow's agreement at small, the accuracy suites once, E7's fused-against-graph
+      lines, and the kernel twins with the polar tail at one cell (B=250 R=250: it watches the kernel and is not
+      acceptance 4's verdict, which reads the grid); a second invocation only of a pair whose ratio lies within
+      15 % of 1.30. Run after a change that touches a CUDA path, and first at a visit. Until Hans rules on it,
+      `reproject`'s agreement fails here by its one sample (the second visit's report, section 10, item 3).
+    - **Characterization** (`tier=full`; about 2.6 hours planned on this card with `record=6`): only when a
+      question it answers is open, named in the visit's plan with its estimate; unattended, on a quiet host. What
+      bought little is off by default: the CPU device (`cpu_device=yes`), the dry run (`dry=yes`); `cpu=no` times
+      the record's GPU passes alone for a change that leaves the CPU routes as they were, and `record=` names one
+      setting. `scripts/polar_kernel_session.sh` takes its cuts as arguments: `tiles=` three tiles around the frozen
+      one, `passes=3` for the verdict; its one-process verdict cannot be left out yet (a proposal for that script).
+    - **Every session prints its plan first**: each step with its estimate (`scripts/cuda_session_estimates.tsv`,
+      this host's wall seconds from the second visit; `estimates=` names another, any `steps.tsv` serves) and the
+      total; `--plan` prints it alone; `budget=<minutes>` skips a step that would end past the budget (never a
+      build or a gate). At the end `TABLES.md` holds the tables a report needs (`scripts/cuda_session_tables.py`: the
+      bus's costs, the series, the kernel twins with their verdicts, the record's stages against the newest M5 and
+      M2 records).
+    A step of more than two hours in a visit's plan needs Hans's word before the visit.
 
 Exit of the second visit: the two open items each classified and ruled; acceptance 2 for the items reached; Phase
 5's series and Phase 7's verdicts at the best part count, or the report says which were not reached; each item of
