@@ -843,8 +843,13 @@ design input the Mac cannot give: on the M5 a `match` process under the rows pea
 23 GB of footprint, and this card holds 48 GB. The SIMPLE plan's Phase 1 is designed and measured on the Mac and does
 not wait for this visit; its choice of parts per card does.
 
-30. **The order** (correctness before timing, as everywhere in this plan), each item's estimate beside it; about two
-    hours in all (*guessed* where no step of this card has run):
+30. **One command a machine, and the order** (correctness before timing, as everywhere in this plan). On the card's
+    host `scripts/work_visit.sh` runs (a) to (d) in this order, each logged, the environment cleared of
+    `MLXC_ROOT`, `CUDA_HOME` and `CUDA_PATH`, and stops after a failed build or gate; on the M2 the same command
+    runs (e). It writes under `$HOME/mlxf_evidence/<cuda_blackwell|m2_gates>/<date>_<time>/` and packs one archive
+    to carry home; `plan=yes` prints the steps and runs nothing. The geometry files are the tree's (the appendix),
+    so no step names a file. Each item's estimate; about two hours in all (*guessed* where no step of this card has
+    run):
     - (a) the build, in a shell with nothing set (decision 25's check again: rank 2t made the dependency
       directory a setting, `MLXF_DEPS_ROOT`, which the build must not need): `./compile_clean.sh` finds
       `.deps/install-cuda` and goes on to its gate; about 15 minutes (*guessed*);
@@ -877,8 +882,9 @@ not wait for this visit; its choice of parts per card does.
     CMake files is class (c), fixed there and put on the list "To check on a Mac".
 
 33. **The joint search's forms on the card: the step `rows`** of `scripts/cuda_session.sh` (new; the joint search
-    report's section "What a visit to the card would time", in its order). Needs `--cases` and `--grid` (the
-    appendix's files; the grid's `window` and `screen` maps are K4's grids that the M5's sweep used).
+    report's section "What a visit to the card would time", in its order). It reads the cases file and the grid on
+    the case `2500_1` that the M5's sweep used (the appendix; the default grid is on `2500_4`, and the benchmark
+    refuses a grid that is not on its case).
     - *Correctness:* `unit_kernels` with `suite=polar_shiftmap`, `eul_prob_tab`, `pftc_shsrch_grad_device` and the
       named-only `eul_prob_tab_screen_judged` (25 s on the M5), each its own log. They show whether CUDA's
       transforms pair columns as Metal's real transform does and whether the driver's replay holds bit for bit;
@@ -901,9 +907,9 @@ not wait for this visit; its choice of parts per card does.
     - *Not timed:* `refine=map_device` (rank 2s removes it), `joint_rows` on the disk (switched off there: 1.10 on
       the M5, under 1.30).
 
-34. **The M2 Ultra runs the gates only** (the hybrid plan's decision 38: the M2 judges nothing). At the same base, by
-    the M2's session at work: `./compile_clean.sh`, `./compile_debug.sh` and `scripts/release_gate.sh` (which runs
-    `scripts/check_fetched.sh` on macOS), each with its result. The M2 has twice found what the M5 did not (the Cartesian host
+34. **The M2 Ultra runs the gates only** (the hybrid plan's decision 38: the M2 judges nothing). At the same base:
+    `scripts/work_visit.sh`, which on macOS runs `./compile_clean.sh`, `./compile_debug.sh` and
+    `scripts/release_gate.sh` (which runs `scripts/check_fetched.sh` there), each whatever the others gave. The M2 has twice found what the M5 did not (the Cartesian host
     calibration under another FFTW, the order of a golden file's entries); a failure there is classed and reported
     as a card's is, and nothing on the M2 is timed. Its results are a section of this visit's report.
 
@@ -925,101 +931,27 @@ with the program's runtime; the rows' correctness on the card, the sweep's table
 found, or the step each stopped at; the M2's three results; the report, opening with its findings for the M5 and
 holding "For rank 4" and "To check on a Mac".
 
-File table, added for the third visit: `scripts/cuda_session.sh` (the steps `fetched` and `rows`, the key
-`rows_parts=`); `scripts/cuda_session_tables.py` (the rows' series beside E3's and E8's); `scripts/check_fetched.sh`,
-`CMakeLists.txt`, `cmake/` (a defect of decision 32, class (c)); `src/test/toys/polar/` (a defect of the rows'
-device forms the card shows, class (c)); `doc/implementation_notes/completed/mlxf_cuda_blackwell_report_3.md`
-(new).
+File table, added for the third visit: `scripts/work_visit.sh` (new: the visit's one command a machine);
+`scripts/cuda_session_cases.txt`, `scripts/cuda_session_grid.txt`, `scripts/cuda_session_grid_2500_1.txt` (new: the
+geometry files, moved from the appendix and taken by default); `scripts/cuda_session.sh` (the steps `fetched` and
+`rows`, the key `rows_parts=`, the geometry files' defaults); `scripts/cuda_session_tables.py` (the rows' series beside
+E3's and E8's); `scripts/check_fetched.sh`, `CMakeLists.txt`, `cmake/` (a defect of decision 32, class (c));
+`src/test/toys/polar/` (a defect of the rows' device forms the card shows, class (c));
+`doc/implementation_notes/completed/mlxf_cuda_blackwell_report_3.md` (new).
 
-## Appendix: the two geometry files
+## Appendix: the geometry files
 
-They hold sizes, not data: the cases and the shift-map grids of the polar benchmarks, as measured on the M5. Write
-each into `$EV/cases/` exactly as below.
+They hold sizes, not data: the cases and the shift-map grids of the polar benchmarks, as measured on the M5. Since
+the third visit they are files of the tree, which `scripts/cuda_session.sh` takes when `--cases` and `--grid` name
+nothing; the first two visits wrote them from this appendix into `$EV/cases/`, byte for byte the same:
 
-`polar_case.txt`:
-
-```
-# The M5 Ultra's polar cases, from SIMPLE 0a8b0903eee151700305399e8e3ff53c2c21caae's block_prod rows
-# (run mlxf_m1_m5 Phase 1, scratch/keep/phase1_runs/bp_<case>_t30_r1_a*/polar_matching_bench.tsv)
-
-[case 1000_1]
-nspace = 1000
-nstates = 1
-nrefs = 1000
-nptcls = 2000
-pftsz = 182
-kfrom = 2
-kto = 62
-
-[case 1000_4]
-nspace = 1000
-nstates = 4
-nrefs = 4000
-nptcls = 2000
-pftsz = 182
-kfrom = 2
-kto = 62
-
-[case 2500_1]
-nspace = 2500
-nstates = 1
-nrefs = 2500
-nptcls = 2000
-pftsz = 182
-kfrom = 2
-kto = 62
-
-[case 2500_4]
-nspace = 2500
-nstates = 4
-nrefs = 10000
-nptcls = 2000
-pftsz = 182
-kfrom = 2
-kto = 62
-```
-
-`shiftmap_grid.txt`:
-
-```
-# The M5 Ultra's shift-map grids, from SIMPLE 0a8b0903eee151700305399e8e3ff53c2c21caae's suite=shiftmap rows at nthr=30
-# (run mlxf_m1_m5 Phase 1, scratch/keep/phase1_runs/sm_t30_r{1,2}_a*/polar_shiftmap_bench.tsv);
-# maps_per_s_t24 is the parser's historical key: it holds the two 30-thread rates (runs 1, 2)
-
-[map window]
-pftsz = 182
-nrots = 364
-kfrom = 2
-kscreen = 31
-nrho = 4
-nalpha = 14
-norder = 16
-nrefs = 10000
-nptcls = 2000
-ncand = 16
-rho_max_px =     4.3548
-prior_w =  0.00000E+00
-simple_commit = 0a8b0903eee151700305399e8e3ff53c2c21caae
-fftw_plans = measure
-maps_per_s_t24 =  1.08994E+05,  1.08259E+05
-
-[map screen]
-pftsz = 182
-nrots = 364
-kfrom = 2
-kscreen = 31
-nrho = 11
-nalpha = 35
-norder = 32
-nrefs = 10000
-nptcls = 2000
-ncand = 16
-rho_max_px =    14.5161
-prior_w =  2.11151E-02
-simple_commit = 0a8b0903eee151700305399e8e3ff53c2c21caae
-fftw_plans = measure
-maps_per_s_t24 =  2.05392E+04,  2.05274E+04
-```
+- `scripts/cuda_session_cases.txt` (the visits' `polar_case.txt`): the cases `1000_1`, `1000_4`, `2500_1` and
+  `2500_4`, from SIMPLE `0a8b0903e`'s `block_prod` rows;
+- `scripts/cuda_session_grid.txt` (the visits' `shiftmap_grid.txt`): the maps `window` and `screen` on the case
+  `2500_4` (10,000 references), the benchmark's default case;
+- `scripts/cuda_session_grid_2500_1.txt` (added for the third visit): the same two grids on the case `2500_1`
+  (2,500 references), the file the joint search's sweep used on the M5 (SHA-256 `0bb28a83840c703e...`). The
+  benchmark refuses a grid that is not on its case, so the step `rows` names this one.
 
 ## Progress
 

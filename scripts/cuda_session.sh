@@ -50,13 +50,15 @@
 #          checkout's .deps), and ldd of the parent's program: the runtime it loads on this host
 #   rows   the joint search's device forms: the unit sub-suites that replay them against the host's maps and scans
 #          (eul_prob_tab_screen_judged among them), the screen's sweep (bench_polar_table suite=maps form=rows,
-#          case 2500_1, the window and the screen at pools 238, 1466 and 2500, one part of nthr= threads, default 8),
+#          case 2500_1 on scripts/cuda_session_grid_2500_1.txt, the M5's sweep's grid, the window and the screen at
+#          pools 238, 1466 and 2500, one part of nthr= threads, default 8),
 #          and match at bench on the GPU in brackets: the window joint_rows, map, map_rows, map; the disk map_rows,
 #          map, map. A grid's part count is the first of rows_parts= at which its first form runs (the guard of
 #          scripts/run_parts.sh refuses what the card cannot hold); its other forms run at that count
 # A GPU session needs nvidia-smi to list a GPU and MLXC_ROOT's MLX to be a CUDA build (its libmlx.so links
 # libcuda.so.1). Elsewhere a step that needs the GPU prints a SKIP line and the CPU parts run. The polar table and
-# its maps need --cases and --grid (SIMPLE's case and grid files). Every step records its wall time, the load and the
+# its maps read SIMPLE's measured sizes: --cases and --grid, by default scripts/cuda_session_cases.txt and
+# scripts/cuda_session_grid.txt (the grid on case 2500_4). Every step records its wall time, the load and the
 # card's processes before it (steps.tsv). The directory is packed as <dir>.tar.gz without the build trees and MLX's
 # caches. --gate runs facts, build and E1 alone and exits 1 on any failure: the CUDA release check. Exit status: 1
 # when the build, E1 or gate failed, 2 on a usage error, else 0 (the other steps are reported, not gated).
@@ -174,7 +176,11 @@ fi
 MLXC_ROOT="${MLXC_ROOT:-$ROOT/.deps/install-cuda}"
 [[ -d "$MLXC_ROOT" ]] || { echo "cuda_session: no mlx-c prefix $MLXC_ROOT (scripts/build_mlx_deps.sh --cuda makes it; MLXC_ROOT names another)" >&2; exit 2; }
 MLXC_ROOT="$(cd "$MLXC_ROOT" && pwd)"
-for f in "$CASES" "$GRID"; do
+# the polar benchmarks' geometry: the tree's files when none is named
+[[ -n "$CASES" ]] || CASES="$ROOT/scripts/cuda_session_cases.txt"
+[[ -n "$GRID" ]] || GRID="$ROOT/scripts/cuda_session_grid.txt"
+ROWS_GRID="$ROOT/scripts/cuda_session_grid_2500_1.txt"
+for f in "$CASES" "$GRID" "$ROWS_GRID"; do
     [[ -z "$f" || -f "$f" ]] || { echo "cuda_session: no file $f" >&2; exit 2; }
 done
 [[ -z "$MLX_SOURCE" || -e "$MLX_SOURCE" ]] || { echo "cuda_session: no $MLX_SOURCE (mlx=)" >&2; exit 2; }
@@ -711,7 +717,7 @@ fi
 
 # ---- rows: the joint search's device forms ----
 if want rows; then
-    if [[ $GPU -eq 1 && -n "$CASES" && -n "$GRID" ]]; then
+    if [[ $GPU -eq 1 && -n "$CASES" ]]; then
         rnthr=${NTHR:-8}
         for suite in polar_shiftmap eul_prob_tab pftc_shsrch_grad_device eul_prob_tab_screen_judged; do
             run_step rows "unit_kernels suite=$suite" "$suite.log" "$EXE" test=unit_kernels suite=$suite
@@ -722,7 +728,7 @@ if want rows; then
             for pool in 238 1466 2500; do
                 run_step rows "polar table suite=maps form=rows maps=$map pool=$pool, one part of $rnthr" \
                     "sweep_${map}_$pool.log" env OMP_NUM_THREADS="$rnthr" "$EXE" test=bench_polar_table suite=maps \
-                    form=rows device=gpu cases="$CASES" case=2500_1 grid="$GRID" maps=$map pool=$pool passes=$mpasses
+                    form=rows device=gpu cases="$CASES" case=2500_1 grid="$ROWS_GRID" maps=$map pool=$pool passes=$mpasses
             done
         done
         # bracket GRID N REFINE: one invocation of match at N parts under REFINE on the grid, its log numbered in
@@ -753,7 +759,7 @@ if want rows; then
             for f in "${forms[@]}"; do bracket "$grid" "$found" "$f"; done
         done
     elif [[ $GPU -eq 1 ]]; then
-        skip rows "the joint search's forms" "needs --cases and --grid"
+        skip rows "the joint search's forms" "needs --cases"
     else
         skip rows "the joint search's forms" "no CUDA GPU in this session"
     fi

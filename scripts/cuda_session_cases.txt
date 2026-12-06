@@ -1,0 +1,38 @@
+# The M5 Ultra's polar cases, from SIMPLE 0a8b0903eee151700305399e8e3ff53c2c21caae's block_prod rows
+# (run mlxf_m1_m5 Phase 1, scratch/keep/phase1_runs/bp_<case>_t30_r1_a*/polar_matching_bench.tsv)
+
+[case 1000_1]
+nspace = 1000
+nstates = 1
+nrefs = 1000
+nptcls = 2000
+pftsz = 182
+kfrom = 2
+kto = 62
+
+[case 1000_4]
+nspace = 1000
+nstates = 4
+nrefs = 4000
+nptcls = 2000
+pftsz = 182
+kfrom = 2
+kto = 62
+
+[case 2500_1]
+nspace = 2500
+nstates = 1
+nrefs = 2500
+nptcls = 2000
+pftsz = 182
+kfrom = 2
+kto = 62
+
+[case 2500_4]
+nspace = 2500
+nstates = 4
+nrefs = 10000
+nptcls = 2000
+pftsz = 182
+kfrom = 2
+kto = 62

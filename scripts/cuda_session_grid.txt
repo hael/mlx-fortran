@@ -1,0 +1,37 @@
+# The M5 Ultra's shift-map grids, from SIMPLE 0a8b0903eee151700305399e8e3ff53c2c21caae's suite=shiftmap rows at nthr=30
+# (run mlxf_m1_m5 Phase 1, scratch/keep/phase1_runs/sm_t30_r{1,2}_a*/polar_shiftmap_bench.tsv);
+# maps_per_s_t24 is the parser's historical key: it holds the two 30-thread rates (runs 1, 2)
+
+[map window]
+pftsz = 182
+nrots = 364
+kfrom = 2
+kscreen = 31
+nrho = 4
+nalpha = 14
+norder = 16
+nrefs = 10000
+nptcls = 2000
+ncand = 16
+rho_max_px =     4.3548
+prior_w =  0.00000E+00
+simple_commit = 0a8b0903eee151700305399e8e3ff53c2c21caae
+fftw_plans = measure
+maps_per_s_t24 =  1.08994E+05,  1.08259E+05
+
+[map screen]
+pftsz = 182
+nrots = 364
+kfrom = 2
+kscreen = 31
+nrho = 11
+nalpha = 35
+norder = 32
+nrefs = 10000
+nptcls = 2000
+ncand = 16
+rho_max_px =    14.5161
+prior_w =  2.11151E-02
+simple_commit = 0a8b0903eee151700305399e8e3ff53c2c21caae
+fftw_plans = measure
+maps_per_s_t24 =  2.05392E+04,  2.05274E+04
