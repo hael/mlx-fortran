@@ -23,6 +23,10 @@ merged on the M5 as `e52746a` and checked on the Mac. MLX's CUDA backend on a Bl
 library, its suite and the six kernels run there, with three assertions failing. What is open, and the order of the
 next visit, is section 10.
 
+Second visit, 2026-12-03 and 04 ([report](../completed/mlxf_cuda_blackwell_report_2.md)), committed on `main`. Third
+visit prepared 2026-12-06: section 11 (the card check at the new base, the fetched build on Linux, the joint search's
+forms on the card, the M2's gates).
+
 ## 0. Read this first
 
 You are a Claude Code session on a Linux machine with an NVIDIA Blackwell card, at Hans's workplace. The session
@@ -818,6 +822,114 @@ ledger entry when MLX is fixed; a line added only with a new numbered question a
 `src/test/toys/` allows); `scripts/hybrid_phase3/` and `scripts/hybrid_phase0/timed.sh` (a line of the kit that
 fails on the host, decision 28); `benchmarks/<label>_<MonDD_YY>.md` (decision 24);
 `doc/implementation_notes/completed/mlxf_cuda_blackwell_report_2.md` (new).
+
+## 11. The third visit
+
+Written 2026-12-06 in the M5 session (Hans, asked whether now is the time to run the M2 and Blackwell experiments
+again before SIMPLE's integration goes deep: "Yes, prepare it"). Base: the commit that holds this section, a
+descendant of `9e01126`. Start phrase: "carry out the third visit of
+`doc/implementation_notes/planned/mlxf_cuda_blackwell.md`". Everything above holds except where a decision below
+amends it; the decisions stand as recommended, open to Hans's read. The second visit's report
+([`report_2`](../completed/mlxf_cuda_blackwell_report_2.md)) is required reading beside section 0's list: its
+section 1 (findings) and section 10 (left open).
+
+**Why now.** The second visit measured `20c2cf1` and checked `db9466a`. Since then `main` gained, none of it run on a
+card: the toy fill as SIMPLE runs it and its shift searches (`0d10396`, `d6bfb81`), toy F0 in SIMPLE's form
+(`59b5f0b`), the joint search's two device forms (`b449d00`: the screen as rows of shifted particles,
+`refine=map_rows`; the window's searches as patches of shifted references, `refine=joint_rows`), and the library
+fetched and built by a parent's build (`b449d00`, `9e01126`). The first class SIMPLE integrates is the polar
+calculator's dense fill and shift screen (rank 4), which is what the rows changed, and its part count per card is a
+design input the Mac cannot give: on the M5 a `match` process under the rows peaks at 12.4 GB of MLX memory and
+23 GB of footprint, and this card holds 48 GB. The SIMPLE plan's Phase 1 is designed and measured on the Mac and does
+not wait for this visit; its choice of parts per card does.
+
+30. **The order** (correctness before timing, as everywhere in this plan), each item's estimate beside it; about two
+    hours in all (*guessed* where no step of this card has run):
+    - (a) the build, in a shell with nothing set (decision 25's check again: rank 2t made the dependency
+      directory a setting, `MLXF_DEPS_ROOT`, which the build must not need): `./compile_clean.sh` finds
+      `.deps/install-cuda` and goes on to its gate; about 15 minutes (*guessed*);
+    - (b) the card check at the new base (decision 31), 12.5 minutes (*measured*, 2026-12-05);
+    - (c) the fetched build on Linux (decision 32), about 15 minutes (*guessed*);
+    - (d) the joint search's forms (decision 33), about an hour (*guessed*: the M5 took about 17 minutes for the
+      sweep and two to five a bracket);
+    - (e) the M2's gates, on the M2 at work, beside the card (decision 34).
+    No step reaches decision 29's two hours; the characterization (`tier=full`) is not run (section "Not in the
+    third visit").
+
+31. **The card check first** (decision 29's tier): `scripts/cuda_session.sh --out <evidence>/check` on the Release
+    tree of (a). New in it since the second visit: `unit_kernels`'s part `table` now holds the rows' tests
+    (`polar_shiftmap`, `eul_prob_tab`, `pftc_shsrch_grad_device`, which replay the device forms against the host's
+    maps and scans). Expected: the gate 15 of 15 with the one expected failure (Apple
+    question 40); `reproject`'s agreement failing by its one sample until Hans rules the second visit's item 3. Any
+    other failure is classed by decision 7. A bit-identity assertion that fails where the M5 holds bits (the second
+    visit met two, MLX's CUDA reduction choosing by the output's size) is class (e) proposed, goes to the findings
+    and does not stop the visit; an accuracy assertion off by more than decision 6's factor of ten is a stop put to
+    Hans.
+
+32. **The fetched build on Linux with a CUDA MLX** (ranks 2t and 2v; "not run: anything on Linux"; the second
+    visit's item 7, the installed package not finding the checkout's mlx-c without `MLXC_ROOT`, which rank 2t's
+    package changes answer). The step `fetched` of `scripts/cuda_session.sh` runs `scripts/check_fetched.sh --keep`
+    with `deps=` left to its default (the checkout's `.deps`, which holds `install-cuda`). Expected: both ways (a
+    pinned release, a source that moves) pass without a warning. The check's program runs on the CPU device by its
+    design; what this host adds is a CUDA MLX in the package and RHEL's toolchain. Record `ldd` of the parent's
+    program in the kept scratch directory: which `libgfortran` and `libgomp` it loads (on this host a
+    `gcc-toolset` build runs on the system's GCC 8.5 runtime unless the site's GCC brings its own). A failure in the
+    CMake files is class (c), fixed there and put on the list "To check on a Mac".
+
+33. **The joint search's forms on the card: the step `rows`** of `scripts/cuda_session.sh` (new; the joint search
+    report's section "What a visit to the card would time", in its order). Needs `--cases` and `--grid` (the
+    appendix's files; the grid's `window` and `screen` maps are K4's grids that the M5's sweep used).
+    - *Correctness:* `unit_kernels` with `suite=polar_shiftmap`, `eul_prob_tab`, `pftc_shsrch_grad_device` and the
+      named-only `eul_prob_tab_screen_judged` (25 s on the M5), each its own log. They show whether CUDA's
+      transforms pair columns as Metal's real transform does and whether the driver's replay holds bit for bit;
+      decision 31's classes apply.
+    - *The screen's sweep:* `bench_polar_table suite=maps form=rows device=gpu case=2500_1`, `maps=window` (3 timed
+      passes) and `maps=screen` (2), pools 238, 1,466 and 2,500, one part of `nthr=` threads (default 8). The M5's
+      table is the joint search plan's decision 18 (one part: 7.89 to 12.04 s a pass on the window, 59.3 to 105.3 s
+      on the disk; peak MLX bytes 7.0e9 to 9.2e9).
+    - *The workflow in brackets:* `scripts/run_workflow.sh match size=bench mode=gpu passes=3`, on the window
+      `refine=joint_rows`, then `map`, `map_rows`, `map`; on the disk (`screen=disk`) `refine=map_rows`, then
+      `map`, `map`. The part count is found once a grid with its first form, the one that holds the most: the first
+      of `rows_parts=` (default 6, 3, 2, 1, at `nthr=` threads) whose invocation succeeds; the guard of
+      `scripts/run_parts.sh` refuses a split the card cannot hold before it starts. The other forms of that grid
+      run at the count found, so a bracket compares like with like. The M5's brackets at three parts of ten
+      threads: window 24.7, 13.9, 9.2 s a pass (`map`, `map_rows`, `joint_rows`), disk 22.7 and 8.4.
+    - *What comes back:* the sub-suites' counts, the sweep's rows and unit costs, the brackets' passes with their
+      stage lines (the cache's release is a line of `match`'s record; 0.5 s a pass on the M5), the part count
+      found and the guard's prediction beside MLX's peak a part (the second visit's item 4 reads them). The tile
+      constants (1 GiB of rows; 64 searches a patch tile) are not swept and do not change at the visit.
+    - *Not timed:* `refine=map_device` (rank 2s removes it), `joint_rows` on the disk (switched off there: 1.10 on
+      the M5, under 1.30).
+
+34. **The M2 Ultra runs the gates only** (the hybrid plan's decision 38: the M2 judges nothing). At the same base, by
+    the M2's session at work: `./compile_clean.sh`, `./compile_debug.sh` and `scripts/release_gate.sh` (which runs
+    `scripts/check_fetched.sh` on macOS), each with its result. The M2 has twice found what the M5 did not (the Cartesian host
+    calibration under another FFTW, the order of a golden file's entries); a failure there is classed and reported
+    as a card's is, and nothing on the M2 is timed. Its results are a section of this visit's report.
+
+35. **The record and the branch.** The report is `completed/mlxf_cuda_blackwell_report_3.md`, with the second
+    report's sections and one more, "For rank 4": the part count per card under each form, the pass against the
+    M5's, MLX's peak and the card's share a part. The evidence directory is
+    `$HOME/mlxf_evidence/cuda_blackwell/<date>/` as before. The work is committed by Hans on `main` as at the
+    second visit (2026-12-04: no branch) unless he names one, with the list "To check on a Mac". The benchmark
+    record is not taken again (no route of the record changed for the card); the record's stage tables stay the
+    second visit's.
+
+**Not in the third visit:** the characterization (`tier=full`) and `scripts/polar_kernel_session.sh`, which answered
+their questions at the second visit; K1 and K3 judged again at six parts, clearing MLX's cache between a part's
+stages, FFTW's plans on the Xeon, and the second visit's ten open items (Hans's, not ruled at the visit); a tile
+sweep of the rows; TF32; the CPU device; SIMPLE.
+
+Exit of the third visit: the card check's result with every failure classed; the fetched check's result on Linux
+with the program's runtime; the rows' correctness on the card, the sweep's table and the brackets at the count
+found, or the step each stopped at; the M2's three results; the report, opening with its findings for the M5 and
+holding "For rank 4" and "To check on a Mac".
+
+File table, added for the third visit: `scripts/cuda_session.sh` (the steps `fetched` and `rows`, the key
+`rows_parts=`); `scripts/cuda_session_tables.py` (the rows' series beside E3's and E8's); `scripts/check_fetched.sh`,
+`CMakeLists.txt`, `cmake/` (a defect of decision 32, class (c)); `src/test/toys/polar/` (a defect of the rows'
+device forms the card shows, class (c)); `doc/implementation_notes/completed/mlxf_cuda_blackwell_report_3.md`
+(new).
 
 ## Appendix: the two geometry files
 

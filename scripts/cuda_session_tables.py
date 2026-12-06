@@ -6,7 +6,7 @@ usage: cuda_session_tables.py all <out> [<benchmarks dir>]   TABLES.md of every 
                                                               fraction, default 0.15) of acceptance 4's 1.30, or
                                                               that have no ratio: one name a line
 
-Tables: E2 the cost of crossing the bus; E3 and E8's series, parts sharing the card; E6 the kernel twins with
+Tables: E2 the cost of crossing the bus; E3's, E8's and rows' series, parts sharing the card; E6 the kernel twins with
 acceptance 4's verdict; E8 the record's stages against the newest M5 and M2 records of benchmarks/ (the M5's stage
 seconds scaled to this host's work a part). A step that did not run gives no table. Python 3.7, the standard
 library only. Times never pass or fail."""
@@ -70,7 +70,7 @@ def costs(out):
         table(['Case', 'Device', 'Each invocation'], body)
 
 
-# ---- E3 and E8: parts sharing the card ----
+# ---- E3, E8 and rows: parts sharing the card ----
 def series_rows(path):
     rows = lines(path)
     if not rows:
@@ -94,14 +94,15 @@ def series_rows(path):
 def series(out):
     text = ''
     paths = sorted(glob.glob(os.path.join(out, 'E3', '*_mps_*.tsv'))) + \
-        sorted(glob.glob(os.path.join(out, 'E8', 'series_*', 'series', '*.tsv')))
+        sorted(glob.glob(os.path.join(out, 'E8', 'series_*', 'series', '*.tsv'))) + \
+        sorted(glob.glob(os.path.join(out, 'rows', 'match_*', 'series', '*.tsv')))
     for path in paths:
         rows = series_rows(path)
         if rows:
             text += '### %s\n\n' % os.path.relpath(path, out)
             text += table(['Parts', 'Status', 'Summed median rate', 'Card, the parts (GB)', 'Predicted (GB)'], rows)
             text += '\n'
-    return ('## E3, E8: parts sharing the card\n\n' + text) if text else ''
+    return ('## E3, E8, rows: parts sharing the card\n\n' + text) if text else ''
 
 
 # ---- E6: the kernel twins ----

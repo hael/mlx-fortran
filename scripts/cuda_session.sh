@@ -4,7 +4,7 @@
 #   scripts/cuda_session.sh [--gate] [--plan] [--out DIR] [--cases FILE] [--grid FILE] [tier=check|full]
 #                           [steps=<list>] [release=<tree>] [repeat=1|2] [budget=<minutes>] [estimates=<tsv>]
 #                           [mlx=<tree|archive>] [nthr=<n>] [parts=<list>] [record=<list>] [best=<n>]
-#                           [cpu=yes|no] [cpu_device=no|yes] [dry=no|yes]
+#                           [rows_parts=<list>] [cpu=yes|no] [cpu_device=no|yes] [dry=no|yes]
 #
 # Two tiers (the plan mlxf_cuda_blackwell.md, decision 29). tier=check (the default) is the card check, about half an
 # hour on a Release tree with the tests (release=, or the build step): the fast gate, every workflow's agreement of
@@ -46,6 +46,14 @@
 #          sharing the card); dry=yes runs a dry run first (all, 2 x 2, small)
 #   E9     TF32 (an experiment, never a default): the match and pcg workflows' agreement at small and their GPU
 #          pass at bench, with MLX_ENABLE_TF32=1 beside 0
+#   fetched  the library fetched and built by a parent project's build (scripts/check_fetched.sh --keep, deps= the
+#          checkout's .deps), and ldd of the parent's program: the runtime it loads on this host
+#   rows   the joint search's device forms: the unit sub-suites that replay them against the host's maps and scans
+#          (eul_prob_tab_screen_judged among them), the screen's sweep (bench_polar_table suite=maps form=rows,
+#          case 2500_1, the window and the screen at pools 238, 1466 and 2500, one part of nthr= threads, default 8),
+#          and match at bench on the GPU in brackets: the window joint_rows, map, map_rows, map; the disk map_rows,
+#          map, map. A grid's part count is the first of rows_parts= at which its first form runs (the guard of
+#          scripts/run_parts.sh refuses what the card cannot hold); its other forms run at that count
 # A GPU session needs nvidia-smi to list a GPU and MLXC_ROOT's MLX to be a CUDA build (its libmlx.so links
 # libcuda.so.1). Elsewhere a step that needs the GPU prints a SKIP line and the CPU parts run. The polar table and
 # its maps need --cases and --grid (SIMPLE's case and grid files). Every step records its wall time, the load and the
@@ -63,11 +71,12 @@
 #   mlx=                  MLX's source tree or its tag's archive, for the source check (without it, skipped)
 #   nthr=                 the threads a part of E3's series and E6's split (default: the cores over the parts)
 #   parts=                E3's part counts, comma separated (default 1,2,3,4,6)
-#   steps=                the steps after facts, comma separated, from build, E1, gate, agree, E2, ..., E9 (default
-#                         the tier's); E1 needs build
+#   steps=                the steps after facts, comma separated, from build, E1, gate, agree, E2, ..., E9, fetched,
+#                         rows (default the tier's); E1 needs build
 #   release=              a Release tree built with the tests, used in place of build's (steps= without build)
 #   record=               E8's part counts of the workflows' record, comma separated (default 3)
 #   best=                 the best part count E6 splits at when E3 does not run (default E3's, else 1)
+#   rows_parts=           the part counts the step rows tries for a grid, in order (default 6,3,2,1)
 # The variables read are others': no setting of the script's own is one.
 #   MLXC_ROOT             CMake's package root of mlx-c: the prefix (default .deps/install-cuda, which
 #                         scripts/build_mlx_deps.sh --cuda makes; without a GPU, one whose MLX runs here)
@@ -84,8 +93,9 @@ GRID=""
 MLX_SOURCE=""
 NTHR=""
 PARTS="1,2,3,4,6"
-ALL_STEPS="build,E1,gate,agree,E2,E3,E4,E5,E6,E7,E8,E9"
+ALL_STEPS="build,E1,gate,agree,E2,E3,E4,E5,E6,E7,E8,E9,fetched,rows"
 RECORD="3"
+ROWS_PARTS="6,3,2,1"
 BEST_GIVEN=""
 SEL=""
 RELEASE_TREE=""
@@ -111,6 +121,7 @@ while [[ $# -gt 0 ]]; do
         release=?*) RELEASE_TREE="${1#*=}" ;;
         record=?*) RECORD="${1#*=}" ;;
         best=?*) BEST_GIVEN="${1#*=}" ;;
+        rows_parts=?*) ROWS_PARTS="${1#*=}" ;;
         tier=check|tier=full) TIER="${1#*=}" ;;
         repeat=1|repeat=2) REPEAT="${1#*=}" ;;
         budget=?*) BUDGET="${1#*=}" ;;
@@ -129,6 +140,8 @@ done
     { echo "cuda_session: parts= is a list of positive integers" >&2; exit 2; }
 [[ "$RECORD" =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || \
     { echo "cuda_session: record= is a list of positive integers" >&2; exit 2; }
+[[ "$ROWS_PARTS" =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || \
+    { echo "cuda_session: rows_parts= is a list of positive integers" >&2; exit 2; }
 [[ -z "$BEST_GIVEN" || "$BEST_GIVEN" =~ ^[1-9][0-9]*$ ]] || \
     { echo "cuda_session: best= is a positive integer" >&2; exit 2; }
 [[ -z "$BUDGET" || "$BUDGET" =~ ^[1-9][0-9]*$ ]] || { echo "cuda_session: budget= is minutes, an integer" >&2; exit 2; }
@@ -678,6 +691,71 @@ if want E9; then
         done
     else
         skip E9 "TF32" "no CUDA GPU in this session"
+    fi
+fi
+
+# ---- fetched: the library as a parent project's build takes it ----
+if want fetched; then
+    if run_step fetched "check_fetched.sh, deps= the checkout's .deps" check_fetched.log \
+            "$ROOT/scripts/check_fetched.sh" --keep deps="$ROOT/.deps" && [[ $PLAN -eq 0 ]]; then
+        # the kept scratch directory, as the check names it; the parent's programs there and what each loads
+        kept=$(sed -n 's/^check_fetched: retained //p' "$OUT/fetched/check_fetched.log" | tail -n 1)
+        if [[ -n "$kept" && -d "$kept" ]]; then
+            find "$kept" -type f -name parent_program -print0 2> /dev/null | \
+                while IFS= read -r -d '' prog; do echo "== $prog"; ldd "$prog"; done > "$OUT/fetched/ldd.txt" 2>&1
+        else
+            echo "the kept scratch directory was not found in check_fetched.log" > "$OUT/fetched/ldd.txt"
+        fi
+    fi
+fi
+
+# ---- rows: the joint search's device forms ----
+if want rows; then
+    if [[ $GPU -eq 1 && -n "$CASES" && -n "$GRID" ]]; then
+        rnthr=${NTHR:-8}
+        for suite in polar_shiftmap eul_prob_tab pftc_shsrch_grad_device eul_prob_tab_screen_judged; do
+            run_step rows "unit_kernels suite=$suite" "$suite.log" "$EXE" test=unit_kernels suite=$suite
+        done
+        for map in window screen; do
+            mpasses=3
+            [[ $map == screen ]] && mpasses=2
+            for pool in 238 1466 2500; do
+                run_step rows "polar table suite=maps form=rows maps=$map pool=$pool, one part of $rnthr" \
+                    "sweep_${map}_$pool.log" env OMP_NUM_THREADS="$rnthr" "$EXE" test=bench_polar_table suite=maps \
+                    form=rows device=gpu cases="$CASES" case=2500_1 grid="$GRID" maps=$map pool=$pool passes=$mpasses
+            done
+        done
+        # bracket GRID N REFINE: one invocation of match at N parts under REFINE on the grid, its log numbered in
+        # the order of the brackets (a form runs twice on a grid)
+        nbr=0
+        bracket() {
+            local scr=()
+            [[ $1 == disk ]] && scr=(screen=disk)
+            nbr=$((nbr + 1))
+            run_step rows "match refine=$3 on the $1 at $2 x $rnthr, gpu, bench" "match_${nbr}_${1}_$3_n$2.log" \
+                "$ROOT/scripts/run_workflow.sh" match nparts="$2" nthr="$rnthr" size=bench passes=3 mode=gpu \
+                refine="$3" ${scr[@]+"${scr[@]}"} out="$OUT/rows/match_$1" exec="$EXE"
+        }
+        for grid in window disk; do
+            first=map_rows
+            forms=(map map)
+            [[ $grid == window ]] && { first=joint_rows; forms=(map map_rows map); }
+            # the count: the first of rows_parts= at which the grid's first form runs
+            found=""
+            for n in ${ROWS_PARTS//,/ }; do
+                if bracket "$grid" "$n" "$first"; then found=$n; break; fi
+            done
+            if [[ -z "$found" ]]; then
+                skip rows "match's brackets on the $grid" "refine=$first ran at none of rows_parts=$ROWS_PARTS"
+                continue
+            fi
+            [[ $PLAN -eq 0 ]] && echo "$grid: $found parts of $rnthr" >> "$OUT/rows/parts_found.txt"
+            for f in "${forms[@]}"; do bracket "$grid" "$found" "$f"; done
+        done
+    elif [[ $GPU -eq 1 ]]; then
+        skip rows "the joint search's forms" "needs --cases and --grid"
+    else
+        skip rows "the joint search's forms" "no CUDA GPU in this session"
     fi
 fi
 
