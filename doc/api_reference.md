@@ -19,7 +19,7 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlxf_build_description()
         result         character(len=:), allocatable :: d
-        ! the release, build type and Fortran compiler, and the mlx-c and MLX the library was configured with
+        ! the release, build type and Fortran compiler, the mlx-c and MLX the library was configured with, and the commit its source was at when it was built ("commit <12 digits>", "with uncommitted edits" where its tree had any; "no commit recorded" where the source was not a git checkout)
 ```
 
 ## `mlx_runtime_version`

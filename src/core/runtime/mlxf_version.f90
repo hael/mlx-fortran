@@ -17,11 +17,15 @@ contains
         v = BUILD_INFO_RELEASE
     end function mlxf_version_string
 
-    ! the release, build type and Fortran compiler, and the mlx-c and MLX the library was configured with
+    ! the release, build type and Fortran compiler, the mlx-c and MLX the library was configured with, and the
+    ! commit its source was at when it was built ("commit <12 digits>", "with uncommitted edits" where its tree
+    ! had any; "no commit recorded" where the source was not a git checkout)
     pure function mlxf_build_description() result(d)
         character(len=:), allocatable :: d
+        ! written at every build; local to this function, so that a new commit leaves the module file as it is
+#include "mlxf_source_info.inc"
         d = 'mlx-fortran '//BUILD_INFO_RELEASE//' ('//BUILD_INFO_BUILD_TYPE//', '//BUILD_INFO_FC//&
-            &', mlx-c '//BUILD_INFO_MLXC//', MLX '//BUILD_INFO_MLX//')'
+            &', mlx-c '//BUILD_INFO_MLXC//', MLX '//BUILD_INFO_MLX//'), '//BUILD_INFO_SOURCE
     end function mlxf_build_description
 
     ! the version of the MLX library loaded at run time: the one the library was built against, since the first

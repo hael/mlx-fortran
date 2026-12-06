@@ -47,6 +47,8 @@ add_custom_command(
 
 mlxf_add_library(mlxf ${MLXF_SOURCES} ${MLXF_GENERATED_SOURCES})
 set_target_properties(mlxf PROPERTIES VERSION ${PROJECT_VERSION})
+# the source's commit is recorded before any source is compiled (mlxf_version includes the record)
+add_dependencies(mlxf mlxf_source_record)
 # A target that links mlxf sees mlxf.mod alone, in the build tree as in the installed package: after each build
 # it is copied into include/mlxf, the build interface, while every other module stays in the library's own module
 # directory (a parent project that embeds the library could otherwise import mlxf_c_array and reach a handle).
@@ -74,6 +76,14 @@ endif()
 install(TARGETS mlxf EXPORT mlxfTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT mlxf
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT mlxf)
+# On macOS CMake's install runs ranlib on the installed archive, also when it installed nothing, and the archive's
+# new time has every program of a consumer linked again. The installed archive gets the time of the build's back:
+# it changes when the library was built again, and then only (a parent that refreshes the library at each build).
+if(APPLE)
+    install(CODE "execute_process(COMMAND touch -r \"$<TARGET_FILE:mlxf>\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/$<TARGET_FILE_NAME:mlxf>\")"
+        COMPONENT mlxf)
+endif()
 # Only the user module is installed. Every other module file (the generated mlxc_* layer, the registry, the
 # internal helpers) would let a consumer reach a handle and free it behind the reference count; gfortran
 # writes into mlxf.mod everything a consumer of its public names needs.

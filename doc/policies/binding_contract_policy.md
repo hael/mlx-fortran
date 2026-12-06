@@ -352,7 +352,9 @@ version from the MLX headers used to build it. A text mismatch stops and asks
 you to rebuild against the MLX in use. `mlxf_build_description()` reports the
 header version. This detects changes such as a Homebrew upgrade that replaces
 the shared library after build time. mlx-c has no corresponding runtime
-version query for itself.
+version query for itself. The description ends with the commit the library's
+source was at when it was built, and says so where its tree had uncommitted
+edits or where no commit was recorded (an extracted archive).
 
 ### Recovering after evaluation fails
 

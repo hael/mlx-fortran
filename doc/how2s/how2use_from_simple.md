@@ -114,6 +114,52 @@ target_link_libraries(my_application PRIVATE mlxf::mlxf)
 proves it from an archive of the tree: the extracted source is not written to, the parent's program runs, and a
 second build tree of the parent builds nothing of the library.
 
+### A source that moves
+
+While the library and its consumer are developed together nothing is pinned: the parent builds a source
+directory as it is (a clone that follows `main`, or a developer's checkout with its uncommitted edits) and
+refreshes the library at every build. This is how SIMPLE takes it for now. The same parent project carries it:
+
+- **At the configure** the three steps above run on the source directory, with the library's build tree in the
+  cache beside its prefix instead of in the parent's build tree. They build what changed, so a second build
+  tree of the parent builds nothing. A recipe beside it (source directory, compilers, dependency directory)
+  starts the library's build afresh when one of those changes.
+- **At every build** a target the parent's programs depend on builds and installs the library again:
+
+  ```cmake
+  add_custom_target(mlxf_refresh
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=MAKELEVEL
+              "${CMAKE_COMMAND}" --build "${library_build}" --parallel "${jobs}"
+      COMMAND "${CMAKE_COMMAND}" --install "${library_build}" --component mlxf VERBATIM)
+  add_dependencies(my_application mlxf_refresh)
+  ```
+
+  With nothing changed it compiles nothing, leaves every file of the prefix with its time, and nothing of the
+  parent is built again. After an edit it compiles what the edit reaches and the parent's programs are linked
+  again; they are compiled again only when the library's interface changed, because `mlxf.mod` is rewritten
+  only then. A new source file, as a pull brings, is found by the library's build itself.
+- **The inner build is a make of its own.** Given the outer make's flags it warns at every build that it leaves
+  the outer job server, so the flags are taken out of its environment and it gets its own job count.
+- **Which commit runs** is the library's to say, since nothing is pinned. It reads its source's commit at every
+  build, not at its configure: `mlxf_build_description()` ends with `commit <12 digits>`, with
+  `with uncommitted edits` where the tree had any (a file git neither tracks nor ignores counts, since sources
+  are globbed), or with `no commit recorded` for an extracted archive. The package gives the parent's
+  configure the same as `mlxf_SOURCE_COMMIT` (the full hash) and `mlxf_SOURCE_DIRTY`. A program's log and a
+  benchmark's record should carry the description, which is the linked library's own.
+- **Two facts of macOS** that the library's build takes care of and a parent need not: CMake's install runs
+  `ranlib` on an installed archive even when it installed nothing, which would have every program linked again
+  after every refresh, so the library's install gives the archive the time of the build's back; and Apple's
+  clang compiles for the release that runs while GNU Fortran links for the major release, so where clang is
+  the parent's C compiler the library's one C source is compiled for the linker's target and the link prints
+  no warning.
+- **One limit:** the make of macOS compares whole seconds. A build that follows another within the same second
+  sees nothing to link; a person does not do that, a script must wait a second.
+
+`scripts/check_fetched.sh` proves all of it on a copy of the tree made a git repository in its scratch
+directory: the commit named, nothing built or touched when nothing changed, an edit and then a new file compiled
+and linked at the parent's build, the edits reported and then the new commit, no warning from any build, and
+nothing written into the source directory.
+
 The consumer exercises array transfer, `exp(-matmul(a,b))`, checked copy-out and explicit handle release
 on CPU and GPU. The examples beside it are the documents' programs: `mlxf_example_first.f90` (the README's),
 `mlxf_example_differences.f90` (the dtype-and-result table of the [quickstart](../quickstart.md), which also

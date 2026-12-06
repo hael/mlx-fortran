@@ -8,6 +8,12 @@ set(mlxf_Fortran_COMPILER_ID "@CMAKE_Fortran_COMPILER_ID@")
 set(mlxf_Fortran_COMPILER_VERSION "@CMAKE_Fortran_COMPILER_VERSION@")
 # the mlx-c release whose headers the archive's bind(c) layer was generated from: exactly that one is accepted
 set(mlxf_MLXC_VERSION "@MLXC_VERSION@")
+# the source the library was built from, written at its build and not at its configure: mlxf_SOURCE_COMMIT (the
+# full hash, or empty where the source was not a git checkout) and mlxf_SOURCE_DIRTY (TRUE when its tree had
+# uncommitted edits, FALSE when it had none, empty without a commit)
+set(mlxf_SOURCE_COMMIT "")
+set(mlxf_SOURCE_DIRTY "")
+include("${CMAKE_CURRENT_LIST_DIR}/mlxfSourceRecord.cmake" OPTIONAL)
 if(NOT CMAKE_Fortran_COMPILER_LOADED)
     set(mlxf_FOUND FALSE)
     set(mlxf_NOT_FOUND_MESSAGE "Enable the Fortran language before finding mlxf.")

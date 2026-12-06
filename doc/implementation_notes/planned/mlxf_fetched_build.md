@@ -2,8 +2,9 @@
 
 Roadmap rank 2t. Base: `6db1f8a` with the working tree of 2026-12-06 (the joint search's result and its records,
 not committed yet). Done in the session of 2026-12-06 on the M5, not by an agent run; this note is its plan and its
-record. Machines: the M5 (macOS, gfortran 16.2.0, CMake 4.5.1, Homebrew's MLX 0.32.4 and mlx-c 0.8.0, and the
-checkout's own CPU-only pair in `.deps/install-cpu`).
+record. Rank 2v (a source that moves, decisions 9 to 13) was done the same day in the same way, from `b449d00`.
+Machines: the M5 (macOS, gfortran 16.2.0, CMake 4.5.1, Homebrew's MLX 0.32.4 and mlx-c 0.8.0, and the checkout's own
+CPU-only pair in `.deps/install-cpu`).
 
 ## 1. Why
 
@@ -101,7 +102,41 @@ same way behind `USE_GTK`). The library was not ready to be taken that way:
    override"):* while the two are developed together SIMPLE pins nothing. Its build clones this repository
    and follows `main`, or builds a named local checkout as it is, and refreshes the library at each `make`.
    A release and its sum are for a release of SIMPLE that wants them. What that asks of this repository is
-   in Progress, "After the walk-through".
+   in Progress, "After the walk-through", and decisions 9 to 13.
+9. **The library reads its source's commit at every build, not at its configure** (rank 2v). A parent that
+   refreshes the library runs its build and never its configure, so a record taken at the configure names the
+   commit of the first build for ever. A target every build runs (`mlxf_source_record`,
+   `cmake/SourceRecord.cmake`) writes the record, and rewrites neither of its two files while the record is
+   the same, so a build of an unchanged source compiles and installs nothing. Recommended; open to the review.
+10. **What is recorded:** the full hash of `HEAD` when the source directory is the top directory of a git
+    checkout, and whether `git status --porcelain` lists anything: a modified, deleted or added file, and a
+    file git neither tracks nor ignores, because the build globs its sources and compiles it. An extracted
+    archive, a directory inside another repository (an archive extracted in a parent's tree is not the parent's
+    commit), a checkout git refuses to read and a machine without git have no commit; the record says so and
+    the build never fails for it. git is asked without optional locks, so the source directory is not written
+    to. Recommended; open to the review.
+11. **Where it is read: no new public name.** `mlxf_build_description()` ends with `commit <12 digits>`, with
+    `with uncommitted edits`, or with `no commit recorded`; the installed package sets `mlxf_SOURCE_COMMIT`
+    (the full hash, or empty) and `mlxf_SOURCE_DIRTY` (`TRUE`, `FALSE`, or empty) from a file written at the
+    build and installed with it. The constant is local to the function, so the module file is the same for
+    every commit and nothing that imports the module is compiled again. A consumer's log and record carry the
+    description. Recommended; open to the review (a function that returns the hash alone is added when a
+    consumer needs one).
+12. **The refresh is the parent's target and two commands:** the library's build, then its install, before
+    the parent's own files compile (the recipe in `scripts/check_fetched.sh` and
+    `doc/how2s/how2use_from_simple.md`). For that the library's install must leave an unchanged prefix
+    untouched, and on macOS it did not: CMake runs `ranlib` on an installed archive whether or not it installed
+    it, the archive's new time had every program of the parent linked again, and CMake has no setting for it.
+    The library's install gives the archive the time of the build's back (`touch -r`, macOS only). The inner
+    build gets its own job count with make's flags taken out of its environment. Why not a target of the
+    library that installs only when something changed: it would list by hand what the install rules already
+    know. Recommended; open to the review.
+13. **What Apple's clang compiles for a GNU Fortran link is compiled for the linker's target.** GNU Fortran
+    links for the system's major release, clang compiles for the release that runs, and the linker reports
+    every object of clang's as built for a newer macOS. `MLXF_MACOS_TARGET` in `cmake/CompilerConfig.cmake`
+    is the one place that says so; the library's C source takes it where clang is the C compiler (a parent's
+    choice; the checkout's own builds use GCC), and the tests' ABI probe, which had its own copy, reads it.
+    Recommended; open to the review.
 
 ## 4. Not in this plan
 
@@ -154,6 +189,12 @@ release gate and the Linux CI job; the documents.
 | `scripts/check_tree.sh`, `CONTRIBUTING.md` | name the rule and the check | 1 |
 | `doc/how2s/how2use_from_simple.md`, `doc/how2s/how2set_up_dev.md`, `doc/architecture_principles.md` | the fetched way, the setting, the register's entry | 1 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-12.md` | rank 2t, decision 24, the index, the day's entry | 1 |
+| `cmake/SourceRecord.cmake` | new: the record of the source's commit, as a script of the configure and of every build | 2 (rank 2v) |
+| `CMakeLists.txt`, `src/CMakeLists.txt`, `cmake/mlxfConfig.cmake.in` | the target `mlxf_source_record`, the library's dependence on it, the record installed and read by the package; on macOS the installed archive's time | 2 |
+| `cmake/CompilerConfig.cmake`, `test/CMakeLists.txt` | `MLXF_MACOS_TARGET`, for the library's C source under clang and for the ABI probe | 2 |
+| `src/core/runtime/mlxf_version.f90`, `src/core/runtime/mlxf_version_tester.f90`, `doc/api_reference.md` | the description's last item and its test; the reference regenerated | 2 |
+| `scripts/check_fetched.sh` | one parent for both ways of taking the source; the case of a source that moves; no warning allowed | 2 |
+| `doc/how2s/how2use_from_simple.md`, `CONTRIBUTING.md`, `doc/policies/binding_contract_policy.md` | the moving source and its recipe; the check's line; the description's commit | 2 |
 
 ## Progress
 
@@ -231,10 +272,74 @@ Hans ruled decision 4 as recommended ("As a package is fine") and set the pin as
 particular commit"; "Follow main, local override"). On decision 5 he first chose the build's own MLX ("The
 build's own only") and, once what that asks for was laid out (decision 6's mode, Xcode's Metal toolchain on
 every Mac that builds, every number so far measured on Homebrew's), ruled it as recommended: "I guess homebrew
-is fine, let's go with that". What this note's subject still owes SIMPLE's plan, none of it built yet:
+is fine, let's go with that". What this note's subject still owed SIMPLE's plan (built the same day: the next
+section):
 
 - **A parent whose source moves:** the recipe of `scripts/check_fetched.sh` proves an archive built once. The
   same parent must also take a source directory, rebuild the library when a source changed and do nothing when
   none did, at the parent's build and not only at its configure. The check gains that case.
 - **The commit in the record:** the installed package says which commit it was built from and whether its tree
   had uncommitted edits, so that SIMPLE's log and BENCH record can name it without a pin.
+
+### 2026-12-06, rank 2v: a source that moves, base `b449d00`
+
+In the session on the M5, after the batch of ranks 2r and 2t was committed. Decisions 9 to 13.
+
+What changed:
+
+- `cmake/SourceRecord.cmake`, new, run by the configure and by the target `mlxf_source_record` at every build:
+  `gen/mlxf_source_info.inc` (one constant) and `mlxfSourceRecord.cmake` in the build tree, installed beside
+  the package's config, which includes it.
+- `mlxf_build_description()` ends with the record; `mlxf_version_tester` holds the three forms. The Debug build
+  of this checkout says `commit b449d00c71b5 with uncommitted edits`.
+- `scripts/check_fetched.sh`: the parent project takes a pin or a source directory. For the second it keeps the
+  library's build tree in its cache and refreshes at every build. The check copies the tree, makes the copy a
+  git repository in its scratch directory (an identity of its own, no signing, no hooks; no other repository
+  is written to) and walks it through: first build, a build with nothing changed, an edit, a new file, a
+  commit, a second parent build tree. It now refuses any warning in the library's logs and the parent's.
+
+Three defects the new case found, all fixed:
+
+- **A warning of CMake at the library's configure** (mine, from this change): a file a target merely produces
+  on the side may not be installed. The record file is no longer named as the target's product.
+- **`ranlib` at every install on macOS** (decision 12): before the fix the build with nothing changed
+  installed `libmlxf.a` anew and linked the parent's program again.
+- **The linker's warning about the library's C object** (decision 13): `was built for newer 'macOS' version
+  (27.2) than being linked (27.0)`, at every link of the parent's program. It was in the logs of rank 2t's
+  check too, which nobody read; the check had looked at exit statuses only.
+
+What was run, and the results:
+
+- `scripts/check_fetched.sh`, nothing named: passed twice, 24.1 s each (*measured*, the M5, default jobs; it
+  was 11.9 s before the second case).
+- Five planted violations, each restored and compared byte for byte afterwards, each failing the check:
+  - clang's deployment target taken out: the linker's warning, printed with its line;
+  - the record taken at the configure only (the build's target made empty): after the edit, "the library's
+    description does not end with '), commit … with uncommitted edits'";
+  - the installed archive left with `ranlib`'s time: "a build with nothing changed in the source wrote the
+    files above" (`libmlxf.a`, `parent_program`);
+  - make's flags left in the inner build's environment: `make[4]: warning: -jN forced in submake: disabling
+    jobserver mode.`;
+  - the record file named as the target's product: CMake's warning at `CMakeLists.txt`'s install line.
+- The first form of the new case put the edit and the new file in one step and passed with the record taken at
+  the configure only, because a new file makes the library configure again. They are two steps now, and the
+  build after the commit waits a second: make on macOS compares whole seconds, and a build that followed the
+  last link within the second linked nothing.
+- `./compile_debug.sh`: from scratch, no warning, the static gate and 15 of 15 fast entries passed;
+  `mlxf_test_exec test=unit_core`: 269 assertions, 269 passed.
+- `scripts/release_gate.sh --allow-dirty`: **passed** (16:06:58, 216 s): `RELEASE GATE PASSED: b449d00-dirty
+  (mlx-fortran 0.1.0, mlx-c 0.8.0), Debug and Release, on Apple M5 Ultra, 216 s`. Debug and Release from scratch
+  with warnings as errors, no test reporting a skip, one GPU device opened; the install check on both; the
+  embed check; the fetched check with both cases (its archive case says `no commit recorded`, its scratch
+  repository's commits are named); the off-state check; no side effect in the snapshot. The two scripts'
+  comments and one heading that name the check were reworded after this run; no command changed.
+
+Left open, and whose it is:
+
+- **Linux.** The record, the refresh and the check's new case are CMake, shell and git that every platform
+  runs; the archive's time is macOS only. The Linux CI job runs the check at the next push, with GNU make 4
+  for the first time. The work site's list gains: `scripts/check_fetched.sh` passes there.
+- **Ninja.** Not tried: this machine has none and SIMPLE builds with make. A parent that generates for Ninja
+  must name the prefix's archive and module file as the refresh target's products.
+- **The clone that follows `main`** (its fetch, the build without a network) is SIMPLE's, in its plan's Phase 1.
+

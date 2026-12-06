@@ -18,7 +18,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
   entries under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
 - `scripts/check_install.sh BUILD` installs a build and compiles and runs the consumer and the examples of
   `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project, and
-  `scripts/check_fetched.sh` has a parent project's build fetch it as a release archive, build it and find it.
+  `scripts/check_fetched.sh` has a parent project's build fetch it as a release archive, build it and find it,
+  and then build a source directory that moves, refreshed at every build of the parent.
 - `scripts/release_gate.sh` is what a release needs: on a Mac with a GPU it builds a snapshot of the commit
   (`git archive`) in Debug and Release, runs the fast gate and the install check on each with the GPU required,
   and fails on any skip or editor side effect. `--allow-dirty` judges the working tree, `--require-tag` the tag.

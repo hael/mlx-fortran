@@ -44,7 +44,26 @@ contains
         call assert_true(index(d, 'mlx-c ') > 0, 'the build description names the mlx-c it was configured with')
         call assert_true(index(d, ', MLX '//mlx_runtime_version()//')') > 0, &
             &'the build description names the MLX it was built against, the one this process runs on')
+        call assert_true(source_item_ok(d(index(d, ')', back=.true.) + 1:)), &
+            &'the build description ends with the commit of its source, or says that none was recorded')
     end subroutine test_build_description
+
+    ! the last item of the build description: ", commit <12 hexadecimal digits>", the same followed by
+    ! " with uncommitted edits", or ", no commit recorded"
+    logical function source_item_ok( item )
+        character(len=*), intent(in) :: item
+        character(len=*), parameter :: HEAD = ', commit ', EDITED = ' with uncommitted edits'
+        integer,          parameter :: NDIGITS = 12
+        integer                     :: last
+        source_item_ok = item == ', no commit recorded'
+        if( source_item_ok ) return
+        last = len(HEAD) + NDIGITS
+        if( len(item) < last ) return
+        if( item(:len(HEAD)) /= HEAD ) return
+        if( verify(item(len(HEAD) + 1:last), '0123456789abcdef') /= 0 ) return
+        source_item_ok = len(item) == last
+        if( len(item) > last ) source_item_ok = item(last + 1:) == EDITED
+    end function source_item_ok
 
     subroutine test_runtime_description
         character(len=:), allocatable :: d

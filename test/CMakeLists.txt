@@ -31,10 +31,8 @@ add_custom_command(
     COMMENT "Generating the ABI probe's interfaces (mlxf_c_abi_probe)"
     VERBATIM)
 if(APPLE)
-    # the target of GNU's linker: the running macOS's major release, as scripts/build_mlx_deps.sh builds MLX for
-    execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE _probe_macos OUTPUT_STRIP_TRAILING_WHITESPACE)
-    string(REGEX REPLACE "^([0-9]+).*" "\\1.0" _probe_macos "${_probe_macos}")
-    set(_probe_cc xcrun clang "-mmacosx-version-min=${_probe_macos}")
+    # the target of GNU's linker (cmake/CompilerConfig.cmake)
+    set(_probe_cc xcrun clang "-mmacosx-version-min=${MLXF_MACOS_TARGET}")
     set(_probe_system "")
 else()
     set(_probe_cc "${CMAKE_C_COMPILER}")

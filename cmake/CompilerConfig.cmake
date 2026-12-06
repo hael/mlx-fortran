@@ -30,6 +30,14 @@ elseif(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU")
 endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+# On macOS GNU Fortran links for the system's major release (27.0 on macOS 27.2), while Apple's clang compiles
+# for the release that runs: at every link of a program the linker reports an object of clang's making as built
+# for a newer macOS. What clang compiles here (the library's C source where it is the C compiler, the tests' ABI
+# probe always) is compiled for the linker's target.
+if(APPLE)
+    execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE MLXF_MACOS_TARGET OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REGEX REPLACE "^([0-9]+).*" "\\1.0" MLXF_MACOS_TARGET "${MLXF_MACOS_TARGET}")
+endif()
 
 # ------------------------------------------------------------------------------
 # Fortran flags
@@ -67,7 +75,8 @@ set(_mlxf_fortran_options
     $<$<CONFIG:RelWithDebInfo>:-O2;-g>)
 target_compile_options(mlxf_build_flags INTERFACE
     "$<$<COMPILE_LANGUAGE:Fortran>:${_mlxf_fortran_options}>"
-    "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;$<$<BOOL:${MLXF_WERROR}>:-Werror>>")
+    "$<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra;$<$<BOOL:${MLXF_WERROR}>:-Werror>>"
+    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<PLATFORM_ID:Darwin>,$<C_COMPILER_ID:AppleClang,Clang>>:-mmacosx-version-min=${MLXF_MACOS_TARGET}>")
 
 # mlxf_add_library(<name> <sources...>): a static library whose module files live in its own directory,
 # reachable only through its build interface (XEMA's per-library module directories): installing the

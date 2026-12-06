@@ -13,7 +13,8 @@
 # built; the fast gate with no no-device skip and the GPU-only skips counted; the install and
 # scripts/check_install.sh. Then what scripts/release_gate.sh adds on a Mac and no other Linux job runs:
 # scripts/check_embed.sh (the library inside a parent project, built with add_subdirectory),
-# scripts/check_fetched.sh (the tree as a release archive that a parent project's build fetches and builds) and
+# scripts/check_fetched.sh (the tree as a release archive that a parent project's build fetches and builds, then
+# as a source directory it refreshes at every build) and
 # scripts/check_toy_offstate.sh (the toys' host files in Debug and Release without MLX), whose table must equal
 # the job's mlxf_test_exec's byte for byte in a Release job (--exec). MLX's CPU backend compiles the kernels of
 # compiled graphs with g++ at run time and caches them under TMPDIR. Exit 0 when every part passes.

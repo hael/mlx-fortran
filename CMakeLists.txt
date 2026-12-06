@@ -88,6 +88,25 @@ configure_file(
     "${PROJECT_SOURCE_DIR}/cmake/mlxf_build_info.inc.in"
     "${MLXF_GEN_DIR}/mlxf_build_info.inc"
     @ONLY)
+# The source's commit and whether its tree has uncommitted edits (cmake/SourceRecord.cmake), taken here and again
+# at every build: a parent's build refreshes the library from a source that moves without configuring it again.
+# mlxf_build_description() reports it and the installed package carries it; neither file is rewritten, and so
+# nothing is compiled or installed, while the record stays the same. Only the include is named as the target's
+# product: an install rule may not take a file that a target merely produces on the side.
+find_package(Git QUIET)
+set(_mlxf_git "")
+if(Git_FOUND)
+    set(_mlxf_git "${GIT_EXECUTABLE}")
+endif()
+set(_mlxf_source_record "${CMAKE_COMMAND}" "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DGIT=${_mlxf_git}"
+    "-DINC=${MLXF_GEN_DIR}/mlxf_source_info.inc" "-DRECORD=${PROJECT_BINARY_DIR}/mlxfSourceRecord.cmake"
+    -P "${PROJECT_SOURCE_DIR}/cmake/SourceRecord.cmake")
+execute_process(COMMAND ${_mlxf_source_record} RESULT_VARIABLE _mlxf_source_record_status)
+if(NOT _mlxf_source_record_status EQUAL 0)
+    message(FATAL_ERROR "cmake/SourceRecord.cmake failed: the source's commit was not recorded")
+endif()
+add_custom_target(mlxf_source_record ALL COMMAND ${_mlxf_source_record}
+    BYPRODUCTS "${MLXF_GEN_DIR}/mlxf_source_info.inc" VERBATIM)
 
 # ------------------------------------------------------------------------------
 # Subdirectories. Testing is enabled before test/ so that its add_test calls register.
@@ -111,7 +130,7 @@ write_basic_package_version_file("${PROJECT_BINARY_DIR}/mlxfConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMajorVersion)
 install(EXPORT mlxfTargets NAMESPACE mlxf:: DESTINATION "${MLXF_CMAKE_INSTALL_DIR}" COMPONENT mlxf)
 install(FILES "${PROJECT_BINARY_DIR}/mlxfConfig.cmake" "${PROJECT_BINARY_DIR}/mlxfConfigVersion.cmake"
-    DESTINATION "${MLXF_CMAKE_INSTALL_DIR}" COMPONENT mlxf)
+    "${PROJECT_BINARY_DIR}/mlxfSourceRecord.cmake" DESTINATION "${MLXF_CMAKE_INSTALL_DIR}" COMPONENT mlxf)
 set(MLXF_PC_OPENMP "")
 if(USE_OPENMP)
     set(MLXF_PC_OPENMP "${OpenMP_Fortran_FLAGS}")
