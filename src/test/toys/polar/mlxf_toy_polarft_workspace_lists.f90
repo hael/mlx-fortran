@@ -57,6 +57,38 @@ character(len=*), parameter :: PAIR_CUDA_SRC = &
 
 contains
 
+    module subroutine band_list_tiles( self, imap, irefs, g )
+        class(polarft_workspace), intent(in)  :: self
+        integer,                  intent(in)  :: imap, irefs(:,:)
+        type(mlx_array),          intent(out) :: g(2)
+        integer, allocatable :: icol(:,:,:,:), itile(:,:,:,:), ihalf(:,:,:,:), ibin(:,:,:,:)
+        type(mlx_array)      :: idx(4)
+        integer              :: nl, pt, n1, gk, rtm, c, b, p
+        nl  = size(irefs, 1)
+        pt  = size(irefs, 2)
+        n1  = self%maps(imap)%pftsz + 1
+        gk  = 2 * self%maps(imap)%nkb
+        rtm = self%maps(imap)%rtm
+        allocate(icol(nl, 1, 1, pt), itile(nl, 1, 1, pt), ihalf(1, 2, 1, 1), ibin(1, 1, n1, 1))
+        do b = 1, pt
+            do c = 1, nl
+                icol(c, 1, 1, b)  = mod(irefs(c, b) - 1, rtm) + 1
+                itile(c, 1, 1, b) = (irefs(c, b) - 1) / rtm + 1
+            end do
+        end do
+        ihalf(1, :, 1, 1) = [1, 2]
+        ibin(1, 1, :, 1)  = [(p, p = 1, n1)]
+        idx(1) = mlx_from(icol)
+        idx(2) = mlx_from(ihalf)
+        idx(3) = mlx_from(ibin)
+        idx(4) = mlx_from(itile)
+        ! the slabs come in the indices' order (column, half, bin, particle): the packed layout of a list a particle
+        g(1) = reshape(mlx_gather(reshape(self%maps(imap)%ringt, [gk, rtm, 2, n1, self%maps(imap)%ntm]), idx, &
+            &[2, 3, 4, 5], [gk, 1, 1, 1, 1]), [gk, 2 * nl, n1, pt])
+        g(2) = reshape(mlx_gather(reshape(self%maps(imap)%powt, [gk, rtm, 2, n1, self%maps(imap)%ntm]), idx, &
+            &[2, 3, 4, 5], [gk, 1, 1, 1, 1]), [gk, 2 * nl, n1, pt])
+    end subroutine band_list_tiles
+
     module subroutine polarft_workspace_list_tiles( self, irefs, status )
         class(polarft_workspace), intent(inout) :: self
         integer,                  intent(in)    :: irefs(:)

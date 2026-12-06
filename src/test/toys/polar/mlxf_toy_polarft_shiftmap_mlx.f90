@@ -96,6 +96,20 @@ contains
         end select
     end function shiftmap_seconds_mlx
 
+    pure module function shiftmap_rows_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(2)
+        integer      :: ieo
+        t = 0._real64
+        if( .not. allocated(self%ws) ) return
+        select type( ws => self%ws )
+            type is( polarft_workspace )
+                do ieo = 1, size(ws)
+                    t = t + ws(ieo)%map_rows_seconds()
+                end do
+        end select
+    end function shiftmap_rows_seconds_mlx
+
 #else
 implicit none
 
@@ -140,6 +154,12 @@ contains
         real(real64) :: t(4)
         t = 0._real64
     end function shiftmap_seconds_mlx
+
+    pure module function shiftmap_rows_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(2)
+        t = 0._real64
+    end function shiftmap_rows_seconds_mlx
 
 #endif
 end submodule mlxf_toy_polarft_shiftmap_mlx

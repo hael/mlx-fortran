@@ -35,7 +35,8 @@ module's tester next to the module under `src/core/`.
 The compile scripts run `scripts/run_fast_gate.sh` after building and before installing.
 It runs `scripts/check_tree.sh` first, then runs the CTest `fast` label with half the
 machine's logical CPUs, rounded up. A failing check prevents installation.
-`ctest_budget.py` reports a warning when elapsed test time exceeds 60 seconds. Each
+`ctest_budget.py` reports a warning when elapsed test time exceeds 60 seconds, or 90
+seconds in a Debug build, whose runtime checks slow the device suites. Each
 CTest entry has a 600-second timeout.
 
 CTest sets `OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4`, and

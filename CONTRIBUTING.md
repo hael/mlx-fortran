@@ -17,7 +17,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
 - The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`, fifteen
   entries under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
 - `scripts/check_install.sh BUILD` installs a build and compiles and runs the consumer and the examples of
-  `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project.
+  `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project, and
+  `scripts/check_fetched.sh` has a parent project's build fetch it as a release archive, build it and find it.
 - `scripts/release_gate.sh` is what a release needs: on a Mac with a GPU it builds a snapshot of the commit
   (`git archive`) in Debug and Release, runs the fast gate and the install check on each with the GPU required,
   and fails on any skip or editor side effect. `--allow-dirty` judges the working tree, `--require-tag` the tag.
@@ -29,7 +30,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
 - `scripts/check_rules.py` (in the static gate) holds every rule reading can check: layout, visibility, the
   generated layer's boundary, the entry guard, ownership traps of gfortran (`ctorcall`, `ctorexpr`), at most five
   dummy arguments, exported constants in `src/defs`, the parity ledger, NaN-safe error reductions (`nanmax`),
-  CMake paths (`cmakeroot`), `-DFORTLS=OFF` downstream (`fortlsoff`), device queries in test code (`devquery`),
+  CMake paths (`cmakeroot`), the one setting of the dependency directory (`depsroot`), `-DFORTLS=OFF` downstream
+  (`fortlsoff`), device queries in test code (`devquery`),
   the documents' examples (`docex`), the callbacks' passing modes (`cbsig`) and the finalizer and defined
   assignment of every type that holds a handle (`handle`). `python3 scripts/check_rules.py --list` prints them
   with their ledgers;

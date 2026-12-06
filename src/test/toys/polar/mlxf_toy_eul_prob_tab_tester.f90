@@ -6,16 +6,19 @@
 ! evaluated on the grid SIMPLE's rule gives, in real64, with no Bessel table and no transform.
 module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
-                                      POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
-                                      polar_map_results, polarft_host_fixture, prob_dense_entry, prob_refined_entry, &
-                                      prob_screen
+use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES, &
+                                      mlx_metal_is_available
+use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, POLARFT_MAP_FORMS, JUDGED_NSEEDS, &
+                                      JUDGED_SCREEN_WINDOW, JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, &
+                                      SHIFTMAP_SCREEN, POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, &
+                                      parameters, polar_map_results, polarft_host_fixture, prob_dense_entry, &
+                                      prob_refined_entry, prob_screen, polar_cell_batch
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
 use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad
 use mlxf_polarft_host_fixture,  only: make_polarft_host_fixture, polarft_host_calc
 use mlxf_toy_polarft_workspace, only: tail_kernel_builds
+use mlxf_polar_judged_fixture,  only: judged_screen
 use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
 use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
                                       family_seeds
@@ -23,7 +26,7 @@ use mlxf_test_fftw,             only: fftw_available
 use mlxf_test_reduce,           only: nan_max, nan_maxval
 implicit none
 private
-public :: run_all_eul_prob_tab_tests
+public :: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_screen_judged_tests
 
 integer,      parameter :: NROT           = 24
 integer,      parameter :: PFTSZ          = NROT / 2
@@ -79,6 +82,8 @@ contains
             call run_device_tests(devs(i), POLARFT_TAILS%graph)
             if( fftw_available() )then
                 do is = 1, size(seeds)
+                    call test_map_path(devs(i), seeds(is), 4)
+                    call test_map_path(devs(i), seeds(is), 3)
                     call test_map_path(devs(i), seeds(is), 2)
                     call test_map_path(devs(i), seeds(is), 1)
                     if( i == 1 ) call test_map_path(devs(i), seeds(is), 0)
@@ -99,6 +104,78 @@ contains
         call mlx_set_default_device(original)
     end subroutine run_all_eul_prob_tab_tests
 
+    ! the screen by the rows of shifted particles judged beside SIMPLE's maps after the refinement (named only: it
+    ! fills the bench's table for JUDGED_SCREEN_NPTCLS noisy particles twice on each of JUDGED_NSEEDS seeds and both
+    ! grids, on the GPU). Per seed and grid the counts are printed; pooled over the seeds, a grid's form is admitted
+    ! when, for the pairs and for the particles, worse less better is at most twice the root of their sum plus one
+    subroutine run_all_eul_prob_tab_screen_judged_tests
+        type(judged_screen_counts)    :: c, tot
+        character(len=:), allocatable :: msg, gname
+        integer                       :: grid, seed, original
+        logical                       :: l_pairs, l_ptcls
+        write(*,'(a)') '**** running all eul_prob_tab_screen_judged tests ****'
+        l_pairs = fftw_available()
+        l_ptcls = mlx_metal_is_available()
+        if( .not. (l_pairs .and. l_ptcls) )then
+            write(*,'(a)') 'SKIP: the screen''s judged fills need FFTW and the GPU'
+            return
+        endif
+        original = mlx_default_device()
+        call mlx_set_default_device(MLX_DEVICES%gpu)
+        do grid = JUDGED_SCREEN_WINDOW, JUDGED_SCREEN_DISK
+            gname = merge('window', 'disk  ', grid == JUDGED_SCREEN_WINDOW)
+            gname = trim(gname)
+            tot   = judged_screen_counts()
+            do seed = 1, JUDGED_NSEEDS
+                call judged_screen(seed, grid, c, msg)
+                call assert_int(0, len(msg), 'the judged fills of the '//gname//' run on seed '//itoa(seed)//': '//msg)
+                if( len(msg) > 0 ) cycle
+                call print_counts('seed '//itoa(seed), c)
+                tot%nptcls     = tot%nptcls + c%nptcls
+                tot%npairs     = tot%npairs + c%npairs
+                tot%worse      = tot%worse + c%worse
+                tot%better     = tot%better + c%better
+                tot%lower      = tot%lower + c%lower
+                tot%higher     = tot%higher + c%higher
+                tot%same_pool  = tot%same_pool + c%same_pool
+                tot%nmaps      = tot%nmaps + c%nmaps
+                tot%nsrch      = tot%nsrch + c%nsrch
+                tot%nwidths    = tot%nwidths + c%nwidths
+                tot%width_diff = tot%width_diff + c%width_diff
+                tot%width_maps = tot%width_maps + c%width_maps
+            end do
+            call print_counts('pooled', tot)
+            l_pairs = real(tot%worse - tot%better, real64) <= 2._real64 * sqrt(real(tot%worse + tot%better, real64)) + &
+                &1._real64
+            l_ptcls = real(tot%lower - tot%higher, real64) <= 2._real64 * sqrt(real(tot%lower + tot%higher, real64)) + &
+                &1._real64
+            write(*,'(a,2(i0,a,f8.2,a),a)') '    screen judged '//gname//' verdict: pairs worse less better ', &
+                &tot%worse - tot%better, ' against ', 2._real64 * sqrt(real(tot%worse + tot%better, real64)) + 1._real64, &
+                &'; particles lower less higher ', tot%lower - tot%higher, ' against ', &
+                &2._real64 * sqrt(real(tot%lower + tot%higher, real64)) + 1._real64, '; ', &
+                &merge('admitted    ', 'not admitted', l_pairs .and. l_ptcls)
+            call assert_true(tot%npairs > 0 .and. tot%nsrch(1) == tot%nsrch(2), 'the '//gname//'''s two fills refine '// &
+                &'the same number of pairs, some under both')
+            call assert_true(l_pairs .and. l_ptcls, 'the rows of shifted particles are admitted on the '//gname// &
+                &': for the pairs and for the particles, worse less better is at most twice the root of their sum plus one')
+        end do
+        call mlx_set_default_device(original)
+
+      contains
+
+        subroutine print_counts( tag, k )
+            character(len=*),           intent(in) :: tag
+            type(judged_screen_counts), intent(in) :: k
+            write(*,'(a,i0,a,11(i0,a),2es11.4)') '    screen judged '//gname//' '//tag// &
+                &': particles ', k%nptcls, ', pairs refined under both ', k%npairs, ', worse ', k%worse, ', better ', &
+                &k%better, '; particles lower ', k%lower, ', higher ', k%higher, '; same pool ', k%same_pool, &
+                &'; maps (SIMPLE''s, rows) ', k%nmaps(1), ', ', k%nmaps(2), '; searches ', k%nsrch(1), ', ', k%nsrch(2), &
+                &'; widths under both ', k%nwidths, ': mean difference and SIMPLE''s mean (px) ', k%width_diff / &
+                &real(max(1, k%nwidths), real64), k%width_maps / real(max(1, k%nwidths), real64)
+        end subroutine print_counts
+
+    end subroutine run_all_eul_prob_tab_screen_judged_tests
+
     ! the device's checks with one form of the tail, and their count
     subroutine run_device_tests( dev, form )
         integer, intent(in) :: dev, form
@@ -116,7 +193,10 @@ contains
     ! selected in turn, the quantile summed in full), the screen (each pooled pair's map alone, the running cutoff
     ! handed to the calculator), the references refined (the projs_ns smallest losses), and the row's update replayed
     ! on searches of the replay's own from the same cells: the row is the replay's bit for bit, it changes exactly
-    ! where the rule replaces an entry, and every refined entry is the replay's
+    ! where the rule replaces an entry, and every refined entry is the replay's. Layout 3 screens by the rows of
+    ! shifted particles, a block a call: the same pools, each pair's rows alone give the block's mode, and its shift
+    ! is the one the calculator reports in the reference's axes. Layout 4 refines by the patches of shifted
+    ! references besides, a block's searches a batch: each search alone in a batch gives the block's answer
     subroutine test_map_path( dev, seed, layout )
         integer, intent(in) :: dev, seed, layout
         type(polarft_host_fixture)     :: hf
@@ -126,6 +206,7 @@ contains
         type(eul_prob_tab)             :: tab, tab0
         type(pftc_shsrch_grad)         :: srch(2)
         type(prob_screen)              :: scr
+        type(polar_cell_batch)         :: one
         type(prob_dense_entry)         :: row(PH_NREFS), row0(PH_NREFS), rowe(PH_NREFS)
         type(prob_refined_entry)       :: refd(MP_PROJS_NS), expd(MP_PROJS_NS)
         type(parameters)               :: params, params_h
@@ -137,6 +218,7 @@ contains
         integer                        :: ialpha1(1), i, k, r, m, ri, npool, nbest, im, kscreen, irot, n0, nref, nexp
         integer                        :: nbad(6), nchanged, nrefined, nflag
         real(real64)                   :: derr
+        real(real64),     allocatable  :: xy1(:,:)
         real(real32),     allocatable  :: hd(:,:)
         integer,          allocatable  :: hi(:,:), ho(:)
         logical                        :: used(PH_NREFS), l_disk, l_ref
@@ -147,7 +229,7 @@ contains
             &trs=MP_TRS)
         params_h       = params
         params_h%l_mlx = .false.
-        call polarft_host_calc(hf, params, pdev, msg)
+        call polarft_host_calc(hf, params, pdev, msg, grad=layout == 4)
         call assert_int(0, len(msg), label//': the device calculator is made: '//msg)
         call polarft_host_calc(hf, params_h, phost, msg, grad=.true.)
         call assert_int(0, len(msg), label//': the host calculator of the searches is made: '//msg)
@@ -155,7 +237,8 @@ contains
             shsig(i) = MP_SHSIG(1 + mod(i, size(MP_SHSIG)))
         end do
         ! the layout: L0 the rows and maps on the host, L1 the rows on the device and the maps on the host, L2 both on
-        ! the device; the searches on the host in every layout
+        ! the device, L3 the device's rows of shifted particles for the screen, L4 that screen and the searches by the
+        ! device's patches of shifted references; the searches on the host in every other layout
         pf       => pdev
         pm       => pdev
         params_f =  params
@@ -175,10 +258,13 @@ contains
         call tab%set_temps(hf%temps)
         call tab%set_iteration_model(MP_PROJS_NS, 0._real32)
         call tab%set_map_path(shsig, phost, host_maps=layout == 1)
+        if( layout >= 3 ) call tab%set_screen_rows(.true., .true.)
+        if( layout == 4 ) call tab%set_search_rows(.true., .true.)
         call tab%fill_tab_range(1, PH_NPTCLS)
         call assert_int(0, len(tab%message()), label//': the fill with the map path runs: '//tab%message())
         if( len(tab%message()) > 0 .or. len(tab0%message()) > 0 ) return
-        ! the replay's maps (SIMPLE's set-up again), steps and searches
+        ! the replay's maps (SIMPLE's set-up again; the rows of shifted particles under layout 3), steps and searches
+        if( layout >= 3 ) call pm%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
         radius = min(3._real32 * MP_SHIFT_SIGMA, 0.5_real32 * real(2 * PH_PFTSZ, real32) - 1._real32)
         call pm%setup_shiftmaps(real(MP_SHIFT_SIGMA, real64), real(radius, real64), real(MP_TRS, real64), prior_w, &
             &kscreen)
@@ -190,6 +276,15 @@ contains
         lims(:, 1) = -MP_TRS
         lims(:, 2) =  MP_TRS
         call srch(2)%new_alternating(phost, lims, maxits=POLAR_CONT_MAXITS)
+        if( layout == 4 )then
+            ! the replay's searches are the device's patches, a search a batch
+            call srch(2)%kill()
+            call srch(2)%new_alternating(pdev, lims, maxits=POLAR_CONT_MAXITS)
+            lims(:, 1) = -radius
+            lims(:, 2) =  radius
+            call srch(1)%kill()
+            call srch(1)%new_alternating(pdev, lims, maxits=POLAR_CONT_MAXITS)
+        endif
         nbad     = 0
         derr     = 0._real64
         nchanged = 0
@@ -259,12 +354,18 @@ contains
                 call pm%shiftmap_mode(im, [temp_s], prior_w_map, irot1, irho1, ialpha1, loss1, &
                     &temp_phys=[temp_s / params%prob_beta], sdev=sd1, width_cutoff=[maxval(best)])
                 xy = real(pm%shiftmap_shift(im, irho1(1), ialpha1(1)), real32)
+                if( layout >= 3 )then
+                    ! the rows' mode is the particle's shift: the reference's axes are the calculator's to report
+                    call pm%shiftmap_shifts(xy1)
+                    xy = real(xy1(:, 1), real32)
+                endif
                 if( irot1(1) /= scr%irot(ri) .or. .not. all(bits_equal(xy, scr%xy(:, ri))) ) nbad(2) = nbad(2) + 1
                 derr = nan_max(derr, abs(real(loss1(1), real64) - real(scr%loss(ri), real64)) / &
                     &max(1._real64, abs(real(scr%loss(ri), real64))))
                 derr = nan_max(derr, abs(real(sd1(1), real64) - real(scr%sdev(ri), real64)) / &
                     &max(1._real64, abs(real(scr%sdev(ri), real64))))
-                if( (layout < 2 .or. dev /= MLX_DEVICES%gpu) .and. .not. (bits_equal(loss1(1), scr%loss(ri)) .and. bits_equal(sd1(1), &
+                if( (layout < 2 .or. (layout == 2 .and. dev /= MLX_DEVICES%gpu)) .and. .not. (bits_equal(loss1(1), &
+                    &scr%loss(ri)) .and. bits_equal(sd1(1), &
                     &scr%sdev(ri))) ) nbad(2) = nbad(2) + 1
                 if( scr%loss(ri) < maxval(best) ) best(maxloc(best, dim=1)) = scr%loss(ri)
                 eloss(ri) = scr%loss(ri)
@@ -302,7 +403,18 @@ contains
                 m    = merge(1, 2, l_disk)
                 irot = eirot(ri)
                 call srch(m)%set_indices(ri, i)
-                if( l_disk )then
+                if( layout == 4 )then
+                    one%iptcl = [i]
+                    one%iref  = [ri]
+                    one%xy    = scr%xy(:, ri:ri)
+                    one%step  = real(step(m), real32)
+                    one%disk  = merge(radius, 0._real32, l_disk)
+                    if( allocated(one%origin_corr) ) deallocate(one%origin_corr)
+                    call srch(m)%minimize_in_cell_batch(one)
+                    irot  = one%irot_out(1)
+                    cxy   = one%cxy(:, 1)
+                    l_ref = one%refined(1)
+                else if( l_disk )then
                     call srch(m)%minimize_in_cell(irot, scr%xy(:, ri), real(step(1), real32), cxy, l_ref, &
                         &disk_radius=radius)
                 else
@@ -361,6 +473,8 @@ contains
         call tab0%set_temps(hf%temps)
         call tab0%set_iteration_model(MP_PROJS_NS, 0._real32)
         call tab0%set_map_path(shsig, phost, host_maps=layout == 1, deferred=.true.)
+        if( layout >= 3 ) call tab0%set_screen_rows(.true., .true.)
+        if( layout == 4 ) call tab0%set_search_rows(.true., .true.)
         call tab0%fill_tab_range(1, PH_NPTCLS)
         call tab0%screen_batch()
         call tab0%refine_batch()
@@ -406,6 +520,15 @@ contains
         params_h%nthr = 1
         call polarft_host_calc(hf, params_h, phost, msg, grad=.true.)
         call map_path_refusal(phost, 'smaller team', 'sized for a smaller team than the fill''s')
+        ! the device's forms of the screen and of the searches are refused a fill on the host backend
+        if( layout == 0 )then
+            call tab%set_screen_rows(.true., .false.)
+            call assert_true(index(tab%message(), 'MLX backend') > 0, label//': the rows of shifted particles are '// &
+                &'refused a host fill: '//tab%message())
+            call tab%set_search_rows(.false., .true.)
+            call assert_true(index(tab%message(), 'MLX backend') > 0, label//': the patch of shifted references is '// &
+                &'refused a host fill: '//tab%message())
+        endif
         call srch(1)%kill()
         call srch(2)%kill()
         call tab%kill()

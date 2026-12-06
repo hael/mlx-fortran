@@ -87,7 +87,11 @@ reasonable orders of work, a finding that can be recorded and returned to, "shal
   file that imports it (`doc/implementation_notes/completed/mlxf_dell2_bringup.md`, Progress). **dell** is the
   maintainer's production machine: its first use in a batch is asked for in the sitting of section 1.
 - **The fence reads the plan's `### File table`.** Check it per phase before launch (arun's README, "Starting a
-  run", step 3).
+  run", step 3). Its last column is read as the integers found in the cell, or as every phase when the cell
+  holds the word `each`: write phases as digits separated by commas. "1 to 4" gives phases 1 and 4, and "all"
+  gives none. List every phase with the fence before the commit the launch copies, and check that a phase that
+  may remove a part's code can edit every file the part's earlier phases touched (parents, lifecycle, fixture,
+  `test/CMakeLists.txt`, the off-state program).
 - **A phase that may remove what it builds** (a candidate judged and removed, a device form below 1.30) saves
   the phase-start text of every file it touches before its first edit (`scratch/keep/phase_start/<phase>/`) and
   restores from it. Rebuilding that text from the session's edits and checking it against the driver's hashes

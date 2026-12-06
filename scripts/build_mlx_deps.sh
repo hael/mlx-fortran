@@ -3,7 +3,7 @@
 #
 #   scripts/build_mlx_deps.sh [--cpu-only | --cuda [--cuda-arch LIST]] [--jobs N] [mlx=<clone|archive>]
 #                             [mlxc=<clone|archive>] [mlx_ref=<tag>] [mlxc_ref=<tag>] [prefix=<dir>] [work=<dir>]
-#                             [cudnn=<dir>] [host_cxx=<g++>]
+#                             [deps=<dir>] [cudnn=<dir>] [host_cxx=<g++>]
 #
 # The configure runs it by itself when a checkout holds no mlx-c (cmake/BuildMLX.cmake, which fetches the
 # archives); by hand it rebuilds a prefix. It takes the pinned tags from clones (git archive: read, never checked
@@ -12,12 +12,17 @@
 #   mlx=      clone of ml-explore/mlx   or the archive of its tag    mlx_ref=   tag (default v0.32.4)
 #   mlxc=     clone of ml-explore/mlx-c or the archive of its tag    mlxc_ref=  tag (default v0.8.0)
 #             defaults: ~/src/mlx and ~/src/mlx-c where they are clones, else the archives the configure fetched,
-#             <repo>/.deps/downloads/mlx-<version>.tar.gz and mlx-c-<version>.tar.gz
+#             <deps>/downloads/mlx-<version>.tar.gz and mlx-c-<version>.tar.gz
 #             (https://github.com/ml-explore/<repo>/archive/refs/tags/<tag>.tar.gz; the header's commit is recorded)
-#   prefix=   install prefix (default <repo>/.deps/install; with --cpu-only <repo>/.deps/install-cpu)
-#   work=     scratch directory, removed and made anew by every run (default <repo>/.deps/work; with --cpu-only
-#             <repo>/.deps/work-cpu); a named one is new, empty or an earlier run's, and holds nothing of the
-#             build's (the prefix, the checkout, a source) nor the home directory, else the run is refused
+#   deps=     the dependency directory (default <repo>/.deps; the configure passes its MLXF_DEPS_ROOT, which a
+#             build that fetched the library points outside the extracted source): where the fetched archives and
+#             the defaults of prefix= and work= lie, and whose prefixes install, install-cuda and install-cpu hold
+#             one build each (below)
+#   prefix=   install prefix (default <deps>/install; with --cpu-only <deps>/install-cpu)
+#   work=     scratch directory, removed and made anew by every run (default <deps>/work; with --cpu-only
+#             <deps>/work-cpu); a named one is new, empty or an earlier run's, and holds nothing of the
+#             build's (the prefix, the dependency directory, the checkout, a source) nor the home directory, else
+#             the run is refused
 #   --jobs    the build's job count (default CMAKE_BUILD_PARALLEL_LEVEL, CMake's variable, else the CPUs)
 # Its settings are these arguments and options: it reads no environment variable of its own, an unknown argument
 # is an error, and a relative path is taken from the current directory. The variables it reads belong to others
@@ -30,7 +35,7 @@
 # On Linux MLX is built CPU-only (--cpu-only is implied) with GCC (gcc and g++ on PATH), the libraries find each
 # other through $ORIGIN, and MLX needs BLAS, LAPACK and LAPACKE's headers (Ubuntu: liblapacke-dev and either
 # libopenblas-dev or libblas-dev and liblapack-dev).
-# --cuda (Linux) builds MLX with its CUDA backend into <repo>/.deps/install-cuda (work: .deps/work-cuda), MLX and
+# --cuda (Linux) builds MLX with its CUDA backend into <deps>/install-cuda (work: <deps>/work-cuda), MLX and
 # mlx-c with nvcc's host compiler:
 #   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8, 12.9 or 13.0 (MLX 0.32.4 refuses 13.1); unset: CUDA_PATH
 #                (NVIDIA's too), then the toolkit of the nvcc on PATH (a loaded module), then /usr/local/cuda,
@@ -65,9 +70,9 @@
 # MLX's configure does not look, that directory is added to CMAKE_INCLUDE_PATH (CMake's variable) for the build.
 # mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
 # <prefix>/mlxf_deps.txt is the record of every build, written last: the two tags with their commits, the backend
-# and the recipe (RECIPE below). The configure reads it in the checkout's own prefixes (.deps/install*): one that
+# and the recipe (RECIPE below). The configure reads it in the checkout's own prefixes (<deps>/install*): one that
 # holds another pair, another backend or another recipe than the checkout's is built again (cmake/BuildMLX.cmake).
-# So a prefix under .deps holds the pinned pair and nothing else: what an earlier build left there is removed
+# So a prefix under <deps> holds the pinned pair and nothing else: what an earlier build left there is removed
 # when the new MLX is ready to be installed, and a build of other tags to keep goes to a prefix= elsewhere.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -86,6 +91,7 @@ CUDA=0
 CUDA_ARCH=""
 MLX_SOURCE=""
 MLXC_SOURCE=""
+DEPS=""
 PREFIX=""
 WORK=""
 CUDNN=""
@@ -107,11 +113,12 @@ while [[ $# -gt 0 ]]; do
         mlxc=?*) MLXC_SOURCE="${1#*=}" ;;
         mlx_ref=?*) MLX_TAG="${1#*=}" ;;
         mlxc_ref=?*) MLXC_TAG="${1#*=}" ;;
+        deps=?*) DEPS="${1#*=}" ;;
         prefix=?*) PREFIX="${1#*=}" ;;
         work=?*) WORK="${1#*=}" ;;
         cudnn=?*) CUDNN="${1#*=}" ;;
         host_cxx=?*) HOST_CXX="${1#*=}" ;;
-        mlx=|mlxc=|mlx_ref=|mlxc_ref=|prefix=|work=|cudnn=|host_cxx=)
+        mlx=|mlxc=|mlx_ref=|mlxc_ref=|deps=|prefix=|work=|cudnn=|host_cxx=)
             echo "build_mlx_deps.sh: $1 names nothing" >&2; usage ;;
         *) echo "build_mlx_deps.sh: unknown argument: $1" >&2; usage ;;
     esac
@@ -141,20 +148,23 @@ if [[ $CUDA -eq 1 ]]; then
     [[ $OS == Linux ]] || { echo "build_mlx_deps.sh: --cuda is for Linux (MLX's CUDA backend); on macOS MLX runs on Metal" >&2; exit 1; }
     CPU_ONLY=0
 fi
-# default_source NAME REF: the clone ~/src/NAME where it is one, else the archive the configure fetched
-default_source() {
-    if git -C "$HOME/src/$1" rev-parse --git-dir >/dev/null 2>&1; then
-        echo "$HOME/src/$1"
-    else
-        echo "$ROOT/.deps/downloads/$1-${2#v}.tar.gz"
-    fi
-}
 # absolute PATH: a relative path is the caller's, taken from the current directory; no trailing slash
 absolute() {
     local p="$1"
     [[ "$p" == /* ]] || p="$PWD/$p"
     while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
     echo "$p"
+}
+# the dependency directory: the checkout's .deps unless the caller (the configure of a fetched library) names one
+[[ -n "$DEPS" ]] || DEPS="$ROOT/.deps"
+DEPS="$(absolute "$DEPS")"
+# default_source NAME REF: the clone ~/src/NAME where it is one, else the archive the configure fetched
+default_source() {
+    if git -C "$HOME/src/$1" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "$HOME/src/$1"
+    else
+        echo "$DEPS/downloads/$1-${2#v}.tar.gz"
+    fi
 }
 [[ -n "$MLX_SOURCE" ]] || MLX_SOURCE="$(default_source mlx "$MLX_TAG")"
 [[ -n "$MLXC_SOURCE" ]] || MLXC_SOURCE="$(default_source mlx-c "$MLXC_TAG")"
@@ -170,9 +180,9 @@ else
     KIND=""
     METAL=ON
 fi
-[[ -n "$PREFIX" ]] || PREFIX="$ROOT/.deps/install$KIND"
+[[ -n "$PREFIX" ]] || PREFIX="$DEPS/install$KIND"
 WORK_NAMED=1
-[[ -n "$WORK" ]] || { WORK="$ROOT/.deps/work$KIND"; WORK_NAMED=0; }
+[[ -n "$WORK" ]] || { WORK="$DEPS/work$KIND"; WORK_NAMED=0; }
 PREFIX="$(absolute "$PREFIX")"
 WORK="$(absolute "$WORK")"
 # physical PATH: an existing path without links and dots; anything else as it is
@@ -189,7 +199,7 @@ physical() {
 # named one that exists only when an earlier run made it (WORK_MARK inside) or it is empty
 WORK_MARK=.mlxf_deps_work
 WORK="$(physical "$WORK")"
-for held in "$PREFIX" "$ROOT" "$HOME" "$MLX_SOURCE" "$MLXC_SOURCE"; do
+for held in "$PREFIX" "$DEPS" "$ROOT" "$HOME" "$MLX_SOURCE" "$MLXC_SOURCE"; do
     case "$(physical "$held")/" in
         "${WORK%/}"/*)
             echo "build_mlx_deps.sh: work=$WORK holds $held and a run removes it: name a directory of its own" >&2
@@ -624,8 +634,8 @@ cmake --build "$WORK/build-mlx" -j "$JOBS"
 # the checkout's own prefix holds one build: an earlier one goes now that the new MLX is built, and not before, so
 # that a build that fails leaves it; its files would mix with the new ones (the bindings are generated from every
 # header of mlx-c in the prefix). A prefix named elsewhere is the caller's and is installed over
-if [[ "$PREFIX" == "$ROOT/.deps/install$KIND" ]]; then
-    rm -rf "$ROOT/.deps/install$KIND"
+if [[ "$PREFIX" == "$DEPS/install$KIND" ]]; then
+    rm -rf "$DEPS/install$KIND"
     mkdir -p "$PREFIX"
 fi
 cmake --install "$WORK/build-mlx"
@@ -666,7 +676,7 @@ cmake --install "$WORK/build-mlx-c"
 cat "$PREFIX/mlxf_deps.txt"
 if [[ $CUDA -eq 1 && $DRIVER -eq 0 ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX, build only; mlx-fortran: MLXC_ROOT=$PREFIX -DMLXF_CUDA_STUB_DIR=$STUB_DIR"
-elif [[ "$PREFIX" != "$ROOT/.deps/install$KIND" ]]; then
+elif [[ "$PREFIX" != "$DEPS/install$KIND" ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX; mlx-fortran: MLXC_ROOT=$PREFIX"
 else
     echo "build_mlx_deps.sh: installed into $PREFIX (found by cmake/Dependencies.cmake)"

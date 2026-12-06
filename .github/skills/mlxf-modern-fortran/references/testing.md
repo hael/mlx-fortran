@@ -75,7 +75,7 @@ admission rules; `doc/architecture_principles.md`, section 7).
 - The area of the code it tests (`unit_<area>`), as a sub-suite (`run_suite` row) of that area.
 - Fast tier only if: it can fail; it is hermetic (no network, no user file, no dependence on core count,
   load or clock); it runs in-process on one thread; it leaves no files behind. An entry above 0.5 s in
-  Release says why in its registration comment; the whole fast label stays under 60 s.
+  Release says why in its registration comment; the whole fast label stays under 60 s (90 s in a Debug build).
 
 ## A tester
 

@@ -49,6 +49,8 @@ mlxf_toy_polarft_workspace_mapreduce device
 mlxf_toy_polarft_workspace_reduce device
 mlxf_toy_polarft_workspace_score device
 mlxf_toy_polarft_workspace_shiftmap device
+mlxf_toy_polarft_workspace_shiftrows device
+mlxf_toy_polarft_workspace_cellrows device
 mlxf_toy_polarft_workspace_tail device
 mlxf_toy_projector host
 mlxf_toy_projector_mlx glue

@@ -171,6 +171,17 @@ holds is `doc/architecture_principles.md`; `scripts/check_tree.sh` checks what r
 - In an OpenMP build every local is recursive: an intrinsic such as `reshape` with a constant target shape of
   tens of MB puts a temporary of that size on the stack and crashes; give the shape at run time.
 
+## MLX traps that have bitten (device code)
+
+- On the GPU the last bits of one row of a real transform (`mlx_rfft`, `mlx_irfft`) depend on the batch the row
+  is in; on MLX's CPU device they do not. Where an entry must not depend on its batch (a replay bit for bit, a
+  search answered alone or in a block), use the complex transform on the Hermitian extension: it cost under 1 %
+  more where it was measured.
+- MLX keeps the buffers of every shape it has met. A device stage whose tile shapes vary without bound grows the
+  cache without bound, and two stages whose tiles share no shape hold each other's buffers. Give a stage a few
+  fixed shapes (pad the last tile, round a count up to a granule), and between two such stages release the cache
+  (`mlx_synchronize`, then `mlx_clear_cache`); the release costs the next stage its allocations again.
+
 ## Compile time
 
 The rule set is `doc/policies/compile_time_policy.md`: one library target; no per-file compile options;

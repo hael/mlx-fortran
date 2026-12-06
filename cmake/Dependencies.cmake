@@ -18,10 +18,12 @@ set(MLXF_PYTHON3 "${Python3_EXECUTABLE}" CACHE INTERNAL "Python of the build scr
 # ------------------------------------------------------------------------------
 # mlx-c: an installed package with its CMake config (share/cmake/MLXC). Nobody names it for a build of the checkout:
 # searched, in order, under MLXC_ROOT (cache or environment, for an install elsewhere), the prefixes
-# scripts/build_mlx_deps.sh installs with a GPU backend (.deps/install, Metal; .deps/install-cuda, CUDA, only where
+# scripts/build_mlx_deps.sh installs with a GPU backend (install, Metal; install-cuda, CUDA, only where
 # the loader finds NVIDIA's driver: without one that prefix links through a stub and runs nothing), the default
 # prefixes (Homebrew's when its bin/ is on PATH: brew install mlx-c) and last the CPU-only prefix
-# (.deps/install-cpu), so that a CPU-only MLX never hides one with a GPU. A checkout where all of that finds nothing
+# (install-cpu), so that a CPU-only MLX never hides one with a GPU. The three prefixes of the build's own lie in the
+# dependency directory (MLXF_DEPS_ROOT: the checkout's .deps, or the directory a build that fetched the library
+# names). A build where all of that finds nothing
 # builds the pinned MLX and mlx-c itself into the prefix of the backend the machine has (cmake/BuildMLX.cmake; SIMPLE's
 # and XEMA's way with OpenBLAS), unless MLXC_ROOT names a place (which then holds nothing: an error of the name) or
 # MLXF_BUILD_MLX is OFF.
@@ -33,7 +35,7 @@ set(MLXF_PYTHON3 "${Python3_EXECUTABLE}" CACHE INTERNAL "Python of the build scr
 # Not REQUIRED: a miss that the build does not answer itself is answered with what was searched and the ways to
 # provide mlx-c (SIMPLE's and XEMA's policy: a missing dependency fails loudly and says how to install it), not
 # CMake's list of file names.
-set(_mlxf_own "${PROJECT_SOURCE_DIR}/.deps/install")
+set(_mlxf_own "${MLXF_DEPS_ROOT}/install")
 set(_mlxf_cuda_line "")
 # NVIDIA's driver, as the loader finds it: what makes a CUDA MLX runnable here, and the backend of an own build
 set(MLXF_NVIDIA_DRIVER OFF)
@@ -44,11 +46,11 @@ if(NOT APPLE)
         set(MLXF_NVIDIA_DRIVER ON)
     endif()
 endif()
-if(NOT APPLE AND EXISTS "${PROJECT_SOURCE_DIR}/.deps/install-cuda")
+if(NOT APPLE AND EXISTS "${MLXF_DEPS_ROOT}/install-cuda")
     if(MLXF_NVIDIA_DRIVER)
-        list(APPEND _mlxf_own "${PROJECT_SOURCE_DIR}/.deps/install-cuda")
+        list(APPEND _mlxf_own "${MLXF_DEPS_ROOT}/install-cuda")
     else()
-        string(CONCAT _mlxf_cuda_line "${PROJECT_SOURCE_DIR}/.deps/install-cuda: present, not searched (no NVIDIA "
+        string(CONCAT _mlxf_cuda_line "${MLXF_DEPS_ROOT}/install-cuda: present, not searched (no NVIDIA "
             "driver, libcuda.so.1, on this host: build only, with MLXC_ROOT and -DMLXF_CUDA_STUB_DIR)")
     endif()
 endif()
@@ -62,27 +64,27 @@ if(MLXC_ROOT OR NOT "$ENV{MLXC_ROOT}" STREQUAL "")
     set(_mlxf_named ON)
 endif()
 if(NOT _mlxf_named)
-    if(APPLE AND EXISTS "${PROJECT_SOURCE_DIR}/.deps/install/share/cmake/MLXC")
-        mlxf_refresh_prefix("${PROJECT_SOURCE_DIR}/.deps/install" metal)
-    elseif(NOT APPLE AND MLXF_NVIDIA_DRIVER AND EXISTS "${PROJECT_SOURCE_DIR}/.deps/install-cuda/share/cmake/MLXC"
-            AND NOT EXISTS "${PROJECT_SOURCE_DIR}/.deps/install/share/cmake/MLXC")
-        mlxf_refresh_prefix("${PROJECT_SOURCE_DIR}/.deps/install-cuda" cuda)
+    if(APPLE AND EXISTS "${MLXF_DEPS_ROOT}/install/share/cmake/MLXC")
+        mlxf_refresh_prefix("${MLXF_DEPS_ROOT}/install" metal)
+    elseif(NOT APPLE AND MLXF_NVIDIA_DRIVER AND EXISTS "${MLXF_DEPS_ROOT}/install-cuda/share/cmake/MLXC"
+            AND NOT EXISTS "${MLXF_DEPS_ROOT}/install/share/cmake/MLXC")
+        mlxf_refresh_prefix("${MLXF_DEPS_ROOT}/install-cuda" cuda)
     endif()
 endif()
 set(FPHSA_NAME_MISMATCHED TRUE)
 find_package(MLXC CONFIG QUIET HINTS ${_mlxf_own})
 if(NOT MLXC_FOUND AND NOT MLXC_DIR)
-    if(NOT _mlxf_named AND EXISTS "${PROJECT_SOURCE_DIR}/.deps/install-cpu/share/cmake/MLXC")
-        mlxf_refresh_prefix("${PROJECT_SOURCE_DIR}/.deps/install-cpu" cpu)
+    if(NOT _mlxf_named AND EXISTS "${MLXF_DEPS_ROOT}/install-cpu/share/cmake/MLXC")
+        mlxf_refresh_prefix("${MLXF_DEPS_ROOT}/install-cpu" cpu)
     endif()
-    find_package(MLXC CONFIG QUIET HINTS "${PROJECT_SOURCE_DIR}/.deps/install-cpu")
+    find_package(MLXC CONFIG QUIET HINTS "${MLXF_DEPS_ROOT}/install-cpu")
 endif()
 if(NOT MLXC_FOUND AND NOT MLXC_DIR AND NOT _mlxf_named AND MLXF_BUILD_MLX)
     mlxf_build_mlx(_mlxf_built)
     find_package(MLXC CONFIG QUIET HINTS "${_mlxf_built}")
     if(NOT MLXC_FOUND AND NOT MLXC_DIR)
         message(FATAL_ERROR "MLX and mlx-c were built into ${_mlxf_built}, which holds no share/cmake/MLXC: see "
-            "${PROJECT_SOURCE_DIR}/.deps/build_mlx_*.log")
+            "${MLXF_DEPS_ROOT}/build_mlx_*.log")
     endif()
 endif()
 unset(FPHSA_NAME_MISMATCHED)
@@ -104,7 +106,7 @@ if(NOT MLXC_FOUND)
     endif()
     set(_mlxf_deps "")
     foreach(_mlxf_kind "" "-cuda" "-cpu")
-        set(_mlxf_one "${PROJECT_SOURCE_DIR}/.deps/install${_mlxf_kind}")
+        set(_mlxf_one "${MLXF_DEPS_ROOT}/install${_mlxf_kind}")
         if(_mlxf_kind STREQUAL "-cuda" AND NOT _mlxf_cuda_line STREQUAL "")
             string(APPEND _mlxf_deps "    ${_mlxf_cuda_line}\n")
         elseif(EXISTS "${_mlxf_one}")
@@ -130,7 +132,8 @@ if(NOT MLXC_FOUND)
         "    ${_mlxf_brew_line}\n"
         "  Provide it one way, then reconfigure (./compile_clean.sh, or rm -rf build && cmake -S . -B build):\n"
         "    the build's own:                    leave MLXC_ROOT unset and MLXF_BUILD_MLX ON (its default): the configure\n"
-        "                                        fetches and builds the pinned MLX ${MLXF_MLX_PINNED_VERSION} and mlx-c ${MLXF_MLXC_PINNED_VERSION} into .deps\n"
+        "                                        fetches and builds the pinned MLX ${MLXF_MLX_PINNED_VERSION} and mlx-c ${MLXF_MLXC_PINNED_VERSION} into\n"
+        "                                        ${MLXF_DEPS_ROOT}\n"
         "    macOS, Homebrew, no Xcode needed:   brew install mlx-c\n"
         "    by hand, the same recipe:           scripts/build_mlx_deps.sh   (macOS: Xcode's Metal toolchain. Linux: --cuda\n"
         "                                        with an NVIDIA GPU, CPU-only otherwise; its --help has the rest)\n"
@@ -270,8 +273,8 @@ if(MLXF_MLX_CUDA)
     endif()
 endif()
 # libmlxc and libmlx are named @rpath/... when built from source; CMAKE_INSTALL_RPATH_USE_LINK_PATH adds
-# only directories outside the project, and .deps/install is inside it, so installed executables get the
-# mlx-c library directory explicitly (dyld searches the executable's rpaths for libmlx too).
+# only directories outside the project, and the checkout's .deps/install is inside it, so installed executables get
+# the mlx-c library directory explicitly (dyld searches the executable's rpaths for libmlx too).
 list(APPEND CMAKE_INSTALL_RPATH "${MLX_C_LIBRARY_DIRS}")
 
 # ------------------------------------------------------------------------------

@@ -47,6 +47,9 @@ Xcode is also needed for Instruments profiling and viewing GPU captures.
 The automatic build uses `.deps/install` for Metal, `.deps/install-cuda` for Linux with an NVIDIA
 driver, and `.deps/install-cpu` for CPU-only Linux. The logs are in `.deps/build_mlx_<backend>.log`.
 If CMake needs to build the dependencies, `-DMLXF_BUILD_MLX=CPU` requests the CPU-only backend.
+`-DMLXF_DEPS_ROOT=<dir>` puts all of it (the three prefixes, the fetched archives, the logs) in another
+directory than the checkout's `.deps`; a project whose build fetches the library sets it
+([how2use_from_simple.md](how2use_from_simple.md)).
 Explicitly select a CPU-only prefix when another mlx-c is already discoverable.
 
 You can also run `scripts/build_mlx_deps.sh` directly. It reads the pinned tags from local clones

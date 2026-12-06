@@ -16,11 +16,12 @@ use mlxf_test_defs,              only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_F
                                        WORKFLOW_MATCH_SEED, WORKFLOW_MATCH_POOL, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, &
                                        WORKFLOW_MATCH2D_BT, WORKFLOW_REF_MATCH, WORKFLOW_MATCH_PROJS_NS, &
                                        WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, &
-                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, polar_table_entries, &
-                                       polar_row_check
+                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, WORKFLOW_MATCH_ROWS_WINDOW, &
+                                       WORKFLOW_MATCH_ROWS_DISK, WORKFLOW_MATCH_CELLS_WINDOW, &
+                                       WORKFLOW_MATCH_CELLS_DISK, polar_table_entries, polar_row_check
 use mlxf_toy_polarft_calc,       only: keyed_variate
 use mlxf_toy_polarft_workspace,  only: pair_kernel_builds
-use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature
+use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature, disk_radius_px
 use mlxf_oracle_polar,           only: polar_compare_rows, polar_draws_off, polar_keyed_u
 use mlxf_test_utils,             only: bits_equal
 use mlxf_test_random,            only: set_fixed_seed, seeded_random
@@ -51,6 +52,7 @@ contains
         msg         = ''
         self%form   = cfg%form
         self%refine = cfg%refine
+        self%screen = cfg%screen
         npart     = cfg%hi - cfg%lo + 1
         nk        = cfg%ws%kto - cfg%ws%kfrom + 1
         npool = min(WORKFLOW_MATCH_POOL, cfg%ws%nrefs)
@@ -94,7 +96,7 @@ contains
         call self%pftc%new(self%params, cfg%ws%nrefs, [cfg%lo, cfg%hi], [cfg%ws%kfrom, cfg%ws%kto])
         if( note(self%pftc%message()) ) return
         ! on the host route the searches run on the fill's calculator, whose continuous evaluators come first
-        if( self%refine /= 'none' .and. .not. cfg%l_gpu )then
+        if( self%refine /= 'none' .and. (.not. cfg%l_gpu .or. self%refine == 'joint_rows') )then
             call self%pftc%new_grad_work()
             if( note(self%pftc%message()) ) return
         endif
@@ -134,8 +136,16 @@ contains
         if( self%refine /= 'none' )then
             call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
             if( note(self%tab%message()) ) return
-            call self%tab%set_map_path(self%shsig, self%psrch, host_maps=self%refine == 'map', deferred=.true.)
+            call self%tab%set_map_path(self%shsig, self%psrch, host_maps=self%refine /= 'map_device', deferred=.true.)
             if( note(self%tab%message()) ) return
+            if( self%refine == 'map_rows' .or. self%refine == 'joint_rows' )then
+                call self%tab%set_screen_rows(WORKFLOW_MATCH_ROWS_WINDOW, WORKFLOW_MATCH_ROWS_DISK)
+                if( note(self%tab%message()) ) return
+            endif
+            if( self%refine == 'joint_rows' )then
+                call self%tab%set_search_rows(WORKFLOW_MATCH_CELLS_WINDOW, WORKFLOW_MATCH_CELLS_DISK)
+                if( note(self%tab%message()) ) return
+            endif
         endif
         allocate(self%best(npart))
         self%best = 0
@@ -189,6 +199,8 @@ contains
         if( self%refine == 'map' ) self%pmaps => self%psrch
         allocate(self%shsig(size(self%pids)))
         self%shsig = WORKFLOW_MATCH_SHSIG
+        ! the disk case: no particle is centred yet, so each is screened on the disk under the map's prior
+        if( self%screen == 'disk' ) self%shsig = -1._real32
         do i = 1, size(self%pids)
             self%temps(i) = real(self%params%prob_beta * real(posterior_temperature(self%psrch%wsqsum_ptcl_band( &
                 &self%pids(i), cfg%ws%kto), cfg%ws%pftsz), real64), real32)
@@ -215,7 +227,8 @@ contains
 
     ! the part's particles: ring, CTF in [0.2, 1), temperature, from the seed of each particle's global index; under a
     ! map path the reference shifted by a shift drawn in the window search's limits (trs on each axis, so some lie
-    ! beyond the window map's disk) after the other draws (the oracle's phase)
+    ! beyond the window map's disk) after the other draws (the oracle's phase); in the disk case by a shift drawn
+    ! from the map's prior instead, a normal of shift_sigma on each axis cut at the disk's radius
     subroutine make_particles( self, cfg, pool )
         class(wf_match),    intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
@@ -224,14 +237,18 @@ contains
         real(real32),    allocatable :: re(:,:), noise(:,:,:)
         complex(real64), allocatable :: z(:)
         real(real32)                 :: u(2)
-        real(real64)                 :: amp, arg, theta
+        real(real64)                 :: amp, arg, theta, sigma_px, disk, rad
         integer                      :: nk, n, nrots, npart, g, i, h, src, shift, k, j
+        logical                      :: l_disk
         nk    = size(pool, 2)
         n     = cfg%ws%pftsz
         nrots = 2 * n
         npart = cfg%hi - cfg%lo + 1
         allocate(self%x(n, nk, npart), self%ctf(n, nk, npart), self%temps(npart), re(n, nk), noise(n, nk, 2), z(nrots))
         if( map_path(self) ) allocate(self%plant(2, npart))
+        l_disk   = map_path(self) .and. self%screen == 'disk'
+        sigma_px = real(WORKFLOW_MATCH_SHIFT_SIGMA, real64) / real(WORKFLOW_MATCH_SMPD, real64)
+        disk     = real(disk_radius_px(WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, cfg%ws%box), real64)
         do g = cfg%lo, cfg%hi
             i     = g - cfg%lo + 1
             h     = merge(1, 2, mod(g, 2) == 1)
@@ -243,6 +260,16 @@ contains
             if( map_path(self) )then
                 call seeded_random(u)
                 self%plant(:, i) = WORKFLOW_MATCH_TRS * (2._real32 * u - 1._real32)
+                if( l_disk )then
+                    ! Box and Muller's pair of normals from the draw, drawn again while it falls beyond the disk
+                    do
+                        rad = sigma_px * sqrt(-2._real64 * log(max(real(u(1), real64), tiny(1._real64))))
+                        if( rad <= disk ) exit
+                        call seeded_random(u)
+                    end do
+                    self%plant(:, i) = real(rad * [cos(TWOPI * real(u(2), real64)), sin(TWOPI * real(u(2), real64))], &
+                        &real32)
+                endif
             endif
             self%ctf(:, :, i) = real(0.2_real64 + 0.8_real64 * real(re, real64), real32)
             do k = 1, nk
@@ -499,6 +526,13 @@ contains
         else if( self%refine == 'map' )then
             call rec%add('map path', 'refine='//self%refine//', layout L1: rows on the device, maps and searches on '// &
                 &'the host')
+        else if( self%refine == 'joint_rows' )then
+            call rec%add('map path', 'refine='//self%refine//', layout L4: rows on the device, the screen by its '// &
+                &'rows of shifted particles and the window''s searches by its patches of shifted references (the '// &
+                &'disk''s on the host)')
+        else if( self%refine == 'map_rows' )then
+            call rec%add('map path', 'refine='//self%refine//', layout L3: rows on the device and the screen by its '// &
+                &'rows of shifted particles, searches on the host')
         else
             call rec%add('map path', 'refine='//self%refine//', layout L2: rows and maps on the device, searches on '// &
                 &'the host')
@@ -507,6 +541,8 @@ contains
             &WORKFLOW_MATCH_TRS, real64))//' px, shift_sigma '//es_m(real(WORKFLOW_MATCH_SHIFT_SIGMA, real64))// &
             &' A, smpd '//es_m(real(WORKFLOW_MATCH_SMPD, real64))//' A, prior width '//es_m(real(WORKFLOW_MATCH_SHSIG, &
             &real64))//' px (the window), prob_beta '//es_m(self%params%prob_beta))
+        if( self%screen == 'disk' ) call rec%add('map path screen', 'the disk: no particle centred yet (prior width '// &
+            &'below zero), each under the map''s prior, its shift drawn from that prior')
         call rec%add('maps a particle', es_m(real(self%nmaps, real64) / np))
         call rec%add('searches a particle', es_m(real(self%nsrch, real64) / np))
         call rec%add('refined entries a particle', es_m(real(self%nrefined, real64) / np))
@@ -1209,7 +1245,7 @@ contains
         class(wf_match), intent(inout) :: self
         logical,         intent(in)    :: l_on
         if( .not. map_path(self) ) return
-        if( self%refine /= 'map_device' ) return
+        if( self%refine /= 'map_device' .and. self%refine /= 'map_rows' .and. self%refine /= 'joint_rows' ) return
         call self%pmaps%set_shiftmap_options(WORKFLOW_MATCH_MAP_TILE, .false., .false., l_on)
         self%l_map_parts = l_on
     end subroutine match_parts
@@ -1222,11 +1258,12 @@ contains
         if( .not. map_path(self) ) return
         ! the device's stages are its wall seconds, the host's maps the team's thread-seconds
         u = ' (thread-s)'
-        if( self%refine == 'map_device' ) u = ' (s)'
+        if( self%refine /= 'map' ) u = ' (s)'
         call rec%add('parts screen construction'//u, es_m(self%map_s(1)))
         call rec%add('parts screen selection'//u, es_m(self%map_s(2)))
         call rec%add('parts screen reduction'//u, es_m(self%map_s(3)))
-        if( self%refine == 'map_device' ) call rec%add('parts screen copy-out (s)', es_m(self%map_s(4)))
+        if( self%refine /= 'map' ) call rec%add('parts screen copy-out (s)', &
+            &es_m(self%map_s(4)))
         call rec%add('parts screen, the stage in this pass (s)', es_m(ts(3)))
         call rec%add('parts refine, the stage in this pass (s)', es_m(ts(4)))
         call rec%add('parts maps a particle', es_m(real(self%nmaps, real64) / real(max(1, size(self%pids)), real64)))

@@ -4,7 +4,8 @@
 #   scripts/check_install.sh [BUILD [CONSUMER]] [--require-gpu] [--keep]
 #
 # Installs the configured build BUILD (default build/) into a scratch prefix whose path holds spaces, builds the
-# consumer project CONSUMER (default test/consumer/) against it with only -Dmlxf_DIR= and runs its programs (the
+# consumer project CONSUMER (default test/consumer/) against it with only -Dmlxf_DIR= (no MLXC_ROOT: it must find
+# the mlx-c the library was built with, which the package records) and runs its programs (the
 # consumer and the examples of README.md, doc/quickstart.md and doc/how2s/how2time.md), compiles
 # CONSUMER/mlxf_api_names.f90, which imports every public name of mlxf (scripts/list_public_api.py --check holds it to src/core/mlxf.f90), runs the
 # installed lifetime checker (self-test, the consumer programs, a planted leak, its path resolved before mlx-c's
@@ -24,7 +25,7 @@ for arg in "$@"; do
     case "$arg" in
         --require-gpu) GPU_ARGS=(require-gpu) ;;
         --keep) KEEP=1 ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         -*) echo "check_install: unknown option: $arg (see --help)" >&2; exit 2 ;;
         *) positional+=("$arg") ;;
     esac
@@ -40,8 +41,8 @@ LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:PATH=//p' "$CACHE")
 INCDIR=$(sed -n 's/^CMAKE_INSTALL_INCLUDEDIR:PATH=//p' "$CACHE")
 PY=$(sed -n 's/^MLXF_PYTHON3:INTERNAL=//p' "$CACHE")
 # mlx-c's prefix, from its package directory <prefix>/share/cmake/MLXC: the installed files name it on purpose
-MLXC_PREFIX=$(sed -n 's/^MLXC_DIR:PATH=//p' "$CACHE")
-MLXC_PREFIX="${MLXC_PREFIX%/share/cmake/MLXC}"
+MLXC_PACKAGE=$(sed -n 's/^MLXC_DIR:PATH=//p' "$CACHE")
+MLXC_PREFIX="${MLXC_PACKAGE%/share/cmake/MLXC}"
 [[ -x "$FC" && -x "$PY" && -n "$LIBDIR" && -n "$INCDIR" ]] || { echo "check_install: missing build metadata" >&2; exit 2; }
 case "$LIBDIR:$INCDIR" in /*|*:/*|*..*) echo "check_install: use relative install directories without .." >&2; exit 2 ;; esac
 command -v pkg-config >/dev/null || { echo "check_install: pkg-config is needed for the metadata check" >&2; exit 2; }
@@ -59,9 +60,16 @@ PACKAGE="$PREFIX/$LIBDIR/cmake/mlxf"
 cmake --install "$BUILD" --prefix "$PREFIX" --component mlxf
 mkdir "$WORK/consumer"
 cp "$CONSUMER/CMakeLists.txt" "$CONSUMER"/*.f90 "$WORK/consumer/"
-# Each check runs outside the source and producer build trees; only the package config exposes modules.
-cmake -S "$WORK/consumer" -B "$WORK/consumer build" \
+# Each check runs outside the source and producer build trees; only the package config exposes modules. Nothing
+# names mlx-c to the consumer (a MLXC_ROOT of the caller's is taken out of its environment): the package leads it
+# to the one the library was built with, also where CMake's search would find another first
+env -u MLXC_ROOT cmake -S "$WORK/consumer" -B "$WORK/consumer build" \
     "-DCMAKE_Fortran_COMPILER=$FC" "-Dmlxf_DIR=$PACKAGE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+CONSUMER_MLXC=$(sed -n 's/^MLXC_DIR:PATH=//p' "$WORK/consumer build/CMakeCache.txt")
+if [[ "$CONSUMER_MLXC" != "$MLXC_PACKAGE" ]]; then
+    echo "check_install: the consumer found mlx-c at $CONSUMER_MLXC, not the library's own ($MLXC_PACKAGE)" >&2
+    exit 1
+fi
 cmake --build "$WORK/consumer build" --parallel 2
 # the public API: every name the source declares public, imported from the installed module
 "$PY" "$ROOT/scripts/list_public_api.py" "$ROOT" --check

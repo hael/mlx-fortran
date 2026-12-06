@@ -30,6 +30,11 @@ contains
                 &'not make'
             return
         endif
+        ! a map of rows that is current on this grid, band and budget stays: its band tiles are the references'
+        if( rows_map_current(self, imap, rho, nalpha, kstop) )then
+            self%msg = ''
+            return
+        endif
         ! the map's earlier state goes first: a refusal leaves no such map
         self%map_ref_gen(imap)        = -1_int64
         self%map_grid(imap)%nalpha    = 0
@@ -54,6 +59,8 @@ contains
         spec%kstop  = kstop
         spec%nalpha = nalpha
         spec%rho    = rho
+        spec%form       = self%sm_form
+        spec%tile_bytes = self%sm_tile_bytes
         if( self%l_mlx )then
             call new_shiftmap_mlx(self, spec)
         else
@@ -65,7 +72,25 @@ contains
         self%map_kstop(imap)       = kstop
         self%map_grid(imap)%rho    = rho
         self%map_grid(imap)%nalpha = nalpha
+        self%map_form(imap)        = self%sm_form
+        self%map_tile_bytes(imap)  = self%sm_tile_bytes
     end subroutine new_shiftmap
+
+    ! whether map imap is a map of rows of the memoized references and shell weights on the grid (rho, nalpha), the
+    ! band to kstop and the byte budget asked for now
+    pure logical function rows_map_current( self, imap, rho, nalpha, kstop )
+        class(polarft_calc), intent(in) :: self
+        integer,             intent(in) :: imap, nalpha, kstop
+        real(real64),        intent(in) :: rho(:)
+        rows_map_current = .false.
+        if( .not. self%l_mlx .or. self%sm_form /= POLARFT_MAP_FORMS%rows ) return
+        if( self%map_form(imap) /= POLARFT_MAP_FORMS%rows .or. self%l_refs_pending ) return
+        if( self%map_ref_gen(imap) /= self%ref_gen .or. self%map_wk_gen(imap) /= self%wk_gen ) return
+        if( self%map_kstop(imap) /= kstop .or. self%map_grid(imap)%nalpha /= nalpha ) return
+        if( self%map_tile_bytes(imap) /= self%sm_tile_bytes .or. .not. allocated(self%map_grid(imap)%rho) ) return
+        if( size(self%map_grid(imap)%rho) /= size(rho) ) return
+        rows_map_current = all(abs(self%map_grid(imap)%rho - rho) <= 0._real64)
+    end function rows_map_current
 
     module subroutine setup_shiftmaps( self, sigma_px, radius_px, radius_win, prior_w, kscreen )
         class(polarft_calc), intent(inout) :: self
@@ -268,6 +293,9 @@ contains
                 &'(memoize_ptcls)'
         else if( self%sm_imap /= imap )then
             self%msg = 'polarft_calc%shiftmap_mode: refused: no pairs were generated on this map (gen_shiftmap)'
+        else if( self%map_form(imap) == POLARFT_MAP_FORMS%rows .and. self%sm_l_evidence )then
+            self%msg = 'polarft_calc%shiftmap_mode: refused: the rows of shifted particles give no evidence '// &
+                &'(set_shiftmap_options)'
         else
             self%msg = ''
         endif
@@ -333,6 +361,38 @@ contains
         self%sm_l_evidence = evidence
         self%sm_l_profile  = profile
     end subroutine set_shiftmap_options
+
+    module subroutine set_shiftmap_form( self, form, tile_bytes )
+        class(polarft_calc),      intent(inout) :: self
+        integer,                  intent(in)    :: form
+        integer(int64), optional, intent(in)    :: tile_bytes
+        if( form /= POLARFT_MAP_FORMS%fb .and. form /= POLARFT_MAP_FORMS%rows )then
+            self%msg = 'polarft_calc%set_shiftmap_form: refused: no such form of a map'
+            return
+        endif
+        if( form == POLARFT_MAP_FORMS%rows .and. .not. self%l_mlx )then
+            self%msg = 'polarft_calc%set_shiftmap_form: refused: the rows of shifted particles are a form of the '// &
+                &'MLX backend; the host backend makes SIMPLE''s maps'
+            return
+        endif
+        if( present(tile_bytes) )then
+            if( tile_bytes < 1_int64 )then
+                self%msg = 'polarft_calc%set_shiftmap_form: refused: a tile''s rows take at least a byte'
+                return
+            endif
+        endif
+        self%msg           = ''
+        self%sm_form       = form
+        self%sm_tile_bytes = POLAR_ROWS_TILE_BYTES
+        if( present(tile_bytes) ) self%sm_tile_bytes = tile_bytes
+    end subroutine set_shiftmap_form
+
+    pure module function shiftmap_rows_seconds( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(2)
+        t = 0._real64
+        if( self%l_mlx ) t = shiftmap_rows_seconds_mlx(self)
+    end function shiftmap_rows_seconds
 
     module subroutine shiftmap_shifts( self, xy )
         class(polarft_calc),       intent(inout) :: self

@@ -9,9 +9,10 @@
 ! interface block declares.
 module mlxf_toy_polarft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,       only: polar_cont_round, POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, NSHIFTMAPS, &
-                                POLARFT_TAILS, POLARFT_REF_ROUTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, &
-                                parameters, polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
+use mlxf_test_defs,       only: polar_cont_round, polar_cell_rows, POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, &
+                                NSHIFTMAPS, POLARFT_TAILS, POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, &
+                                POLAR_ROWS_TILE_BYTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, parameters, &
+                                polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
                                 polar_block_peaks
 use mlxf_test_fftw,       only: fftw_plan
 use mlxf_toy_device_work, only: device_work
@@ -222,6 +223,10 @@ type :: polarft_calc
     integer,                  allocatable :: sm_islots(:)
     integer,                  allocatable :: sm_cands(:,:)
     integer                :: sm_ptcl_tile            = 16
+    integer                :: sm_form                 = POLARFT_MAP_FORMS%fb
+    integer(int64)         :: sm_tile_bytes           = POLAR_ROWS_TILE_BYTES
+    integer                :: map_form(NSHIFTMAPS)    = POLARFT_MAP_FORMS%fb
+    integer(int64)         :: map_tile_bytes(NSHIFTMAPS) = 0_int64
     logical                :: sm_l_maps               = .false.
     logical                :: sm_l_evidence           = .false.
     logical                :: sm_l_profile            = .false.
@@ -306,6 +311,8 @@ type :: polarft_calc
     procedure :: prepare_round
     procedure :: finish_round
     procedure :: eval_round
+    procedure :: eval_cell_rows
+    procedure :: drop_device_cache
     ! shift maps
     procedure :: new_shiftmap
     procedure :: setup_shiftmaps
@@ -313,6 +320,8 @@ type :: polarft_calc
     procedure :: gen_shiftmap
     procedure :: shiftmap_mode
     procedure :: set_shiftmap_options
+    procedure :: set_shiftmap_form
+    procedure :: shiftmap_rows_seconds
     procedure :: shiftmap_evidence
     procedure :: shiftmap_maps
     procedure :: shiftmap_shifts
@@ -837,6 +846,24 @@ interface
         logical,             intent(in)    :: maps, evidence, profile
     end subroutine set_shiftmap_options
 
+    ! the form of the maps made from here on (POLARFT_MAP_FORMS): SIMPLE's Fourier-Bessel map, or on the MLX backend
+    ! the rows of shifted particles, whose tiles of rows take at most tile_bytes (POLAR_ROWS_TILE_BYTES without it).
+    ! Under the rows a mode's radius and direction are those of the particle's shift, its shift in the reference's
+    ! axes is shiftmap_shifts', every reference is scored for each particle, and there is no evidence. The host
+    ! backend refuses the rows. A map of rows that is still that of the memoized references and shell weights, on the
+    ! same grid, band and budget, is kept by new_shiftmap as it is (SIMPLE keeps a matching map too).
+    module subroutine set_shiftmap_form( self, form, tile_bytes )
+        class(polarft_calc),      intent(inout) :: self
+        integer,                  intent(in)    :: form
+        integer(int64), optional, intent(in)    :: tile_bytes
+    end subroutine set_shiftmap_form
+
+    ! the two parts of the rows form's profiled construction, accumulated seconds: the particles' copies and the rows
+    pure module function shiftmap_rows_seconds( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(2)
+    end function shiftmap_rows_seconds
+
     ! per pair of the last modes, the log evidence under the tempered temperature and the prior; unallocated
     ! when it was not asked for
     module subroutine shiftmap_evidence( self, logz )
@@ -1182,6 +1209,11 @@ interface
         real(real64) :: t(4)
     end function shiftmap_seconds_mlx
 
+    pure module function shiftmap_rows_seconds_mlx( self ) result(t)
+        class(polarft_calc), intent(in) :: self
+        real(real64) :: t(2)
+    end function shiftmap_rows_seconds_mlx
+
     ! ---- continuous evaluations ----
 
     ! the round's tiles evaluated on the device (the resident data made current first), the coefficients and sums
@@ -1192,6 +1224,20 @@ interface
         class(device_work), optional, intent(inout)         :: cws
         integer,                      intent(out)           :: status
     end subroutine eval_round_mlx
+
+    ! the rows of shifted references of cr's cells on the device (the reference's ring times each node's phase,
+    ! against the particle's terms at every rotation, as the host's scan at that shift): each cell's best allowed
+    ! node, its best rotation and the nodes' losses at it; a refusal leaves a message and every rotation 0
+    module subroutine eval_cell_rows( self, cr )
+        class(polarft_calc),   target, intent(inout) :: self
+        type(polar_cell_rows), intent(inout)         :: cr
+    end subroutine eval_cell_rows
+
+    ! the device's cached buffers released (MLX keeps the buffers of every shape it met): called between stages
+    ! whose tiles share no shape, so that neither holds the other's; nothing on the host backend
+    module subroutine drop_device_cache( self )
+        class(polarft_calc), intent(inout) :: self
+    end subroutine drop_device_cache
 end interface
 
 end module mlxf_toy_polarft_calc

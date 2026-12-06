@@ -2,9 +2,10 @@
 ! The body stands under USE_MLX; a build without MLX compiles the stub, which refuses.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_grad_mlx
 #ifdef USE_MLX
-use mlxf,                       only: mlx_array
+use, intrinsic :: iso_fortran_env, only: int32
+use mlxf,                       only: mlx_array, mlx_clear_cache, mlx_synchronize
 use mlxf_test_defs,             only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, &
-                                      polar_cont_resident
+                                      CELL_PATCH_NODES, CELL_PATCH_SEARCHES, polar_cont_resident
 use mlxf_toy_cartft_workspace,  only: cartft_workspace
 use mlxf_toy_polarft_workspace, only: polarft_workspace
 implicit none
@@ -71,6 +72,76 @@ contains
                 self%msg = WRONG_WORK
         end select
     end subroutine eval_round_mlx
+
+    module subroutine eval_cell_rows( self, cr )
+        class(polarft_calc),   target, intent(inout) :: self
+        type(polar_cell_rows), intent(inout)         :: cr
+        integer :: n, nn, e, i, ieo, t0, tn, status
+        n  = size(cr%iptcl)
+        nn = size(cr%offset, 2)
+        if( allocated(cr%ient) ) deallocate(cr%ient, cr%scale, cr%node, cr%irot, cr%loss)
+        if( allocated(cr%rows) ) deallocate(cr%rows)
+        allocate(cr%ient(3, n), cr%scale(n), cr%node(n), cr%irot(n), cr%loss(nn, n))
+        cr%ient  = 1_int32
+        cr%scale = 0._real32
+        cr%node  = 0
+        cr%irot  = 0
+        cr%loss  = huge(1._real32)
+        self%msg = ''
+        if( .not. self%existence .or. .not. self%l_mlx .or. .not. allocated(self%ws) )then
+            self%msg = 'polarft_calc%eval_cell_rows: refused: the calculator is on the host backend'
+        else if( .not. (self%l_rings .and. self%l_refs_memoized .and. self%l_weights .and. &
+            &self%ptcl_gen_memo == self%ptcl_gen) .or. self%cc_objfun /= OBJFUN_EUCLID )then
+            self%msg = NOT_READY
+        else if( nn < 1 .or. size(cr%iref) /= n .or. size(cr%centre, 2) /= n .or. size(cr%allowed, 1) /= nn .or. &
+            &size(cr%allowed, 2) /= n )then
+            self%msg = 'polarft_calc%eval_cell_rows: refused: the cells'' arrays do not agree'
+        endif
+        if( len(self%msg) > 0 .or. n < 1 ) return
+        do e = 1, n
+            i = ptcl_slot(self, cr%iptcl(e))
+            if( i < 1 .or. cr%iref(e) < 1 .or. cr%iref(e) > self%nrefs )then
+                self%msg = 'polarft_calc%eval_cell_rows: refused: a cell''s particle or reference is not held'
+                return
+            endif
+            if( .not. self%wsqsums_ptcls(i) > 0._real64 )then
+                self%msg = 'polarft_calc%eval_cell_rows: refused: a cell''s particle has no weighted power'
+                return
+            endif
+            ieo            = merge(REF_EVEN, REF_ODD, self%iseven(i))
+            cr%ient(1, e)  = int(i, int32)
+            cr%ient(2, e)  = int((ieo - 1) * self%nrefs + cr%iref(e), int32)
+            cr%ient(3, e)  = int(merge(1, 2, self%iseven(i)), int32)
+            cr%scale(e)    = real(0.5_real64 / self%wsqsums_ptcls(i), real32)
+        end do
+        if( cr%keep ) allocate(cr%rows(self%nrots, nn, n))
+        status = 1
+        select type( ws => self%ws )
+            type is( polarft_workspace )
+                call make_current(self, ws(1), status)
+                ! a tile of any rows holds the copies of a tile of patches
+                tn = max(1, (CELL_PATCH_NODES * CELL_PATCH_SEARCHES) / nn)
+                t0 = 1
+                do while( status == 0 .and. t0 <= n )
+                    call ws(1)%cell_rows(cr, t0, tn, status)
+                    if( status /= 0 .and. len(ws(1)%message()) > 0 ) self%msg = ws(1)%message()
+                    t0 = t0 + tn
+                end do
+            class default
+                self%msg = WRONG_WORK
+        end select
+        if( status /= 0 )then
+            if( len(self%msg) == 0 ) self%msg = 'polarft_calc%eval_cell_rows: the device rows failed'
+            cr%irot = 0
+        endif
+    end subroutine eval_cell_rows
+
+    module subroutine drop_device_cache( self )
+        class(polarft_calc), intent(inout) :: self
+        if( .not. self%existence .or. .not. self%l_mlx ) return
+        call mlx_synchronize()
+        call mlx_clear_cache()
+    end subroutine drop_device_cache
 
     ! the resident data of the evaluations made again when the memos or weights changed since they were made
     subroutine make_current( self, ws, status )
@@ -183,6 +254,20 @@ contains
         status   = 1
         self%msg = NO_MLX
     end subroutine eval_round_mlx
+
+    module subroutine eval_cell_rows( self, cr )
+        class(polarft_calc),   target, intent(inout) :: self
+        type(polar_cell_rows), intent(inout)         :: cr
+        if( allocated(cr%irot) ) deallocate(cr%irot)
+        allocate(cr%irot(size(cr%iptcl)))
+        cr%irot  = 0
+        self%msg = NO_MLX
+    end subroutine eval_cell_rows
+
+    module subroutine drop_device_cache( self )
+        class(polarft_calc), intent(inout) :: self
+        if( self%l_mlx ) self%msg = NO_MLX
+    end subroutine drop_device_cache
 
 #endif
 end submodule mlxf_toy_polarft_grad_mlx

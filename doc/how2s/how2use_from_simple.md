@@ -43,8 +43,10 @@ target_link_libraries(my_application PRIVATE mlxf::mlxf)
 ```
 
 `mlxf::mlxf` supplies the installed module directory and discovers shared mlx-c and, when used by the
-producer, OpenMP. Set `MLXC_ROOT` to the compatible dependency prefix if it is outside CMake's search
-paths. Keep the MLX/mlx-c shared libraries installed at runtime. CMake supplies the consumer build's
+producer, OpenMP. The package records the mlx-c the library was built with and takes that one first, so a
+consumer names nothing; set `MLXC_ROOT` only to link another installation of the same release, or where the
+package was moved to a machine that does not have the recorded one. Keep the MLX/mlx-c shared libraries
+installed at runtime. CMake supplies the consumer build's
 runtime search path; an application that installs its own executable should also preserve dependency
 search paths, for example with `CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON`.
 
@@ -77,6 +79,41 @@ Embedding instead of installing: a parent project may `add_subdirectory()` the l
 `mlxf` see `mlxf.mod` alone (the build tree's `include/mlxf`), as an installed consumer does
 (`scripts/check_embed.sh` builds and runs such a parent program and proves a private import refused).
 
+## Fetched by the consumer's own build
+
+A project that provides its dependencies itself takes the library from a release archive, and nobody installs or
+names anything. This is the way SIMPLE's build takes it, as it takes OpenBLAS. At its configure the parent checks
+the archive against the SHA-256 it pins and, unless the recipe written beside its cached install is the present
+one, extracts the archive into its build tree, builds the library with its own compilers and installs it into a
+cache that outlives the build tree; then it finds the package in that prefix and nowhere else:
+
+```cmake
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${source}" -B "${scratch}" -DCMAKE_BUILD_TYPE=Release
+    -DBUILD_TESTS=OFF -DFORTLS=OFF "-DMLXF_DEPS_ROOT=${deps}" "-DCMAKE_INSTALL_PREFIX=${prefix}"
+    -DCMAKE_INSTALL_LIBDIR=lib "-DCMAKE_Fortran_COMPILER=${CMAKE_Fortran_COMPILER}"
+    "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}" RESULT_VARIABLE status)
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${scratch}" --parallel RESULT_VARIABLE status)
+execute_process(COMMAND "${CMAKE_COMMAND}" --install "${scratch}" --component mlxf RESULT_VARIABLE status)
+find_package(mlxf CONFIG PATHS "${prefix}" NO_DEFAULT_PATH)
+target_link_libraries(my_application PRIVATE mlxf::mlxf)
+```
+
+- `MLXF_DEPS_ROOT` is the dependency directory: where the library keeps the MLX and mlx-c it builds itself, the
+  archives it fetched for them, and their logs. In a checkout it is `.deps`; an extracted archive goes with the
+  build tree, so the parent names a directory of its own (for SIMPLE, under its `.deps`) and MLX is built once.
+- The library searches for mlx-c as a checkout does (`MLXC_ROOT`, the dependency directory's own builds,
+  Homebrew's, a build of its own when there is none), and the installed package leads the parent to the one it
+  took. The parent's programs get mlx-c, OpenMP and, with a CUDA MLX, what the toolkit needs at the link from
+  the target.
+- The library in Release without tests builds in about ten seconds; MLX itself, where it must be built, in one
+  to about ten minutes by its backend, once.
+- The parent keys its cache by the system and the Fortran compiler's version, because a module file is the
+  compiler's: the package refuses another.
+
+`scripts/check_fetched.sh` writes such a parent project in full (the pin, the recipe, the logs of each step) and
+proves it from an archive of the tree: the extracted source is not written to, the parent's program runs, and a
+second build tree of the parent builds nothing of the library.
+
 The consumer exercises array transfer, `exp(-matmul(a,b))`, checked copy-out and explicit handle release
 on CPU and GPU. The examples beside it are the documents' programs: `mlxf_example_first.f90` (the README's),
 `mlxf_example_differences.f90` (the dtype-and-result table of the [quickstart](../quickstart.md), which also
@@ -85,8 +122,9 @@ owner of a view, the three device sessions). Follow the [binding contract](../po
 for ownership, supported expressions and the one-submitting-thread rule.
 
 SIMPLE production integration needs its own reviewed performance verdict and integration plan. A future
-integration should keep reference tiles and their lifecycle with the calculator, and link this installed
-target from the existing SIMPLE build. This guide establishes the generic package interface.
+integration should keep reference tiles and their lifecycle with the calculator; its build fetches and builds the
+library as the section above describes and links the installed target. This guide establishes the generic package
+interface.
 
 ## The shape an integration takes
 

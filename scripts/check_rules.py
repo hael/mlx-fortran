@@ -151,6 +151,14 @@ Rules:
   cmakeroot  the CMake files name the library's own directories (PROJECT_SOURCE_DIR, PROJECT_BINARY_DIR,
              CMAKE_CURRENT_*), never CMAKE_SOURCE_DIR or CMAKE_BINARY_DIR, which name a parent project's when
              mlx-fortran is added with add_subdirectory()
+  depsroot   the dependency directory is one setting: where the build keeps its own MLX and mlx-c, their
+             archives, scratch and logs is MLXF_DEPS_ROOT in the CMake files and deps= in
+             scripts/build_mlx_deps.sh, each with the checkout's .deps as its default in one line (the set() of
+             CMakeLists.txt, the DEPS= of the script), and no other line of them builds a path into .deps from
+             a variable (${PROJECT_SOURCE_DIR}/.deps, $ROOT/.deps): a build that fetched the library as an
+             archive names a directory that outlives the extracted source, and a path written beside the
+             setting would put MLX back inside it. A self-test plants such a path on every run, and fails the
+             rule when it is not found
   fortlsoff  no editor side effects downstream: every configure line (cmake -S, cmake -B, cmake ..; a line
              continued with a backslash read whole) of scripts/release_gate.sh, scripts/check_install.sh,
              scripts/ci_*.sh, .github/workflows/ci.yml, README.md, doc/quickstart.md and
@@ -293,6 +301,7 @@ SCRIPT_ARGUMENTS = {
         'LD_LIBRARY_PATH': "the loader's: extended with the toolkit's libraries for NVRTC",
     },
     'scripts/check_embed.sh': {'MLXC_ROOT': "CMake's: the package root of mlx-c, passed on"},
+    'scripts/check_fetched.sh': {'MLXC_ROOT': "CMake's: the package root of mlx-c, passed on to the library's configure"},
     'scripts/check_install.sh': {'PKG_CONFIG_PATH': "pkg-config's: extended with the installed prefix"},
     'scripts/ci_annotate.sh': {'GITHUB_ACTIONS': "GitHub's: set in a job of Actions"},
     'scripts/ci_cpu_job.sh': {
@@ -1045,6 +1054,47 @@ def check_cmakeroot(root, out):
                 out.append('%s:%d: cmakeroot: CMAKE_SOURCE_DIR or CMAKE_BINARY_DIR names a parent project when '
                            'mlx-fortran is embedded; use PROJECT_SOURCE_DIR, PROJECT_BINARY_DIR or '
                            'CMAKE_CURRENT_*' % (rel, n))
+    return out
+
+
+# rule depsroot: a path into .deps built from a variable (CMake's ${...}/.deps, the shell's $NAME/.deps or
+# ${NAME}/.deps), and the one line of each file that may hold one, the default of the setting
+DEPS_PATH = re.compile(r'(\$\{\w+\}|\$\w+)/\.deps\b')
+DEPSROOT_DEFAULTS = {
+    'CMakeLists.txt': re.compile(r'^set\(MLXF_DEPS_ROOT "\$\{PROJECT_SOURCE_DIR\}/\.deps" CACHE PATH$'),
+    'scripts/build_mlx_deps.sh': re.compile(r'^\[\[ -n "\$DEPS" \]\] \|\| DEPS="\$ROOT/\.deps"$'),
+}
+DEPSROOT_SCRIPT = 'scripts/build_mlx_deps.sh'
+
+
+def depsroot_findings(rel, text):
+    found, defaults = [], 0
+    default = DEPSROOT_DEFAULTS.get(rel)
+    for n, line in enumerate(text.split('\n'), 1):
+        if default is not None and default.match(line):
+            defaults += 1
+            continue
+        if DEPS_PATH.search(re.sub(r'(^|\s)#.*', '', line)):
+            found.append('%s:%d: depsroot: a path into .deps beside the setting; write ${MLXF_DEPS_ROOT} (CMake) or '
+                         '$DEPS (the script), so that a build that fetched the library keeps MLX where it says'
+                         % (rel, n))
+    if default is not None and defaults != 1:
+        found.append('%s: depsroot: the default of the dependency directory is one line (%s), found %d times'
+                     % (rel, default.pattern, defaults))
+    return found
+
+
+def check_depsroot(root, out):
+    for rel in cmake_files(root) + [DEPSROOT_SCRIPT]:
+        out.extend(depsroot_findings(rel, read(root, rel)))
+    planted = ['set(_own "${PROJECT_SOURCE_DIR}/.deps/install")', 'PREFIX="$ROOT/.deps/install$KIND"',
+               'WORK="${ROOT}/.deps/work"']
+    for line in planted:
+        if not depsroot_findings('cmake/planted.cmake', line):
+            out.append('scripts/check_rules.py: depsroot: the self-test did not find the planted path %s' % line)
+    if depsroot_findings('cmake/planted.cmake', '# a comment may name ${PROJECT_SOURCE_DIR}/.deps\n'
+                         'message(STATUS "into .deps")'):
+        out.append('scripts/check_rules.py: depsroot: the self-test found a path in a comment or a plain mention')
     return out
 
 
@@ -2391,6 +2441,7 @@ def main():
     check_upstream(root, out)
     check_scriptargs(root, out)
     check_cmakeroot(root, out)
+    check_depsroot(root, out)
     check_fortlsoff(root, out)
     check_devquery(root, files, out)
     check_docex(root, out)

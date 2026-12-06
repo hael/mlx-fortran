@@ -157,14 +157,16 @@ type :: prob_screen
 end type prob_screen
 
 ! the forms of a cell's refinement the judged set compares: the control (minimize_in_cell scanning the origin, SIMPLE
-! before a8b82df33), and the origin's best read from the dense row in place of the scan (F0, SIMPLE's since)
+! before a8b82df33), the origin's best read from the dense row in place of the scan (F0, SIMPLE's since), and the
+! patch of shifted references on the device (minimize_in_cell_batch, the origin's best from the row)
 type :: cell_form_codes
     integer :: control = 1
     integer :: origin  = 2
+    integer :: patch   = 3
 end type cell_form_codes
 
 type(cell_form_codes), parameter :: CELL_FORMS         = cell_form_codes()
-character(len=*),      parameter :: CELL_FORM_NAMES(2) = [character(len=7) :: 'control', 'origin']
+character(len=*),      parameter :: CELL_FORM_NAMES(3) = [character(len=7) :: 'control', 'origin', 'patch']
 
 ! a cell's refinement asked of the search object: the cell (rotation, shift in the reference's axes at it, the
 ! map's step, the disk's radius or 0)
@@ -174,6 +176,72 @@ type :: cell_inputs
     real(real32) :: step        = 0._real32
     real(real32) :: disk        = 0._real32
 end type cell_inputs
+
+! the cell's refinement by a patch of shifted references on the device: the nodes each side of the cell (a square of
+! 2 CELL_PATCH_HALF + 1 nodes a side, the map's step over CELL_PATCH_HALF apart), the patch's nodes, the searches of
+! a device tile of patches (a tile of other rows holds as many copies), and the least ratio of the fitted quadratic's
+! curvatures (SIMPLE's FIT_MIN_CURV_RATIO, read)
+integer,      parameter :: CELL_PATCH_HALF     = 4
+integer,      parameter :: CELL_PATCH_NODES    = (2 * CELL_PATCH_HALF + 1)**2
+integer,      parameter :: CELL_PATCH_SEARCHES = 64
+real(real64), parameter :: CELL_FIT_MIN_CURV   = 0.01_real64
+
+! how the fit about a patch's best node ended: no stencil (the node on the patch's edge), a curvature that is not
+! positive definite or ill conditioned, a step beyond a node's spacing, a point outside the limits or the disk, a
+! fitted row whose best loss is not below the node's, kept
+type :: cell_fit_codes
+    integer :: edge      = 1
+    integer :: curvature = 2
+    integer :: step      = 3
+    integer :: outside   = 4
+    integer :: value     = 5
+    integer :: kept      = 6
+end type cell_fit_codes
+
+type(cell_fit_codes), parameter :: CELL_FITS = cell_fit_codes()
+
+! the rows of shifted references the device makes for a set of cells: per cell the particle, the reference and the
+! centre's shift (the reference's axes); the nodes' offsets from every centre (2, nodes) and whether a node may be
+! its cell's best (nodes, cells); whether the rows are kept. The calculator's inputs of them (ient: particle,
+! reference slot over both parities, half; scale: the loss's scale of the particle), and the answers: each cell's
+! best allowed node and that node's best rotation (0: not evaluated), every node's loss at that rotation (nodes,
+! cells) and, when kept, the losses (rotations, nodes, cells)
+type :: polar_cell_rows
+    integer,        allocatable :: iptcl(:)
+    integer,        allocatable :: iref(:)
+    real(real32),   allocatable :: centre(:,:)
+    real(real32),   allocatable :: offset(:,:)
+    logical,        allocatable :: allowed(:,:)
+    logical                     :: keep = .false.
+    integer(int32), allocatable :: ient(:,:)
+    real(real32),   allocatable :: scale(:)
+    integer,        allocatable :: node(:)
+    integer,        allocatable :: irot(:)
+    real(real32),   allocatable :: loss(:,:)
+    real(real32),   allocatable :: rows(:,:,:)
+end type polar_cell_rows
+
+! a batch of cells' refinements by the patch: per search the particle, the reference, the cell's shift (the
+! reference's axes) and the origin's best score (read from the dense row; left unallocated, the entry makes it); the
+! map's step and the disk's radius or 0. Each answer: the rotation (0: refused), the score and the shift in the particle's axes, whether it beat the
+! origin's best; and what the tests read: how the fit ended (CELL_FITS), the best node's shift and loss, the nine
+! losses of its stencil at its rotation (first offset fastest) and the fitted shift (the reference's axes)
+type :: polar_cell_batch
+    integer,      allocatable :: iptcl(:)
+    integer,      allocatable :: iref(:)
+    real(real32), allocatable :: xy(:,:)
+    real(real32), allocatable :: origin_corr(:)
+    real(real32)              :: step = 0._real32
+    real(real32)              :: disk = 0._real32
+    integer,      allocatable :: irot_out(:)
+    real(real32), allocatable :: cxy(:,:)
+    logical,      allocatable :: refined(:)
+    integer,      allocatable :: fit(:)
+    real(real32), allocatable :: node_xy(:,:)
+    real(real32), allocatable :: node_loss(:)
+    real(real64), allocatable :: stencil(:,:)
+    real(real64), allocatable :: fit_xy(:,:)
+end type polar_cell_batch
 
 ! the references, and the particles, the toy calculator's setters stage before it memoizes them: a staging
 ! array of every section, once released, would stay in the process's footprint
@@ -302,15 +370,40 @@ type :: polarft_routes
 end type polarft_routes
 type(polarft_routes), parameter :: POLARFT_REF_ROUTES = polarft_routes()
 
+! the forms of a shift map on the device: SIMPLE's Fourier-Bessel map, its cells in the reference's axes at every
+! rotation; and the rows of shifted particles, one dense row over the rotations per distinct shift of the grid, the
+! shifts in the particle's axes (the reference's at a rotation are those turned back by the rotation's angle)
+type :: polarft_map_form_codes
+    integer :: fb   = 1
+    integer :: rows = 2
+end type polarft_map_form_codes
+type(polarft_map_form_codes), parameter :: POLARFT_MAP_FORMS            = polarft_map_form_codes()
+! the bytes the rows of one tile of the rows form may take (references of the tile, particles, distinct shifts,
+! rotations, float32)
+integer(int64),               parameter :: POLAR_ROWS_TILE_BYTES        = 1073741824_int64
+! the particles the driver screens in one call of the rows form (of one half and one grid): a whole number of the
+! window's tiles
+integer,                      parameter :: POLAR_ROWS_SCREEN_NB         = 48
+! the rows form's gathered tiles: a block whose candidates a particle are at most the references over the first, or
+! over the second, of these is scored against that many gathered references (the list filled with the first
+! candidate) in place of every resident one; two sizes only, since MLX keeps the buffers of every shape it has met
+integer,                      parameter :: POLAR_ROWS_GATHER_PARTS(2)   = [8, 4]
+! the share of a tile's byte budget a gathered tile's rows take, one over this: MLX keeps the gathered tiles' buffers
+! beside the resident tiles', and a part of the bench must hold both
+integer,                      parameter :: POLAR_ROWS_GATHER_BYTES_PART = 8
+
 ! a shift map's grid for a workspace: which map, the box (pixels the shifts are in), the absolute shell numbers
 ! kfrom (the references' first shell) and kstop (the band's last), the radii rho (pixels, ascending), nalpha
-! directions over the turn, and the parity's shell weights over the band (real64)
+! directions over the turn, and the parity's shell weights over the band (real64); its form on the device
+! (POLARFT_MAP_FORMS) and, for the rows form, the bytes of a tile's rows
 type :: polarft_map_spec
-    integer                   :: imap   = 0
-    integer                   :: box    = 0
-    integer                   :: kfrom  = 0
-    integer                   :: kstop  = 0
-    integer                   :: nalpha = 0
+    integer                   :: imap       = 0
+    integer                   :: box        = 0
+    integer                   :: kfrom      = 0
+    integer                   :: kstop      = 0
+    integer                   :: nalpha     = 0
+    integer                   :: form       = POLARFT_MAP_FORMS%fb
+    integer(int64)            :: tile_bytes = POLAR_ROWS_TILE_BYTES
     real(real64), allocatable :: rho(:)
     real(real64), allocatable :: weights(:)
 end type polarft_map_spec
@@ -1419,6 +1512,17 @@ real(real32), parameter :: WORKFLOW_MATCH_SHIFT_SIGMA  = 10._real32
 real(real32), parameter :: WORKFLOW_MATCH_SMPD         = real(30._real64 / 14.5161_real64, real32)
 real(real32), parameter :: WORKFLOW_MATCH_SHSIG        = 1._real32
 integer,      parameter :: WORKFLOW_MATCH_REFINE_NWORK = 480
+! the match workflow's disk case (screen=disk: a first centring, every particle on the disk under the map's prior, its
+! shift drawn from that prior): its particles in all, and the grids whose screen refine=map_rows makes by the rows of
+! shifted particles (the others keep SIMPLE's maps on the host)
+integer,      parameter :: WORKFLOW_MATCH_DISK_NWORK   = 96
+logical,      parameter :: WORKFLOW_MATCH_ROWS_WINDOW  = .true.
+logical,      parameter :: WORKFLOW_MATCH_ROWS_DISK    = .true.
+! the grids whose searches refine=joint_rows makes by the patch of shifted references on the device (the others
+! keep the host's searches): the window, where the searches are most of a pass; on the disk they are a third of it
+! and the patch gains too little
+logical,      parameter :: WORKFLOW_MATCH_CELLS_WINDOW = .true.
+logical,      parameter :: WORKFLOW_MATCH_CELLS_DISK   = .false.
 ! the device's particle tile of a map batch under refine=map_device's profile, the calculator's default at which the
 ! driver's screen runs
 integer,      parameter :: WORKFLOW_MATCH_MAP_TILE     = 16
@@ -1629,8 +1733,38 @@ real(real64), parameter :: JUDGED_BARS(4, 2) = reshape([8.06500e-1_real64, 6.264
                                                         4.66667e-3_real64, 5.62167e-1_real64, 4.63458e-1_real64, &
                                                         6.47500e-1_real64, 3.66667e-3_real64], [4, 2])
 
-! the forms the judged set runs on every search, in this order: the control, the origin from the row (CELL_FORMS)
-integer, parameter :: JUDGED_NFORMS = 2
+! the forms the judged set runs on every search, in this order: the control, the origin from the row, the patch
+! (CELL_FORMS)
+integer, parameter :: JUDGED_NFORMS = 3
+
+! the screen's judged fills: the particles of a seed (a screen form is judged on JUDGED_NSEEDS of them pooled), the
+! two grids (the window as the bench has it; the disk at a first centring, every particle under the map's prior
+! with its shift drawn from it), and the offset of the disk's draws from the fixture's seed
+integer, parameter :: JUDGED_SCREEN_NPTCLS = 96
+integer, parameter :: JUDGED_SCREEN_WINDOW = 1
+integer, parameter :: JUDGED_SCREEN_DISK   = 2
+integer, parameter :: JUDGED_SCREEN_DRAWS  = 500
+
+! a screen form beside SIMPLE's maps on one seed and grid, each filled to the end of the pass on the same rows: the
+! particles; the pairs refined under both, and of them those whose final loss under the form lies above (worse) or
+! below (better) the maps' by more than JUDGED_LOGP_TOL of the draw's log-probability; the particles whose row's
+! summed posterior mass after the pass is lower or higher by more than that in its logarithm; reported besides: the
+! particles whose pool is the same, the maps and the searches of each fill, and over the pairs with a width under
+! both the summed absolute difference of the widths and the maps' summed width (pixels)
+type :: judged_screen_counts
+    integer        :: nptcls      = 0
+    integer        :: npairs      = 0
+    integer        :: worse       = 0
+    integer        :: better      = 0
+    integer        :: lower       = 0
+    integer        :: higher      = 0
+    integer        :: same_pool   = 0
+    integer(int64) :: nmaps(2)    = 0_int64
+    integer(int64) :: nsrch(2)    = 0_int64
+    integer        :: nwidths     = 0
+    real(real64)   :: width_diff  = 0._real64
+    real(real64)   :: width_maps  = 0._real64
+end type judged_screen_counts
 
 ! one search of the judged set: its case, particle, reference, the cell (rotation, shift in the reference's axes,
 ! the map's step), the particle's inverse temperature of the draws and the row's stored entry; per form its answer

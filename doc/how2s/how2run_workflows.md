@@ -31,7 +31,14 @@ scripts/run_workflow.sh match nparts=3 nthr=10 size=88h200 form=pairs keep=10
 - `map` goes on to SIMPLE's shift refinement (the pool of shift maps, the searches in their cells, the refined
   entries) on 480 particles, with the maps and searches on the host in both modes;
 - `map_device` (`match`, `mode=gpu` only) makes the maps on the GPU; it needs far more memory, and only one process
-  of ten threads fits this machine.
+  of ten threads fits this machine;
+- `map_rows` (`match`, `mode=gpu` only) makes the screen on the GPU as rows of shifted particles, the searches on
+  the host;
+- `joint_rows` (`match`, `mode=gpu` only) makes that screen and, for particles on the window, the searches on the
+  GPU as patches of shifted references; particles on the disk keep the host's searches.
+
+Under a map path `match` also takes `screen=window|disk`: every particle on the window (the default), or a first
+centring, with 96 particles each screened on the disk under the map's prior.
 
 On the CPU route the cell's refinement reads the stored shift's best over the rotations from the row's fill, as
 SIMPLE does; the GPU's fill keeps no minima and scans the rotations at the stored shift. The key appears in the
@@ -39,6 +46,8 @@ runs' names (`_refinemap`) and in the table.
 
 ```bash
 scripts/run_workflow.sh match nparts=3 nthr=10 size=bench refine=map
+scripts/run_workflow.sh match nparts=3 nthr=10 size=bench mode=gpu refine=joint_rows
+scripts/run_workflow.sh match nparts=3 nthr=10 size=bench mode=gpu refine=map_rows screen=disk
 ```
 
 `scripts/polar_kernel_session.sh` gathers, from one command after `./compile_clean.sh`, what decides and tunes the

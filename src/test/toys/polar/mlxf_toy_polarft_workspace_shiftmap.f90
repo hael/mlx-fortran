@@ -8,7 +8,7 @@ use, intrinsic :: iso_fortran_env, only: int32, int64
 use mlxf,           only: mlx_compile, mlx_from, mlx_eval, mlx_permute, reshape, matmul, mlx_irfft, mlx_fft, &
                           mlx_concatenate, mlx_slice, mlx_take_along_dim, mlx_take, mlx_bitcast, MLX_DTYPES, sum, real, &
                           aimag
-use mlxf_test_defs, only: POLAR_BESSEL_JTOL, POLAR_MAP_LOG_CUT, polar_map_results
+use mlxf_test_defs, only: POLAR_BESSEL_JTOL, POLAR_MAP_LOG_CUT, POLARFT_MAP_FORMS, polar_map_results
 implicit none
 
 contains
@@ -43,6 +43,26 @@ contains
         nkb    = spec%kstop - spec%kfrom + 1
         nrho   = size(spec%rho)
         nalpha = spec%nalpha
+        if( spec%form == POLARFT_MAP_FORMS%rows )then
+            ! the rows form: the grid here, its resident data in its own submodule
+            self%maps(im)%form   = spec%form
+            self%maps(im)%pftsz  = pftsz
+            self%maps(im)%nrots  = nrots
+            self%maps(im)%nrefs  = nrefs
+            self%maps(im)%nkb    = nkb
+            self%maps(im)%nrho   = nrho
+            self%maps(im)%nalpha = nalpha
+            self%maps(im)%rho    = spec%rho
+            self%maps(im)%area   = cell_areas(spec%rho, nalpha)
+            call prepare_rows(self, spec, ft_ref_terms, status)
+            if( status /= 0 )then
+                call polarft_workspace_drop_map(self, im)
+                status = 1
+                return
+            endif
+            self%maps(im)%ready = .true.
+            return
+        endif
         ! the orders each radius keeps (SIMPLE's truncation at the band's last shell), and the largest
         allocate(nharm(nrho))
         do ir = 1, nrho
@@ -143,6 +163,8 @@ contains
         msg = ''
         if( shpr(2) < 3 .or. mod(shpr(2), 2) /= 1 .or. shpr(3) < 1 .or. shpr(1) < 2 .or. mod(shpr(1), 2) /= 0 )then
             msg = 'polarft_workspace%prepare_maps: refused: the reference memos are not (2nk, pftsz+1, references)'
+        else if( spec%form /= POLARFT_MAP_FORMS%fb .and. spec%form /= POLARFT_MAP_FORMS%rows )then
+            msg = 'polarft_workspace%prepare_maps: refused: no such form of a map'
         else if( spec%box < 2 .or. spec%nalpha < 1 .or. spec%kfrom < 1 )then
             msg = 'polarft_workspace%prepare_maps: the grid needs a box, a first shell and a direction'
         else if( spec%kstop < spec%kfrom .or. spec%kstop - spec%kfrom + 1 > shpr(1) / 2 )then
@@ -209,10 +231,12 @@ contains
         call self%maps(imap)%map_select%kill()
         call self%maps(imap)%map_reduce%kill()
         call self%maps(imap)%map_evidence%kill()
+        call drop_rows(self, imap)
         if( allocated(self%maps(imap)%rho) ) deallocate(self%maps(imap)%rho)
         if( allocated(self%maps(imap)%area) ) deallocate(self%maps(imap)%area)
         if( allocated(self%maps(imap)%nharm) ) deallocate(self%maps(imap)%nharm)
         self%maps(imap)%ready  = .false.
+        self%maps(imap)%form   = POLARFT_MAP_FORMS%fb
         self%maps(imap)%pftsz  = 0
         self%maps(imap)%nrots  = 0
         self%maps(imap)%nrefs  = 0
@@ -243,7 +267,7 @@ contains
         integer(int64) :: counts(2)
         counts = 0_int64
         if( imap < 1 .or. imap > NSHIFTMAPS ) return
-        if( .not. self%maps(imap)%ready ) return
+        if( .not. self%maps(imap)%ready .or. .not. allocated(self%maps(imap)%nharm) ) return
         counts(1) = sum(int(self%maps(imap)%nharm + 1, int64))
         counts(2) = int(self%maps(imap)%norder + 1, int64) * int(self%maps(imap)%nrho, int64)
     end function map_term_counts
@@ -268,6 +292,10 @@ contains
         call check_map_block(self, mblk, shape(ft_ctf2), shape(ft_ptcl_ctf), self%msg)
         if( len(self%msg) > 0 ) return
         im     = mblk%imap
+        if( self%maps(im)%form == POLARFT_MAP_FORMS%rows )then
+            call score_rows(self, mblk, ft_ctf2, ft_ptcl_ctf, res)
+            return
+        endif
         pftsz  = self%maps(im)%pftsz
         nrots  = self%maps(im)%nrots
         nkb    = self%maps(im)%nkb

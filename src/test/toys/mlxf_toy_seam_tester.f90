@@ -16,12 +16,12 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
                                        mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
                                        sum, MLX_DEVICES
-use mlxf_test_defs,              only: POLARFT_REF_ROUTES, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, NEIGH_ORDERS, &
-                                       OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
+use mlxf_test_defs,              only: POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, &
+                                       NEIGH_ORDERS, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
                                        cartft_pose_batch, CARTFT_FORMS, FFTW_MISSING, polar_cont_solve_batch, &
-                                       polar_cont_fixture, polar_cont_round, polar_cont_terms, POLAR_CONT_SOLVES, &
-                                       HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
+                                       polar_cont_fixture, polar_cont_round, polar_cont_terms, polar_cell_rows, &
+                                       POLAR_CONT_SOLVES, HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
 use mlxf_toy_device_work,        only: device_work
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
@@ -378,6 +378,10 @@ contains
         call pftc%shiftmap_shifts(xy)
         call assert_true(len(pftc%message()) == 0 .and. .not. allocated(xy), device_name(dev)// &
             &': the host backend has no modes'' shifts before a mode')
+        ! the rows of shifted particles are a device form: the host backend refuses it and keeps SIMPLE's maps
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+        call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': the rows of shifted particles '// &
+            &'are refused on the host backend')
         temps = 1._real32
         call pftc%submit_block(1, 1, [1], temps)
         call assert_true(index(pftc%message(), 'MLX backend') > 0, device_name(dev)//': a block in flight is '// &
@@ -610,6 +614,24 @@ contains
             &'handles as they were')
         call assert_true(mlx_active_memory() == mem0, device_name(dev)//': polarft_calc: 100 map cycles leave the '//&
             &'active memory as it was')
+        ! the same under the rows of shifted particles: the band tiles, the copies and the rows leave no handle
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+        if( len(pftc%message()) > 0 ) nbad = nbad + 1
+        call map_cycle(pftc, nbad)
+        call mlx_synchronize()
+        call mlx_clear_cache()
+        live0 = mlx_live_count()
+        mem0  = mlx_active_memory()
+        do i = 1, NMAPCYCLES
+            call map_cycle(pftc, nbad)
+        end do
+        call mlx_synchronize()
+        call mlx_clear_cache()
+        call assert_int(0, nbad, device_name(dev)//': polarft_calc: every cycle of the rows form was carried out')
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': polarft_calc: 100 cycles of the rows form leave '// &
+            &'the live handles as they were')
+        call assert_true(mlx_active_memory() == mem0, device_name(dev)//': polarft_calc: 100 cycles of the rows form '// &
+            &'leave the active memory as it was')
         call pftc%kill()
     end subroutine test_polarft_maps
 
@@ -1018,7 +1040,8 @@ contains
 
     ! the device rounds of the continuous evaluations: after the resident data is made, 200 rounds of the joint and of
     ! the view solve leave the live handles as they were, and the teardown of the calculators returns them to what they
-    ! were before; the Cartesian references stay with the Cartesian calculator
+    ! were before; the Cartesian references stay with the Cartesian calculator. The same of 200 calls of the cells'
+    ! rows of shifted references (a patch of nine nodes about every particle's origin)
     subroutine test_polar_cont_device( dev )
         integer, intent(in) :: dev
         type(oracle_polar_cont)             :: prob
@@ -1028,7 +1051,8 @@ contains
         type(polarft_cont_calc)             :: cont
         type(polar_cont_round)              :: rnd
         type(polar_cont_terms), allocatable :: t(:)
-        integer                             :: live0, live1, i, solve
+        type(polar_cell_rows)               :: cr
+        integer                             :: live0, live1, i, solve, nbad
         write(*,'(a)') 'test_polar_cont_device'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous device lifecycle fixtures need FFTW'
@@ -1052,6 +1076,32 @@ contains
             call assert_int(live0, mlx_live_count(), device_name(dev)//': the calculators of the '// &
                 &merge('joint', 'view ', solve == POLAR_CONT_SOLVES%joint)//' rounds release every handle')
         end do
+        live0 = mlx_live_count()
+        fx    = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, 1)
+        call polar_cont_device_calcs(fx, pftc, cftc, cont)
+        allocate(cr%iptcl(fx%nptcls), cr%centre(2, fx%nptcls), cr%offset(2, 9), cr%allowed(9, fx%nptcls))
+        cr%iptcl   = [(i, i = 1, fx%nptcls)]
+        cr%iref    = fx%iref(1:fx%nptcls)
+        cr%centre  = 0._real32
+        cr%offset  = 0.25_real32 * real(reshape([-1, -1, 0, -1, 1, -1, -1, 0, 0, 0, 1, 0, -1, 1, 0, 1, 1, 1], [2, 9]), real32)
+        cr%allowed = .true.
+        nbad       = 0
+        call pftc%eval_cell_rows(cr)
+        if( len(pftc%message()) > 0 .or. any(cr%irot < 1) ) nbad = nbad + 1
+        live1 = mlx_live_count()
+        do i = 1, 200
+            call pftc%eval_cell_rows(cr)
+            if( len(pftc%message()) > 0 .or. any(cr%irot < 1) ) nbad = nbad + 1
+        end do
+        call assert_int(0, nbad, device_name(dev)//': every call of the cells'' rows was carried out: '//pftc%message())
+        call assert_int(live1, mlx_live_count(), device_name(dev)//': 200 calls of the cells'' rows leave the live '// &
+            &'handles as they were')
+        call cont%kill()
+        call pftc%kill()
+        call cftc%kill()
+        call prob%kill()
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': the calculators of the cells'' rows release '// &
+            &'every handle')
     end subroutine test_polar_cont_device
 
     ! the connected chain on the tiny fixture: on the CPU route 20 cycles of new and kill and two of an iteration

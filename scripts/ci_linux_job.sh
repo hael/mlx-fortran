@@ -12,7 +12,8 @@
 # and all four are passed on as they are); the tree configured in build_ci_<type>/ and
 # built; the fast gate with no no-device skip and the GPU-only skips counted; the install and
 # scripts/check_install.sh. Then what scripts/release_gate.sh adds on a Mac and no other Linux job runs:
-# scripts/check_embed.sh (the library inside a parent project, built with add_subdirectory) and
+# scripts/check_embed.sh (the library inside a parent project, built with add_subdirectory),
+# scripts/check_fetched.sh (the tree as a release archive that a parent project's build fetches and builds) and
 # scripts/check_toy_offstate.sh (the toys' host files in Debug and Release without MLX), whose table must equal
 # the job's mlxf_test_exec's byte for byte in a Release job (--exec). MLX's CPU backend compiles the kernels of
 # compiled graphs with g++ at run time and caches them under TMPDIR. Exit 0 when every part passes.
@@ -26,7 +27,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS_ARGS=(--jobs "${1:-}") ;;
         --jobs=*) JOBS_ARGS=(--jobs "${1#*=}") ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
         mlx=?*|mlxc=?*|mlx_ref=?*|mlxc_ref=?*) DEPS_ARGS+=("$1") ;;
         -*|*=*) echo "ci_linux_job: unknown argument: $1 (see --help)" >&2; exit 2 ;;
         *) positional+=("$1") ;;
@@ -51,6 +52,12 @@ if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
     failed=1
     tail -n 40 "${B}_embed.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the library inside a parent project failed"
 fi
+echo "==== the library fetched and built by a parent project's build (check_fetched.sh)"
+"$ROOT/scripts/check_fetched.sh" --fc "$FC" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_fetched.log"
+if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
+    failed=1
+    tail -n 40 "${B}_fetched.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the library fetched by a parent project failed"
+fi
 echo "==== the toys without MLX (check_toy_offstate.sh)"
 offstate=(--fc "$FC")
 [[ "$TYPE" == Release ]] && offstate+=(--exec "$B/test/mlxf_test_exec")
@@ -62,7 +69,7 @@ fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo ""
-        echo "Linux: the library inside a parent project and the toys without MLX $([[ $failed -eq 0 ]] && echo passed || echo FAILED)."
+        echo "Linux: the library inside a parent project, fetched by one, and the toys without MLX $([[ $failed -eq 0 ]] && echo passed || echo FAILED)."
     } >> "$GITHUB_STEP_SUMMARY"
 fi
 if [[ $failed -ne 0 ]]; then

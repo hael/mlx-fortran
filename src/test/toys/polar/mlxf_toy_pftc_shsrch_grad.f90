@@ -10,7 +10,8 @@ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_
 !$ use omp_lib,                 only: omp_get_thread_num
 use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
                                       POLAR_CONT_PGTOL, SHSRCH_MAX_EVALS, lm_options, polar_cont_solve_batch, &
-                                      polar_cont_round, cell_inputs
+                                      polar_cont_round, cell_inputs, polar_cell_batch, polar_cell_rows, &
+                                      CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FIT_MIN_CURV, CELL_FITS, POLAR_DIST_MAX
 use mlxf_toy_lm_solver,         only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
@@ -96,6 +97,7 @@ type :: pftc_shsrch_grad
     procedure          :: minimize
     procedure          :: minimize_joint
     procedure          :: minimize_in_cell
+    procedure          :: minimize_in_cell_batch
     procedure          :: minimize_batch
     procedure          :: minimize_joint_batch
     procedure          :: get_solve_counts
@@ -657,6 +659,222 @@ contains
             cxy(2:3) = shift_ref2ptcl(ci%xy_cell, self%get_rot(irot))
         endif
     end subroutine cell_solve
+
+    ! the refinements of a batch of cells on the device, each by a patch of shifted references and no iteration: the
+    ! nodes of a square of one map step about the cell, a quarter of the step apart, scored at every rotation; among
+    ! the nodes inside the limits and the disk (the cell always) the best and its rotation; a quadratic fitted to that
+    ! node's stencil at that rotation, and one more row at the fitted shift, kept when its best loss is below the
+    ! node's. An answer is minimize_in_cell's, the origin's best read from cb%origin_corr, or from one more row at
+    ! the stored shift where the batch brings none
+    subroutine minimize_in_cell_batch( self, cb )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(polar_cell_batch),  intent(inout) :: cb
+        type(polar_cell_rows)     :: cr, fr
+        integer,      allocatable :: who(:)
+        real(real32), allocatable :: xy(:,:), loss(:)
+        real(real64)              :: v(-1:1, -1:1), d(2), p(2), spacing
+        integer                   :: n, e, k, ia, ib, side, nf, j
+        n = size(cb%iptcl)
+        if( allocated(cb%irot_out) ) deallocate(cb%irot_out, cb%cxy, cb%refined, cb%fit, cb%node_xy, cb%node_loss, &
+            &cb%stencil, cb%fit_xy)
+        allocate(cb%irot_out(n), cb%cxy(3, n), cb%refined(n), cb%fit(n), cb%node_xy(2, n), cb%node_loss(n), &
+            &cb%stencil(9, n), cb%fit_xy(2, n), xy(2, n), loss(n), who(n))
+        cb%irot_out  = 0
+        cb%cxy       = ieee_value(1._real32, ieee_quiet_nan)
+        cb%refined   = .false.
+        cb%fit       = 0
+        cb%node_xy   = 0._real32
+        cb%node_loss = huge(1._real32)
+        cb%stencil   = 0._real64
+        cb%fit_xy    = 0._real64
+        if( .not. cells_ready(self, cb) ) return
+        if( .not. allocated(cb%origin_corr) )then
+            call origin_scores(self, cb)
+            if( len(self%msg) > 0 ) return
+        endif
+        side    = 2 * CELL_PATCH_HALF + 1
+        spacing = real(cb%step, real64) / real(CELL_PATCH_HALF, real64)
+        cr%iptcl  = cb%iptcl
+        cr%iref   = cb%iref
+        cr%centre = cb%xy
+        allocate(cr%offset(2, CELL_PATCH_NODES), cr%allowed(CELL_PATCH_NODES, n))
+        do k = 1, CELL_PATCH_NODES
+            cr%offset(:, k) = real(real(node_steps(k), real64) * spacing, real32)
+        end do
+        do e = 1, n
+            do k = 1, CELL_PATCH_NODES
+                cr%allowed(k, e) = all(node_steps(k) == 0) .or. shift_allowed(self, real(cb%xy(:, e) + cr%offset(:, k), &
+                    &real64), cb%disk)
+            end do
+        end do
+        call self%pftc%eval_cell_rows(cr)
+        if( len(self%pftc%message()) > 0 )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell_batch: '//self%pftc%message()
+            return
+        endif
+        ! each cell's best node, and the fit about it where the node has a stencil
+        nf = 0
+        do e = 1, n
+            k = cr%node(e)
+            if( cr%irot(e) < 1 .or. k < 1 ) cycle
+            cb%irot_out(e)   = cr%irot(e)
+            xy(:, e)         = cb%xy(:, e) + cr%offset(:, k)
+            loss(e)          = cr%loss(k, e)
+            cb%node_xy(:, e) = xy(:, e)
+            cb%node_loss(e)  = loss(e)
+            cb%fit(e)        = CELL_FITS%edge
+            if( any(abs(node_steps(k)) == CELL_PATCH_HALF) ) cycle
+            do ib = -1, 1
+                do ia = -1, 1
+                    v(ia, ib) = real(cr%loss(k + ia + ib * side, e), real64)
+                end do
+            end do
+            cb%stencil(:, e) = reshape(v, [9])
+            call quadratic_step(v, d, cb%fit(e))
+            if( cb%fit(e) /= 0 ) cycle
+            p               = real(xy(:, e), real64) + d * spacing
+            cb%fit_xy(:, e) = p
+            cb%fit(e)       = CELL_FITS%outside
+            if( .not. shift_allowed(self, p, cb%disk) ) cycle
+            cb%fit(e) = CELL_FITS%value
+            nf        = nf + 1
+            who(nf)   = e
+        end do
+        ! the fitted shifts' rows, one a search, kept where the best loss is below the node's
+        if( nf > 0 )then
+            fr%iptcl  = cb%iptcl(who(1:nf))
+            fr%iref   = cb%iref(who(1:nf))
+            fr%centre = real(cb%fit_xy(:, who(1:nf)), real32)
+            allocate(fr%offset(2, 1), fr%allowed(1, nf))
+            fr%offset  = 0._real32
+            fr%allowed = .true.
+            call self%pftc%eval_cell_rows(fr)
+            if( len(self%pftc%message()) > 0 )then
+                self%msg     = 'pftc_shsrch_grad%minimize_in_cell_batch: '//self%pftc%message()
+                cb%irot_out  = 0
+                return
+            endif
+            do j = 1, nf
+                e = who(j)
+                if( fr%irot(j) < 1 ) cycle
+                if( .not. fr%loss(1, j) < loss(e) ) cycle
+                cb%fit(e)      = CELL_FITS%kept
+                cb%irot_out(e) = fr%irot(j)
+                xy(:, e)       = fr%centre(:, j)
+                loss(e)        = fr%loss(1, j)
+            end do
+        endif
+        do e = 1, n
+            if( cb%irot_out(e) < 1 ) cycle
+            cb%cxy(1, e) = 0._real32
+            if( real(loss(e), real64) <= POLAR_DIST_MAX ) cb%cxy(1, e) = exp(-max(0._real32, loss(e)))
+            cb%cxy(2:3, e) = shift_ref2ptcl(xy(:, e), self%get_rot(cb%irot_out(e)))
+            cb%refined(e)  = cb%cxy(1, e) > cb%origin_corr(e)
+        end do
+    end subroutine minimize_in_cell_batch
+
+    ! whether a batch of cells can be refined: a shift search object on the device route, a batch whose arrays agree
+    ! and a map step (else refused, message)
+    logical function cells_ready( self, cb ) result(ok)
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(polar_cell_batch),  intent(in)    :: cb
+        integer :: n
+        ok = .false.
+        n  = size(cb%iptcl)
+        if( .not. self%exists .or. self%search_mode /= POLAR_CONT_SOLVES%shift )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell_batch: refused: the cells'' refinement needs a shift search object'
+            return
+        endif
+        if( .not. self%pftc%uses_device() )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell_batch: refused: the patch of shifted references runs on '// &
+                &'the device route only'
+            return
+        endif
+        ok = size(cb%iref) == n .and. size(cb%xy, 2) == n .and. cb%step > 0._real32
+        if( ok .and. allocated(cb%origin_corr) ) ok = size(cb%origin_corr) == n
+        self%msg = ''
+        if( .not. ok ) self%msg = 'pftc_shsrch_grad%minimize_in_cell_batch: refused: the batch''s arrays do not '// &
+            &'agree, or no map step'
+    end function cells_ready
+
+    ! the origin's best score of every search of a batch that brings none: one row a search at the stored shift on
+    ! the device, its best rotation's score (what minimize_in_cell's scan at the origin gives)
+    subroutine origin_scores( self, cb )
+        class(pftc_shsrch_grad), intent(inout) :: self
+        type(polar_cell_batch),  intent(inout) :: cb
+        type(polar_cell_rows) :: orow
+        integer               :: n, e
+        n = size(cb%iptcl)
+        allocate(cb%origin_corr(n))
+        cb%origin_corr = 0._real32
+        if( n < 1 ) return
+        orow%iptcl = cb%iptcl
+        orow%iref  = cb%iref
+        allocate(orow%centre(2, n), orow%offset(2, 1), orow%allowed(1, n))
+        orow%centre  = 0._real32
+        orow%offset  = 0._real32
+        orow%allowed = .true.
+        call self%pftc%eval_cell_rows(orow)
+        if( len(self%pftc%message()) > 0 )then
+            self%msg = 'pftc_shsrch_grad%minimize_in_cell_batch: '//self%pftc%message()
+            return
+        endif
+        do e = 1, n
+            if( orow%irot(e) < 1 ) cycle
+            if( real(orow%loss(1, e), real64) <= POLAR_DIST_MAX ) cb%origin_corr(e) = exp(-max(0._real32, orow%loss(1, e)))
+        end do
+    end subroutine origin_scores
+
+    ! the steps of node k of a patch from its centre along the two axes, the first fastest
+    pure function node_steps( k ) result(ab)
+        integer, intent(in) :: k
+        integer :: ab(2), side
+        side = 2 * CELL_PATCH_HALF + 1
+        ab   = [mod(k - 1, side), (k - 1) / side] - CELL_PATCH_HALF
+    end function node_steps
+
+    ! whether the shift xy (the reference's axes) lies inside the object's limits and the disk (radius positive)
+    pure logical function shift_allowed( self, xy, disk ) result(inside)
+        class(pftc_shsrch_grad), intent(in) :: self
+        real(real64),            intent(in) :: xy(2)
+        real(real32),            intent(in) :: disk
+        inside = all(xy >= real(self%limits(1:2, 1), real64)) .and. all(xy <= real(self%limits(1:2, 2), real64))
+        if( inside ) inside = shift_inside_disk(real(xy, real32), disk)
+    end function shift_allowed
+
+    ! the step d (in node spacings) to the stationary point of the least-squares quadratic over a node's stencil v of
+    ! losses; code 0 when the curvature is positive definite, its ratio at least CELL_FIT_MIN_CURV and the step within
+    ! one spacing, else the CELL_FITS code of the guard that refused it
+    pure subroutine quadratic_step( v, d, code )
+        real(real64), intent(in)  :: v(-1:1, -1:1)
+        real(real64), intent(out) :: d(2)
+        integer,      intent(out) :: code
+        real(real64) :: g(2), h(3), det, tr, lmax, lmin
+        integer      :: ia, ib
+        d = 0._real64
+        g = 0._real64
+        h = 0._real64
+        do ib = -1, 1
+            do ia = -1, 1
+                g(1) = g(1) + real(ia, real64) * v(ia, ib) / 6._real64
+                g(2) = g(2) + real(ib, real64) * v(ia, ib) / 6._real64
+                h(1) = h(1) + (real(ia * ia, real64) - 2._real64 / 3._real64) * v(ia, ib)
+                h(2) = h(2) + (real(ib * ib, real64) - 2._real64 / 3._real64) * v(ia, ib)
+                h(3) = h(3) + real(ia * ib, real64) * v(ia, ib) / 4._real64
+            end do
+        end do
+        det  = h(1) * h(2) - h(3)**2
+        tr   = h(1) + h(2)
+        lmax = 0.5_real64 * (tr + sqrt(max(0._real64, tr**2 - 4._real64 * det)))
+        lmin = 0.5_real64 * (tr - sqrt(max(0._real64, tr**2 - 4._real64 * det)))
+        code = CELL_FITS%curvature
+        if( .not. (h(1) > 0._real64 .and. det > 0._real64 .and. lmax > 0._real64) ) return
+        if( .not. lmin / lmax >= CELL_FIT_MIN_CURV ) return
+        d    = -[h(2) * g(1) - h(3) * g(2), h(1) * g(2) - h(3) * g(1)] / det
+        code = CELL_FITS%step
+        if( .not. all(abs(d) <= 1._real64) ) return
+        code = 0
+    end subroutine quadratic_step
 
     ! the set-up of a joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the start,
     ! the box (the rotation two cells either side of the seed, or at the seed where the angular domain is collapsed),

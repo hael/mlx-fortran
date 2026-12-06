@@ -36,6 +36,17 @@ set(MLXF_MLXC_PINNED_SHA256 ea6251d37968ec3a7975982d2eb38b008ee2a6bfa75bee1132ca
 set(MLXF_BUILD_MLX ON CACHE STRING
     "No mlx-c found: build the pinned MLX and mlx-c into .deps (ON: the machine's backend; CPU: CPU-only; OFF: stop)")
 set_property(CACHE MLXF_BUILD_MLX PROPERTY STRINGS ON CPU OFF)
+# The dependency directory: where the build keeps its own MLX and mlx-c (the prefixes install, install-cuda and
+# install-cpu), the archives it fetched (downloads), the scratch and the logs of their build, and off macOS the
+# tests' temporary files. The checkout's .deps by default. A build that fetches the library as a release archive
+# (SIMPLE's, as it fetches OpenBLAS) names a directory of its own that outlives the extracted source and the build
+# tree, so that MLX is built once and found by every later build; nothing else in the library names .deps
+# (rule depsroot).
+set(MLXF_DEPS_ROOT "${PROJECT_SOURCE_DIR}/.deps" CACHE PATH
+    "The dependency directory: the build's own MLX and mlx-c, their archives, scratch and logs")
+if(NOT IS_ABSOLUTE "${MLXF_DEPS_ROOT}")
+    message(FATAL_ERROR "MLXF_DEPS_ROOT=${MLXF_DEPS_ROOT} is not an absolute path")
+endif()
 
 # ------------------------------------------------------------------------------
 # Install layout and default build type

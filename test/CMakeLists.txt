@@ -9,8 +9,8 @@
 # reason in its registration comment and raises MLXF_CTEST_BUDGET below, which configuration holds to the
 # registered count. The budget changes only with an owner decision or a plan that names the entry.
 # scripts/check_test_registry.py holds the areas here and in the registry to each other. The fast label as
-# a whole stays under 60 s of real time (scripts/run_fast_gate.sh); an entry above 0.5 s in Release says
-# why in its registration comment.
+# a whole stays under 60 s of real time, 90 s in a Debug build (scripts/run_fast_gate.sh); an entry above
+# 0.5 s in Release says why in its registration comment.
 
 # The ABI probe (unit_core, sub-suite abi): the interfaces of src/test/framework/mlxf_abi_probe.h, generated with the library's
 # mapping table into gen_test/ (never the library's gen/), and its echo functions compiled by Apple's clang, the
@@ -162,13 +162,14 @@ set(MLXF_TEST_RUNS_DIR "${PROJECT_BINARY_DIR}/test_runs")
 # mlxf_add_test(<name> <label> <timeout> COMMAND <args...>): runs in its own directory under test_runs/
 # on one OpenMP thread, with MLX's float32 matrix products in full precision (MLX_ENABLE_TF32=0: on GPUs
 # with matrix units MLX otherwise computes them at reduced precision, and the tolerances assume float32).
-# Off macOS an entry's temporary directory is the checkout's .deps/tmp: MLX keeps the CPU kernels of compiled graphs
+# Off macOS an entry's temporary directory is tmp/ of the dependency directory (MLXF_DEPS_ROOT, the checkout's
+# .deps): MLX keeps the CPU kernels of compiled graphs
 # under TMPDIR and loads them as shared objects, which a /tmp mounted noexec refuses, and there its caches (the CUDA
 # kernels' too) outlive the compile scripts' rm -rf build, so a clean build's gate does not compile them again.
 set(MLXF_TEST_ENVIRONMENT "OMP_NUM_THREADS=1;OMP_WAIT_POLICY=PASSIVE;OMP_THREAD_LIMIT=4;GFORTRAN_UNBUFFERED_ALL=y;MLX_ENABLE_TF32=0")
 if(NOT APPLE)
-    file(MAKE_DIRECTORY "${PROJECT_SOURCE_DIR}/.deps/tmp")
-    list(APPEND MLXF_TEST_ENVIRONMENT "TMPDIR=${PROJECT_SOURCE_DIR}/.deps/tmp")
+    file(MAKE_DIRECTORY "${MLXF_DEPS_ROOT}/tmp")
+    list(APPEND MLXF_TEST_ENVIRONMENT "TMPDIR=${MLXF_DEPS_ROOT}/tmp")
 endif()
 function(mlxf_add_test name label timeout)
     cmake_parse_arguments(ARG "" "" "COMMAND" ${ARGN})
@@ -220,7 +221,9 @@ endfunction()
 #   oracles, on both
 #   devices; its own process keeps the workspace's lifecycle checks (live count and active memory back to warm
 #   values) apart from other areas. Above 0.5 s in Release: the oracles' direct sums over every rotation and
-#   cell, and the GPU's first compilation of its kernels. Three entries, one a family of the registry's rows
+#   cell, the GPU's first compilation of its kernels, and the map path's replay on both devices, where a
+#   search answered alone in a batch still fills a whole device tile (a third of unit_kernels_table's time).
+#   Three entries, one a family of the registry's rows
 #   (the owner's decision of 2026-12-01, budget 13 to 15): unit_kernels_table, the polar table of the discrete
 #   search; unit_kernels_recon, projection and reconstruction (and the toys' seam); unit_kernels_pose, continuous
 #   pose refinement. One process for the area took 94 s of the gate on a CUDA card, where NVRTC compiles each

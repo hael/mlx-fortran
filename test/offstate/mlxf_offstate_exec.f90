@@ -16,12 +16,12 @@
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf_test_defs,               only: polar_cont_round, POLAR_CONT_SOLVES, PH_PFTSZ, PH_CONES, NEIGH_ORDERS, &
-                                        LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, &
-                                        parameters, polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
-                                        lm_options, cartft_pose_batch, strategy3D_fixture, strategy3D_table, &
-                                        FFTW_MISSING, fftw_rows_spec, hybrid_fixture, hybrid_fixture_spec, &
-                                        hybrid_cycle_spec
+use mlxf_test_defs,               only: polar_cont_round, polar_cell_rows, POLAR_CONT_SOLVES, POLARFT_MAP_FORMS, &
+                                        PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
+                                        OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
+                                        polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
+                                        strategy3D_fixture, strategy3D_table, FFTW_MISSING, fftw_rows_spec, &
+                                        hybrid_fixture, hybrid_fixture_spec, hybrid_cycle_spec
 use mlxf_test_fftw,               only: fftw_plan, fftw_available
 use mlxf_toy_polarft_calc,        only: polarft_calc
 use mlxf_toy_projector,           only: projector
@@ -61,6 +61,7 @@ type(cartft_lm_quadratic)         :: quad
 type(polarft_cont_calc)           :: pcont
 type(pftc_shsrch_grad)            :: psrch
 type(polar_cont_round)            :: rnd
+type(polar_cell_rows)             :: crows
 real(real32)                      :: pcxy(3), plims(3, 2)
 real(real64)                      :: prot
 integer                           :: pirot
@@ -145,6 +146,10 @@ call pftc%set_sigma2_weights(spread(spread(1._real64, 1, 2), 2, 2))
 call pftc%new_shiftmap(1, [0._real64, 1._real64], 8, 2)
 call check(index(pftc%message(), 'built without FFTW') > 0, &
     &'polarft_calc on the host backend refuses a shift map for want of FFTW alone: '//pftc%message())
+! the rows of shifted particles are a form of the MLX backend: the host backend refuses it
+call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+call check(index(pftc%message(), 'MLX backend') > 0, 'polarft_calc on the host backend refuses the rows of '// &
+    &'shifted particles: '//pftc%message())
 call pftc%kill()
 call vol%new([4, 4, 4], 1._real32)
 call check(index(vol%message(), 'built without MLX') > 0, 'projector refuses the MLX backend: '//vol%message())
@@ -219,6 +224,16 @@ rnd%solve = POLAR_CONT_SOLVES%joint
 call pftc%eval_round(rnd)
 call check(index(pftc%message(), 'host backend') > 0 .and. ieee_is_nan(rnd%f(1)), &
     &'a device round on the host backend is refused with NaN: '//pftc%message())
+! the cells' rows of shifted references are the device's: refused, and no rotation returned
+allocate(crows%iptcl(1), crows%iref(1), crows%centre(2, 1), crows%offset(2, 1), crows%allowed(1, 1))
+crows%iptcl   = 1
+crows%iref    = 1
+crows%centre  = 0._real32
+crows%offset  = 0._real32
+crows%allowed = .true.
+call pftc%eval_cell_rows(crows)
+call check(len(pftc%message()) > 0 .and. all(crows%irot == 0), 'the cells'' rows of shifted references are '// &
+    &'refused without the device: '//pftc%message())
 allocate(rnd%rref(3, 3, 1))
 rnd%rref = 0._real64
 call pcont%new(pftc, cftc)

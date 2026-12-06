@@ -22,7 +22,7 @@ summed over the parts (scripts/run_parts.sh's sum_median column). A record with 
 workflow match's form of a row) is a setting of its own, its form shown beside the size; so is a record with a
 `plan` line (how the CPU route's padded cubes were planned: estimate or measure) or a `pcg_iters` line (the
 connected chain's PCG iterations) or a `phase` line (the chain or its parts' phase) or a `refine` line (the map
-path of match and the chain), each shown beside the size.
+path of match and the chain) or a `screen` line (match's disk case), each shown beside the size.
 The connected chain's mode with the GPU (hybrid) stands in the GPU's column.
 Python 3.7 or newer, standard library only.
 """
@@ -98,7 +98,7 @@ def setting(rec):
     size = rec.get('size', '?')
     if 'form' in rec:
         size = '%s form=%s' % (size, rec['form'])
-    for key in ('plan', 'pcg_iters', 'phase', 'refine', 'cell form'):
+    for key in ('plan', 'pcg_iters', 'phase', 'refine', 'screen', 'cell form'):
         if key in rec:
             size = '%s %s=%s' % (size, key, rec[key])
     return (rec.get('workflow', '?'), size, int(num(rec, 'nparts', 0)), int(num(rec, 'nthr', 0)))

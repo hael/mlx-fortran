@@ -28,6 +28,13 @@ if(DEFINED FPHSA_NAME_MISMATCHED)
     set(_mlxf_saved_fphsa "${FPHSA_NAME_MISMATCHED}")
 endif()
 set(FPHSA_NAME_MISMATCHED TRUE)
+# The mlx-c the library was built with, so that a consumer names nothing: its package directory is recorded here
+# and taken first. A consumer that names another (MLXC_ROOT in the cache or the environment, or MLXC_DIR) is
+# searched as it says, and so is a package whose recorded mlx-c is gone (moved to another machine); the version
+# check below judges what was found.
+if(NOT DEFINED MLXC_ROOT AND NOT DEFINED ENV{MLXC_ROOT} AND NOT MLXC_DIR)
+    find_package(MLXC CONFIG QUIET PATHS "@MLXC_DIR@" NO_DEFAULT_PATH)
+endif()
 find_package(MLXC CONFIG QUIET)
 if(_mlxf_fphsa_defined)
     set(FPHSA_NAME_MISMATCHED "${_mlxf_saved_fphsa}")

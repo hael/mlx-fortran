@@ -197,6 +197,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_shiftmap_tester.f90` — tests of the toy polar calculator's shift maps: analytic ring fixtures, the direct residual oracle, mode, width, evidence
         - `mlxf_toy_polarft_tail_tester.f90` — tests of the polar calculator's fused tail: the refusal on the CPU device, the two kernels' identity, repeatability, small tiles, objects
         - `mlxf_toy_polarft_workspace.f90` — the polar calculator's GPU workspace (test only): one parity's resident reference tiles, the entries' graph, the shift maps
+        - `mlxf_toy_polarft_workspace_cellrows.f90` — the polar workspace's rows of shifted references about a cell (test only, device): every rotation's loss at each node of a patch of shifts, each cell's best node and rotation
         - `mlxf_toy_polarft_workspace_fused.f90` — the polar workspace's fused shift evaluation (test only, device): one custom kernel, its Metal and CUDA sources, spec and launch
         - `mlxf_toy_polarft_workspace_grad.f90` — the polar workspace's continuous evaluations (test only, device): the resident rings and terms, and the shift, joint and view evaluations of a round's entries in graph form
         - `mlxf_toy_polarft_workspace_lifecycle.f90` — the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
@@ -205,6 +206,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_workspace_reduce.f90` — the polar workspace's classic reductions: the best pair, the best k and the hill climb of a block's table, as MLX graphs, and their collection
         - `mlxf_toy_polarft_workspace_score.f90` — the polar workspace's scoring: block validation, the per-tile graph, the draw, copy-out
         - `mlxf_toy_polarft_workspace_shiftmap.f90` — the polar workspace's shift maps: the particle-reusing contraction, the direction transform and requested posterior outputs
+        - `mlxf_toy_polarft_workspace_shiftrows.f90` — the polar workspace's shift maps as rows of shifted particles: band tiles, a tile's copies, rows and reductions
         - `mlxf_toy_polarft_workspace_tail.f90` — the polar workspace's fused tail: a custom kernel per tile (Metal and CUDA sources) for the distances and draw of every pair
         - `mlxf_toy_srchspace_map.f90` — the toy search-space map (test only): SIMPLE's srchspace_map, a full space of directions mapped to the cells of a subspace
         - `mlxf_toy_strategy3D_greedy.f90` — the toy greedy strategy (test only): a miniature of SIMPLE's strategy3D_greedy, the best pair of a particle over every reference

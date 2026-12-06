@@ -48,7 +48,7 @@ use mlxf_export_tester,                 only: run_all_export_tests, run_all_gold
 use mlxf_print_tester,                  only: run_all_print_tests
 use mlxf_toy_polarft_calc_tester,       only: run_all_polarft_calc_tests
 use mlxf_toy_polarft_shiftmap_tester,   only: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
-use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests
+use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_screen_judged_tests
 use mlxf_toy_eul_prob_tab_neigh_tester, only: run_all_eul_prob_tab_neigh_tests
 use mlxf_toy_polarft_tail_tester,       only: run_all_polarft_tail_tests
 use mlxf_oracle_projection_tester,      only: run_all_oracle_projection_tests
@@ -109,9 +109,10 @@ character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table',
     &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(11) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+character(len=*), parameter :: NAMED_ONLY(12) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
-    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged']
+    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged', &
+    &'eul_prob_tab_screen_judged']
 
 ! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
 ! names a part of one of them, and of no other area
@@ -306,6 +307,7 @@ contains
                     call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_judged', run_all_pftc_shsrch_grad_judged_tests, suite, ran)
+                    call run_suite('eul_prob_tab_screen_judged', run_all_eul_prob_tab_screen_judged_tests, suite, ran)
                     call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
                 endif
             case default

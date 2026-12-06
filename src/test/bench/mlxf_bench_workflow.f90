@@ -8,15 +8,19 @@
 ! A key the mode does not read stops the program. The workflow match has twelve 2D sizes besides, size=<box><l|h>
 ! <classes> (88l100 ... 128h500), in both modes and under mode=agree. pcg, reproject and pose take plan=: the host
 ! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
-! match at size=bench takes refine=none|map|map_device: SIMPLE's map path after the dense fill (none, the default,
-! runs none of it); map runs the maps on the host route, map_device (mode=gpu) on the device; hybrid none or map.
+! match at size=bench takes refine=none|map|map_device|map_rows|joint_rows: SIMPLE's map path after the dense fill
+! (none, the default, runs none of it); map runs the maps on the host route, map_device (mode=gpu) on the device,
+! map_rows (mode=gpu) screens by the device's rows of shifted particles, joint_rows (mode=gpu) searches on the device
+! too, by its patches of shifted references; hybrid none or map. Under a map path match takes
+! screen=window|disk: every particle on the window (the default) or, at a first centring, on the disk.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_num_procs
 use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
 use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
-                                       WORKFLOW_MATCH_REFINE_NWORK, workflow_size, parameters, cartft_pose_batch, oris, &
-                                       polar_cont_fixture, polar_cont_solve_batch, hybrid_fixture
+                                       WORKFLOW_MATCH_REFINE_NWORK, WORKFLOW_MATCH_DISK_NWORK, workflow_size, &
+                                       parameters, cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
+                                       hybrid_fixture
 use mlxf_toy_polarft_calc,       only: polarft_calc
 use mlxf_toy_projector,          only: projector
 use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
@@ -59,6 +63,7 @@ type :: workflow_cfg
     character(len=:), allocatable :: form
     character(len=:), allocatable :: plan
     character(len=:), allocatable :: refine
+    character(len=:), allocatable :: screen
     type(workflow_size)           :: ws
     integer                       :: nparts = 1
     integer                       :: part   = 1
@@ -202,6 +207,7 @@ type, extends(workflow) :: wf_match
     real(real32),       allocatable :: pdists(:,:), ddists(:,:), tscores(:,:)
     real(real64),       allocatable :: w(:,:)
     character(len=:),   allocatable :: refine
+    character(len=:),   allocatable :: screen
     real(real32),       allocatable :: shsig(:), plant(:,:)
     real(real64)                    :: map_s(4)    = 0._real64
     real(real64)                    :: srch_s(3)   = 0._real64
@@ -889,7 +895,7 @@ contains
             cfg%size = arg_str('size', 'small')
         else
             call check_keys(' mode nparts part nthr go size passes profile form keep plan pcg_iters insert phase '// &
-                &'refine ')
+                &'refine screen ')
             cfg%size = arg_str('size', 'bench')
             select case( arg_str('profile', '') )
                 case( '' )
@@ -991,8 +997,10 @@ contains
         cfg%l_measure = cfg%plan == 'measure'
     end subroutine read_plan
 
-    ! refine=: none (the default), map or map_device; a key of match (at size=bench with form=dense, its particles
-    ! then WORKFLOW_MATCH_REFINE_NWORK in all, map_device with the GPU only) and of the chain (none or map)
+    ! refine=: none (the default), map, map_device, map_rows or joint_rows; a key of match (at size=bench with form=dense, its
+    ! particles then WORKFLOW_MATCH_REFINE_NWORK in all, map_device, map_rows and joint_rows with the GPU only) and of the chain
+    ! (none or map). screen=: window (the default) or disk, a key of match under a map path: the disk case has
+    ! WORKFLOW_MATCH_DISK_NWORK particles in all
     subroutine read_refine( cfg )
         type(workflow_cfg), intent(inout) :: cfg
         character(len=:), allocatable :: why
@@ -1000,8 +1008,10 @@ contains
         cfg%refine = arg_str('refine', 'none')
         if( arg_given('refine') .and. cfg%name /= 'match' .and. cfg%name /= 'hybrid' )then
             why = 'refine= is a key of the workflow match and of the chain (hybrid)'
-        else if( cfg%refine /= 'none' .and. cfg%refine /= 'map' .and. cfg%refine /= 'map_device' )then
-            why = 'refine= is none, map (the maps on the host route) or map_device (the maps on the device)'
+        else if( cfg%refine /= 'none' .and. cfg%refine /= 'map' .and. cfg%refine /= 'map_device' .and. &
+            &cfg%refine /= 'map_rows' .and. cfg%refine /= 'joint_rows' )then
+            why = 'refine= is none, map (the maps on the host route), map_device (the maps on the device), map_rows '// &
+                &'(the screen by the device''s rows of shifted particles) or joint_rows (the searches on the device too)'
         else if( cfg%refine /= 'none' .and. cfg%name == 'match' .and. (cfg%size /= 'bench' .or. cfg%form /= 'dense') )then
             why = 'refine='//cfg%refine//' of match runs at size=bench with form=dense'
         else if( cfg%refine == 'map_device' .and. .not. cfg%l_gpu )then
@@ -1009,12 +1019,26 @@ contains
         else if( cfg%refine == 'map_device' .and. cfg%name == 'hybrid' )then
             why = 'refine=map_device: the chain''s device reference route makes no host memos, which the device''s '// &
                 &'maps read (refine=map runs its maps on the host)'
+        else if( (cfg%refine == 'map_rows' .or. cfg%refine == 'joint_rows') .and. .not. cfg%l_gpu )then
+            why = 'refine='//cfg%refine//' screens on the device: mode=gpu'
+        else if( (cfg%refine == 'map_rows' .or. cfg%refine == 'joint_rows') .and. cfg%name == 'hybrid' )then
+            why = 'refine='//cfg%refine//' is a key of the workflow match (the chain''s maps run on the host: refine=map)'
+        endif
+        cfg%screen = arg_str('screen', 'window')
+        if( len(why) == 0 )then
+            if( cfg%screen /= 'window' .and. cfg%screen /= 'disk' )then
+                why = 'screen= is window or disk'
+            else if( arg_given('screen') .and. (cfg%name /= 'match' .or. cfg%refine == 'none') )then
+                why = 'screen= is a key of the workflow match under a map path (refine=)'
+            endif
         endif
         if( len(why) > 0 )then
             write(*,'(a)') 'bench_workflow: refused: '//why
             error stop 2
         endif
         if( cfg%refine /= 'none' .and. cfg%name == 'match' ) cfg%ws%nwork = WORKFLOW_MATCH_REFINE_NWORK
+        if( cfg%refine /= 'none' .and. cfg%name == 'match' .and. cfg%screen == 'disk' ) cfg%ws%nwork = &
+            &WORKFLOW_MATCH_DISK_NWORK
     end subroutine read_refine
 
     ! whether the workflow's host route transforms a padded cube (its owner takes the planner's choice)
@@ -1328,6 +1352,7 @@ contains
         call rec%add('box', itoa(cfg%ws%box))
         if( len(cfg%plan) > 0 ) call rec%add('plan', cfg%plan)
         if( cfg%refine /= 'none' ) call rec%add('refine', cfg%refine)
+        if( cfg%screen == 'disk' ) call rec%add('screen', cfg%screen)
         call rec%add('MLX', mlx_runtime_version())
         call rec%add('FFTW', fftw_version_text()//', threads '//fftw_threads_library())
         call rec%add('chip', chip)

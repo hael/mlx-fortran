@@ -143,6 +143,10 @@ contains
         self%sm_imap       = 0
         self%sm_ieo        = 0
         self%sm_ptcl_tile  = 16
+        self%sm_form       = POLARFT_MAP_FORMS%fb
+        self%sm_tile_bytes = POLAR_ROWS_TILE_BYTES
+        self%map_form      = POLARFT_MAP_FORMS%fb
+        self%map_tile_bytes = 0_int64
         self%sm_l_maps     = .false.
         self%sm_l_evidence = .false.
         self%sm_l_profile  = .false.

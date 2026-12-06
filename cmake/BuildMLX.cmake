@@ -1,8 +1,10 @@
 # cmake/BuildMLX.cmake
 #
 # mlxf_build_mlx(<variable>): for a checkout whose search found no mlx-c. Fetches GitHub's archives of the pinned
-# tags of MLX and mlx-c into <checkout>/.deps/downloads, checks them against the pinned SHA-256, and builds them
-# with scripts/build_mlx_deps.sh into the prefix of the backend the machine has, which it returns in <variable>:
+# tags of MLX and mlx-c into downloads/ of the dependency directory (MLXF_DEPS_ROOT, the checkout's .deps unless a
+# build that fetched the library names another; written .deps below), checks them against the pinned SHA-256, and
+# builds them with scripts/build_mlx_deps.sh into the prefix of the backend the machine has, which it returns in
+# <variable>:
 #   macOS                          Metal      .deps/install       (needs Xcode's Metal compiler)
 #   Linux with NVIDIA's driver     CUDA       .deps/install-cuda  (needs the toolkit and cuDNN)
 #   Linux without                  CPU-only   .deps/install-cpu
@@ -29,7 +31,7 @@ string(CONCAT _MLXF_BUILD_MLX_OTHER_WAYS
 # taken as it is (kept from an earlier build, or placed by hand on a host that cannot download); anything else is
 # fetched again, and a download that does not have the pinned sum is deleted and refused.
 function(mlxf_fetch_archive repo version sha256 out_file)
-    set(_dir "${PROJECT_SOURCE_DIR}/.deps/downloads")
+    set(_dir "${MLXF_DEPS_ROOT}/downloads")
     set(_file "${_dir}/${repo}-${version}.tar.gz")
     set(_url "https://github.com/ml-explore/${repo}/archive/refs/tags/v${version}.tar.gz")
     set(_there "")
@@ -139,7 +141,7 @@ endfunction()
 # mlxf_build_mlx(<variable> [<kind> <reason>]): with <kind> and <reason>, the build again of an own prefix that is
 # not the pinned build, for <reason>
 function(mlxf_build_mlx out_prefix)
-    set(_deps "${PROJECT_SOURCE_DIR}/.deps")
+    set(_deps "${MLXF_DEPS_ROOT}")
     set(_again "")
     string(TOUPPER "${MLXF_BUILD_MLX}" _asked)
     if(ARGC GREATER 2)
@@ -158,7 +160,7 @@ function(mlxf_build_mlx out_prefix)
         # checked before anything is fetched: without the Metal compiler the build of MLX fails late
         set(_none "None was found")
         if(NOT _again STREQUAL "")
-            set(_none "The checkout's own in .deps/install is not the build the checkout pins (${_again})")
+            set(_none "The checkout's own in ${_deps}/install is not the build the checkout pins (${_again})")
         endif()
         execute_process(COMMAND xcrun -sdk macosx metal --version
             RESULT_VARIABLE _metal_status OUTPUT_QUIET ERROR_QUIET)
@@ -169,7 +171,7 @@ function(mlxf_build_mlx out_prefix)
                 "  Xcode's Metal compiler is not installed (xcrun -sdk macosx metal). One of:\n"
                 "    brew install mlx-c                             Homebrew's build, no Xcode needed\n"
                 "    xcodebuild -downloadComponent MetalToolchain   with Xcode installed; the configure then builds\n"
-                "                                                   the pinned MLX ${MLXF_MLX_PINNED_VERSION} into .deps by itself\n"
+                "                                                   the pinned MLX ${MLXF_MLX_PINNED_VERSION} into ${_deps} by itself\n"
                 "  then ./compile_clean.sh again.\n"
                 "${_MLXF_BUILD_MLX_OTHER_WAYS}"
                 "================================================================================\n")
@@ -222,10 +224,12 @@ function(mlxf_build_mlx out_prefix)
     mlxf_fetch_archive(mlx-c "${MLXF_MLXC_PINNED_VERSION}" "${MLXF_MLXC_PINNED_SHA256}" _mlxc)
     set(_log "${_deps}/build_mlx_${_kind}.log")
     message(STATUS "  building, once and for several minutes (about ten with CUDA); log: ${_log}")
-    # the script's settings are its arguments: the fetched archives, the pinned tags and the prefix that is searched
+    # the script's settings are its arguments: the fetched archives, the pinned tags, the dependency directory (its
+    # scratch, and the prefixes it keeps to one build) and the prefix that is searched
     execute_process(
         COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" ${_args} "mlx=${_mlx}" "mlxc=${_mlxc}"
-            "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=v${MLXF_MLXC_PINNED_VERSION}" "prefix=${_prefix}"
+            "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=v${MLXF_MLXC_PINNED_VERSION}" "deps=${_deps}"
+            "prefix=${_prefix}"
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         RESULT_VARIABLE _status OUTPUT_FILE "${_log}" ERROR_FILE "${_log}")
     if(NOT _status EQUAL 0)

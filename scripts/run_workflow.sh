@@ -3,7 +3,7 @@
 #
 #   scripts/run_workflow.sh <workflow|all> [nparts=3] [nthr=10] [size=bench|small] [passes=9] [mode=both|cpu|gpu]
 #                           [out=<dir>] [one_nthr=<threads>] [exec=<mlxf_test_exec>] [plan=measure|estimate]
-#                           [refine=none|map|map_device]
+#                           [refine=none|map|map_device|map_rows|joint_rows] [screen=window|disk]
 #
 # pcg, reproject, pose and hybrid transform a padded cube on the CPU route: plan= is how FFTW plans it, by
 # measurement (the default here, as production plans) or by the estimate (the benchmark's own default, to repeat an
@@ -18,7 +18,11 @@
 #
 # match (size=bench) and hybrid take [refine=none|map|map_device]: SIMPLE's map path after the dense table's rows,
 # its maps on the host route (map) or on the device (map_device, match's GPU mode only); none, the default, runs none
-# of it and names nothing.
+# of it and names nothing. match's GPU mode also takes refine=map_rows: the screen by the device's rows of shifted
+# particles, the searches on the host; and refine=joint_rows: that screen, and the window's searches by the device's
+# patches of shifted references (the disk's stay on the host). Under a map path match takes [screen=window|disk]:
+# every particle on the window (the default, which names nothing) or, at a first centring, on the disk under the
+# map's prior.
 #
 # match has twelve 2D sizes besides: size=<box><l|h><classes>, box 88 or 128, the band l or h, classes 100, 200
 # or 500 (88l100 ... 128h500), and at those a form of a row: [form=dense|prefix|pairs|greedy|shc] [keep=<percent>].
@@ -67,7 +71,7 @@ WHAT=$1; shift
 . "$ROOT/scripts/mlxf_former_settings.sh"
 mlxf_former_settings run_workflow MLXF_TEST_EXEC 'the argument exec=<mlxf_test_exec>' || exit 2
 NPARTS=3; NTHR=10; SIZE=bench; PASSES=9; MODE=both; OUT="$PWD/workflow_runs"; ONE_NTHR=""; FORM=""; KEEP=""; PLAN=""
-PCG_ITERS=""; INSERT=""; PHASE=""; REFINE=""
+PCG_ITERS=""; INSERT=""; PHASE=""; REFINE=""; SCREEN=""
 EXEC="$ROOT/build/bin/mlxf_test_exec"
 for kv in "$@"; do
     case "$kv" in
@@ -91,7 +95,9 @@ for kv in "$@"; do
             esac ;;
         phase=*) PHASE=${kv#*=}; case "$PHASE" in chain|parts) ;; *) refuse "phase= is chain or parts" ;; esac ;;
         refine=*) REFINE=${kv#*=}
-            case "$REFINE" in none|map|map_device) ;; *) refuse "refine= is none, map or map_device" ;; esac ;;
+            case "$REFINE" in none|map|map_device|map_rows|joint_rows) ;; *) refuse "refine= is none, map, map_device, map_rows or joint_rows" ;; esac ;;
+        screen=*) SCREEN=${kv#*=}
+            case "$SCREEN" in window|disk) ;; *) refuse "screen= is window or disk" ;; esac ;;
         *) echo "run_workflow: unknown argument $kv" >&2; usage ;;
     esac
 done
@@ -114,6 +120,15 @@ if [ -n "$REFINE" ]; then
     [ "$WHAT" != match ] || [ "$SIZE" = bench ] || refuse "refine=$REFINE of match runs at size=bench"
     [ "$REFINE" != map_device ] || [ "$WHAT" = match ] || refuse "refine=map_device: the chain's maps run on the host (refine=map)"
     [ "$REFINE" != map_device ] || [ "$MODE" = gpu ] || refuse "refine=map_device reads the maps on the device: mode=gpu"
+    [ "$REFINE" != map_rows ] || [ "$WHAT" = match ] || refuse "refine=map_rows is a key of the workflow match"
+    [ "$REFINE" != map_rows ] || [ "$MODE" = gpu ] || refuse "refine=map_rows screens on the device: mode=gpu"
+    [ "$REFINE" != joint_rows ] || [ "$WHAT" = match ] || refuse "refine=joint_rows is a key of the workflow match"
+    [ "$REFINE" != joint_rows ] || [ "$MODE" = gpu ] || refuse "refine=joint_rows screens and searches on the device: mode=gpu"
+fi
+# the screen's grid of match's map path; window is the default and names nothing
+[ "$SCREEN" != window ] || SCREEN=""
+if [ -n "$SCREEN" ]; then
+    [ "$WHAT" = match ] && [ -n "$REFINE" ] || refuse "screen= is a key of the workflow match under a map path (refine=)"
 fi
 # match's form of a row and the percent of the bank it keeps (the benchmark refuses the same combinations)
 if [ -n "$FORM$KEEP" ]; then
@@ -233,6 +248,7 @@ for wf in $WORKFLOWS; do
     case " $PLANS_CUBES " in *" $wf "*) PTAG="_${PLAN:-measure}"; PKEYS=("plan=${PLAN:-measure}") ;; esac
     PTAG="$PTAG$HTAG"; PKEYS+=(${HKEYS[@]+"${HKEYS[@]}"})
     [ -z "$REFINE" ] || { PTAG="${PTAG}_refine$REFINE"; PKEYS+=("refine=$REFINE"); }
+    [ -z "$SCREEN" ] || { PTAG="${PTAG}_screen$SCREEN"; PKEYS+=("screen=$SCREEN"); }
     base="${wf}_${SIZE}${FTAG}${PTAG}_${NP}x${NT}"
     case "$MODE" in both) MODES="cpu gpu" ;; *) MODES=$MODE ;; esac
     # the chain's mode with the GPU is named hybrid

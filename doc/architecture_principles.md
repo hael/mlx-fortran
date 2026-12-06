@@ -199,7 +199,11 @@ the style of the others and checked where reading can check them.
   because mlx-c's package and headers are read while configuring; an installed mlx-c (Homebrew's) is taken before
   anything is built, where SIMPLE and XEMA build their own OpenBLAS unless a system BLAS is asked for (their
   threading is the reason there, and has no counterpart here); and it stops rather than build another backend than
-  the machine's. **Adopt (XEMA): the recipe beside the library.** XEMA writes the version and every flag that
+  the machine's. A project that takes the library the same way (SIMPLE's build, from a release archive) names
+  the directory all of this goes to (`MLXF_DEPS_ROOT`; `check_rules.py`, `depsroot`, holds the CMake files and the
+  script to that one setting), because an extracted archive is removed with the build tree it lies in; and the
+  installed package records the mlx-c it was built with, so that such a parent names nothing either
+  (`scripts/check_fetched.sh` is that parent). **Adopt (XEMA): the recipe beside the library.** XEMA writes the version and every flag that
   shapes its OpenBLAS beside the install and compares at every configure, so that a library built under another
   recipe, or before recipes were recorded, is built again without anyone knowing to remove `.deps`. Here the
   record is `<prefix>/mlxf_deps.txt` (the two tags, the backend, the script's `RECIPE`), and the configure builds

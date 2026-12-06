@@ -23,7 +23,8 @@ use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_C
                                       polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, SHSRCH_MAX_EVALS, &
                                       JUDGED_NSEEDS, JUDGED_NSEARCH, JUDGED_DENSE, JUDGED_NEIGH, JUDGED_LOGP_TOL, &
                                       JUDGED_BARS, JUDGED_NFORMS, CELL_FORMS, CELL_FORM_NAMES, judged_search, &
-                                      judged_measures, judged_profile
+                                      judged_measures, judged_profile, polar_cell_rows, polar_cell_batch, &
+                                      CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FITS, POLAR_FIXTURE_ERR_CPU
 use mlxf_toy_lm_solver,         only: lm_state, lm_begin, lm_advance, lm_answer
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_cartft_calc,       only: cartft_calc
@@ -106,7 +107,7 @@ contains
     end subroutine run_all_pftc_shsrch_grad_tests
 
     ! the judged set (named only: an oracle of the cell a search, 24,000 searches): on each seed, with the fixture's
-    ! noise and without, every search's forms (the control, the origin from the row) and oracle
+    ! noise and without, every search's forms (the control, the origin from the row, the patch on the device) and oracle
     ! printed; held per search and form: the oracle no worse than the form (its box holds the form's), the form's
     ! score its loss in double precision at its pose; on the noisy set every form within the frozen bars of decision
     ! 19 (JUDGED_BARS). The control's bars printed again from the noisy seeds
@@ -264,6 +265,7 @@ contains
             end do
             call test_device_transaction
             call test_device_cell_refusal
+            call test_device_cell_patch
             call test_device_repeatability(POLAR_CONT_SOLVES%shift)
             call test_device_repeatability(POLAR_CONT_SOLVES%joint)
             call test_device_repeatability(POLAR_CONT_SOLVES%view)
@@ -1117,6 +1119,246 @@ contains
         call cftc%kill()
         call prob%kill()
     end subroutine test_device_cell_refusal
+
+    ! the cells' refinement by a patch of shifted references on the default device, on the small shift fixture planted
+    ! again (odd particles at their planted shift, from a cell near it; even ones at the origin, from a cell off it):
+    ! every node's row against the host calculator's scan at that node's shift within the dense rows' gate, the
+    ! device's best node, rotation and losses those of its rows; the batch's fit a plain least-squares solve of the
+    ! same nine losses, its answer the host's scan at the returned shift, the planted shift found at its rotation; a
+    ! fitted point outside the disk refused, the node standing; the host route refused
+    subroutine test_device_cell_patch
+        type(oracle_polar_cont)          :: prob
+        type(polar_cont_fixture)         :: fx
+        type(polarft_calc),      target  :: pd, ph
+        type(cartft_calc),       target  :: cd, ch
+        type(polarft_cont_calc), target  :: contd, conth
+        type(pftc_shsrch_grad)           :: obj, objh
+        type(polar_cell_rows)            :: cr
+        type(polar_cell_batch)           :: cb, one
+        real(real32),        allocatable :: vals(:)
+        real(real32)                     :: lims(2, 2), xy(2), score
+        real(real64)                     :: gate, err, ferr, serr, perr, spacing, d(2), u(2), rn, rf
+        integer                          :: n, e, k, kb, irot, nrots, side, nbad(4), nkept, edisk, ia, ib
+        write(*,'(a)') 'test_device_cell_patch'
+        fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, ELEM_SEED_CALIBRATION)
+        call polar_cont_device_calcs(fx, pd, cd, contd)
+        call polar_cont_host_calcs(fx, 1, ph, ch, conth)
+        call plant_particles(fx, pd)
+        call plant_particles(fx, ph)
+        n       = fx%nptcls
+        nrots   = 2 * fx%pftsz
+        side    = 2 * CELL_PATCH_HALF + 1
+        spacing = real(CELL_STEP, real64) / real(CELL_PATCH_HALF, real64)
+        gate    = POLAR_ROW_FACTOR * POLAR_FIXTURE_ERR_CPU
+        lims(:, 1) = -real(POLAR_CONT_TRS, real32)
+        lims(:, 2) =  real(POLAR_CONT_TRS, real32)
+        allocate(vals(nrots), cb%iptcl(n), cb%iref(n), cb%xy(2, n), cb%origin_corr(n))
+        do e = 1, n
+            cb%iptcl(e) = e
+            cb%iref(e)  = fx%iref(e)
+            cb%xy(:, e) = ORIGIN_CELL
+            if( mod(e, 2) == 1 ) cb%xy(:, e) = real(fx%planted(1:2, e) + CELL_OFFSET, real32)
+            call ph%gen_objfun_vals(fx%iref(e), e, [0._real32, 0._real32], vals)
+            cb%origin_corr(e) = maxval(vals)
+        end do
+        cb%step = CELL_STEP
+        ! the rows of every node of every cell, kept, against the host's scans
+        cr%iptcl  = cb%iptcl
+        cr%iref   = cb%iref
+        cr%centre = cb%xy
+        cr%keep   = .true.
+        allocate(cr%offset(2, CELL_PATCH_NODES), cr%allowed(CELL_PATCH_NODES, n))
+        do k = 1, CELL_PATCH_NODES
+            cr%offset(:, k) = real(real([mod(k - 1, side), (k - 1) / side] - CELL_PATCH_HALF, real64) * spacing, real32)
+        end do
+        cr%allowed = .true.
+        call pd%eval_cell_rows(cr)
+        call assert_true(len(pd%message()) == 0 .and. all(cr%irot >= 1), 'cell patch: the device makes the cells'' '// &
+            &'rows: '//pd%message())
+        if( len(pd%message()) > 0 .or. any(cr%irot < 1) ) return
+        err  = 0._real64
+        nbad = 0
+        do e = 1, n
+            do k = 1, CELL_PATCH_NODES
+                call ph%gen_objfun_vals(fx%iref(e), e, cb%xy(:, e) + cr%offset(:, k), vals)
+                err = nan_max(err, row_error(cr%rows(:, k, e), vals))
+            end do
+            kb   = minloc(minval(cr%rows(:, :, e), dim=1), dim=1)
+            irot = minloc(cr%rows(:, kb, e), dim=1)
+            if( kb /= cr%node(e) .or. irot /= cr%irot(e) ) nbad(1) = nbad(1) + 1
+            if( .not. all(bits_equal(cr%loss(:, e), cr%rows(cr%irot(e), :, e))) ) nbad(2) = nbad(2) + 1
+        end do
+        write(*,'(a,es10.3,a,es10.3,a)') '    cell patch on the '//device_name(mlx_default_device())//': the nodes'' '// &
+            &'rows against the host''s scans ', err, ' (gate ', gate, ')'
+        call assert_true(err <= gate, 'cell patch: every node''s row is the host calculator''s scan at that node''s '// &
+            &'shift within the dense rows'' gate')
+        call assert_int(0, nbad(1), 'cell patch: the device''s best node and rotation are those of its rows')
+        call assert_int(0, nbad(2), 'cell patch: the nodes'' losses are their rows'' at the best node''s rotation')
+        ! the batch: the fit, the answers
+        call obj%new_alternating(pd, lims, maxits=POLAR_CONT_MAXITS)
+        call obj%minimize_in_cell_batch(cb)
+        call assert_true(len(obj%message()) == 0 .and. all(cb%irot_out >= 1), 'cell patch: the batch is refined: '// &
+            &obj%message())
+        if( len(obj%message()) > 0 .or. any(cb%irot_out < 1) ) return
+        nbad  = 0
+        ferr  = 0._real64
+        serr  = 0._real64
+        perr  = 0._real64
+        nkept = 0
+        edisk = 0
+        do e = 1, n
+            kb = cr%node(e)
+            if( .not. all(bits_equal(cb%node_xy(:, e), cb%xy(:, e) + cr%offset(:, kb))) ) nbad(1) = nbad(1) + 1
+            xy = cb%node_xy(:, e)
+            if( cb%fit(e) /= CELL_FITS%edge )then
+                ! the stencil is the rows', and a step that was taken is the plain solve's
+                do ib = -1, 1
+                    do ia = -1, 1
+                        if( .not. bits_equal(real(cb%stencil(3 * (ib + 1) + ia + 2, e), real32), cr%loss(kb + ia + ib * &
+                            &side, e)) ) nbad(2) = nbad(2) + 1
+                    end do
+                end do
+                if( cb%fit(e) >= CELL_FITS%outside )then
+                    call plain_step(reshape(cb%stencil(:, e), [3, 3]), d)
+                    ferr = nan_max(ferr, nan_maxval(abs((cb%fit_xy(:, e) - real(cb%node_xy(:, e), real64)) / spacing - d)))
+                endif
+            endif
+            if( cb%fit(e) == CELL_FITS%kept )then
+                nkept = nkept + 1
+                xy    = real(cb%fit_xy(:, e), real32)
+                rn    = norm2(real(cb%node_xy(:, e), real64))
+                rf    = norm2(cb%fit_xy(:, e))
+                if( edisk == 0 .and. rf > rn + 1.e-3_real64 ) edisk = e
+            endif
+            ! the answer: the host's scan at the returned shift takes its rotation with its score
+            call ph%gen_objfun_vals(fx%iref(e), e, xy, vals)
+            if( maxloc(vals, dim=1) /= cb%irot_out(e) ) nbad(3) = nbad(3) + 1
+            serr = nan_max(serr, row_error(spread(-log(cb%cxy(1, e)), 1, nrots), spread(vals(cb%irot_out(e)), 1, nrots)) * &
+                &real(-log(vals(cb%irot_out(e))), real64) / real(-log(minval(vals, mask=vals > 0._real32)), real64))
+            u    = stored_shift(real(xy, real64), cb%irot_out(e), nrots)
+            if( nan_maxval(abs(real(cb%cxy(2:3, e), real64) - u)) > 1.e-5_real64 .or. (cb%refined(e) .neqv. &
+                &(cb%cxy(1, e) > cb%origin_corr(e))) ) nbad(4) = nbad(4) + 1
+            if( mod(e, 2) == 1 )then
+                if( cb%irot_out(e) /= nint(fx%planted(3, e)) .or. .not. cb%refined(e) ) nbad(4) = nbad(4) + 1
+                perr = nan_max(perr, norm2(real(xy, real64) - fx%planted(1:2, e)))
+            else
+                if( cb%refined(e) ) nbad(4) = nbad(4) + 1
+            endif
+        end do
+        write(*,'(a,i0,a,i0,a,3(es10.3,a))') '    cell patch: ', nkept, ' fits kept of ', n, '; the fit against a '// &
+            &'plain solve ', ferr, ' spacings, the scores'' losses against the host''s scans ', serr, ', the planted shifts '// &
+            &'within ', perr, ' pixels'
+        call assert_int(0, nbad(1), 'cell patch: the batch''s best node is the rows''')
+        call assert_int(0, nbad(2), 'cell patch: the stencil is the nine losses of the best node''s neighbourhood')
+        call assert_true(ferr <= 1.e-9_real64, 'cell patch: the fit equals a plain least-squares solve of the same '// &
+            &'nine values')
+        call assert_int(0, nbad(3), 'cell patch: the host''s scan at the returned shift takes the returned rotation')
+        call assert_true(serr <= gate, 'cell patch: the returned score''s loss is the host''s scan''s within the '// &
+            &'rows'' gate')
+        call assert_int(0, nbad(4), 'cell patch: the shift is the stored one, an odd particle''s planted shift is '// &
+            &'found at its rotation and beats the origin, an even one''s cell off the origin does not')
+        call assert_true(nkept > 0 .and. perr <= spacing, 'cell patch: fits are kept, and the planted shifts are '// &
+            &'found within a node''s spacing')
+        ! a disk between the best node and its fitted point: the fit is refused and the node stands
+        call assert_true(edisk > 0, 'cell patch: a kept fit lies farther from the origin than its node')
+        if( edisk > 0 )then
+            e  = edisk
+            rn = norm2(real(cb%node_xy(:, e), real64))
+            rf = norm2(cb%fit_xy(:, e))
+            one%iptcl       = [cb%iptcl(e)]
+            one%iref        = [cb%iref(e)]
+            one%xy          = cb%xy(:, e:e)
+            one%origin_corr = [cb%origin_corr(e)]
+            one%step        = CELL_STEP
+            one%disk        = real(0.5_real64 * (rn + rf), real32)
+            call obj%minimize_in_cell_batch(one)
+            score = exp(-max(0._real32, cb%node_loss(e)))
+            call assert_true(len(obj%message()) == 0 .and. one%fit(1) == CELL_FITS%outside .and. &
+                &all(bits_equal(one%node_xy(:, 1), cb%node_xy(:, e))) .and. bits_equal(one%cxy(1, 1), score) .and. &
+                &abs(norm2(real(one%cxy(2:3, 1), real64)) - rn) <= 1.e-5_real64, 'cell patch: a fitted point '// &
+                &'outside the disk is refused and the node stands with its own score')
+        endif
+        ! a batch that brings no origin's best: the entry makes it on the device, the host's scan at the stored shift
+        ! within the rows' gate (in the loss), and the answers are the same
+        one%iptcl = cb%iptcl
+        one%iref  = cb%iref
+        one%xy    = cb%xy
+        one%step  = CELL_STEP
+        one%disk  = 0._real32
+        deallocate(one%origin_corr)
+        call obj%minimize_in_cell_batch(one)
+        err = 0._real64
+        do e = 1, n
+            err = nan_max(err, abs(log(real(one%origin_corr(e), real64)) - log(real(cb%origin_corr(e), real64))) / &
+                &max(1._real64, abs(log(real(cb%origin_corr(e), real64)))))
+        end do
+        call assert_true(len(obj%message()) == 0 .and. err <= gate .and. all(one%irot_out == cb%irot_out) .and. &
+            &all(bits_equal(one%cxy, cb%cxy)), 'cell patch: a batch without the origin''s best makes it on the '// &
+            &'device, the host''s scan at the stored shift within the rows'' gate, and answers the same: '//obj%message())
+        ! the host route has no patch
+        call objh%new_alternating(ph, lims, maxits=POLAR_CONT_MAXITS)
+        call objh%minimize_in_cell_batch(cb)
+        call assert_true(index(objh%message(), 'device route only') > 0 .and. all(cb%irot_out == 0), 'cell patch: '// &
+            &'the host route refuses the patch, naming the device route: '//objh%message())
+        call obj%kill()
+        call objh%kill()
+        call contd%kill()
+        call conth%kill()
+        call pd%kill()
+        call ph%kill()
+        call cd%kill()
+        call ch%kill()
+        call prob%kill()
+    end subroutine test_device_cell_patch
+
+    ! the dense rows' measure of a device row of losses against the host's scan vals of the same shift (scores, the
+    ! exponential of the loss negated and floored at zero): the largest difference of the losses over the scan's
+    ! largest loss, on the rotations the scan holds valid
+    pure function row_error( loss, vals ) result(err)
+        real(real32), intent(in) :: loss(:), vals(:)
+        real(real64) :: err, d, dmax
+        integer      :: r
+        err  = 0._real64
+        dmax = 0._real64
+        do r = 1, size(vals)
+            if( .not. vals(r) > 0._real32 ) cycle
+            d    = -log(real(vals(r), real64))
+            dmax = max(dmax, d)
+            err  = nan_max(err, abs(real(loss(r), real64) - d))
+        end do
+        if( dmax > 0._real64 ) err = err / dmax
+    end function row_error
+
+    ! the step to the stationary point of the least-squares quadratic c1 + c2 a + c3 b + c4 a**2 + c5 a b + c6 b**2
+    ! over the nine values v at a, b in -1..1: the normal equations solved by elimination with pivoting
+    subroutine plain_step( v, d )
+        real(real64), intent(in)  :: v(-1:1, -1:1)
+        real(real64), intent(out) :: d(2)
+        real(real64) :: m(6, 7), row(6), piv(7), det
+        integer      :: ia, ib, i, j, p
+        m = 0._real64
+        do ib = -1, 1
+            do ia = -1, 1
+                row = real([1, ia, ib, ia * ia, ia * ib, ib * ib], real64)
+                do i = 1, 6
+                    m(i, 1:6) = m(i, 1:6) + row(i) * row
+                    m(i, 7)   = m(i, 7) + row(i) * v(ia, ib)
+                end do
+            end do
+        end do
+        do i = 1, 6
+            p         = i - 1 + maxloc(abs(m(i:6, i)), dim=1)
+            piv       = m(p, :)
+            m(p, :)   = m(i, :)
+            m(i, :)   = piv / piv(i)
+            do j = 1, 6
+                if( j /= i ) m(j, :) = m(j, :) - m(j, i) * m(i, :)
+            end do
+        end do
+        det  = 4._real64 * m(4, 7) * m(6, 7) - m(5, 7)**2
+        d(1) = -(2._real64 * m(6, 7) * m(2, 7) - m(5, 7) * m(3, 7)) / det
+        d(2) = -(2._real64 * m(4, 7) * m(3, 7) - m(5, 7) * m(2, 7)) / det
+    end subroutine plain_step
 
     ! every solve of a batch of 64 (each particle of the solve's small fixture of seed 1 from NSTART starts) alone on one
     ! thread, in the batch on a team of one, twice on a team of four: the same bits; the digest of the results printed

@@ -9,7 +9,8 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                  only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
                                  mlx_synchronize, mlx_clear_cache
 use mlxf_test_defs,        only: POLAR_MAP_CAP_L2, POLAR_MAP_CAP_LOG, POLAR_MAP_CAP_VAR, POLAR_MAP_LOG_CUT, &
-                                 SHIFTMAP_FULL, SHIFTMAP_SCREEN, NSHIFTMAPS, parameters, polar_map_results
+                                 POLAR_MAP_SHIFT_TOL, POLARFT_MAP_FORMS, SHIFTMAP_FULL, SHIFTMAP_SCREEN, NSHIFTMAPS, &
+                                 parameters, polar_map_results
 use mlxf_toy_polarft_calc, only: polarft_calc
 use mlxf_oracle_polar,     only: polar_full_ring
 use mlxf_test_utils,       only: assert_true, assert_int, device_name, bits_equal, test_devices
@@ -27,6 +28,10 @@ integer, parameter :: POSES(4, NPTCL) = reshape([2, 4, 3, 1, 5, 10, 4, 5, 7, 17,
 
 ! the candidate lists: in order, permuted, with a duplicate
 integer,      parameter :: CANDS(3, 3)  = reshape([7, 2, 5, 5, 7, 2, 2, 2, 7], [3, 3])
+! the rows form's candidates: the particles' own references among them (the fourth holds the particle at the origin)
+integer,      parameter :: ROW_CANDS(4) = [7, 2, 5, 1]
+! the cells of a pair's rows sampled against the direct residual
+integer,      parameter :: ROW_SAMPLES  = 48
 ! tempered and physical inverse temperatures, the screen's prior weight
 real(real32), parameter :: TEMP_T       = 9._real32
 real(real32), parameter :: TEMP_PHYS    = 30._real32
@@ -41,11 +46,14 @@ integer,      parameter :: IMAP         = SHIFTMAP_FULL
 integer,      parameter :: ROUTE_HOST = -1
 integer,      parameter :: HOST_TEAM  = 4
 
-! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid, and the route of its
-! calculator (a device, or ROUTE_HOST)
+! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid, the route of its
+! calculator (a device, or ROUTE_HOST), the form of its maps and, under the rows form, the bytes of a tile's rows
+! (0: the default)
 type :: map_fixture
     integer                      :: nrot = 0, pftsz = 0, nk = 0, box = 0, nalpha = 0, kfrom = 1, route = 0
     integer                      :: team = HOST_TEAM
+    integer                      :: form = POLARFT_MAP_FORMS%fb
+    integer(int64)               :: tile_bytes = 0_int64
     logical                      :: perturbed = .false.
     real(real64),    allocatable :: rho(:)
     real(real64),    allocatable :: w(:,:)
@@ -103,6 +111,10 @@ contains
             call test_mode_ties(devs(i))
             call test_seeded_widths(devs(i))
             call test_host_against_device(devs(i))
+            call test_rows_form(devs(i), 0)
+            call test_rows_ties(devs(i))
+            call test_rows_tiles(devs(i))
+            call test_rows_refusals(devs(i))
         end do
         call mlx_set_default_device(original)
         ! the maps' host route: SIMPLE's form on the team, held to the same oracle and checks
@@ -280,6 +292,14 @@ contains
             end do
         end do
         call pftc%kill
+        ! the rows of shifted particles on the production grids: the window, the disk, and the disk of the bench's box
+        do d = 1, size(devs)
+            call mlx_set_default_device(devs(d))
+            write(*,'(a)') '  on the '//device_name(devs(d))
+            do grid = 1, 3
+                call test_rows_form(devs(d), grid)
+            end do
+        end do
         call mlx_set_default_device(original)
     end subroutine run_all_polar_shiftmap_accuracy_tests
 
@@ -359,7 +379,9 @@ contains
     end function grid_shift
 
     ! the note's fixture (24 ring positions, shells 1..4, box 32, radii 0 to 1.5, 16 directions) or the folding
-    ! case's (8 ring positions, shells 1..3, box 16, radii 0, 4, 8, 7 directions); particles posed by POSES
+    ! case's (8 ring positions, shells 1..3, box 16, radii 0, 4, 8, 7 directions); particles posed by POSES; with
+    ! production the benchmark's rings (364 positions, shells 2 to 31) on the window's grid (1), the disk's (2), both
+    ! at box 180, or the disk's at box 160 (3)
     function make_map_fixture( folding, perturbed, production, broadband ) result(fx)
         logical, intent(in)           :: folding, perturbed
         integer, optional, intent(in) :: production
@@ -394,9 +416,14 @@ contains
             if( production == 1 )then
                 nalpha = 14
                 rho = [(real(m, real64) * 4.3548_real64 / 3._real64, m = 0, 3)]
-            else
+            else if( production == 2 )then
                 nalpha = 35
                 rho = [(real(m, real64) * 14.5161_real64 / 10._real64, m = 0, 10)]
+            else
+                ! the disk the grid's rule gives at box 160: steps of 160 / 31 / 4 out to 14.5161, 40 directions
+                box    = 160
+                nalpha = 40
+                rho = [(real(m, real64) * 160._real64 / 124._real64, m = 0, 11)]
             endif
         endif
         fx%nrot      = nrot
@@ -466,9 +493,21 @@ contains
     function oracle_cell( fx, i, j, pose ) result(loss)
         type(map_fixture), intent(in) :: fx
         integer,           intent(in) :: i, j, pose(3)
+        real(real64) :: loss
+        loss = oracle_at(fx, [i, j, pose(2)], grid_shift(fx, pose(3), pose(1)))
+    end function oracle_cell
+
+    ! the normalised residual of particle ijr(1) against reference ijr(2) of its half at rotation ijr(3) and the
+    ! shift s in the reference's axes, in real64
+    function oracle_at( fx, ijr, s ) result(loss)
+        type(map_fixture), intent(in) :: fx
+        integer,           intent(in) :: ijr(3)
+        real(real64),      intent(in) :: s(2)
         real(real64)                 :: loss, num, den
         complex(real64), allocatable :: xf(:), cf(:), rf(:), shifted(:)
-        integer                      :: k, h
+        integer                      :: k, h, i, j
+        i = ijr(1)
+        j = ijr(2)
         h = 2 - mod(i, 2)
         num = 0._real64
         den = 0._real64
@@ -476,12 +515,12 @@ contains
             xf = full_of(fx%x(:, k, i))
             cf = cmplx(real([fx%ctf(:, k, i), fx%ctf(:, k, i)], real64), 0._real64, real64)
             rf = full_of(fx%rref(:, k, j, h))
-            shifted = posed(rf, k + fx%kfrom - 1, fx%box, pose(2)-1, grid_shift(fx, pose(3), pose(1)))
+            shifted = posed(rf, k + fx%kfrom - 1, fx%box, ijr(3) - 1, s)
             num = num + fx%w(k, h) * sum(abs(xf-cf*shifted)**2)
             den = den + fx%w(k, h) * sum(abs(xf)**2)
         end do
         loss = num / den
-    end function oracle_cell
+    end function oracle_at
 
     ! the cells' areas on the host: rings between the midpoints of neighbouring radii, the inner edge half a step
     ! below the first radius but not below 0, the outer half a step beyond the last, over the directions
@@ -508,12 +547,14 @@ contains
 
     ! the host's mode (the first largest log mass in Fortran order), its margin over the second largest, the
     ! width at the physical temperature (the moments of the cells' shifts, each rotation's turned by +theta into
-    ! the particle's axes) and the log evidence (over every cell's prior mass), from a map lmap
-    function summarize( fx, lmap, temps, prior_w ) result(sm)
+    ! the particle's axes) and the log evidence (over every cell's prior mass), from a map lmap; with rows the
+    ! cells' shifts are in the particle's axes already (the rows of shifted particles) and are not turned
+    function summarize( fx, lmap, temps, prior_w, rows ) result(sm)
         type(map_fixture), intent(in) :: fx
         real(real64),      intent(in) :: lmap(:,:,:)
         real(real32),      intent(in) :: temps(2)
         real(real64),      intent(in) :: prior_w
+        logical, optional, intent(in) :: rows
         type(map_summary) :: sm
         real(real64)      :: area(size(fx%rho)), l, lmax, l2, s, lph, mph, w, w0, w1(2), w2, mean(2), xy(2), th, var
         real(real64)      :: lse, pmax
@@ -558,6 +599,9 @@ contains
                     w2 = w2 + w * fx%rho(irho)**2
                 end do
                 th   = 2._real64 * acos(-1._real64) * real(ir - 1, real64) / real(fx%nrot, real64)
+                if( present(rows) )then
+                    if( rows ) th = 0._real64
+                endif
                 mean = mean + [cos(th) * w1(1) - sin(th) * w1(2), sin(th) * w1(1) + cos(th) * w1(2)]
             end do
         end do
@@ -647,6 +691,14 @@ contains
         integer :: nbad
         call feed_calc(pftc, fx, nbad)
         call assert_int(0, nbad, 'the references and particles are set and memoized: '//pftc%message())
+        if( fx%form /= POLARFT_MAP_FORMS%fb )then
+            if( fx%tile_bytes > 0_int64 )then
+                call pftc%set_shiftmap_form(fx%form, tile_bytes=fx%tile_bytes)
+            else
+                call pftc%set_shiftmap_form(fx%form)
+            endif
+            call assert_int(0, refused(pftc), 'the maps'' form is set: '//pftc%message())
+        endif
         call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
         call assert_int(0, refused(pftc), 'the maps are prepared: '//pftc%message())
     end subroutine prepare_half
@@ -684,6 +736,7 @@ contains
         type(polar_map_results), intent(out)   :: res
         integer,                 intent(out)   :: st
         real(real64), allocatable :: temp(:), tph(:)
+        real(real64), allocatable :: xy(:,:)
         real(real32), allocatable :: loss(:), sdev(:), logz(:), maps(:,:,:,:)
         integer,      allocatable :: iref(:), iptcl(:), irot(:), irho(:), ialpha(:)
         integer                   :: ncand, nb, np, p, shp(4)
@@ -714,6 +767,8 @@ contains
         res%irot   = reshape(irot, [ncand, nb])
         res%irho   = reshape(irho, [ncand, nb])
         res%ialpha = reshape(ialpha, [ncand, nb])
+        call pftc%shiftmap_shifts(xy)
+        if( allocated(xy) ) res%shifts = reshape(xy, [2, ncand, nb])
         call pftc%shiftmap_evidence(logz)
         if( allocated(logz) ) res%logz = reshape(logz, [ncand, nb])
         call pftc%shiftmap_maps(maps)
@@ -1495,6 +1550,305 @@ contains
             &': a tie goes to the first cell in SIMPLE''s order')
         call pftc%kill
     end subroutine test_mode_ties
+
+    ! ---- the rows of shifted particles -----------------------------------------------------------------
+
+    ! the shift u turned back by rotation irot's angle: the reference's axes of a row's shift at that rotation
+    pure function turned_back( u, irot, nrot ) result(s)
+        real(real64), intent(in) :: u(2)
+        integer,      intent(in) :: irot, nrot
+        real(real64) :: s(2), th
+        th = 2._real64 * acos(-1._real64) * real(irot - 1, real64) / real(nrot, real64)
+        s  = [cos(th) * u(1) + sin(th) * u(2), cos(th) * u(2) - sin(th) * u(1)]
+    end function turned_back
+
+    ! the fixture of the rows' tests: the perturbed note's fixture (grid 0) or a production grid, on device dev
+    ! under the rows form
+    function rows_fixture( dev, grid ) result(fx)
+        integer, intent(in) :: dev, grid
+        type(map_fixture) :: fx
+        if( grid == 0 )then
+            fx = make_map_fixture(.false., .true.)
+        else
+            fx = make_map_fixture(.false., .true., production=grid, broadband=.true.)
+        endif
+        fx%route = dev
+        fx%form  = POLARFT_MAP_FORMS%rows
+    end function rows_fixture
+
+    ! the rows of shifted particles on device dev against SIMPLE's maps of the host route and the direct residual,
+    ! both halves. At a rotation that is a whole number of direction steps the rows' points are the host map's
+    ! cells, the directions moved by that number: there every loss is the host's within the normalised L2 cap, and
+    ! the rotations that coincide are counted. At every rotation, sampled rows are the direct residual at the row's
+    ! shift turned back by the rotation's angle; the mode's loss is the residual at its reported shift and rotation,
+    ! and that shift is its row's turned back. The mode and the width are those of a plain loop over the form's own
+    ! rows: the first largest log mass by radius, rotation, direction, and the moments of the rows' shifts, the
+    ! origin's row once for each direction
+    subroutine test_rows_form( dev, grid )
+        integer, intent(in) :: dev, grid
+        type(map_fixture)             :: fx, fh
+        type(polarft_calc)            :: pdev, phost
+        type(map_request)             :: mb
+        type(polar_map_results)       :: rd, rh
+        type(map_summary)             :: sm
+        real(real64)                  :: worst(6), err2, nrm2, expected, s(2), rmax2, bound, wdiff(3)
+        integer,          allocatable :: pids(:)
+        integer                       :: h, b, c, r, k, ia, iar, irho, sample, ncoin, st(2), njudged, nmodes, nsame, npairs
+        character(len=:), allocatable :: tag
+        tag = route_name(dev)//', grid '//achar(iachar('0') + grid)
+        write(*,'(a)') 'test_rows_form ('//tag//')'
+        fx       = rows_fixture(dev, grid)
+        fh       = fx
+        fh%route = ROUTE_HOST
+        fh%form  = POLARFT_MAP_FORMS%fb
+        ncoin    = count([(mod((r - 1) * fx%nalpha, fx%nrot) == 0, r = 1, fx%nrot)])
+        rmax2    = max(1._real64, maxval(fx%rho)**2)
+        worst    = 0._real64
+        wdiff    = 0._real64
+        njudged  = 0
+        nmodes   = 0
+        nsame    = 0
+        npairs   = 0
+        do h = 1, 2
+            pids = half_pids(h)
+            ! the production grids take one particle of the half: the direct residual is a sum over the full ring
+            if( grid > 0 ) pids = pids(1:1)
+            call prepare_half(fx, pdev)
+            call prepare_half(fh, phost)
+            mb = map_block(pids, same_cands(ROW_CANDS, size(pids)), [TEMP_T, TEMP_PHYS])
+            mb%prior_w = PRIOR_SCREEN
+            call score_maps(phost, mb, rh, st(2))
+            mb%evidence = .false.
+            call score_maps(pdev, mb, rd, st(1))
+            call assert_int(0, sum(st), tag//': the rows and the host maps are scored: '//pdev%message()// &
+                &phost%message())
+            if( sum(st) /= 0 ) return
+            do b = 1, size(pids)
+                do c = 1, size(ROW_CANDS)
+                    npairs = npairs + 1
+                    ! the coinciding rotations: the row of direction ia + k is the host's cell of direction ia
+                    err2 = 0._real64
+                    nrm2 = 0._real64
+                    do r = 1, fx%nrot
+                        if( mod((r - 1) * fx%nalpha, fx%nrot) /= 0 ) cycle
+                        k = (r - 1) * fx%nalpha / fx%nrot
+                        do irho = 1, size(fx%rho)
+                            do ia = 1, fx%nalpha
+                                iar  = modulo(ia - 1 + k, fx%nalpha) + 1
+                                err2 = err2 + (real(rd%maps(iar, r, irho, c, b), real64) - &
+                                    &real(rh%maps(ia, r, irho, c, b), real64))**2
+                                nrm2 = nrm2 + real(rh%maps(ia, r, irho, c, b), real64)**2
+                            end do
+                        end do
+                    end do
+                    worst(1) = nan_max(worst(1), sqrt(err2 / nrm2))
+                    ! sampled rows at any rotation against the direct residual at the turned shift
+                    err2 = 0._real64
+                    nrm2 = 0._real64
+                    do sample = 0, ROW_SAMPLES - 1
+                        ia   = modulo(13 * sample + 3 * c, fx%nalpha) + 1
+                        r    = modulo(31 * sample + 5 * b, fx%nrot) + 1
+                        irho = modulo(7 * sample, size(fx%rho)) + 1
+                        expected = oracle_at(fx, [pids(b), ROW_CANDS(c), r], turned_back(grid_shift(fx, irho, ia), r, &
+                            &fx%nrot))
+                        err2 = err2 + (real(rd%maps(ia, r, irho, c, b), real64) - expected)**2
+                        nrm2 = nrm2 + expected**2
+                    end do
+                    worst(2) = nan_max(worst(2), sqrt(err2 / nrm2))
+                    ! the mode: its loss at its reported shift and rotation, and the shift its row's turned back
+                    expected = oracle_at(fx, [pids(b), ROW_CANDS(c), rd%irot(c, b)], rd%shifts(:, c, b))
+                    worst(3) = nan_max(worst(3), abs(real(rd%loss(c, b), real64) - expected) / max(1._real64, &
+                        &abs(expected)))
+                    s        = turned_back(grid_shift(fx, rd%irho(c, b), rd%ialpha(c, b)), rd%irot(c, b), fx%nrot)
+                    worst(4) = nan_max(worst(4), nan_maxval(abs(rd%shifts(:, c, b) - s)))
+                    ! the reductions against a plain loop over the pair's own rows
+                    sm       = summarize(fx, real(rd%maps(:, :, :, c, b), real64), [TEMP_T, TEMP_PHYS], PRIOR_SCREEN, &
+                        &rows=.true.)
+                    worst(5) = nan_max(worst(5), abs(real(rd%sdev(c, b), real64)**2 - sm%sdev**2) / rmax2)
+                    ! reported, not judged: the rows' width beside the host map's of the same pair (two lattices)
+                    wdiff(1) = nan_max(wdiff(1), abs(real(rd%sdev(c, b), real64) - real(rh%sdev(c, b), real64)))
+                    wdiff(2) = wdiff(2) + abs(real(rd%sdev(c, b), real64) - real(rh%sdev(c, b), real64))
+                    wdiff(3) = wdiff(3) + real(rh%sdev(c, b), real64)
+                    if( rd%ialpha(c, b) == sm%ialpha .and. rd%irot(c, b) == sm%irot .and. rd%irho(c, b) == sm%irho )then
+                        nsame    = nsame + 1
+                        worst(6) = nan_max(worst(6), abs(real(rd%loss(c, b), real64) - sm%loss) / max(1._real64, &
+                            &abs(sm%loss)))
+                    endif
+                    bound = real(TEMP_T, real64) * POLAR_MAP_CAP_L2 * nan_maxval(abs(real(rd%maps(:, :, :, c, b), real64)))
+                    if( sm%margin > 2._real64 * bound )then
+                        njudged = njudged + 1
+                        if( rd%ialpha(c, b) == sm%ialpha .and. rd%irot(c, b) == sm%irot .and. rd%irho(c, b) == sm%irho ) &
+                            &nmodes = nmodes + 1
+                    endif
+                end do
+            end do
+            call pdev%kill
+            call phost%kill
+        end do
+        write(*,'(a,i0,a,i0,a,i0,a,6es10.3)') '    rows '//tag//': ', ncoin, ' coinciding rotations of ', fx%nrot, ', ', &
+            &fx%nalpha, ' directions; cells against the host (L2), rows against the residual (L2), mode''s loss, '// &
+            &'its shift, width''s variance and loss against the plain loop ', worst
+        write(*,'(a,4(i0,a))') '    rows '//tag//': modes of the plain loop ', nsame, ' of ', npairs, ' pairs; judged ', &
+            &nmodes, ' of ', njudged, ''
+        write(*,'(a,3es10.3)') '    rows '//tag//': widths beside the host maps'' (px): the largest and the mean '// &
+            &'difference, the host''s mean width ', wdiff(1), wdiff(2) / real(npairs, real64), wdiff(3) / &
+            &real(npairs, real64)
+        call assert_true(ncoin >= 1 .and. worst(1) <= POLAR_MAP_CAP_L2, tag//': at the coinciding rotations the rows'' '// &
+            &'losses are the host maps'' cells within the normalised L2 cap')
+        call assert_true(worst(2) <= POLAR_MAP_CAP_L2, tag//': a row is the direct residual at its shift turned back '// &
+            &'by the rotation''s angle')
+        call assert_true(worst(3) <= POLAR_MAP_CAP_L2 .and. worst(4) <= POLAR_MAP_SHIFT_TOL, tag//': the mode''s loss '// &
+            &'is the residual at its reported shift, its row''s turned back')
+        call assert_true(worst(5) <= POLAR_MAP_CAP_VAR, tag//': the width is the plain loop''s over the rows, the '// &
+            &'origin once for each direction')
+        call assert_true(njudged > 0 .and. nmodes == njudged .and. worst(6) <= POLAR_MAP_CAP_L2, tag//': the mode is '// &
+            &'the plain loop''s wherever its margin exceeds twice the bound, with its loss')
+    end subroutine test_rows_form
+
+    ! an exact tie under the rows form: constant rings, the particle its reference times the CTF, unshifted, at a
+    ! high temperature: the origin's row has the same loss at every rotation bit for bit, and the mode is the lowest
+    ! radius, then the lowest rotation, then the lowest direction
+    subroutine test_rows_ties( dev )
+        integer, intent(in) :: dev
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
+        integer                 :: st, k, j, h, i
+        write(*,'(a)') 'test_rows_ties'
+        fx = rows_fixture(dev, 0)
+        do h = 1, 2
+            do j = 1, NREF
+                do k = 1, fx%nk
+                    fx%rref(:, k, j, h) = cmplx(1._real32 + 0.1_real32 * real(k + j, real32), 0._real32, real32)
+                end do
+            end do
+        end do
+        do i = 1, NPTCL
+            do k = 1, fx%nk
+                fx%x(:, k, i) = fx%ctf(:, k, i) * fx%rref(:, k, 1, 2 - mod(i, 2))
+            end do
+        end do
+        call prepare_half(fx, pftc)
+        mb = map_block([1], reshape([1], [1, 1]), [1.e4_real32, TEMP_PHYS])
+        mb%evidence = .false.
+        call score_maps(pftc, mb, res, st)
+        call assert_int(0, st, 'the rows'' tie fixture is scored: '//pftc%message())
+        if( st /= 0 ) return
+        write(*,'(a,3(i0,a))') '    rows'' tie fixture: mode (', res%irot(1, 1), ', ', res%irho(1, 1), ', ', &
+            &res%ialpha(1, 1), ')'
+        call assert_true(all(bits_equal(res%maps(:, :, 1, 1, 1), res%maps(1, 1, 1, 1, 1))), route_name(dev)//': the '// &
+            &'origin''s row ties at every rotation bit for bit')
+        call assert_true(res%irot(1, 1) == 1 .and. res%irho(1, 1) == 1 .and. res%ialpha(1, 1) == 1, route_name(dev)// &
+            &': a tie of the rows goes to the lowest radius, rotation and direction')
+        call pftc%kill
+    end subroutine test_rows_ties
+
+    ! the byte budget: a budget of three pairs' rows (three band tiles of references, a particle a tile) and one of
+    ! fourteen (every reference, two particles a tile, the last tile partial) give the default budget's modes, with
+    ! their losses and widths within the caps; and so does a list of every reference, whose widths are made for the
+    ! whole tile and not for gathered candidates, and a list of two, short enough to be scored against its gathered
+    ! references alone
+    subroutine test_rows_tiles( dev )
+        integer, intent(in) :: dev
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res(5)
+        real(real64)            :: worst(2), rmax2
+        integer(int64)          :: pair_bytes, budgets(5)
+        integer,    allocatable :: pids(:)
+        integer                 :: st, it, nbad, nc
+        write(*,'(a)') 'test_rows_tiles'
+        fx         = rows_fixture(dev, 0)
+        pids       = half_pids(1)
+        pair_bytes = 4_int64 * int(fx%nrot, int64) * int((size(fx%rho) - 1) * fx%nalpha + 1, int64)
+        rmax2      = max(1._real64, maxval(fx%rho)**2)
+        worst      = 0._real64
+        nbad       = 0
+        do it = 1, 5
+            budgets       = [0_int64, 3_int64 * pair_bytes, 14_int64 * pair_bytes, 0_int64, 0_int64]
+            fx%tile_bytes = budgets(it)
+            call prepare_half(fx, pftc)
+            mb = map_block(pids, same_cands(ROW_CANDS, size(pids)), [TEMP_T, TEMP_PHYS])
+            if( it == 4 ) mb = map_block(pids, same_cands([ROW_CANDS, 3, 4, 6], size(pids)), [TEMP_T, TEMP_PHYS])
+            if( it == 5 ) mb = map_block(pids, same_cands(ROW_CANDS(1:2), size(pids)), [TEMP_T, TEMP_PHYS])
+            mb%prior_w  = PRIOR_SCREEN
+            mb%evidence = .false.
+            call score_maps(pftc, mb, res(it), st)
+            call assert_int(0, st, 'the rows are scored under a byte budget: '//pftc%message())
+            call pftc%kill
+            if( st /= 0 ) return
+            if( it == 1 ) cycle
+            ! the candidates this list shares with the first
+            nc = min(4, size(res(it)%irot, 1))
+            if( any(res(it)%irot(1:nc, :) /= res(1)%irot(1:nc, :)) .or. any(res(it)%irho(1:nc, :) /= &
+                &res(1)%irho(1:nc, :)) .or. any(res(it)%ialpha(1:nc, :) /= res(1)%ialpha(1:nc, :)) ) nbad = nbad + 1
+            worst(1) = nan_max(worst(1), nan_maxval(abs(real(res(it)%loss(1:nc, :), real64) - &
+                &real(res(1)%loss(1:nc, :), real64))))
+            worst(2) = nan_max(worst(2), nan_maxval(abs(real(res(it)%sdev(1:nc, :), real64)**2 - &
+                &real(res(1)%sdev(1:nc, :), real64)**2)) / rmax2)
+        end do
+        write(*,'(a,2es10.3)') '    rows'' tiles against one tile: loss, width''s variance ', worst
+        call assert_int(0, nbad, route_name(dev)//': the tiles of a byte budget give one tile''s modes')
+        call assert_true(worst(1) <= POLAR_MAP_CAP_L2 .and. worst(2) <= POLAR_MAP_CAP_VAR, route_name(dev)//': the '// &
+            &'tiles of a byte budget give one tile''s losses and widths within the caps')
+    end subroutine test_rows_tiles
+
+    ! what the rows form refuses: the host backend, an unknown form, a budget below one pair's rows, the evidence, and
+    ! a reference listed twice for a particle at two temperatures; a calculator made again has SIMPLE's maps
+    subroutine test_rows_refusals( dev )
+        integer, intent(in) :: dev
+        type(map_fixture)       :: fx, fh
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
+        real(real32)            :: loss(2)
+        integer                 :: irot(2), irho(2), ialpha(2), nbad, st, live0
+        write(*,'(a)') 'test_rows_refusals'
+        fx       = rows_fixture(dev, 0)
+        fh       = fx
+        fh%route = ROUTE_HOST
+        fh%form  = POLARFT_MAP_FORMS%fb
+        call feed_calc(pftc, fh, nbad)
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+        call assert_true(refused_for(pftc, 'MLX backend'), 'the host backend refuses the rows of shifted particles')
+        call pftc%kill
+        call feed_calc(pftc, fx, nbad)
+        call pftc%set_shiftmap_form(99)
+        call assert_true(refused_for(pftc, 'no such form'), 'an unknown form of the maps is refused')
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows, tile_bytes=8_int64)
+        call assert_int(0, refused(pftc), 'a budget is taken with the form')
+        call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
+        call assert_true(refused_for(pftc, 'byte budget'), 'a budget below one pair''s rows is refused')
+        call pftc%kill
+        call prepare_half(fx, pftc)
+        ! a map of rows made again on the same grid, band and budget is kept: no device object is made or released
+        call mlx_synchronize()
+        live0 = mlx_live_count()
+        call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
+        call assert_int(0, refused(pftc), 'a current map of rows is made again without a refusal: '//pftc%message())
+        call assert_int(live0, mlx_live_count(), 'a current map of rows is kept when it is made again')
+        mb = map_block([1], reshape([2, 7], [2, 1]), [TEMP_T, TEMP_PHYS])
+        call score_maps(pftc, mb, res, st)
+        call assert_true(st /= 0 .and. refused_for(pftc, 'evidence'), 'the rows give no evidence')
+        call pftc%set_shiftmap_options(16, .false., .false., .false.)
+        call pftc%gen_shiftmap(IMAP, [2, 2], [1, 1])
+        call pftc%shiftmap_mode(IMAP, [9._real64, 10._real64], 0._real64, irot, irho, ialpha, loss)
+        call assert_true(refused_for(pftc, 'twice'), 'a reference listed twice at two temperatures is refused')
+        call pftc%shiftmap_mode(IMAP, [9._real64, 9._real64], 0._real64, irot, irho, ialpha, loss)
+        call assert_true(refused(pftc) == 0 .and. irot(1) == irot(2) .and. irho(1) == irho(2) .and. &
+            &ialpha(1) == ialpha(2) .and. bits_equal(loss(1), loss(2)), 'a reference listed twice at one '// &
+            &'temperature gives one entry twice: '//pftc%message())
+        ! a calculator made again starts with SIMPLE's maps: the evidence is given
+        call pftc%kill
+        fx%form = POLARFT_MAP_FORMS%fb
+        call prepare_half(fx, pftc)
+        call score_maps(pftc, mb, res, st)
+        call assert_true(st == 0 .and. allocated(res%logz), 'a calculator made again has SIMPLE''s maps: '// &
+            &pftc%message())
+        call pftc%kill
+    end subroutine test_rows_refusals
 
     ! a variate in [-1, 1) keyed by its indices and the seed, the same on every machine
     pure real(real64) function keyed( seed, m, k, i, part )

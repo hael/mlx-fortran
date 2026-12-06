@@ -8,7 +8,8 @@ module mlxf_toy_eul_prob_tab
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                  only: omp_get_thread_num
 use mlxf_test_defs,              only: SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, NSHIFTMAPS, PFTC_BLOCK_NB, POLAR_CONT_MAXITS, &
-                                       parameters, polar_map_results, prob_dense_entry, prob_refined_entry, prob_screen
+                                       POLARFT_MAP_FORMS, POLAR_ROWS_SCREEN_NB, parameters, polar_map_results, &
+                                       prob_dense_entry, prob_refined_entry, prob_screen, polar_cell_batch
 use mlxf_toy_polarft_calc,       only: polarft_calc, keyed_variate
 use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
 use mlxf_toy_eul_prob_tab_utils, only: screen_pool_size, shift_needs_disk, disk_radius_px, insert_pose_loss, &
@@ -25,8 +26,11 @@ private
 ! additions: the keys of the draws, the candidates of the maps and their width cutoffs, the fixture's map, the
 ! fill's options and stages, the order of the batch (porder: the even half's particles, then the odd half's), the
 ! maps' results, the map path (on or off, each particle's prior width shsig, the host calculator of its searches,
-! each column's screen, the searches' scans and seconds, the screens and searches counted), the fill's seconds, the
-! last refusal. The components are open to the extensions; the fill's callers use the bindings.
+! each column's screen, the searches' scans and seconds, the screens and searches counted; rows_window and
+! rows_disk, whether the particles on that grid are screened by the device's rows of shifted particles, a block of
+! them a call, on the fill's calculator; cells_window and cells_disk, whether the cells of the particles on that grid
+! are refined by the patch of shifted references on the fill's calculator, a block's searches a call, by srch_cells,
+! the window's and the disk's search), the fill's seconds, the last refusal. The components are open to the extensions; the fill's callers use the bindings.
 type :: eul_prob_tab
     type(polarft_calc),       pointer :: pftc => null()
     type(parameters)        :: params
@@ -64,7 +68,11 @@ type :: eul_prob_tab
     type(polarft_calc),       pointer :: pftc_maps  => null()
     logical                 :: l_map_deferred = .false.
     logical                 :: l_map_open     = .false.
-    type(pftc_shsrch_grad),   allocatable :: srch_win(:), srch_disk(:)
+    logical                 :: rows_window    = .false.
+    logical                 :: rows_disk      = .false.
+    logical                 :: cells_window   = .false.
+    logical                 :: cells_disk     = .false.
+    type(pftc_shsrch_grad),   allocatable :: srch_win(:), srch_disk(:), srch_cells(:)
     real(real32)            :: step_map(NSHIFTMAPS) = 0._real32
     real(real32)            :: radius_disk  = 0._real32
     real(real64)            :: path_prior_w = 0._real64
@@ -89,6 +97,8 @@ type :: eul_prob_tab
     procedure :: set_fill_stages
     procedure :: set_iteration_model
     procedure :: set_map_path
+    procedure :: set_screen_rows
+    procedure :: set_search_rows
     procedure :: get_row
     procedure :: batch_screen
     procedure :: screen_batch
@@ -158,6 +168,10 @@ contains
         self%pftc_srch          => null()
         self%pftc_maps          => null()
         self%l_map_deferred     = .false.
+        self%rows_window        = .false.
+        self%rows_disk          = .false.
+        self%cells_window       = .false.
+        self%cells_disk         = .false.
         self%projs_ns_model     = 0
         self%sigma2_prior_model = 0._real32
         self%l_model_set        = .false.
@@ -356,6 +370,50 @@ contains
         self%l_map     =  .true.
     end subroutine set_map_path
 
+    ! the screens of the map path's fills from here on (after set_map_path): the particles on the window, and those
+    ! on the disk, screened by the rows of shifted particles on the fill's calculator (the MLX backend), a block of
+    ! particles a call, each with its pool; the particles of the other grid keep SIMPLE's maps, on the searches' host
+    ! calculator. Neither: SIMPLE's maps where set_map_path put them
+    subroutine set_screen_rows( self, window, disk )
+        class(eul_prob_tab), intent(inout) :: self
+        logical,             intent(in)    :: window, disk
+        if( .not. self%l_map )then
+            self%msg = 'eul_prob_tab%set_screen_rows: refused: no map path (set_map_path)'
+            return
+        endif
+        if( (window .or. disk) .and. .not. self%params%l_mlx )then
+            self%msg = 'eul_prob_tab%set_screen_rows: refused: the rows of shifted particles are a form of the MLX '// &
+                &'backend''s fill'
+            return
+        endif
+        self%msg         = ''
+        self%rows_window = window
+        self%rows_disk   = disk
+        ! beside the rows, SIMPLE's maps are the host's
+        if( window .or. disk ) self%pftc_maps => self%pftc_srch
+    end subroutine set_screen_rows
+
+    ! the searches of the map path's fills from here on (after set_map_path): the cells of the particles on the
+    ! window, and of those on the disk, refined by the patch of shifted references on the fill's calculator (the MLX
+    ! backend with its continuous evaluators), a block's searches a call; the particles of the other grid keep the
+    ! host's searches. Neither: the host's searches for all
+    subroutine set_search_rows( self, window, disk )
+        class(eul_prob_tab), intent(inout) :: self
+        logical,             intent(in)    :: window, disk
+        if( .not. self%l_map )then
+            self%msg = 'eul_prob_tab%set_search_rows: refused: no map path (set_map_path)'
+            return
+        endif
+        if( (window .or. disk) .and. .not. self%params%l_mlx )then
+            self%msg = 'eul_prob_tab%set_search_rows: refused: the patch of shifted references is a form of the MLX '// &
+                &'backend''s fill'
+            return
+        endif
+        self%msg          = ''
+        self%cells_window = window
+        self%cells_disk   = disk
+    end subroutine set_search_rows
+
     ! each pair's least distance over the rotations of the last fill's map path on the host backend (references,
     ! particles in the batch's order), copied; empty where the fill kept none (no map path, the device's fill)
     subroutine batch_row_minima( self, dmin )
@@ -372,7 +430,6 @@ contains
     ! screen on the maps' calculator, one particle after another (a map batch is the maps' calculator's own work)
     subroutine screen_batch( self )
         class(eul_prob_tab), intent(inout) :: self
-        integer :: j
         if( .not. self%l_map_open )then
             self%msg = 'eul_prob_tab%screen_batch: refused: no deferred map path of a fill (set_map_path, fill_tab_range)'
             return
@@ -382,17 +439,13 @@ contains
             return
         endif
         self%msg = ''
-        do j = 1, size(self%porder)
-            call map_screen(self, j)
-            if( len(self%msg) > 0 ) return
-        end do
+        call screen_columns(self, 1, size(self%porder))
     end subroutine screen_batch
 
     ! the refinements of every particle of the last fill, screened by screen_batch, on the host team, a particle a
     ! thread with that thread's searches; the map path is closed (its searches' profile kept)
     subroutine refine_batch( self )
         class(eul_prob_tab), intent(inout) :: self
-        integer :: j
         if( .not. self%l_map_open )then
             self%msg = 'eul_prob_tab%refine_batch: refused: no deferred map path of a fill (set_map_path, fill_tab_range)'
             return
@@ -403,11 +456,7 @@ contains
             return
         endif
         self%msg = ''
-        !$omp parallel do num_threads(self%params%nthr) default(shared) private(j) schedule(dynamic) proc_bind(close)
-        do j = 1, size(self%porder)
-            call map_refine(self, j)
-        end do
-        !$omp end parallel do
+        call refine_columns(self, 1, size(self%porder))
         call map_close(self)
     end subroutine refine_batch
 
@@ -511,9 +560,9 @@ contains
     subroutine map_setup( self, n )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: n
-        real(real64) :: sigma_px
+        real(real64) :: sigma_px, prior_rows
         real(real32) :: probe(2 * self%pftc_srch%get_pftsz()), lims(2, 2)
-        integer      :: nt, ithr
+        integer      :: nt, ithr, kscreen_rows
         if( self%l_map_open ) call map_close(self)
         sigma_px         = real(self%params%shift_sigma, real64) / real(self%params%smpd, real64)
         self%radius_disk = disk_radius_px(self%params%shift_sigma, self%params%smpd, self%params%box)
@@ -527,6 +576,17 @@ contains
             &self%pftc_maps%shiftmap_shift(SHIFTMAP_SCREEN, 1, 1)), real32)
         self%step_map(SHIFTMAP_WINDOW) = real(norm2(self%pftc_maps%shiftmap_shift(SHIFTMAP_WINDOW, 2, 1) - &
             &self%pftc_maps%shiftmap_shift(SHIFTMAP_WINDOW, 1, 1)), real32)
+        ! the same two grids as rows of shifted particles on the fill's calculator, whose form goes back to SIMPLE's
+        if( self%rows_window .or. self%rows_disk )then
+            call self%pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+            if( len(self%pftc%message()) == 0 ) call self%pftc%setup_shiftmaps(sigma_px, real(self%radius_disk, real64), &
+                &real(self%params%trs, real64), prior_rows, kscreen_rows)
+            if( len(self%pftc%message()) > 0 .or. kscreen_rows /= self%path_kscreen )then
+                self%msg = 'eul_prob_tab%fill_tab_range: refused: no rows of shifted particles: '//self%pftc%message()
+                return
+            endif
+            call self%pftc%set_shiftmap_form(POLARFT_MAP_FORMS%fb)
+        endif
         ! the host calculator scans at a shift with every thread of the team, or the searches would score NaN where
         ! SIMPLE stops: its work sized for the team, its continuous evaluators made
         if( self%pftc_srch%get_nthr() < self%params%nthr )then
@@ -556,6 +616,22 @@ contains
                 return
             endif
         end do
+        ! the cells' searches on the fill's calculator: the window's within trs, the disk's within its radius
+        if( self%cells_window .or. self%cells_disk )then
+            allocate(self%srch_cells(2))
+            lims(:, 1) = -self%params%trs
+            lims(:, 2) =  self%params%trs
+            call self%srch_cells(1)%new_alternating(self%pftc, lims, maxits=POLAR_CONT_MAXITS)
+            lims(:, 1) = -self%radius_disk
+            lims(:, 2) =  self%radius_disk
+            call self%srch_cells(2)%new_alternating(self%pftc, lims, maxits=POLAR_CONT_MAXITS)
+            if( len(self%srch_cells(1)%message()) > 0 .or. len(self%srch_cells(2)%message()) > 0 )then
+                self%msg = 'eul_prob_tab%fill_tab_range: refused: the cells'' searches: '//self%srch_cells(1)%message()// &
+                    &self%srch_cells(2)%message()
+                call map_close(self)
+                return
+            endif
+        endif
         allocate(self%batch_refined(self%projs_ns_model, n), self%batch_nrefined(n), self%batch_screens(n))
         self%batch_nrefined = 0
         self%l_map_open     = .true.
@@ -580,6 +656,11 @@ contains
             end do
             deallocate(self%srch_win, self%srch_disk)
         endif
+        if( allocated(self%srch_cells) )then
+            call self%srch_cells(1)%kill()
+            call self%srch_cells(2)%kill()
+            deallocate(self%srch_cells)
+        endif
         self%l_map_open = .false.
     end subroutine map_close
 
@@ -589,61 +670,189 @@ contains
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j0, j1
         real(real64) :: t0
-        integer      :: j
         t0 = clock_s()
-        do j = j0, j1
-            call map_screen(self, j)
-            if( len(self%msg) > 0 ) return
-        end do
+        call screen_columns(self, j0, j1)
+        if( len(self%msg) > 0 ) return
         self%fill_s(4) = self%fill_s(4) + (clock_s() - t0)
-        !$omp parallel do num_threads(self%params%nthr) default(shared) private(j) schedule(dynamic) proc_bind(close)
-        do j = j0, j1
-            call map_refine(self, j)
-        end do
-        !$omp end parallel do
+        call refine_columns(self, j0, j1)
     end subroutine map_columns
 
-    ! SIMPLE's screen of the particle of column j: the disk (under the map's prior at its first centring) or the
-    ! window; the references by their distance at the origin (the lower index first among equals), the pool the
-    ! leading SCREEN_QUANTILE of the posterior there and twice projs_ns at least; every pooled reference's map
-    ! mode; the widths kept only where the loss is at most the worst of the projs_ns best losses so far (SIMPLE's
-    ! running cutoff, applied in the pool's order after the pool's modes); the projs_ns best losses refined
-    subroutine map_screen( self, j )
+    ! the refinements of the particles of columns j0..j1: those on a grid whose cells the device refines in one batch
+    ! a grid, the others on the host team, a particle a thread with that thread's searches
+    subroutine refine_columns( self, j0, j1 )
         class(eul_prob_tab), intent(inout) :: self
-        integer,             intent(in)    :: j
-        real(real64), allocatable :: temp(:), temp_phys(:)
-        real(real32), allocatable :: loss(:), sdev(:), pdist(:), width_best(:)
-        integer,      allocatable :: order(:), irot(:), irho(:), ialpha(:), iptcl(:)
-        real(real64)              :: temp_i, temp_s, prior_w_map
-        integer                   :: i, k, ri, npool, nbest, im
-        i      = self%porder(j)
-        temp_i = real(self%temps(i), real64)
-        temp_s = self%params%prob_beta * real(posterior_temperature(self%pftc_maps%wsqsum_ptcl_band(self%pinds(i), &
-            &self%path_kscreen), self%pftc_maps%get_pftsz()), real64)
-        associate( scr => self%batch_screens(j) )
-            scr%l_disk  = shift_needs_disk(self%shsig(i), self%params%trs)
-            im          = SHIFTMAP_WINDOW
-            prior_w_map = 0._real64
-            if( scr%l_disk )then
-                im = SHIFTMAP_SCREEN
-                if( self%shsig(i) < 0._real32 ) prior_w_map = self%path_prior_w
-            endif
-            allocate(order(self%nrefs), pdist(self%nrefs))
-            order = stable_order(self%batch_dists(:, j))
-            pdist = self%batch_dists(order, j)
-            npool = min(self%nrefs, max(2 * self%projs_ns_model, screen_pool_size(pdist, self%nrefs, temp_i)))
-            allocate(temp(npool), temp_phys(npool), loss(npool), sdev(npool), irot(npool), irho(npool), &
-                &ialpha(npool), iptcl(npool))
-            temp      = temp_s
-            temp_phys = temp_s / self%params%prob_beta
-            iptcl     = self%pinds(i)
-            call self%pftc_maps%gen_shiftmap(im, order(1:npool), iptcl)
-            if( len(self%pftc_maps%message()) == 0 ) call self%pftc_maps%shiftmap_mode(im, temp, prior_w_map, irot, irho, &
-                &ialpha, loss, temp_phys=temp_phys, sdev=sdev)
-            self%msg = self%pftc_maps%message()
+        integer,             intent(in)    :: j0, j1
+        integer :: j
+        if( self%cells_window .or. self%cells_disk )then
+            call cells_refine(self, j0, j1, .false.)
+            if( len(self%msg) == 0 ) call cells_refine(self, j0, j1, .true.)
             if( len(self%msg) > 0 ) return
+        endif
+        !$omp parallel do num_threads(self%params%nthr) default(shared) private(j) schedule(dynamic) proc_bind(close)
+        do j = j0, j1
+            if( .not. merge(self%cells_disk, self%cells_window, self%batch_screens(j)%l_disk) ) call map_refine(self, j)
+        end do
+        !$omp end parallel do
+    end subroutine refine_columns
+
+    ! the refinement of the particles of columns j0..j1 on the disk (l_disk) or on the window, where that grid's cells
+    ! are the device's: every screened best of every such particle in one batch of the patch of shifted references
+    ! (the origin's best from the block's row where the fill kept it, else made with the batch), then SIMPLE's rule
+    ! on each answer as map_refine applies it
+    subroutine cells_refine( self, j0, j1, l_disk )
+        class(eul_prob_tab), intent(inout) :: self
+        integer,             intent(in)    :: j0, j1
+        logical,             intent(in)    :: l_disk
+        type(polar_cell_batch) :: cb
+        real(real32)           :: dist, temp_phys
+        integer                :: i, j, jb, ri, n, e, nref, kind
+        if( .not. merge(self%cells_disk, self%cells_window, l_disk) ) return
+        kind = merge(2, 1, l_disk)
+        n    = 0
+        do j = j0, j1
+            if( self%batch_screens(j)%l_disk .neqv. l_disk ) cycle
+            n = n + count(self%batch_screens(j)%loss(self%batch_screens(j)%best(1:self%batch_screens(j)%nbest)) < &
+                &huge(1._real32) / 2._real32)
+        end do
+        if( n < 1 ) return
+        allocate(cb%iptcl(n), cb%iref(n), cb%xy(2, n))
+        if( allocated(self%batch_dmin) ) allocate(cb%origin_corr(n))
+        e = 0
+        do j = j0, j1
+            if( self%batch_screens(j)%l_disk .neqv. l_disk ) cycle
+            associate( scr => self%batch_screens(j) )
+                do jb = 1, scr%nbest
+                    ri = scr%best(jb)
+                    if( scr%loss(ri) >= huge(1._real32) / 2._real32 ) cycle
+                    e           = e + 1
+                    cb%iptcl(e) = self%pinds(self%porder(j))
+                    cb%iref(e)  = ri
+                    cb%xy(:, e) = scr%xy(:, ri)
+                    if( allocated(self%batch_dmin) ) cb%origin_corr(e) = exp(-max(0._real32, self%batch_dmin(ri, j)))
+                end do
+            end associate
+        end do
+        cb%step = self%step_map(merge(SHIFTMAP_SCREEN, SHIFTMAP_WINDOW, l_disk))
+        cb%disk = merge(self%radius_disk, 0._real32, l_disk)
+        ! the screen's tiles and the patches' share no shape: neither stage keeps the other's cached buffers
+        call self%pftc%drop_device_cache()
+        call self%srch_cells(kind)%minimize_in_cell_batch(cb)
+        call self%pftc%drop_device_cache()
+        if( len(self%srch_cells(kind)%message()) > 0 )then
+            self%msg = 'eul_prob_tab%fill_tab_range: refused: the cells'' searches: '//self%srch_cells(kind)%message()
+            return
+        endif
+        e = 0
+        do j = j0, j1
+            if( self%batch_screens(j)%l_disk .neqv. l_disk ) cycle
+            i         = self%porder(j)
+            temp_phys = real(real(self%temps(i), real64) / self%params%prob_beta, real32)
+            nref      = 0
+            associate( scr => self%batch_screens(j) )
+                do jb = 1, scr%nbest
+                    ri = scr%best(jb)
+                    if( scr%loss(ri) >= huge(1._real32) / 2._real32 ) cycle
+                    e = e + 1
+                    if( cb%irot_out(e) < 1 ) cycle
+                    dist = eulprob_dist_switch(cb%cxy(1, e), self%params%cc_objfun)
+                    if( .not. cb%refined(e) .and. .not. dist < self%batch_dists(ri, j) ) cycle
+                    self%batch_dists(ri, j) = dist
+                    self%batch_irots(ri, j) = cb%irot_out(e)
+                    nref = nref + 1
+                    self%batch_refined(nref, j) = prob_refined_entry(i, ri, cb%cxy(2, e), cb%cxy(3, e), &
+                        &insert_pose_loss(dist, real(cb%cxy(2:3, e), real64), self%path_prior_w, temp_phys), scr%sdev(ri))
+                end do
+                self%batch_nrefined(j) = nref
+                self%map_counts(2)     = self%map_counts(2) + int(scr%nbest, int64)
+            end associate
+        end do
+    end subroutine cells_refine
+
+    ! the screens of the particles of columns j0..j1: SIMPLE's maps one particle after another, or, for the particles
+    ! on a grid the rows of shifted particles screen, a block of one half and one grid a call
+    subroutine screen_columns( self, j0, j1 )
+        class(eul_prob_tab), intent(inout) :: self
+        integer,             intent(in)    :: j0, j1
+        integer, allocatable :: cols(:)
+        integer              :: j, half, kind, n
+        logical              :: l_disk, l_prior
+        if( .not. (self%rows_window .or. self%rows_disk) )then
+            do j = j0, j1
+                call map_screen(self, j)
+                if( len(self%msg) > 0 ) return
+            end do
+            return
+        endif
+        allocate(cols(j1 - j0 + 1))
+        ! a call of the maps reads one half, one grid and one prior: the window, the disk under the prior (a particle
+        ! not yet centred), the disk without it
+        do half = 1, 2
+            do kind = 1, 3
+                n = 0
+                do j = j0, j1
+                    if( self%pftc%ptcl_iseven(self%pinds(self%porder(j))) .neqv. (half == 1) ) cycle
+                    l_disk  = shift_needs_disk(self%shsig(self%porder(j)), self%params%trs)
+                    l_prior = l_disk .and. self%shsig(self%porder(j)) < 0._real32
+                    if( merge(merge(2, 3, l_prior), 1, l_disk) /= kind ) cycle
+                    if( .not. merge(self%rows_disk, self%rows_window, l_disk) )then
+                        ! this grid keeps SIMPLE's maps
+                        call map_screen(self, j)
+                        if( len(self%msg) > 0 ) return
+                        cycle
+                    endif
+                    n       = n + 1
+                    cols(n) = j
+                end do
+                if( n > 0 ) call rows_screen(self, cols(1:n))
+                if( len(self%msg) > 0 ) return
+            end do
+        end do
+    end subroutine screen_columns
+
+    ! SIMPLE's pool of the particle of column j: the disk (under the map's prior at its first centring) or the window;
+    ! the references by their distance at the origin (the lower index first among equals), the pool the leading
+    ! SCREEN_QUANTILE of the posterior there and twice projs_ns at least; order holds every reference
+    subroutine screen_pool( self, j, order, npool )
+        class(eul_prob_tab),  intent(inout) :: self
+        integer,              intent(in)    :: j
+        integer, allocatable, intent(out)   :: order(:)
+        integer,              intent(out)   :: npool
+        real(real32), allocatable :: pdist(:)
+        integer                   :: i
+        i = self%porder(j)
+        self%batch_screens(j)%l_disk = shift_needs_disk(self%shsig(i), self%params%trs)
+        allocate(order(self%nrefs), pdist(self%nrefs))
+        order = stable_order(self%batch_dists(:, j))
+        pdist = self%batch_dists(order, j)
+        npool = min(self%nrefs, max(2 * self%projs_ns_model, screen_pool_size(pdist, self%nrefs, real(self%temps(i), &
+            &real64))))
+    end subroutine screen_pool
+
+    ! the tempered temperature of particle i's screen over the maps' band on calculator calc: prob_beta times SIMPLE's
+    ! posterior temperature of its weighted power there
+    function screen_temperature( self, calc, i ) result(temp_s)
+        class(eul_prob_tab), intent(in) :: self
+        type(polarft_calc),  intent(in) :: calc
+        integer,             intent(in) :: i
+        real(real64) :: temp_s
+        temp_s = self%params%prob_beta * real(posterior_temperature(calc%wsqsum_ptcl_band(self%pinds(i), &
+            &self%path_kscreen), calc%get_pftsz()), real64)
+    end function screen_temperature
+
+    ! the screen of column j from its pool's modes (md, in the pool's order): the widths kept only where the loss is
+    ! at most the worst of the projs_ns best losses so far (SIMPLE's running cutoff, applied in the pool's order after
+    ! the pool's modes); the projs_ns best losses refined; the pool's maps counted
+    subroutine screen_record( self, j, order, md )
+        class(eul_prob_tab), intent(inout) :: self
+        integer,             intent(in)    :: j, order(:)
+        type(prob_screen),   intent(in)    :: md
+        real(real32), allocatable :: width_best(:)
+        integer,      allocatable :: by_loss(:)
+        integer                   :: k, ri, npool, nbest
+        npool = size(order)
+        associate( scr => self%batch_screens(j) )
             scr%npool = npool
-            scr%pool  = order(1:npool)
+            scr%pool  = order
             ! a screen made again (screen_batch twice on one fill) replaces the last one
             if( allocated(scr%loss) ) deallocate(scr%loss, scr%sdev, scr%irot, scr%xy)
             allocate(scr%loss(self%nrefs), scr%sdev(self%nrefs), scr%irot(self%nrefs), scr%xy(2, self%nrefs), &
@@ -654,21 +863,121 @@ contains
             scr%xy     = 0._real32
             width_best = huge(1._real32)
             do k = 1, npool
-                ri = order(k)
-                if( loss(k) > maxval(width_best) ) sdev(k) = -1._real32
-                call update_screen_best(loss(k), width_best)
-                scr%loss(ri)  = loss(k)
-                scr%sdev(ri)  = sdev(k)
-                scr%irot(ri)  = irot(k)
-                scr%xy(:, ri) = real(self%pftc_maps%shiftmap_shift(im, irho(k), ialpha(k)), real32)
+                ri            = order(k)
+                scr%loss(ri)  = md%loss(k)
+                scr%sdev(ri)  = md%sdev(k)
+                if( md%loss(k) > maxval(width_best) ) scr%sdev(ri) = -1._real32
+                call update_screen_best(md%loss(k), width_best)
+                scr%irot(ri)  = md%irot(k)
+                scr%xy(:, ri) = md%xy(:, k)
             end do
             nbest     = min(self%projs_ns_model, npool)
             scr%nbest = nbest
-            order     = stable_order(scr%loss)
-            scr%best  = order(1:nbest)
+            by_loss   = stable_order(scr%loss)
+            scr%best  = by_loss(1:nbest)
         end associate
         self%map_counts(1) = self%map_counts(1) + int(npool, int64)
+    end subroutine screen_record
+
+    ! SIMPLE's screen of the particle of column j: its pool, every pooled reference's map mode on the maps' calculator
+    ! (the disk under the map's prior at its first centring, or the window), the mode's shift its cell's
+    subroutine map_screen( self, j )
+        class(eul_prob_tab), intent(inout) :: self
+        integer,             intent(in)    :: j
+        real(real64), allocatable :: temp(:), temp_phys(:)
+        integer,      allocatable :: order(:), irho(:), ialpha(:), iptcl(:)
+        type(prob_screen)         :: md
+        real(real64)              :: temp_s, prior_w_map
+        integer                   :: i, k, npool, im
+        i = self%porder(j)
+        call screen_pool(self, j, order, npool)
+        temp_s      = screen_temperature(self, self%pftc_maps, i)
+        im          = SHIFTMAP_WINDOW
+        prior_w_map = 0._real64
+        if( self%batch_screens(j)%l_disk )then
+            im = SHIFTMAP_SCREEN
+            if( self%shsig(i) < 0._real32 ) prior_w_map = self%path_prior_w
+        endif
+        allocate(temp(npool), temp_phys(npool), md%loss(npool), md%sdev(npool), md%irot(npool), md%xy(2, npool), &
+            &irho(npool), ialpha(npool), iptcl(npool))
+        temp      = temp_s
+        temp_phys = temp_s / self%params%prob_beta
+        iptcl     = self%pinds(i)
+        call self%pftc_maps%gen_shiftmap(im, order(1:npool), iptcl)
+        if( len(self%pftc_maps%message()) == 0 ) call self%pftc_maps%shiftmap_mode(im, temp, prior_w_map, md%irot, irho, &
+            &ialpha, md%loss, temp_phys=temp_phys, sdev=md%sdev)
+        self%msg = self%pftc_maps%message()
+        if( len(self%msg) > 0 ) return
+        do k = 1, npool
+            md%xy(:, k) = real(self%pftc_maps%shiftmap_shift(im, irho(k), ialpha(k)), real32)
+        end do
+        call screen_record(self, j, order(1:npool), md)
     end subroutine map_screen
+
+    ! the screens of the particles of columns cols (one half, one grid, one prior) by the rows of shifted particles
+    ! on the fill's calculator: each particle's pool, the particles taken in the order of their pools' sizes (the
+    ! lower column first among equals) and POLAR_ROWS_SCREEN_NB of them a call, so that small pools share a call and
+    ! its lists are short; a call's lists are filled to its largest pool with each particle's first candidate; the
+    ! modes' shifts are read from the calculator, in the reference's axes
+    subroutine rows_screen( self, cols )
+        class(eul_prob_tab), intent(inout) :: self
+        integer,             intent(in)    :: cols(:)
+        real(real64), allocatable :: temp(:), temp_phys(:), xy(:,:)
+        real(real32), allocatable :: loss(:), sdev(:)
+        integer,      allocatable :: order(:), orders(:,:), npool(:), by_pool(:), iref(:), iptcl(:), irot(:), irho(:)
+        integer,      allocatable :: ialpha(:)
+        type(prob_screen)         :: md
+        real(real64)              :: temp_s, prior_w_map
+        integer                   :: n, nb, b, i, j, ncand, p0, np, im, c0, q
+        n = size(cols)
+        allocate(orders(self%nrefs, n), npool(n))
+        do b = 1, n
+            call screen_pool(self, cols(b), order, npool(b))
+            orders(:, b) = order
+        end do
+        by_pool     = stable_order(real(npool, real32))
+        j           = cols(1)
+        i           = self%porder(j)
+        im          = SHIFTMAP_WINDOW
+        prior_w_map = 0._real64
+        if( self%batch_screens(j)%l_disk )then
+            im = SHIFTMAP_SCREEN
+            if( self%shsig(i) < 0._real32 ) prior_w_map = self%path_prior_w
+        endif
+        do c0 = 1, n, POLAR_ROWS_SCREEN_NB
+            nb    = min(n, c0 + POLAR_ROWS_SCREEN_NB - 1) - c0 + 1
+            ncand = maxval(npool(by_pool(c0:c0 + nb - 1)))
+            np    = ncand * nb
+            if( allocated(iref) ) deallocate(iref, iptcl, temp, temp_phys, irot, irho, ialpha, loss, sdev)
+            allocate(iref(np), iptcl(np), temp(np), temp_phys(np), irot(np), irho(np), ialpha(np), loss(np), sdev(np))
+            do b = 1, nb
+                q      = by_pool(c0 + b - 1)
+                i      = self%porder(cols(q))
+                p0     = (b - 1) * ncand
+                temp_s = screen_temperature(self, self%pftc, i)
+                iref(p0 + 1:p0 + npool(q))         = orders(1:npool(q), q)
+                iref(p0 + npool(q) + 1:p0 + ncand) = orders(1, q)
+                iptcl(p0 + 1:p0 + ncand)           = self%pinds(i)
+                temp(p0 + 1:p0 + ncand)            = temp_s
+                temp_phys(p0 + 1:p0 + ncand)       = temp_s / self%params%prob_beta
+            end do
+            call self%pftc%gen_shiftmap(im, iref, iptcl)
+            if( len(self%pftc%message()) == 0 ) call self%pftc%shiftmap_mode(im, temp, prior_w_map, irot, irho, ialpha, &
+                &loss, temp_phys=temp_phys, sdev=sdev)
+            if( len(self%pftc%message()) == 0 ) call self%pftc%shiftmap_shifts(xy)
+            self%msg = self%pftc%message()
+            if( len(self%msg) > 0 ) return
+            do b = 1, nb
+                q       = by_pool(c0 + b - 1)
+                p0      = (b - 1) * ncand
+                md%loss = loss(p0 + 1:p0 + npool(q))
+                md%sdev = sdev(p0 + 1:p0 + npool(q))
+                md%irot = irot(p0 + 1:p0 + npool(q))
+                md%xy   = real(xy(:, p0 + 1:p0 + npool(q)), real32)
+                call screen_record(self, cols(q), orders(1:npool(q), q), md)
+            end do
+        end do
+    end subroutine rows_screen
 
     ! SIMPLE's refinement of the particle of column j on the calling thread's searches: each of the screen's best
     ! from its cell (minimize_in_cell, the disk's radius on the disk), its row's entry replaced when the refinement

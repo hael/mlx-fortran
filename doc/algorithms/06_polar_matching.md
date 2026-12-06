@@ -162,8 +162,9 @@ The toy's driver `eul_prob_tab` and its search object `pftc_shsrch_grad` follow 
 SIMPLE's names. The split of the pool over several states is left out. Two differences are declared:
 - the solve is the toys' bounded Gauss-Newton `lm`, where SIMPLE runs L-BFGS-B; both stop on the same tolerances,
   so their answers agree to that stop and their costs do not;
-- the searches run on the host route only, because the device makes no scan at a shift. With the GPU, the device
-  fills the rows and the host makes the maps and the searches.
+- SIMPLE's search runs on the host route only, because the device makes no scan at one shift for one pair. With
+  the GPU, the device fills the rows and the host makes SIMPLE's maps and searches; two device forms of the screen
+  and of the search, which are not SIMPLE's, are described under "On the device" below.
 
 The scan at a shift is held to the double-precision oracle at eight shifts on each of three seeds, inside the zero
 shift's frozen tolerances: largest errors 3.2e-7 and 3.3e-7 against 4.98e-7 and 4.77e-7. A reference shifted the
@@ -201,6 +202,61 @@ SIMPLE's search: its mean over the seeds plus twice its largest difference betwe
   search on the host.
 - *A stencil of nine scans and a fit: not built.* A model built from measured unit costs put it above SIMPLE's
   search on both routes.
+
+**On the device: the screen as rows of shifted particles.** The Fourier-Bessel maps are slow on the device because
+each particle's pool has its own size. A second form of the screen, kept beside them, has no such shapes. For a
+tile of particles it shifts each particle's ring to every distinct shift of the map's grid (43 on the window, 441 on
+the disk at box 160), one copy a shift shared by every reference: the ring sample at angle theta of shell k is
+multiplied by `exp(-i z sin(theta - beta))`, `z = 2 pi k rho / box`, for the shift of radius rho and direction beta
+in the particle's axes. One product a bin against the references' resident tiles and one inverse transform then
+give the loss of every reference at every rotation for that shift: a row. The row at rotation r is the loss at the
+shift turned back by that rotation's angle in the reference's axes, so it lies on SIMPLE's polar cells only at the
+rotations that are a whole number of direction steps. The mode, its loss and the width are read from the rows; every
+resident reference is scored, and where a block's pools are at most a quarter of the references only that many
+gathered references are.
+- *Held to SIMPLE's maps where they coincide:* at every coinciding rotation (14 on the window's grid, 4 to 7 on the
+  disk's) each cell of the host's map is the row's loss within 1e-6, against the maps' cap of 1e-4, on the GPU
+  and on MLX's CPU device. Between them, sampled rows equal the direct residual at the row's shift to the same
+  accuracy.
+- *Judged by what the refinement ends with,* since its modes are not SIMPLE's cell by cell. Two fills of the same
+  noisy particles, one screened by SIMPLE's maps and one by the rows, each refined to the end of the pass, on three
+  seeds of 96 particles: the pairs whose final loss is worse under the rows by more than 0.01 of the draw's
+  log-probability, less those that are better, must be at most twice the root of their sum plus one, and so must the
+  particles whose row lost posterior mass less those that gained. On the window the pairs give -76 against 154 and
+  the particles 10 against 14; on the disk (a first centring, the shifts drawn from the prior) -94 against 142 and
+  5 against 16. A screen with every mode put two map steps outward, and one that keeps its pool's worst, fail the
+  same counts.
+- *Its cost:* 2.75e-8 s a row (a reference, a shift, 364 rotations) and 1.3e-6 s a particle's copy; 3.9 to 6.0 ms a
+  particle on the window whatever its pool. It needs MLX's buffer cache bounded: gathers of a new shape for every
+  tile filled it to 38 GB in 60 particles, so a block has one gather shape and the gathered form two sizes.
+
+**On the device: the search as a patch of shifted references.** The cell's refinement has a device form too, kept on
+the window. For a pair handed over with its cell `c` and the map's step `h`, in the reference's axes and on the full
+band, it scores 81 nodes `c + (a, b) h/4`, `a` and `b` from -4 to 4, at every rotation: the reference's ring times
+each node's phase, extended to the full ring and transformed, summed over shells against the particle's CTF terms,
+the reference's power from the memos (a shift does not change it), and one inverse transform a node. Among the
+nodes inside the limits and the disk it takes the best node and its rotation, fits a least-squares quadratic to
+that node's nine neighbours at that rotation, and, when the curvature is positive definite, the step at most `h/4`
+and the point inside the limits and the disk, scores one more row at the fitted shift and keeps it if its best
+loss is lower. The answer is `minimize_in_cell`'s: score, shift, rotation, and whether it beat the origin's best,
+which is read from the row or made by one more row at the stored shift. It is 83 rows a search at most and no
+iteration; a block's searches go in tiles of 64.
+- *Held to the host's scan:* every node's row is the host calculator's scan at that node's shift within 2.5e-7 on
+  MLX's CPU device and 2.6e-7 on the GPU, in the dense rows' measure and inside their bound of 4.8e-7; the fit
+  equals a plain solve of the same nine values; a fitted point outside the disk is refused and the node stands.
+- *Judged as every search here is,* against the oracle of the cell on the three seeds and two cases. It is inside
+  all four bars everywhere. Beside the toy's copy of SIMPLE's search it ends at another rotation less often (2 to
+  19 % of searches against 8 to 42 %) and nearer the oracle's shift in five sets of six (99th percentile 0.23 to
+  0.32 px against 0.30 to 0.42). Where the posterior is sharpest, in the dense table, it stops short of the minimum
+  by more than the tolerance in 24 % of searches on every seed, where SIMPLE's search does so in 7 to 38 %: one
+  quadratic step from a quarter-step grid does not always come within a loss of 5e-6.
+- *Two things it taught.* The inverse transform must be the complex one, on the series' Hermitian extension: with
+  MLX's real transform, which pairs columns, a search's last bits on the GPU depended on the batch it was in.
+  And two device stages whose tiles differ in size hold each other's cached buffers: the calculator releases MLX's
+  cache before and after a block's searches, which keeps a process at 23 GB in place of 33 and costs the screen
+  half a second a pass.
+- *On the disk it is not used:* there the searches are a third of the pass, and the patch made the pass 1.10 times
+  faster, below the 1.30 a second form needs.
 
 The cost of the path in the workflow `match` is on [page 13](13_cpu_and_gpu.md).
 
@@ -255,8 +311,9 @@ before the classic strategies were added.
   climb's ranks, made from each particle's keyed order of the references by a stable merge sort (0.40 s a pass
   of the largest case on one process, the part of the hill climb that several processes run in parallel); and
   the strategies' assignment of each particle's peaks.
-- The table's shift refinement: the searches, and on the host route the shift maps. The device makes no scan at a
-  shift and refuses the search in a cell.
+- The table's shift refinement in SIMPLE's form: its searches, and on the host route its shift maps. The device
+  refuses SIMPLE's search in a cell; its own forms of the screen and of the search are batched ("On the device",
+  above).
 
 A **host route** of the same calculator, a miniature of SIMPLE's block kernel in single precision run under
 OpenMP, is the CPU route of the workflows on [page 13](13_cpu_and_gpu.md) and makes the table's shift maps and
