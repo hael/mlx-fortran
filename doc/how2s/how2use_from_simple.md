@@ -152,6 +152,10 @@ refreshes the library at every build. This is how SIMPLE takes it for now. The s
   clang compiles for the release that runs while GNU Fortran links for the major release, so where clang is
   the parent's C compiler the library's one C source is compiled for the linker's target and the link prints
   no warning.
+- **One fact of Linux** that is the parent's: GNU ld writes the dependency file CMake asks of it at a link with
+  a path's spaces unescaped, so where the cache's path holds a space make looks for two files that do not exist
+  and links every program again at every build. `set(CMAKE_LINK_DEPENDS_USE_LINKER OFF)` after the parent's
+  `project()` leaves CMake's own link dependencies, which name the library's archive correctly.
 - **One limit:** the make of macOS compares whole seconds. A build that follows another within the same second
   sees nothing to link; a person does not do that, a script must wait a second.
 

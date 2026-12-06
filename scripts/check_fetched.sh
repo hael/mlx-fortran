@@ -111,6 +111,10 @@ SUM=$(cmake -E sha256sum "$ARCHIVE" | cut -d ' ' -f 1)
 cat > "$WORK/parent/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.25)
 project(mlxf_fetched_parent LANGUAGES C Fortran)
+# GNU ld writes the dependency file CMake asks of it with a path's spaces unescaped, so a library under a path with
+# a space became two files that do not exist and every build linked the program again; CMake's own link
+# dependencies name the library's archive correctly
+set(CMAKE_LINK_DEPENDS_USE_LINKER OFF)
 # The library's source is one of two: a pin (the version and SHA-256 of a release archive, with the archive as it
 # was fetched), or PARENT_MLXF_SOURCE_DIR, a source directory that moves, built as it is and refreshed at every
 # build. The cache outlives the build tree; the dependency directory is handed to the library; PARENT_MLXC_ROOT is

@@ -337,8 +337,12 @@ What was run, and the results:
 Left open, and whose it is:
 
 - **Linux.** The record, the refresh and the check's new case are CMake, shell and git that every platform
-  runs; the archive's time is macOS only. The Linux CI job runs the check at the next push, with GNU make 4
-  for the first time. The work site's list gains: `scripts/check_fetched.sh` passes there.
+  runs; the archive's time is macOS only. The Linux CI job ran the check at the next push (`863d7a9`) and all
+  four Linux legs failed it: a build with nothing changed linked the parent's program again. GNU ld writes the
+  dependency file CMake asks of it with the scratch path's space unescaped, so make looked for two files that do
+  not exist; the parent now sets `CMAKE_LINK_DEPENDS_USE_LINKER OFF` (and the how-to says so), and the check
+  passed on dell2 with GNU Fortran 15.2 and 14.2 (binutils 2.46, make 4.4.1) and again on the M5. The work
+  site's list gains: `scripts/check_fetched.sh` passes there.
 - **Ninja.** Not tried: this machine has none and SIMPLE builds with make. A parent that generates for Ninja
   must name the prefix's archive and module file as the refresh target's products.
 - **The clone that follows `main`** (its fetch, the build without a network) is SIMPLE's, in its plan's Phase 1.
