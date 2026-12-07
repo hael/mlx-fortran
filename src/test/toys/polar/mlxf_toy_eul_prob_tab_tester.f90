@@ -340,8 +340,9 @@ contains
             temp_s = params%prob_beta * real(real(acos(-1._real64) * pm%wsqsum_ptcl_band(i, kscreen) / &
                 &(2._real64 * real(PH_PFTSZ, real64)), real32), real64)
             ! the rules are judged on the screen's own losses: the running cutoff keeps a width exactly where the loss
-            ! is at most the worst of the projs_ns best so far; each pair's map alone gives the same mode and shift and,
-            ! within the maps' cap on the GPU (bit for bit on the CPU device), the same loss and width
+            ! is at most the worst of the projs_ns best so far; each pair's map alone gives the same mode and shift and
+            ! the same loss and width, bit for bit from the host's maps and within the maps' cap from the device's on
+            ! either device: MLX's CPU device gave the pool's bits on Apple silicon, not on x86-64 (2.2e-7 relative)
             best   = huge(1._real32)
             eloss  = huge(1._real32)
             eirot  = 0
@@ -364,8 +365,7 @@ contains
                     &max(1._real64, abs(real(scr%loss(ri), real64))))
                 derr = nan_max(derr, abs(real(sd1(1), real64) - real(scr%sdev(ri), real64)) / &
                     &max(1._real64, abs(real(scr%sdev(ri), real64))))
-                if( (layout < 2 .or. (layout == 2 .and. dev /= MLX_DEVICES%gpu)) .and. .not. (bits_equal(loss1(1), &
-                    &scr%loss(ri)) .and. bits_equal(sd1(1), &
+                if( layout < 2 .and. .not. (bits_equal(loss1(1), scr%loss(ri)) .and. bits_equal(sd1(1), &
                     &scr%sdev(ri))) ) nbad(2) = nbad(2) + 1
                 if( scr%loss(ri) < maxval(best) ) best(maxloc(best, dim=1)) = scr%loss(ri)
                 eloss(ri) = scr%loss(ri)
