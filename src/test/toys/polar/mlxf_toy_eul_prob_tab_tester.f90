@@ -6,8 +6,7 @@
 ! evaluated on the grid SIMPLE's rule gives, in real64, with no Bessel table and no transform.
 module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES, &
-                                      mlx_metal_is_available
+use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
 use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLARFT_MAP_FORMS, JUDGED_NSEEDS, JUDGED_SCREEN_WINDOW, &
                                       JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
                                       POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
@@ -21,7 +20,7 @@ use mlxf_toy_polarft_workspace, only: tail_kernel_builds
 use mlxf_polar_judged_fixture,  only: judged_screen
 use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
 use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
-                                      family_seeds
+                                      family_seeds, gpu_present
 use mlxf_test_fftw,             only: fftw_available
 use mlxf_test_reduce,           only: nan_max
 implicit none
@@ -111,7 +110,7 @@ contains
         logical                       :: l_pairs, l_ptcls
         write(*,'(a)') '**** running all eul_prob_tab_screen_judged tests ****'
         l_pairs = fftw_available()
-        l_ptcls = mlx_metal_is_available()
+        l_ptcls = gpu_present()
         if( .not. (l_pairs .and. l_ptcls) )then
             write(*,'(a)') 'SKIP: the screen''s judged fills need FFTW and the GPU'
             return

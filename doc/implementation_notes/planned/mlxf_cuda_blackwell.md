@@ -1390,3 +1390,36 @@ or `pose` parts and never twelve; what fills it is MLX's cache more than the arr
 bus each pass costs thirty times what it costs on the M5. Two of the five kept kernels do not reach 1.30 on this
 card. The record stands as the first visit's. The visit is committed on `main`, rebased onto `db9466a` (Hans,
 2026-12-04: no branch), and a short addendum was run at the new `HEAD` (the report's section 12).
+
+### The third visit (2026-12-07, `fwl-c143206`, base `2f474dc` on `main`)
+
+Written at the end of the visit; the report is
+[`completed/mlxf_cuda_blackwell_report_3.md`](../completed/mlxf_cuda_blackwell_report_3.md) and holds the numbers,
+the findings and the open items. Evidence: `$HOME/mlxf_evidence/cuda_blackwell/2026-12-07_visit3/` (`SUMMARY.txt`,
+each step's log, `check/` and `rows/` the sessions' directories, `after/` what ran after the command,
+`commands.txt` every command), packed as `2026-12-07_visit3.tar.gz` beside it. The visit was one command,
+`scripts/work_visit.sh` (decision 30), from 00:20 to 02:24; the judged screen ran after it.
+
+Files changed: `src/test/toys/polar/mlxf_toy_eul_prob_tab_tester.f90` (the judged screen's gate, class (c));
+this entry; the report. `2f474dc` (Hans's commit before the visit) held the map path's layout 2 on x86-64's CPU
+device to the maps' cap.
+
+- **Decision 30 (a)**: `./compile_clean.sh` in a bare shell, 207 s, 0 warnings, its gate 15 of 15. Decision 25's
+  check is met.
+- **Decision 31**: 28 steps ok, `reproject`'s agreement failed by one section as expected, E6's split skipped (no
+  E3 in the tier). The gate 139.0 s against the 60 s budget (`eul_prob_tab` 64.6 s of it). E6: K1 1.302, K2 2.007,
+  K3 1.098, K5 1.899.
+- **Decision 32**: the fetched build passed both ways without a warning; mlx-c found through the package with no
+  `MLXC_ROOT` (the second visit's item 7 answered); the parent's program loads the site's GCC 15.2 runtime.
+- **Decision 33**: `polar_shiftmap`, `eul_prob_tab`, `pftc_shsrch_grad_device` pass on the card;
+  `eul_prob_tab_screen_judged` skipped (it asked for Metal), changed to ask for a GPU and run after the visit: both
+  grids admitted with the M5's counts. The sweep's six cells ran; the brackets found 2 parts on the window and 3 on
+  the disk (the guard refused more: a part's share of the card 17.4 GB under `joint_rows`, 16.2 under `map_rows`).
+- **Decision 34**: not run (the M2).
+- **Decision 35**: the report; nothing committed by the session.
+
+What it means, in short: the rows' forms are correct on the card and the fastest measured there (`joint_rows` 9.71 s
+a pass on the window, `map_rows` 10.1 s on the disk), but each part holds 11 to 17 GB of the card, so the card takes
+two or three parts and the host's searches run on 16 or 24 of its 96 cores. On NVIDIA, memory per part decides the
+throughput (Hans, 2026-12-07: memory management must be dealt with correctly, or performance is lost on the NVIDIA
+chips): rank 4 should size its tiles and cap MLX's cache from a part's budget of the card.
