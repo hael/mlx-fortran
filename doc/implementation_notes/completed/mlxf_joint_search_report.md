@@ -1,7 +1,7 @@
 # The joint search of rotation and shift on the device: report
 
 Run `mlxf_joint_search`, 2026-12-05 17:16 to 2026-12-06, on the M5 Ultra, from commit `6db1f8a`. The plan is
-`doc/implementation_notes/planned/mlxf_joint_search.md`; its Progress section holds every number with its log.
+`doc/implementation_notes/completed/mlxf_joint_search.md`; its Progress section holds every number with its log.
 Nothing is committed: the change is the working tree against `6db1f8a`. Every time here is the M5 Ultra's alone,
 and none is SIMPLE's.
 

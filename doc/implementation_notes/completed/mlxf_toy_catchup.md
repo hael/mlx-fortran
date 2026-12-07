@@ -1,9 +1,13 @@
 # The toys catch up with SIMPLE (run `mlxf_catchup` on the M5 Ultra)
 
-Status, 2026-12-01: drafted on the maintainer's word ("Yes, draft both", on the recommendations put to him that
+Status, 2026-12-07: closed and moved to `completed/`; the result is in `c4b6c88`. Left to the maintainer: his check
+of SIMPLE's `612a93509` (the gather's change), for which Phase 16 did not run; the mirror ledger declares the
+difference, and the crossings ledger keeps the item (crossing 9).
+
+Earlier status, 2026-12-01: drafted on the maintainer's word ("Yes, draft both", on the recommendations put to him that
 day) and **ruled by him the same day ("Rule as recommended"): every decision of section 3 stands as written.**
 **Run on the M5 on 2026-12-02** (run `mlxf_catchup`, 00:50 to 04:07, unattended, every phase of its list done:
-Progress below and the [report](../completed/mlxf_toy_catchup_report.md)); rebuilt by the controller at the read;
+Progress below and the [report](mlxf_toy_catchup_report.md)); rebuilt by the controller at the read;
 committed in `c4b6c88`. **Amended on 2026-12-01 on his word ("M5, first";
 decision 31):** dell2 goes to another plan of his, so the catch-up is one run on the M5 Ultra, ahead of the user
 aids. Part A (Phases 0 to 5, the host routes) and Part B (Phases 10 to 17, the device forms, the timings and the
@@ -12,9 +16,9 @@ pin) keep their names and their phase numbers, and Part B's phases start from th
 Base: the commit that holds this plan, a descendant of `36e828d`; every premise below was read at `36e828d`.
 SIMPLE was read at `5cab4f524` (its master on 2026-12-01) and at the mirror's pins `28c753993` and `211c6a24d`,
 through `git show`, `git log` and `git diff` only: SIMPLE is never edited. Supersedes: crossings 2 and 9 of
-[the two repositories' note](mlxf_simple_crossings.md) as the description of the catch-up (both understate it).
+[the two repositories' note](../planned/mlxf_simple_crossings.md) as the description of the catch-up (both understate it).
 Depends on: K9 Part C committed (validated: yes, `f9843fb`); for Phase 16 alone, the maintainer's own check of
-SIMPLE's `612a93509` (validated: no). The [hybrid batch](mlxf_hybrid_workflow_batch.md), Part B, launches after
+SIMPLE's `612a93509` (validated: no). The [hybrid batch](../planned/mlxf_hybrid_workflow_batch.md), Part B, launches after
 this plan's Part B is read and committed (its decisions 29 to 37).
 
 ## M2 host calibration follow-up (2026-12-02)
@@ -511,7 +515,7 @@ Exit: acceptance 7; every gate of section 5; the report.
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_toy_catchup.md` | Progress | 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17 |
+| `doc/implementation_notes/completed/mlxf_toy_catchup.md` | Progress | 0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17 |
 | `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_reconstructor_mlx.f90`, `mlxf_toy_reconstructor_tester.f90`, `mlxf_toy_matcher_3drec.f90` | the entry, the worker, the caller, the tests | 1, 11 |
 | `src/test/bench/mlxf_bench_workflow_insert.f90`, `mlxf_bench_reconstructor.f90`, `mlxf_bench_workflow.f90` | the entry's two callers; the comment on the team | 1 |
 | `src/test/framework/mlxf_test_defs.f90` | the slab constants; `CARTFT_LM_RELATIVE_TOL`; a calibration moved by decision 9 | 1, 2, 3, 4, 12, 13, 14, 16 |

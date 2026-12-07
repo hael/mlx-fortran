@@ -22,8 +22,8 @@ batch's results cross to SIMPLE, and what SIMPLE's runs in flight change here, i
 (Hans, 2026-11-29: "We are writing the hybrid plan from here on the M5"); the M2 does its half of the phases
 and its points come back through Hans.
 Amended on 2026-12-01 for Part B's launch (decisions 29 to 37 of section 3, **ruled by Hans that day together
-with decisions 24 to 28: "Rule as recommended"**): Part B launches after [the toys' catch-up](mlxf_toy_catchup.md), from the
-commit that holds that plan's verified result; the padded-lattice entry of decision 21 is the catch-up's, on the
+with decisions 24 to 28: "Rule as recommended"**): Part B launches after
+[the toys' catch-up](../completed/mlxf_toy_catchup.md), from the commit that holds that plan's verified result; the padded-lattice entry of decision 21 is the catch-up's, on the
 PCG toy; the file table and Phase 3's opening are corrected to the tree as it is.
 
 Base: `872cbb4494d0f468c04025c3c928a95113784f46` for the sources; the commits after it up to Part A's launch
@@ -347,8 +347,8 @@ else blocks P3", gives the smallest case of each):
     the pull differ from the host route's (`mlxf_toy_reconstructor_tester`); a planted one-word difference is
     shown to fail it.
 
-Set on 2026-12-01 for Part B's launch after [the toys' catch-up](mlxf_toy_catchup.md), and **ruled by Hans
-that day together with decisions 24 to 28 ("Rule as recommended")**, all fourteen as written. Where one of
+Set on 2026-12-01 for Part B's launch after [the toys' catch-up](../completed/mlxf_toy_catchup.md), and **ruled by
+Hans that day together with decisions 24 to 28 ("Rule as recommended")**, all fourteen as written. Where one of
 them differs from an earlier decision or from a phase's text, it stands.
 
 29. **Part B launches from the caught-up toys.** Its base is the commit that holds the verified result of the

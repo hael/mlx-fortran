@@ -12,7 +12,7 @@ Prepared on 2026-12-01: K9 Part C is committed (`f9843fb`), the run folder is wr
 `scripts/list_public_api.py` (rule `apicompat`: a new public name needs nothing, a removed one is listed) and the
 test registry after this plan's premises were checked: Phase 0 reads them again.
 Moved the same day (Hans: "M5, first", for the toys' catch-up): this run launches after
-[the catch-up](../planned/mlxf_toy_catchup.md) is read and committed, so its base also holds that run's changes under
+[the catch-up](mlxf_toy_catchup.md) is read and committed, so its base also holds that run's changes under
 `src/test/toys`, and Phase 0's inventory of the calls of `mlx_slice` is made on that base.
 **Run on the M5 on 2026-12-02** (run `mlxf_user_aids`, 06:49 to 09:27, unattended, base `c4b6c88`, every phase
 done: Progress below and the [report](mlxf_user_aids_report.md)). Phase 3 stopped twice on decision

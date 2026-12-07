@@ -1,10 +1,15 @@
 # The joint search of rotation and shift on the device: the last toy work (run `mlxf_joint_search`, M5 Ultra)
 
-Status, 2026-12-06: **delivered by run `mlxf_joint_search` on the M5 Ultra (Phases 0 to 5, no stop; base
+Status, 2026-12-07: closed and moved to `completed/`. The result is in `b449d00` ("Joint search on the device: the
+screen as rows of shifted particles, the window's searches as patches of shifted references (rank 2r)"), and
+`refine=map_device`, which decision 19 left to a run of its own, went in `46d2279` (rank 2s,
+[`mlxf_map_device_removal.md`](mlxf_map_device_removal.md)).
+
+Earlier status, 2026-12-06: **delivered by run `mlxf_joint_search` on the M5 Ultra (Phases 0 to 5, no stop; base
 `6db1f8a`) and rebuilt at the read; both forms stayed, the screen on the window and the disk, the searches on the
 window. Read and ruled by the maintainer on 2026-12-06: no default changes, the chain stays as it is,
 `refine=map_device` is removed in a run of its own (decision 19), and integration builds the screen first and
-the patch after the screen's read on real data.** The report is [`mlxf_joint_search_report.md`](../completed/mlxf_joint_search_report.md). Ruled on
+the patch after the screen's read on real data.** The report is [`mlxf_joint_search_report.md`](mlxf_joint_search_report.md). Ruled on
 2026-12-05 ("Go as recommended": the 20 decisions of section 3 stand as written) and launched from the commit
 that holds that ruling.
 Drafted on the maintainer's word after the read of the second Blackwell visit. On the shift maps: "I thought
@@ -20,7 +25,7 @@ roadmap's decision 22). This plan is that exception, and the last of its kind.
 Base: the commit that holds this file with its ruling, whose parent is `aa95447` (2026-12-05); between it and
 `59b5f0b` only documents changed, and every premise below was read at `59b5f0b`. SIMPLE was read at
 `3a4dbfd95` (its master on 2026-12-05) by file reads and `rg`; SIMPLE is never edited. Supersedes, for the
-screen's form only: decision 2 of [K4](../completed/mlxf_kernel_k4.md) (the bound of its decision-level test);
+screen's form only: decision 2 of [K4](mlxf_kernel_k4.md) (the bound of its decision-level test);
 K4's record stands as written.
 Depends on: run `mlxf_fill_bc` committed (validated: yes, `d6bfb81` and `59b5f0b`); the M5 with no other run
 (validated: yes on 2026-12-05).
@@ -92,12 +97,12 @@ unit cost before it builds the form and leaves Part B if the form cannot pass (d
 | The toy's screen is one particle at a time: the pool `min(nrefs, max(2 projs_ns, screen_pool_size))` in the order of the distances at the origin, `gen_shiftmap` and `shiftmap_mode` on the pool, and per pooled reference the mode's loss, width, rotation and shift; the `projs_ns` lowest losses are refined | `mlxf_toy_eul_prob_tab.f90`, `map_screen` |
 | The refinement starts each search from the mode's rotation and shift and searches the cell plus and minus one map step in the reference's axes, cut by the limits and the disk, at every rotation; a row's entry changes when the search refined or beat the entry; the origin's best comes from the row | the same file, `map_refine`; `mlxf_toy_pftc_shsrch_grad.f90`, `minimize_in_cell` |
 | A map's mode is the largest log mass (the cell's log area, the prior on its radius, the tempered loss), and the width is taken in one frame, each rotation's cells turned by that rotation | `mlxf_toy_polarft_shiftmap_host.f90`, `reduce` |
-| The grids: window 4 radii by 14 directions (56 cells, 43 distinct shifts, the first radius being the origin), disk 11 by 35 (385 cells, 351 distinct shifts); the maps' band is shells 2 to 31 of 2 to 62; 364 rotations | [K4](../completed/mlxf_kernel_k4.md), decision 3; `setup_shiftmaps` |
+| The grids: window 4 radii by 14 directions (56 cells, 43 distinct shifts, the first radius being the origin), disk 11 by 35 (385 cells, 351 distinct shifts); the maps' band is shells 2 to 31 of 2 to 62; 364 rotations | [K4](mlxf_kernel_k4.md), decision 3; `setup_shiftmaps` |
 | The bench's map path puts every particle on the window (`WORKFLOW_MATCH_SHSIG = 1` pixel, under a third of `WORKFLOW_MATCH_TRS`); no key selects the disk | `mlxf_test_defs.f90` |
 | The dense score's device form: resident reference tiles `(4nk, 2rt, pftsz+1, tiles)`, one real product a tile pair over the bins, an inverse real transform to the rows; list tiles gather listed references from the resident ones | `mlxf_toy_polarft_workspace_score.f90`, `_lists.f90` |
 | The host calculator scans every rotation at a shift (`gen_objfun_vals`); the device's continuous evaluations reach the workspace through a glue submodule | `mlxf_toy_polarft_grad.f90`, `mlxf_toy_polarft_grad_mlx.f90` |
 | The judged set: the chain's noisy fixture at the bench's geometry, three seeds, cases `dense` and `neigh`, 2,000 searches each, the control and F0 beside the oracle of the cell, the frozen `JUDGED_BARS` | `mlxf_polar_judged_fixture.f90`, `mlxf_test_defs.f90` |
-| K4's lattice submodule is not in the tree; its text is in run `mlxf_kernel_k4`'s `review/phase_1.diff`, outside the checkout. "The forms" below are the definitions, and the run needs nothing else | [K4's report](../completed/mlxf_kernel_k4_report.md) |
+| K4's lattice submodule is not in the tree; its text is in run `mlxf_kernel_k4`'s `review/phase_1.diff`, outside the checkout. "The forms" below are the definitions, and the run needs nothing else | [K4's report](mlxf_kernel_k4_report.md) |
 
 ## 3. Decisions and rulings
 
@@ -359,7 +364,7 @@ Exit: the report; the gates' results; Progress complete.
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_joint_search.md` | Progress | each |
+| `doc/implementation_notes/completed/mlxf_joint_search.md` | Progress | each |
 | `src/test/toys/polar/mlxf_toy_polarft_calc.f90`, `mlxf_toy_polarft_shiftmap.f90`, `mlxf_toy_polarft_shiftmap_mlx.f90` | the maps' form and the dispatch of `gen_shiftmap` and `shiftmap_mode` | 1, 2 |
 | `src/test/toys/polar/mlxf_toy_polarft_core.f90` | the calculator's teardown resets the maps' form (added in Phase 1) | 1, 2 |
 | `src/test/toys/polar/mlxf_toy_polarft_workspace.f90`, `mlxf_toy_polarft_workspace_lifecycle.f90`, `mlxf_toy_polarft_workspace_shiftmap.f90` | the device forms' interfaces, the band tiles' lifetime, the dispatch; their removal if a part leaves | 1, 2, 3, 4 |

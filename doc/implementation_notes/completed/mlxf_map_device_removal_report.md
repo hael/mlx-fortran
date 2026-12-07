@@ -2,7 +2,7 @@
 
 Run `mlxf_map_device_removal`, 2026-12-06, 16:20 to 22:27 EST, on the M5 Ultra, from commit `9e01126` ("A source
 that moves: the library names its commit at every build, and a parent refreshes it at every build (rank 2v)").
-The plan is `doc/implementation_notes/planned/mlxf_map_device_removal.md`; its Progress section holds every number
+The plan is `doc/implementation_notes/completed/mlxf_map_device_removal.md`; its Progress section holds every number
 with its log. Nothing is committed: the change is the working tree against `9e01126`. Every time here is the M5
 Ultra's alone.
 

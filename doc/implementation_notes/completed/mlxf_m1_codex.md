@@ -3,7 +3,7 @@
 Archive disposition, 2026-11-24: completed side-work record. Phases 0–4 were delivered on
 2026-11-22; the original plan and dated evidence follow. Keep the recorded CI/device limitations,
 owner-filed compiler reports and paging qualification on the largest planner case. M5 launch readiness
-continues in [the preparation follow-up](../planned/mlxf_m5_preparation.md); this archive does not close it.
+continues in [the preparation follow-up](mlxf_m5_preparation_followup.md); this archive does not close it.
 
 Status, 2026-11-22: planned. Decision 6 was ruled by Hans the same day (Phase 4 goes ahead) and decision 2
 was revised by him (he pushes Codex's work to GitHub). Base: the maintainer's commit that adds this plan, on

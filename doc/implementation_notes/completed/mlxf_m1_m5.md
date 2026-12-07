@@ -10,7 +10,7 @@ recommended). Base: mlx-fortran
 `0cfb128` (this note's commit is the run's HEAD). Measured sources: mlx-fortran
 `4706ecb2b8e1a4f77c8e9b67753a66e62b3c3b47` and SIMPLE `0a8b0903eee151700305399e8e3ff53c2c21caae`.
 Supersedes: none. It is the `mlxf_m1_m5` specification that [milestone 1](mlxf_milestone1.md) decision 6
-and [the M5 preparation follow-up](../planned/mlxf_m5_preparation.md) Phase 2 refer to. Depends on: milestone 1
+and [the M5 preparation follow-up](mlxf_m5_preparation_followup.md) Phase 2 refer to. Depends on: milestone 1
 Phases 0–5c delivered (validated: yes, M2 Ultra and MacBook Pro); the M5 Ultra with MLX 0.32.4 and mlx-c
 0.8.0 (validated: device probe below, no gate run yet); SIMPLE's pin (validated: present, not built here).
 
@@ -73,7 +73,7 @@ scored the verdict's case at 4.29 to 4.55 times SIMPLE's 24 cores and built the 
   cached for GNU 16.2 and OpenMP under `~/src/SIMPLE/.deps/numerics`, with its tarball in `.deps/downloads`.
 - **Missing inputs**: no production BENCH output on this Mac (`~/for_claude` absent), so s, f and the
   width share w stay unmeasured. The laptop's evidence root `~/agent_work/mlxf_m5_preparation/` is not here.
-  Its command matrix is in the [completed record](../planned/mlxf_m5_preparation.md), Phase 2 Progress,
+  Its command matrix is in the [completed record](mlxf_m5_preparation.md), Phase 2 Progress,
   and section 8 below follows it with the corrections listed there.
 - **arun** is `~/src/agent_runs` with `HOST=local`. Its `hosts/local.md` says the maintainer may work on
   the machine during a run, hence decision 5's load rule.
@@ -260,7 +260,7 @@ all as absolute paths.
 4. Current tree: `scripts/release_gate.sh --jobs 30` in the repository copy (its `build_release_gate/` is
    git-ignored; `--allow-dirty` once this run's documentation edits exist, which the log lists), then `polar_shiftmap` and `polar_shiftmap_accuracy` on both devices in its Release tree.
    Results go to Progress; failures are findings (decision 14).
-5. The launch audit: a Progress entry in [the follow-up](../planned/mlxf_m5_preparation.md) (its Phase 2). It names
+5. The launch audit: a Progress entry in [the follow-up](mlxf_m5_preparation_followup.md) (its Phase 2). It names
    this note as the actual specification, with checksums; the verified pins; the corrections to the
    laptop's matrix (section 2's findings: the hand-built export, the team of 30, the budget, the OpenBLAS
    cache, traces in place of a capture option); and the inputs still to come from Phase 1.
@@ -377,7 +377,7 @@ passes; no file outside the table.
 | `doc/implementation_notes/planned/mlxf_m1_m5.md` | this note: Progress, banner | each |
 | `doc/implementation_notes/completed/mlxf_milestone1_report.md` (new) | milestone 1's report, arun's review report | 4 |
 | `doc/implementation_notes/planned/mlxf_milestone1.md` | Progress entry and status banner | 4 |
-| `doc/implementation_notes/planned/mlxf_m5_preparation.md` | the launch audit's Progress entry | 0, 4 |
+| `doc/implementation_notes/completed/mlxf_m5_preparation_followup.md` | the launch audit's Progress entry | 0, 4 |
 | `doc/implementation_notes/completed/mlxf_fusing_note.md` | the fresh profile and remaining candidates | 3 |
 | `doc/implementation_notes/README.md` | the index row | 4 |
 | `doc/how2s/how2set_up_dev.md` | M5 setup corrections, if needed | 0, 4 |
@@ -427,7 +427,7 @@ Files changed: this note (Progress), `mlxf_m5_preparation.md` (the launch audit'
    M2's size (167.9), inside HEAD's committed bound, so not a failure here. In HEAD's Release tree:
    `polar_shiftmap` 1,364/1,364 (the laptop's 56 added assertions) and `polar_shiftmap_accuracy` 144/144,
    `device=all`.
-5. **Launch audit**: entry written in [the follow-up](../planned/mlxf_m5_preparation.md), Progress.
+5. **Launch audit**: entry written in [the follow-up](mlxf_m5_preparation_followup.md), Progress.
 
 Findings for later phases (no decision changed):
 

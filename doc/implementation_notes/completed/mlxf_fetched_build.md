@@ -1,5 +1,10 @@
 # The library fetched and built by SIMPLE's build
 
+Status, 2026-12-07: closed and moved to `completed/`. Rank 2t is in `b449d00` and rank 2v in `9e01126` (both
+2026-12-06). The Linux half, which both left to the hosted CI, has run there: the Linux job runs
+`scripts/check_fetched.sh`, `d334d1f` repaired the check's parent under a path with a space, and the job passed
+at `46d2279`. Still unbuilt, by ruling: the mode that builds its own MLX only (decision 6).
+
 Roadmap rank 2t. Base: `6db1f8a` with the working tree of 2026-12-06 (the joint search's result and its records,
 not committed yet). Done in the session of 2026-12-06 on the M5, not by an agent run; this note is its plan and its
 record. Rank 2v (a source that moves, decisions 9 to 13) was done the same day in the same way, from `b449d00`.

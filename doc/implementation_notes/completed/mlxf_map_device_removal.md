@@ -1,10 +1,11 @@
 # The device's Fourier-Bessel maps removed: `refine=map_device` and what only it runs (run `mlxf_map_device_removal`, M5 Ultra)
 
-Status, 2026-12-06: run done (Phases 0 to 4, no stop), read by the controller and applied on `d334d1f`
-(`doc/history/2026-12.md`); awaiting the maintainer's read and commit. Report:
-`completed/mlxf_map_device_removal_report.md`. Drafted on the maintainer's ruling at the read of the joint
-search (the roadmap's decision 23, item 3: "map_device: Remove it now"; the joint search's decision 19 names a
-run of its own).
+Status, 2026-12-07: closed and moved to `completed/`. The run ended on 2026-12-06 (Phases 0 to 4, no stop), was
+read by the controller and applied on `d334d1f` (`doc/history/2026-12.md`); the maintainer committed it as
+`46d2279` on 2026-12-07, and the hosted CI passed on that commit (ten jobs of ten). Report:
+[`mlxf_map_device_removal_report.md`](mlxf_map_device_removal_report.md).
+Drafted on the maintainer's ruling at the read of the joint search (the roadmap's decision 23, item 3:
+"map_device: Remove it now"; the joint search's decision 19 names a run of its own).
 Decisions 1 and 2 are that ruling; decisions 3 to 14 were ruled on 2026-12-06 ("Launch it") and stand as written
 in section 3.
 Base: `9e01126` on `main` ("A source that moves: the library names its commit at every build, and a parent
@@ -235,7 +236,7 @@ Exit: the report; the gates' results; Progress complete.
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_map_device_removal.md` | Progress | each |
+| `doc/implementation_notes/completed/mlxf_map_device_removal.md` | Progress | each |
 | `scripts/run_workflow.sh`, `scripts/workflow_summary.py` | `refine=map_device` out of the usage, the vocabulary and the refusals; the summary only if it names the layout | 1 |
 | `src/test/bench/mlxf_bench_workflow.f90`, `mlxf_bench_workflow_match.f90` | the key, its layout label, the maps' tile | 1, 3 |
 | `src/test/bench/mlxf_bench_polar_table.f90` | `suite=shiftmap`; the device arm of `suite=maps` under `fb`; `ptiles=`; the callers of the stage of candidate maps | 1, 3 |

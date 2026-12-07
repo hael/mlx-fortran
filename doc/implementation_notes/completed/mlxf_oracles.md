@@ -5,7 +5,7 @@ review (Progress, last entry); it stays in `planned/` until the maintainer has r
 stood as recommended, on the maintainer's word to proceed, and any of them may be overturned at the review. Base: the maintainer's commit of this note
 on top of `8305556` (the run records its HEAD). Supersedes: none. Depends on: dell2 for plain Fortran
 (validated: yes, run `mlxf_dell2_bringup`, 2026-11-24); the fixtures and oracle design of
-[`mlxf_scientific_examples.md`](../planned/mlxf_scientific_examples.md), sections 4 (part B), 5 and 6 (validated: design
+[`mlxf_scientific_examples.md`](mlxf_scientific_examples.md), sections 4 (part B), 5 and 6 (validated: design
 reviewed; a Python check of them ran on the laptop; no Fortran exists).
 
 ## 1. Why

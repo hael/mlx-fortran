@@ -941,5 +941,5 @@ golden files, numerical definitions, both TSV files and the owner's complete sta
 Evidence, the independent byte comparison, build logs, gate logs and both negative controls are under
 `/tmp/mlxf_m2_latest_20261202`. The numerical calibration issue is not closed by this I/O correction.
 
-Subsequently, the [catch-up plan's M2 follow-up](../planned/mlxf_toy_catchup.md#m2-host-calibration-follow-up-2026-12-02)
+Subsequently, the [catch-up plan's M2 follow-up](mlxf_toy_catchup.md#m2-host-calibration-follow-up-2026-12-02)
 corrects that host summation without changing tolerances: both complete fast gates now pass 13 of 13.

@@ -1,7 +1,7 @@
 # M5 preparation: laptop delivery
 
 Archive disposition, 2026-11-24: the laptop delivery report is complete. The outstanding launch
-audit and combined parity validation remain in [the active follow-up](../planned/mlxf_m5_preparation.md).
+audit and combined parity validation remain in [the active follow-up](mlxf_m5_preparation_followup.md).
 Archiving this report does not mark those checks passed.
 
 Status, 2026-11-23: local Phases 0–4 validated on the M3 Pro; combined parity integration and the external
@@ -66,7 +66,7 @@ The matrix contains future commands only; no throughput smoke test was used to v
 
 Claude's parity Phases 1–3 run independently on the M2; their final output is not in this checkout.
 Combined integration validation remained a handoff hold at delivery. On 2026-11-24 the completed local
-record/report were archived, with the hold retained in [the active follow-up](../planned/mlxf_m5_preparation.md).
+record/report were archived, with the hold retained in [the active follow-up](mlxf_m5_preparation_followup.md).
 The separately available scientific-example pin `7ec7e2972` was used to verify its source anchors;
 this does not substitute for the missing measurement comparator. No file outside the table changed.
 

@@ -86,7 +86,7 @@ character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
     &'profile cases case bt rt device nthr tail', &
     &'overlap cases case bt rt device nthr outer load', &
     &'stream seconds nthr', &
-    &'maps cases case grid maps device nthr nparts part go passes revision form pool', &
+    &'maps cases case grid maps device nthr nparts part go passes form pool', &
     &'neigh cases case bt rt device nthr nparts part go passes tail mode cone order orient lists check npeaks cells seed', &
     &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form', &
     &'scans cases case nthr passes']

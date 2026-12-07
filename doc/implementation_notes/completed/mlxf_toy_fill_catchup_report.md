@@ -1,6 +1,6 @@
 # Report: the toy table fill as SIMPLE runs it, and the shift searches, Parts B and C (run `mlxf_fill_bc`, M5 Ultra)
 
-The plan is [`../planned/mlxf_toy_fill_catchup.md`](../planned/mlxf_toy_fill_catchup.md); it stays in `planned/`. Its
+The plan is [`mlxf_toy_fill_catchup.md`](mlxf_toy_fill_catchup.md) (here since 2026-12-07). Its
 Progress section holds every phase's detail, with the numbers and their origins (Phases 10 to 24, from its line
 1260). Part A's report is [`mlxf_toy_fill_catchup_a_report.md`](mlxf_toy_fill_catchup_a_report.md). This report is
 the summary to read in one sitting.

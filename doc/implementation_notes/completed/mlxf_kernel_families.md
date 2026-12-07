@@ -4,7 +4,7 @@ Status, 2026-11-24: design note, accepted. Hans ruled the roadmap's decisions 6 
 ([`mlxf_roadmap.md`](../planned/mlxf_roadmap.md)): the families are milestone 2, the order K1 to K7 is accepted, and the
 PCG solve entered as family D. Each deliverable becomes its own plan before work starts. Written at
 `3a13403`, with SIMPLE read at `d354efee2`. Supersedes: examples 2 and 3 of
-[`mlxf_scientific_examples.md`](../planned/mlxf_scientific_examples.md). The fixtures and oracle design of its example
+[`mlxf_scientific_examples.md`](mlxf_scientific_examples.md). The fixtures and oracle design of its example
 3 and of its PCG problem are kept here by reference; its filter bank is deferred. Depends on: the custom Metal kernel wrapper, the n-dimensional FFTs, the gathered
 and masked matrix products, and parity Phases 2 and 3 (validated: no; roadmap ranks 1a and 1b).
 

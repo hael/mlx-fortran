@@ -1,12 +1,22 @@
 # M5 preparation: remaining launch audit and parity integration
 
-Status, 2026-11-24: active follow-up. Local Phases 0–4 are delivered in `b99eb43`; this checkout includes
+Status, 2026-12-07: closed and moved to `completed/` under this name (it was `planned/mlxf_m5_preparation.md`; the
+laptop record holds that name here). Phase 2 met its exit on 2026-11-24 (Progress below). Phase 5 was never
+recorded as a step of its own and the follow-up report it planned was not written: parity Phase 3 was delivered
+and committed with roadmap rank 1a on 2026-11-24, and milestone 1 closed the same day. Its checks were run at
+the closing, on `46d2279` with that day's housekeeping, and pass: Debug and Release from scratch with warnings
+as errors, the static and fast gates (15 of 15 in both), `polar_shiftmap` (773 of 773) and
+`polar_shiftmap_accuracy` (126 of 126) on both devices, and `scripts/check_install.sh` with the GPU required
+against each build (`doc/history/2026-12.md`). The sentences below that speak of an active path describe the
+note as it stood.
+
+Earlier status, 2026-11-24: active follow-up. Local Phases 0–4 are delivered in `b99eb43`; this checkout includes
 parity Phase 1 in `26387c1`, but not the final Phase 3 output. The external M5 launch audit and combined
 integration validation remain open. The measured source stays `4706ecb`; no benchmark is authorized here.
 
-The [completed laptop record](../completed/mlxf_m5_preparation.md) holds the original contract,
+The [completed laptop record](mlxf_m5_preparation.md) holds the original contract,
 decisions 1–9, source hashes, command/artifact matrix and local validation. Its
-[report](../completed/mlxf_m5_preparation_report.md) records the delivery and limitations. This file
+[report](mlxf_m5_preparation_report.md) records the delivery and limitations. This file
 retains the original active path and the unfinished phase numbers; completed implementation is not repeated.
 
 ## 1. Why
@@ -88,13 +98,13 @@ Only the former supports launch readiness. No benchmark or remote run is started
 
 Exit: combined review and validation are recorded and the launch-readiness status is explicit.
 Close this follow-up only after its required launch audit and integration work are done. M5 measurements
-and the milestone verdict remain owned by [milestone 1](../completed/mlxf_milestone1.md).
+and the milestone verdict remain owned by [milestone 1](mlxf_milestone1.md).
 
 ### File table
 
 | File | Purpose | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_m5_preparation.md` | Remaining contract, audit and integration evidence | 2, 5 |
+| `doc/implementation_notes/completed/mlxf_m5_preparation_followup.md` | Remaining contract, audit and integration evidence | 2, 5 |
 | `doc/how2s/how2set_up_dev.md` | Actual-spec/setup corrections if needed | 2 |
 | `README.md` | Reconcile the delivered package paragraph after the parity hold | 5 |
 | `doc/history/2026-11.md` | Serialized final delivery record | 5 |
@@ -113,7 +123,7 @@ source hashes. These are historical observed results, not a new validation of th
 
 ### Phase 2, launch audit, 2026-11-24 (run `mlxf_m1_m5`, Phase 0, on the M5 Ultra)
 
-**The actual specification** is [`mlxf_m1_m5.md`](../completed/mlxf_m1_m5.md) (SHA-256 at launch
+**The actual specification** is [`mlxf_m1_m5.md`](mlxf_m1_m5.md) (SHA-256 at launch
 `070eaf1596fbef8fc007e5a5252f55ef14be3283d5e0c62d3c10a38c0574a2c5`), run by arun from
 `~/agent_runs/mlxf_m1_m5/spec/` (`prompt.md` `1600a316856301150c2e3de3fb665079b7b060980526e9f9e2d33a0773fc3210`,
 `phases.md` `145bb8f84efc34d62afaff7ba22d5972b821f25ba5b2afd716949a75dd87302e`, `run.conf`

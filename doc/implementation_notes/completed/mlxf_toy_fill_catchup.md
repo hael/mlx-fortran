@@ -1,13 +1,17 @@
 # The toys after SIMPLE's PCG-only reconstruction, and the table fill as SIMPLE runs it (runs `mlxf_fill_*`, M5 Ultra)
 
-Status, 2026-12-04: **ruled as recommended; Part A delivered as `db9466a` (run `mlxf_fill_a`); Parts B and C
+Status, 2026-12-07: closed and moved to `completed/`. Parts B and C were delivered by run `mlxf_fill_bc` on
+2026-12-05 ([report](mlxf_toy_fill_catchup_report.md), which lists what is left open and what is kept for SIMPLE)
+and committed in `d6bfb81`; the one form that passed, F0, took SIMPLE's form of `a8b82df33` in `59b5f0b`.
+
+Earlier status, 2026-12-04: **ruled as recommended; Part A delivered as `db9466a` (run `mlxf_fill_a`); Parts B and C
 are run `mlxf_fill_bc`, launched on the M5 from `db9466a`.** Drafted on the maintainer's word in a SIMPLE session
 ("We should draft both"; on the shift searches: "I am not opposed to looking into alternative ways of doing shift
 search on the GPU that we can transfer to the CPU side of SIMPLE before integration so we can verify scientific
 correctness before integration"). Revised on 2026-12-04 for SIMPLE's `ffe9b60a9`, the one commit of its master
 since the draft (section 2). On 2026-12-04 he ruled the 24 decisions of section 3 in one word: "As recommended".
 This file is the only thing that session wrote in this repository: it was written from the SIMPLE checkout by his
-choice ("Do it here"), against the rule of [the two repositories' note](mlxf_simple_crossings.md) that a session
+choice ("Do it here"), against the rule of [the two repositories' note](../planned/mlxf_simple_crossings.md) that a session
 edits one repository. The exception is his and covers this one file.
 
 Base: `20c2cf1` (2026-12-03); every premise below was read there. SIMPLE was read at `3af1a77c8` (its master on
@@ -386,7 +390,7 @@ data. A curvature with the residual's second-order term is left to a later plan.
 - A device form of the PCG's accumulation; `plane_batch`, raw-accumulator files, the noise spectrum.
 - A port of L-BFGS-B; a curvature with the residual term; a change of `lm`'s engine.
 - The split of the pool over several states; the seeded path (`refine_best_refs`); the 2D tables.
-- A class-averager toy and a FLEX toy (decisions 6 and 8 of [the modes note](mlxf_modes_and_integration.md): no
+- A class-averager toy and a FLEX toy (decisions 6 and 8 of [the modes note](../planned/mlxf_modes_and_integration.md): no
   `REFINE2D` record and no FLEX stage seconds are in hand). The weight of continuous pose refinement: the record
   is a `solve3D` run and holds no `refine3D_auto` stage.
 - The overlap of device and host stages in the chain; the planner's key `plan=`; the hybrid plan's Part B.
@@ -596,7 +600,7 @@ Exit: every gate of section 5; the report.
 
 | Path | What | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_toy_fill_catchup.md` | Progress | all |
+| `doc/implementation_notes/completed/mlxf_toy_fill_catchup.md` | Progress | all |
 | `src/test/toys/recon/mlxf_toy_reconstructor.f90`, `mlxf_toy_reconstructor_mlx.f90`, `mlxf_toy_reconstructor_workspace.f90`, `mlxf_toy_reconstructor_workspace_graph.f90`, `mlxf_toy_reconstructor_workspace_pull.f90`, `mlxf_toy_reconstructor_tester.f90`, `mlxf_toy_matcher_3drec.f90`, `mlxf_reconstructor_host_fixture.f90`; `src/test/bench/mlxf_bench_reconstructor.f90`, `mlxf_bench_insert_probe.f90`, `mlxf_bench_workflow_insert.f90` | deleted | 1 |
 | `src/test/oracles/mlxf_oracle_gridding_tester.f90` (new), `mlxf_oracle_gridding.f90`, `mlxf_oracle_insert_fixture.f90`, `oracles.inf` | the self-check's suite; entries without a user removed | 1 |
 | `src/test/toys/mlxf_toy_seam_tester.f90` | the reconstructor's section out | 1 |

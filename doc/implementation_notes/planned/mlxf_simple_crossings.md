@@ -1,8 +1,11 @@
 # Two repositories: what is done in SIMPLE, what in mlx-fortran, and how work crosses
 
-Status: proposed, 2026-11-29, for Hans's ruling (Hans: "We need a careful plan about what should be done within
-SIMPLE and what should be done within mlx-fortran and we need some thought put into how to transfer the devs done
-in the respective packages to each other"). Ruled by Hans the same day: decision 6 (two runs in flight per
+Status, 2026-12-07: in use as the live ledger of crossings (section 4 holds 19); the ruling stands as below, and
+decisions 1 to 5, 7 to 10 and 12 are still recommended, not ruled.
+
+Earlier status: proposed, 2026-11-29, for Hans's ruling (Hans: "We need a careful plan about what should be done
+within SIMPLE and what should be done within mlx-fortran and we need some thought put into how to transfer the
+devs done in the respective packages to each other"). Ruled by Hans the same day: decision 6 (two runs in flight per
 repository), decision 11 (the M5 is the master and writes the plans), and that SIMPLE keeps its half of the
 division in a note of its own, in SIMPLE's repository. Decisions 1 to 5, 7 to 10 and 12 are recommended, not yet
 ruled: Hans is reading them.

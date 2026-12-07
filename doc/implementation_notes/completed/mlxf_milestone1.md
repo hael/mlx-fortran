@@ -275,7 +275,7 @@ Numbered, dated, never renumbered. "Design decision N" is decision N of the desi
       the same frozen gates.
 
 15. (2026-11-22, Hans) **The shift maps join milestone 1.** They are example 1 of
-    `doc/implementation_notes/planned/mlxf_scientific_examples.md`; its section 3 is the design reference,
+    `doc/implementation_notes/completed/mlxf_scientific_examples.md`; its section 3 is the design reference,
     cited here, not copied.
     - *What:* for a particle and an ordered list of candidate references of its half, the normalised loss
       L(rotation, direction, radius) over a polar shift grid. It is built as SIMPLE builds it at
@@ -842,7 +842,7 @@ not exist at the base.
 | `CLAUDE.md`, `AGENTS.md` | the Structure sections: the new capability folders | 2, 3 |
 | `README.md` | status line | 7 |
 | `doc/implementation_notes/planned/mlxf_milestone1.md` | Progress | each |
-| `doc/implementation_notes/planned/mlxf_scientific_examples.md` | its Progress: example 1 delivered here | 5b, 7 |
+| `doc/implementation_notes/completed/mlxf_scientific_examples.md` | its Progress: example 1 delivered here | 5b, 7 |
 | `src/test/mlxf_kernel_polar_table.f90`, `src/test/mlxf_kernel_polar_table_lifecycle.f90`, `src/test/mlxf_kernel_polar_table_shiftmap.f90`, `src/test/mlxf_kernel_polar_table_shiftmap_tester.f90` | decision 27: owned active-range metadata, graph experiments, requested outputs/cutoff, independent tests | 5c |
 | `src/test/mlxf_test_defs.f90`, `src/test/mlxf_bench_polar_table.f90`, `src/test/mlxf_test_registry.f90` | decision 27: test-only requests/tunables, benchmark provenance and work counts, manual accuracy dispatch if needed | 5c |
 | `doc/policies/test_environment_policy.md` | decision 27's manual accuracy and work modes; no new CTest entry | 5c |
@@ -858,7 +858,7 @@ made public) and `doc/policies/test_environment_policy.md`, before launch.
 ## 9. After the hold (roadmap, not phases)
 
 Hans rules the order at the hold (design decisions 32 and 38). The next plan, milestone 2, is
-`doc/implementation_notes/planned/mlxf_scientific_examples.md`, converted to plan form at the hold. Its
+`doc/implementation_notes/completed/mlxf_scientific_examples.md`, converted to plan form at the hold. Its
 examples 2 and 3 take the first items below; the rest become plans of their own, written from SIMPLE's
 code at a new pin:
 
@@ -872,7 +872,7 @@ code at a new pin:
   `FFTW_ESTIMATE` plans in an OpenMP loop, per the design plan's Phase 0; the FFTW comparator plans with
   `FFTW_MEASURE`, decision 22) and **Metal kernels** (design
   decision 18), where a measured bottleneck asks for them;
-- **packaging for consumers**: delivered in [laptop preparation Phase 3](../planned/mlxf_m5_preparation.md),
+- **packaging for consumers**: delivered in [laptop preparation Phase 3](mlxf_m5_preparation.md),
   including `mlxf::mlxf`, compiler checks, an external consumer and `scripts/check_install.sh`; combined
   parity integration remains in the preparation follow-up;
 - **SIMPLE's integration plan**, if the verdict is go or lead and Hans rules it.
@@ -884,14 +884,14 @@ code at a new pin:
 Phases 0–5b, the review fixes, particle-shift reuse and Phase 5c implementation/validation are recorded in
 [the completed M2 record](mlxf_milestone1_m2.md). Its entries preserve the frozen calibration
 values, source pins, measurements, negative results and limitations. The stronger regression tests and
-consumer package are recorded in [the completed laptop preparation](../planned/mlxf_m5_preparation.md).
+consumer package are recorded in [the completed laptop preparation](mlxf_m5_preparation.md).
 
 ### Remaining work, 2026-11-24
 
 - Phase 5c: benchmarks, requested-output profiling, tile selection and the retention decision remain deferred.
 - Phases 6–7: the M5 run and final milestone report/verdict are pending; the M2 report is not the final report.
 - Launch auditing and combined parity integration are tracked in
-  [the preparation follow-up](../planned/mlxf_m5_preparation.md).
+  [the preparation follow-up](mlxf_m5_preparation_followup.md).
 
 Append new execution evidence here. Completed records are linked above rather than duplicated.
 

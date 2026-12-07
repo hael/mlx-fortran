@@ -1,6 +1,6 @@
 # Run `mlxf_catchup`: the toys catch up with SIMPLE `5cab4f524`, report
 
-Run of [the catch-up plan](../planned/mlxf_toy_catchup.md) on the M5 Ultra, unattended, 2026-12-02 00:51 to 04:15
+Run of [the catch-up plan](mlxf_toy_catchup.md) on the M5 Ultra, unattended, 2026-12-02 00:51 to 04:15
 EST, in the working tree at base `8f3106c` (nothing committed). Part A (Phases 0 to 5) and Part B (Phases 10 to 15
 and 17) ran as one run (the plan's decision 31); Phase 16 did not run (decision 3: `612a93509` is not confirmed).
 The plan's Progress section holds every number with its origin and log; this report is the summary to read in one

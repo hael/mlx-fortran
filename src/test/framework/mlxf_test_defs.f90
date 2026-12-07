@@ -464,7 +464,6 @@ integer,                  parameter :: PH_NROTS     = 2 * PH_PFTSZ
 ! the fixture's references read as states of directions (reference (state - 1) nspace + i has direction i), and
 ! the largest angle of a particle's previous orientation from its direction (degrees), so that no cone is empty
 integer,                  parameter :: PH_NSPACE    = 20
-integer,                  parameter :: PH_NSTATES   = 2
 real(real64),             parameter :: PH_PREV_SPAN = 10._real64
 
 ! the neighbourhood fill on the fixture: its cones (degrees), its cells (centres on a spiral of their own), the
@@ -1248,16 +1247,13 @@ integer,      parameter :: LM_ITERATION_LIMIT               = 6
 integer,      parameter :: LM_REQUEST_NONE                  = 0
 integer,      parameter :: LM_REQUEST_TRIAL                 = 1
 integer,      parameter :: LM_REQUEST_CURRENT               = 2
-! SIMPLE's per-particle outcomes of a Cartesian pose transaction (simple_cartft_pose_opt): the engine's, one to
-! one, and the transaction's own two
+! SIMPLE's per-particle outcomes of a Cartesian pose transaction (simple_cartft_pose_opt): the transaction's own
+! two, and the engine's under the engine's values (a status holds whichever the engine returned; three are named)
 integer,      parameter :: CARTFT_NOT_ATTEMPTED             = 0
 integer,      parameter :: CARTFT_INVALID_PREPARATION       = -1
 integer,      parameter :: CARTFT_ACCEPTED                  = LM_ACCEPTED
 integer,      parameter :: CARTFT_NO_IMPROVEMENT            = LM_NO_IMPROVEMENT
-integer,      parameter :: CARTFT_NO_RELIABLE_UPDATE        = LM_NO_RELIABLE_UPDATE
-integer,      parameter :: CARTFT_BOUND_REJECTED            = LM_BOUND_REJECTED
 integer,      parameter :: CARTFT_INVALID_NUMERICS          = LM_INVALID_NUMERICS
-integer,      parameter :: CARTFT_ITERATION_LIMIT           = LM_ITERATION_LIMIT
 ! the recovery of planted poses (rotation error 2 asin(|R - R_true|_F / (2 sqrt 2)) in radians, shift error in
 ! pixels): noise-free, the lockstep against the planted pose; noisy, the lockstep against the oracle's solve from
 ! the same start. The largest on seed 1 over both devices and objectives, frozen; seeds 2 and 3 are judged at

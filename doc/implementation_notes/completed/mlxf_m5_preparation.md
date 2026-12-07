@@ -4,7 +4,7 @@ Archive disposition, 2026-11-24: **completed laptop delivery, split from its unf
 Local Phases 0–4 and their report were committed in `b99eb43`. The original plan and delivery record
 below are retained as history, including their explicit missing-spec finding. They do not claim the
 external launch audit or combined parity integration passed. Those remaining Phase 2/5 tasks now live
-in [the active follow-up](../planned/mlxf_m5_preparation.md). The earlier instruction to keep both
+in [the active follow-up](mlxf_m5_preparation_followup.md). The earlier instruction to keep both
 documents in `planned/` is replaced by this split at the owner's request.
 The [delivery report](mlxf_m5_preparation_report.md) summarizes the completed evidence.
 
@@ -29,7 +29,7 @@ Depends on:
   [decision 25](mlxf_mlxc_parity.md); completion and its final API are not assumed).
 - The M5 run `mlxf_m1_m5` at `4706ecb` (validated: base supplied by Hans; external run specification
   not inspected, and the M5 hardware not available).
-- [Scientific examples 2 and 3](../planned/mlxf_scientific_examples.md) and their applied review (validated:
+- [Scientific examples 2 and 3](mlxf_scientific_examples.md) and their applied review (validated:
   equations previously dry-run; durable scripts and host portability must be established in Phase 4).
 
 ## 1. Why
@@ -320,7 +320,7 @@ separate row because Phase 4 intentionally does not implement repository scienti
 
 | File | Purpose | Phases |
 | --- | --- | --- |
-| `doc/implementation_notes/planned/mlxf_m5_preparation.md` | Contract, execution record, launch matrix, proposed shared-file wording | 0, 1, 2, 3, 4, 5 |
+| `doc/implementation_notes/completed/mlxf_m5_preparation.md` | Contract, execution record, launch matrix, proposed shared-file wording | 0, 1, 2, 3, 4, 5 |
 | `src/test/mlxf_kernel_polar_table_shiftmap_tester.f90` | Three regression gaps, existing suites only | 1 |
 | `doc/how2s/how2set_up_dev.md` | Reconcile M5 setup and current source pins | 2 |
 | `CMakeLists.txt`, `src/CMakeLists.txt` | Package generation/export/install wiring | 3 |
@@ -329,7 +329,7 @@ separate row because Phase 4 intentionally does not implement repository scienti
 | `test/consumer/CMakeLists.txt`, `test/consumer/mlxf_consumer.f90`, `test/consumer/consumer.inf` (new) | Outside install consumer, not registered in CTest | 3 |
 | `scripts/check_install.sh` (new) | Explicit packaging check and negative cases | 3 |
 | `doc/how2s/how2use_from_simple.md` (new) | Consumer instructions, no production integration | 3 |
-| `doc/implementation_notes/planned/mlxf_scientific_examples.md` | Host-reference evidence and dependencies in Progress only | 4 |
+| `doc/implementation_notes/completed/mlxf_scientific_examples.md` | Host-reference evidence and dependencies in Progress only | 4 |
 | `doc/history/2026-11.md` | Planning/delivery entry, serialized with other writers | 0, 5 |
 | `doc/implementation_notes/completed/mlxf_m5_preparation_report.md` (new at handoff) | Final report; move with this plan when complete | 5 |
 | `~/agent_work/mlxf_m5_preparation/4706ecb/` (external) | Logs, source manifests, disposable mutation copies, test supplement and host reference sources | 0, 1, 2, 3, 4, 5 |

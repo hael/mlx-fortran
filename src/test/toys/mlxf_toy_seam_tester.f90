@@ -16,7 +16,7 @@ use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
                                        mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
                                        sum, MLX_DEVICES
-use mlxf_test_defs,              only: POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, PH_PFTSZ, PH_NPTCLS, PH_NREFS, PH_NCELLS, &
+use mlxf_test_defs,              only: POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, &
                                        NEIGH_ORDERS, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
                                        polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
                                        cartft_pose_batch, CARTFT_FORMS, FFTW_MISSING, polar_cont_solve_batch, &

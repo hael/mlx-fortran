@@ -1,8 +1,8 @@
 # Report: the toys after SIMPLE's PCG-only reconstruction, Part A (run `mlxf_fill_a`, M5 Ultra)
 
-The plan is [`../planned/mlxf_toy_fill_catchup.md`](../planned/mlxf_toy_fill_catchup.md); it stays in `planned/` for
-Parts B and C (run `mlxf_fill_bc`). Its Progress section holds every phase's detail, with the numbers and their
-origins. This report is the summary to read in one sitting.
+The plan is [`mlxf_toy_fill_catchup.md`](mlxf_toy_fill_catchup.md) (in `planned/` until Parts B and C, run
+`mlxf_fill_bc`, were delivered; here since 2026-12-07). Its Progress section holds every phase's detail, with the
+numbers and their origins. This report is the summary to read in one sitting.
 
 - Run: Phases 0 to 4 on 2026-12-04, on the maintainer's M5 Ultra (Homebrew's GCC 16.2, CMake 4.5.1, MLX 0.32.4,
   mlx-c 0.8.0, FFTW 3.3.11).

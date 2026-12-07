@@ -7,7 +7,7 @@
 module mlxf_toy_polarft_host_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count
-use mlxf_test_defs,            only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, POLAR_DIST_MAX, &
+use mlxf_test_defs,            only: PH_PFTSZ, PH_NK, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, POLAR_DIST_MAX, &
                                      POLAR_DIST_INVALID, POLAR_FIXTURE_ERR_CPU, POLAR_FIXTURE_ROT_CPU, &
                                      POLAR_FIXTURE_ROT_Q, POLAR_ROW_FACTOR, parameters, polar_table_entries, &
                                      polar_row_check, polarft_host_fixture, polarft_host_table

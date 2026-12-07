@@ -3,7 +3,7 @@
 Status, 2026-11-24: completed preparation record, split at `26387c1`. Example 1 was delivered through
 milestone 1; the independent host references for examples 2 and 3 are delivered. Device implementations
 of those later examples, their calibration and tutorials remain in
-[the active scientific-examples note](../planned/mlxf_scientific_examples.md).
+[the active scientific-examples note](mlxf_scientific_examples.md).
 
 The original example-1 design and dated Progress are retained below. They are historical: later milestone
 decisions corrected the evidence normalizer, aligned Bessel truncation with SIMPLE and added the cutoff.
