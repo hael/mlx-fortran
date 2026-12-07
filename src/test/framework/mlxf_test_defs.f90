@@ -370,9 +370,10 @@ type :: polarft_routes
 end type polarft_routes
 type(polarft_routes), parameter :: POLARFT_REF_ROUTES = polarft_routes()
 
-! the forms of a shift map on the device: SIMPLE's Fourier-Bessel map, its cells in the reference's axes at every
-! rotation; and the rows of shifted particles, one dense row over the rotations per distinct shift of the grid, the
-! shifts in the particle's axes (the reference's at a rotation are those turned back by the rotation's angle)
+! the forms of a shift map: SIMPLE's Fourier-Bessel map, the host backend's, its cells in the reference's axes at
+! every rotation; and the rows of shifted particles, the MLX backend's, one dense row over the rotations per distinct
+! shift of the grid, the shifts in the particle's axes (the reference's at a rotation are those turned back by the
+! rotation's angle)
 type :: polarft_map_form_codes
     integer :: fb   = 1
     integer :: rows = 2
@@ -394,8 +395,9 @@ integer,                      parameter :: POLAR_ROWS_GATHER_BYTES_PART = 8
 
 ! a shift map's grid for a workspace: which map, the box (pixels the shifts are in), the absolute shell numbers
 ! kfrom (the references' first shell) and kstop (the band's last), the radii rho (pixels, ascending), nalpha
-! directions over the turn, and the parity's shell weights over the band (real64); its form on the device
-! (POLARFT_MAP_FORMS) and, for the rows form, the bytes of a tile's rows
+! directions over the turn, and the parity's shell weights over the band (real64); its form (POLARFT_MAP_FORMS:
+! the host route makes SIMPLE's maps whatever it says, a workspace the rows and no other) and, for the rows form,
+! the bytes of a tile's rows
 type :: polarft_map_spec
     integer                   :: imap       = 0
     integer                   :: box        = 0
@@ -413,10 +415,9 @@ end type polarft_map_spec
 ! map's band, the prior's weight on the squared radius, and per pair (candidate, particle) the tempered and the
 ! physical inverse temperatures and, when present, the loss above which a pair's width is skipped; widths asks
 ! for the widths at the physical temperature, maps for every map (nalpha, nrots, nrho) as well, evidence for the
-! log evidence; ptcl_tile is the particles of one graph, each with all its candidates
+! log evidence
 type :: polarft_map_block
     integer                   :: imap      = 0
-    integer                   :: ptcl_tile = 16
     logical                   :: widths    = .false.
     logical                   :: maps      = .false.
     logical                   :: evidence  = .false.
@@ -1523,9 +1524,6 @@ logical,      parameter :: WORKFLOW_MATCH_ROWS_DISK    = .true.
 ! and the patch gains too little
 logical,      parameter :: WORKFLOW_MATCH_CELLS_WINDOW = .true.
 logical,      parameter :: WORKFLOW_MATCH_CELLS_DISK   = .false.
-! the device's particle tile of a map batch under refine=map_device's profile, the calculator's default at which the
-! driver's screen runs
-integer,      parameter :: WORKFLOW_MATCH_MAP_TILE     = 16
 ! bench_polar_table suite=scans: the references and particles of its small bank (the case's geometry; a scan's cost
 ! does not depend on the bank), the shift of the shifted scans (pixels), and the scans of each kind a thread makes
 integer,      parameter :: SCANS_NREFS                 = 64
@@ -1972,7 +1970,7 @@ end type hybrid_fixture
 ! matching's block of particles, the pose's evaluation form; the host's cube transforms planned by measurement
 ! (l_measure); l_plain: the explicit, unoptimized composition (the insertion's walk a particle at a time, the
 ! pose's batches one particle a thread), the same-backend reference of the chain's outputs; the matching's map path
-! (refine: none, map with the maps on the host route, map_device with them on the device)
+! (refine: none, or map with the maps on the host route)
 type :: hybrid_cycle_spec
     logical           :: l_gpu      = .false.
     logical           :: l_measure  = .false.

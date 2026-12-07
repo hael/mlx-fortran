@@ -358,7 +358,7 @@ contains
         if( ok(tab%message()) ) call tab%set_fill_options(WORKFLOW_MATCH_BT, 1, .false., .false.)
         if( ok(tab%message()) ) call tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
         do fill = 1, 2
-            if( ok(tab%message()) ) call tab%set_map_path(shsig, phost, host_maps=.true.)
+            if( ok(tab%message()) ) call tab%set_map_path(shsig, phost)
             if( ok(tab%message()) .and. fill == 2 ) call tab%set_screen_rows(l_window, .not. l_window)
             call tab%map_path_profile(nm0, ns0, scans, secs)
             if( ok(tab%message()) ) call tab%fill_tab_range(1, np)

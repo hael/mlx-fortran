@@ -8,32 +8,16 @@ E3	time at 3 parts, MPS off	failed	0.1
 E3	time at 4 parts, MPS off	failed	0.0
 E3	time at 6 parts, MPS off	failed	0.1
 E3	time at 12 parts, MPS off	failed	0.0
-E3	maps at 1 parts, MPS off	ok	151.4
-E3	maps at 2 parts, MPS off	ok	80.5
-E3	maps at 3 parts, MPS off	ok	87.0
-E3	maps at 4 parts, MPS off	failed	0.1
-E3	maps at 6 parts, MPS off	failed	0.0
-E3	maps at 12 parts, MPS off	failed	0.1
 E3	time at 1 parts, MPS on	ok	241.6
 E3	time at 2 parts, MPS on	failed	0.1
 E3	time at 3 parts, MPS on	failed	0.1
 E3	time at 4 parts, MPS on	failed	0.1
 E3	time at 6 parts, MPS on	failed	0.1
 E3	time at 12 parts, MPS on	failed	0.1
-E3	maps at 1 parts, MPS on	ok	81.6
-E3	maps at 2 parts, MPS on	ok	81.6
-E3	maps at 3 parts, MPS on	ok	86.9
-E3	maps at 4 parts, MPS on	failed	0.1
-E3	maps at 6 parts, MPS on	failed	0.1
-E3	maps at 12 parts, MPS on	failed	0.1
 E4	polar table suite=time device=gpu, invocation 1	ok	199.1
 E4	polar table suite=time device=gpu, invocation 2	ok	199.3
-E4	polar table suite=maps device=gpu, invocation 1	ok	41.4
-E4	polar table suite=maps device=gpu, invocation 2	ok	41.5
 E4	polar table suite=time device=cpu, invocation 1	ok	11816.7
 E4	polar table suite=time device=cpu, invocation 2	ok	11532.7
-E4	polar table suite=maps device=cpu, invocation 1	ok	1402.0
-E4	polar table suite=maps device=cpu, invocation 2	ok	1343.0
 E4	projector suite=time, invocation 1	ok	5.5
 E4	projector suite=time, invocation 2	ok	5.4
 E4	reconstructor n=160 device=gpu, invocation 1	ok	21.7

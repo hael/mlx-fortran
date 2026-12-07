@@ -121,11 +121,13 @@ both CPU devices.
 - free where the kernel is bound by other work: 2.8 % in the polar tail, inside the equivalence band, so the
   tail's sum of weights and the pose kernel's per-thread partials are compensated;
 - 14 % where the sums are the kernel, for 50 to 90 times the accuracy: a choice for each tolerance;
-- in the polar shift maps' reductions, which are graphs rather than kernels, a pairwise tree of error-free sums
-  (each addition's error kept beside it and added once at the end) carries SIMPLE's compensated sums: on data whose
-  plain float32 sum loses its small terms it gives the exact sum inside a compiled graph on both devices. With the
-  shared energy removed before rounding and the width's moments taken about the mode, the maps' variance error
-  fell two to three times, to at most 2.4e-7.
+- in the reductions of the polar shift maps' graph on the device, which were graphs rather than kernels, a
+  pairwise tree of error-free sums (each addition's error kept beside it and added once at the end) carried
+  SIMPLE's compensated sums: on data whose plain float32 sum loses its small terms it gave the exact sum inside a
+  compiled graph on both devices. With the shared energy removed before rounding and the width's moments taken
+  about the mode, the maps' variance error fell two to three times, to at most 2.4e-7. That graph has been removed
+  ([page 6](06_polar_matching.md)); the host route's maps keep SIMPLE's sums in SIMPLE's precisions, and the
+  pairwise tree remains a recipe for a sum inside a graph.
 
 Kernels built through mlx-c run in MLX's safe math mode, which honours compensated sums instead of optimising them
 away, and where `metal::precise::exp`, `cos` and `sin` are within one unit of the correctly rounded value; plain

@@ -222,7 +222,6 @@ type :: polarft_calc
     integer                :: sm_ieo                  = 0
     integer,                  allocatable :: sm_islots(:)
     integer,                  allocatable :: sm_cands(:,:)
-    integer                :: sm_ptcl_tile            = 16
     integer                :: sm_form                 = POLARFT_MAP_FORMS%fb
     integer(int64)         :: sm_tile_bytes           = POLAR_ROWS_TILE_BYTES
     integer                :: map_form(NSHIFTMAPS)    = POLARFT_MAP_FORMS%fb
@@ -329,7 +328,6 @@ type :: polarft_calc
     procedure :: wsqsum_ptcl_band
     procedure :: shiftmap_kstop
     procedure :: shiftmap_order
-    procedure :: shiftmap_term_counts
     procedure :: shiftmap_seconds
     final     :: polarft_calc_final
 end type polarft_calc
@@ -789,8 +787,9 @@ interface
     ! ---- shift maps ----
 
     ! map imap of both parities: its shift grid (rho in pixels of the box the shift matrices act on, ascending;
-    ! nalpha directions) over the shells kfromto(1)..kstop, from the memoized references and the shell weights.
-    ! A refusal leaves no such map.
+    ! nalpha directions) over the shells kfromto(1)..kstop, from the memoized references and the shell weights, in
+    ! the form set_shiftmap_form set; the MLX backend refuses every form but the rows of shifted particles. A
+    ! refusal leaves no such map.
     module subroutine new_shiftmap( self, imap, rho, nalpha, kstop )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: imap
@@ -838,19 +837,19 @@ interface
         real(real32), optional, intent(in)    :: width_cutoff(:)
     end subroutine shiftmap_mode
 
-    ! what the following modes do besides: the particles of one graph (each with all its candidates), every
-    ! map kept for shiftmap_maps, the log evidence kept for shiftmap_evidence, the stages profiled
-    module subroutine set_shiftmap_options( self, ptcl_tile, maps, evidence, profile )
+    ! what the following modes do besides: every map kept for shiftmap_maps, the log evidence kept for
+    ! shiftmap_evidence, the stages profiled
+    module subroutine set_shiftmap_options( self, maps, evidence, profile )
         class(polarft_calc), intent(inout) :: self
-        integer,             intent(in)    :: ptcl_tile
         logical,             intent(in)    :: maps, evidence, profile
     end subroutine set_shiftmap_options
 
-    ! the form of the maps made from here on (POLARFT_MAP_FORMS): SIMPLE's Fourier-Bessel map, or on the MLX backend
-    ! the rows of shifted particles, whose tiles of rows take at most tile_bytes (POLAR_ROWS_TILE_BYTES without it).
-    ! Under the rows a mode's radius and direction are those of the particle's shift, its shift in the reference's
-    ! axes is shiftmap_shifts', every reference is scored for each particle, and there is no evidence. The host
-    ! backend refuses the rows. A map of rows that is still that of the memoized references and shell weights, on the
+    ! the form of the maps made from here on (POLARFT_MAP_FORMS): SIMPLE's Fourier-Bessel map, the host backend's and
+    ! the default, or on the MLX backend the rows of shifted particles, whose tiles of rows take at most tile_bytes
+    ! (POLAR_ROWS_TILE_BYTES without it). Under the rows a mode's radius and direction are those of the particle's
+    ! shift, its shift in the reference's axes is shiftmap_shifts', every reference is scored for each particle, and
+    ! there is no evidence. The host backend refuses the rows here; the MLX backend makes no other form, and
+    ! new_shiftmap refuses it one. A map of rows that is still that of the memoized references and shell weights, on the
     ! same grid, band and budget, is kept by new_shiftmap as it is (SIMPLE keeps a matching map too).
     module subroutine set_shiftmap_form( self, form, tile_bytes )
         class(polarft_calc),      intent(inout) :: self
@@ -907,18 +906,12 @@ interface
         integer,             intent(in) :: imap
     end function shiftmap_kstop
 
-    ! the Bessel orders 0..shiftmap_order(imap) the map keeps
+    ! the Bessel orders 0..shiftmap_order(imap) a map of the host backend keeps (0 on the MLX backend, whose maps
+    ! are rows of shifted particles)
     pure module integer function shiftmap_order( self, imap )
         class(polarft_calc), intent(in) :: self
         integer,             intent(in) :: imap
     end function shiftmap_order
-
-    ! the radius-order terms of a map's contraction: those the truncation keeps, and those executed
-    pure module function shiftmap_term_counts( self, imap ) result(counts)
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        integer(int64) :: counts(2)
-    end function shiftmap_term_counts
 
     ! the profiled map stages' accumulated seconds of both workspaces: construction, mode, width, copy-out
     pure module function shiftmap_seconds( self ) result(t)
@@ -1192,17 +1185,6 @@ interface
         type(polarft_map_block), intent(in)    :: mblk
         type(polar_map_results), intent(out)   :: res
     end subroutine shiftmap_mode_mlx
-
-    pure module integer function shiftmap_order_mlx( self, imap )
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-    end function shiftmap_order_mlx
-
-    pure module function shiftmap_term_counts_mlx( self, imap ) result(counts)
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        integer(int64) :: counts(2)
-    end function shiftmap_term_counts_mlx
 
     pure module function shiftmap_seconds_mlx( self ) result(t)
         class(polarft_calc), intent(in) :: self

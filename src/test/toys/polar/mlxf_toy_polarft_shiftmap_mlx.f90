@@ -59,29 +59,6 @@ contains
         end select
     end subroutine shiftmap_mode_mlx
 
-    pure module integer function shiftmap_order_mlx( self, imap )
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        shiftmap_order_mlx = 0
-        if( .not. allocated(self%ws) ) return
-        select type( ws => self%ws )
-            type is( polarft_workspace )
-                shiftmap_order_mlx = ws(REF_EVEN)%map_order(imap)
-        end select
-    end function shiftmap_order_mlx
-
-    pure module function shiftmap_term_counts_mlx( self, imap ) result(counts)
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        integer(int64) :: counts(2)
-        counts = 0_int64
-        if( .not. allocated(self%ws) ) return
-        select type( ws => self%ws )
-            type is( polarft_workspace )
-                counts = ws(REF_EVEN)%map_term_counts(imap)
-        end select
-    end function shiftmap_term_counts_mlx
-
     pure module function shiftmap_seconds_mlx( self ) result(t)
         class(polarft_calc), intent(in) :: self
         real(real64) :: t(4)
@@ -135,19 +112,6 @@ contains
         type(polar_map_results), intent(out)   :: res
         self%msg = NO_MLX
     end subroutine shiftmap_mode_mlx
-
-    pure module integer function shiftmap_order_mlx( self, imap )
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        shiftmap_order_mlx = 0
-    end function shiftmap_order_mlx
-
-    pure module function shiftmap_term_counts_mlx( self, imap ) result(counts)
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        integer(int64) :: counts(2)
-        counts = 0_int64
-    end function shiftmap_term_counts_mlx
 
     pure module function shiftmap_seconds_mlx( self ) result(t)
         class(polarft_calc), intent(in) :: self

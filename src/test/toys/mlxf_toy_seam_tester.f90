@@ -589,8 +589,8 @@ contains
         if( len(pftc%message()) > 0 ) nbad = nbad + 1
     end subroutine small_map_calc
 
-    ! 100 cycles of new_shiftmap, gen_shiftmap, shiftmap_mode and kill_shiftmap on one calculator leave the live
-    ! handles and the active memory where a warm cycle left them
+    ! 100 cycles of new_shiftmap, gen_shiftmap, shiftmap_mode and kill_shiftmap on one calculator under the rows of
+    ! shifted particles leave the live handles and the active memory where a warm cycle left them
     subroutine test_polarft_maps( dev )
         integer, intent(in) :: dev
         type(polarft_calc) :: pftc
@@ -599,22 +599,7 @@ contains
         write(*,'(a)') 'test_polarft_maps'
         nbad = 0
         call small_map_calc(pftc, nbad)
-        call map_cycle(pftc, nbad)
-        call mlx_synchronize()
-        call mlx_clear_cache()
-        live0 = mlx_live_count()
-        mem0  = mlx_active_memory()
-        do i = 1, NMAPCYCLES
-            call map_cycle(pftc, nbad)
-        end do
-        call mlx_synchronize()
-        call mlx_clear_cache()
-        call assert_int(0, nbad, device_name(dev)//': polarft_calc: every map cycle was carried out')
-        call assert_int(live0, mlx_live_count(), device_name(dev)//': polarft_calc: 100 map cycles leave the live '//&
-            &'handles as they were')
-        call assert_true(mlx_active_memory() == mem0, device_name(dev)//': polarft_calc: 100 map cycles leave the '//&
-            &'active memory as it was')
-        ! the same under the rows of shifted particles: the band tiles, the copies and the rows leave no handle
+        ! the maps are the rows of shifted particles: the band tiles, the copies and the rows leave no handle
         call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
         if( len(pftc%message()) > 0 ) nbad = nbad + 1
         call map_cycle(pftc, nbad)

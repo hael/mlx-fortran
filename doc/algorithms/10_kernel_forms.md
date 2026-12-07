@@ -60,7 +60,7 @@ needs at most 16 kernel objects for a batch of 500.
 
 **Compensation is a choice for each tolerance.** In a kernel bound by other work it costs nothing measurable
 (2.8 % in the tail, inside the equivalence band). Where the sums are the kernel it costs 14 % and buys 50 to 90 times
-the accuracy. In the polar shift maps it bought nothing measurable: plain and compensated sums gave the same
+the accuracy. In the polar shift maps' graph on the device (since removed) it bought nothing measurable: plain and compensated sums gave the same
 results to every check's resolution, so a planted removal of the compensation could not fail. [Page 11](11_precision.md)
 sets these numbers beside the other ways of summing.
 

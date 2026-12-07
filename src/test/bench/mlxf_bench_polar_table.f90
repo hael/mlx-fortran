@@ -1,12 +1,12 @@
 !@descr: benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists, classic strategies
-! mlxf_test_exec test=bench_polar_table suite=<accuracy|time|profile|overlap|stream|shiftmap|maps|neigh|classic> [key=value ...]. The
+! mlxf_test_exec test=bench_polar_table suite=<accuracy|time|profile|overlap|stream|maps|neigh|classic> [key=value ...]. The
 ! case geometry comes from a key = value file of SIMPLE's measured cases (cases=, case=), the shift maps' grid from
 ! another (grid=, maps=); the data are synthetic. Every suite hands the rings to the toy calculator and fills
 ! its tables through the toy driver; a key the suite does not read stops the program. The accuracy mode holds the 64,000-pair block to its oracle and the frozen bounds; the others append
 ! measure-only rows to ./bench_polar_table*.tsv. suite=time scores one part (nparts=, part=) after a go file (go=),
-! and so does suite=maps, one map's maps of one part, in the same row layout (device=host: on the host route,
-! printed; form=fb|rows: SIMPLE's maps or, on a device, the rows of shifted particles with their unit costs; pool=
-! the candidates a particle in place of the grid file's); suite=neigh the neighbourhood fill's passes (the list route or the dense fill with selection) of one part,
+! and so does suite=maps, one map's maps of one part (device=host: SIMPLE's maps on the host route, form=fb,
+! printed; device=gpu or cpu: the rows of shifted particles, form=rows, in the same row layout with their unit
+! costs; pool= the candidates a particle in place of the grid file's); suite=neigh the neighbourhood fill's passes (the list route or the dense fill with selection) of one part,
 ! its list columns appended; suite=classic the classic strategies' passes of one part on the MLX backend (an
 ! objective, a reduction, its peaks), in the time row. suite=scans times the host route's all-rotation scans (at the
 ! origin, and at a shift, which first shifts and transforms the reference) under a team, printed in thread-seconds a
@@ -17,7 +17,7 @@ use, intrinsic :: iso_c_binding,   only: c_int, c_double
 !$ use omp_lib,                  only: omp_get_max_threads
 use mlxf,                        only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
                                        mlx_reset_peak_memory, mlx_synchronize, mlx_clear_cache, mlx_device_info_size, &
-                                       MLX_DEVICES, mlx_active_memory, mlx_cache_memory, mlx_cuda_is_available
+                                       MLX_DEVICES, mlx_cache_memory, mlx_cuda_is_available
 use mlxf_test_defs,              only: POLAR_ROW_FACTOR, POLAR_BLOCK_ERR_CPU, POLAR_BLOCK_ROT_CPU, POLAR_BLOCK_ROT_Q, &
                                        POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLAR_GRID_B, POLAR_GRID_R, &
                                        POLAR_BUDGET_SHARE, POLAR_CANON_BT, POLAR_CANON_RT, POLAR_BLOCK_BT, &
@@ -80,19 +80,18 @@ type :: bench_case
 end type bench_case
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
-character(len=*), parameter :: SUITE_KEYS(10) = [character(len=128) :: &
+character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
     &'accuracy cases case bt rt device tail', &
     &'time cases case cases_list bt rt device nthr nparts part go passes tail', &
     &'profile cases case bt rt device nthr tail', &
     &'overlap cases case bt rt device nthr outer load', &
     &'stream seconds nthr', &
-    &'shiftmap cases case grid maps ptiles device evidence widths revision nthr', &
-    &'maps cases case grid maps ptiles device nthr nparts part go passes revision form pool', &
+    &'maps cases case grid maps device nthr nparts part go passes revision form pool', &
     &'neigh cases case bt rt device nthr nparts part go passes tail mode cone order orient lists check npeaks cells seed', &
     &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form', &
     &'scans cases case nthr passes']
 
-! one shift map of SIMPLE's measured grid (blocks [map name]) and SIMPLE's full-team rate on it (two invocations)
+! one shift map of SIMPLE's measured grid (blocks [map name]); rows when its form is the rows of shifted particles
 type :: bench_map
     character(len=64) :: name    = ''
     integer           :: pftsz   = 0
@@ -102,38 +101,12 @@ type :: bench_map
     integer           :: kstop   = 0
     integer           :: nrho    = 0
     integer           :: nalpha  = 0
-    integer           :: norder  = 0
     integer           :: nrefs   = 0
     integer           :: nptcls  = 0
     integer           :: ncand   = 0
     logical           :: rows    = .false.
     real(real64)      :: rho_max = 0._real64
-    real(real64)      :: prior_w = 0._real64
-    real(real64)      :: cpu_maps_per_s(2) = -1._real64
-    character(len=64) :: simple_commit = 'unknown'
-    character(len=16) :: fftw_plans = 'unknown'
 end type bench_map
-
-! one shift-map configuration: the particles of a tile (each with all its candidates), the walls of the 3 repeats, the preparation of the
-! references and of the maps, the profiled pass's wall and stages (construction, mode, width, copy-out), the
-! MLX peak and the cache read with it, the estimate checked against the budget, the load, the Bessel order used
-! and the status
-type :: map_timing
-    integer        :: ptcl_tile   = 0
-    integer        :: norder_used = 0
-    real(real64)   :: walls(3)    = -1._real64
-    real(real64)   :: prep(2)     = -1._real64
-    real(real64)   :: pwall       = -1._real64
-    real(real64)   :: stages(4)   = 0._real64
-    real(real64)   :: peak        = -1._real64
-    real(real64)   :: cache       = -1._real64
-    real(real64)   :: est         = -1._real64
-    real           :: load1       = -1.
-    integer(int64) :: terms(2) = 0_int64
-    integer        :: width_pairs = 0
-    real(real64)   :: cold = -1._real64, resident = -1._real64, host_bytes = -1._real64, tile_bytes = -1._real64
-    character(len=:), allocatable :: status
-end type map_timing
 
 ! the synthetic data of a case: the references' global IDs 1..nrefs and their distinct rings per half (rpool,
 ! reused in turn), every particle's ring (x), CTF, weighted square sum over all shells (wsq) and square sum of
@@ -279,8 +252,6 @@ contains
                 call bench_overlap
             case( 'stream' )
                 call bench_stream
-            case( 'shiftmap' )
-                call bench_shiftmap
             case( 'maps' )
                 call bench_maps
             case( 'neigh' )
@@ -1861,133 +1832,31 @@ contains
 
     ! ---- shift maps ------------------------------------------------------------------------------------------
 
-    ! the shift maps of SIMPLE's grid (grid=, maps= a comma list, default window,screen) on the case (case=), for
-    ! each tile of ptiles= particles (a comma list, default 16): both halves' references and maps prepared, a
-    ! warm-up, best of 3, then one profiled pass; a row of bench_polar_table_shiftmap.tsv each
-    subroutine bench_shiftmap
-        type(bench_case)              :: cs
-        type(bench_data)              :: d
-        type(polarft_calc)            :: pftc
-        character(len=:), allocatable :: names, grid
-        integer,          allocatable :: ptiles(:)
-        integer                       :: ic, i0
-        write(*,'(a)') '**** bench_polar_table suite=shiftmap ****'
-        ! no team to size (the maps run on the device with one submitting thread): nthr= is refused, not ignored
-        if( arg_given('nthr') )then
-            write(*,'(a)') 'bench_polar_table: suite=shiftmap takes no nthr= (the maps run on the device with one '//&
-                &'submitting thread)'
-            error stop 2
-        endif
-        write(*,'(a,f0.1,a)') '    memory budget ', budget_bytes() / 1.e9_real64, ' GB (a share of the GPU''s '//budget_key()//')'
-        call mlx_set_default_device(device_of_arg())
-        cs     = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
-        d%cs   = cs
-        grid   = arg_str('grid', 'shiftmap_grid.txt')
-        names  = arg_str('maps', 'window,screen')
-        ptiles = int_list(arg_str('ptiles', '16'))
-        i0 = 1
-        do ic = 1, len(names) + 1
-            if( ic <= len(names) )then
-                if( names(ic:ic) /= ',' ) cycle
-            endif
-            call time_map(pftc, d, read_map(grid, names(i0:ic-1)), ptiles)
-            i0 = ic + 1
-        end do
-        call pftc%kill
-    end subroutine bench_shiftmap
-
-    ! one part of the maps of one map (maps=window or screen) at one particle tile (ptiles=, default 16): the
-    ! case's data, the reference tiles and the map made, the part's driver, then the go file; a warm pass, passes=
-    ! timed passes (default 3), one row of bench_polar_table.tsv in the time suite's layout (the rate in maps per
-    ! second of the part's particles times the candidates), the results' digest
+    ! one part of the maps of one map (maps=window or screen): on the host route (device=host) SIMPLE's maps, on a
+    ! device the rows of shifted particles; the results' digest
     subroutine bench_maps
-        type(bench_case)              :: cs
-        type(bench_data)              :: d
-        type(bench_map)               :: mp
-        type(polarft_calc)            :: pftc
-        type(eul_prob_tab)            :: tab
-        type(parameters)              :: params
-        type(polar_map_results)       :: res
-        integer,          allocatable :: cands(:,:), pids(:)
-        real(real64),     allocatable :: rho(:), walls(:)
-        real(real64)                  :: t0, prep, peak, cache
-        real                          :: load1
-        integer(int64)                :: dig
-        integer                       :: ptile, npasses, imap, np, i, rep
-        character(len=:), allocatable :: label
+        type(bench_case) :: cs
+        type(bench_map)  :: mp
         write(*,'(a)') '**** bench_polar_table suite=maps ****'
         if( arg_str('device', 'gpu') == 'host' )then
             call bench_maps_host
             return
         endif
         call mlx_set_default_device(device_of_arg())
-        cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
-        mp      = read_map(arg_str('grid', 'shiftmap_grid.txt'), arg_str('maps', 'screen'))
-        ptile   = arg_int('ptiles', 16)
-        npasses = arg_int('passes', 3)
-        if( ptile < 1 .or. npasses < 1 )then
-            write(*,'(a)') 'bench_polar_table: suite=maps needs ptiles= and passes= of at least 1 (one map, one tile)'
+        cs = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
+        mp = read_map(arg_str('grid', 'shiftmap_grid.txt'), arg_str('maps', 'screen'))
+        if( arg_int('passes', 3) < 1 )then
+            write(*,'(a)') 'bench_polar_table: suite=maps needs passes= of at least 1'
             error stop 2
         endif
         call map_form_pool(mp)
+        if( .not. mp%rows )then
+            write(*,'(a)') 'bench_polar_table: suite=maps form=fb is the host route''s form: device=host (a device '// &
+                &'makes the rows of shifted particles, form=rows)'
+            error stop 2
+        endif
         call check_map_case(cs, mp)
-        if( mp%rows )then
-            call bench_maps_rows(cs, mp)
-            return
-        endif
-        label  = map_label(mp)
-        cs%box = map_box(mp)
-        d%cs   = cs
-        call make_data(d, cs, POLAR_SEED_JUDGED, .false., pftc=pftc)
-        d%pfromto = part_range(cs%nptcls)
-        load1 = load_average()
-        t0    = clock_s()
-        call prepare(pftc, bench_config(bt=POLAR_CANON_BT, rt=POLAR_CANON_RT))
-        imap = map_index(mp)
-        rho  = [(real(i - 1, real64) * mp%rho_max / real(mp%nrho - 1, real64), i = 1, mp%nrho)]
-        call pftc%new_shiftmap(imap, rho, mp%nalpha, map_kstop(mp))
-        call assert_int(0, refused(pftc), 'bench_polar_table: the map is made: '//pftc%message())
-        if( refused(pftc) /= 0 ) return
-        write(*,'(a,i0,a,i0)') '    map band to shell ', map_kstop(mp), ', orders 0 to ', pftc%shiftmap_order(imap)
-        pids         = [(i, i = d%pfromto(1), d%pfromto(2))]
-        np           = size(pids)
-        cands        = map_candidates(d, mp)
-        params%pftsz = cs%pftsz
-        params%box   = cs%box
-        params%nthr  = arg_int('nthr', 1)
-        call tab%new_pipeline(params, pftc, pids)
-        call tab%set_candidates(cands(:, d%pfromto(1):d%pfromto(2)))
-        call tab%set_fill_stages(.false., .true.)
-        call tab%use_shiftmap(imap, mp%prior_w)
-        call tab%set_fill_options(np, 1, .false., .false.)
-        call assert_int(0, len(tab%message()), 'bench_polar_table: the driver is made: '//tab%message())
-        call pftc%set_shiftmap_options(ptile, .false., .false., .false.)
-        call mlx_synchronize()
-        prep = clock_s() - t0
-        call wait_for_go
-        call score_maps_pass(tab, np, res)
-        call mlx_synchronize()
-        call mlx_reset_peak_memory()
-        allocate(walls(npasses))
-        do rep = 1, npasses
-            t0 = clock_s()
-            call score_maps_pass(tab, np, res)
-            walls(rep) = clock_s() - t0
-        end do
-        peak  = real(mlx_peak_memory(), real64)
-        cache = real(mlx_cache_memory(), real64)
-        if( allocated(res%loss) )then
-            call assert_true(results_in_range(res, mp), 'bench_polar_table: every '//trim(mp%name)//&
-                &' result is finite and on the grid')
-            dig = DIGEST_START
-            call digest_maps(dig, res, 1, size(res%loss, 2))
-            call report_digest('maps', label//' part '//trim(int_str(arg_int('part', 1)))//' ptcl_tile='//&
-                &trim(int_str(ptile)), dig)
-        endif
-        call write_maps_row(d, mp, ptile, [walls(1:min(3, npasses)), [(-1._real64, i = npasses + 1, 3)], prep, &
-            &map_estimate_bytes(cs, mp, ptile, mp%norder), peak, cache, minval(walls), median_of(walls)], load1)
-        call tab%kill
-        call pftc%kill
+        call bench_maps_rows(cs, mp)
     end subroutine bench_maps
 
     ! suite=maps on the host route (device=host): one part's pairs (each particle's candidates) handed to the host
@@ -2189,12 +2058,16 @@ contains
         if( mp%rows ) label = 'rows:'//trim(mp%name)
     end function map_label
 
-    ! the keys form= (fb, SIMPLE's maps, the default; rows, the rows of shifted particles) and pool= (the candidates
-    ! a particle, in place of the grid file's) into the map; anything else stops the program
+    ! the keys form= (fb, SIMPLE's maps, the default on the host route; rows, the rows of shifted particles, the
+    ! default on a device) and pool= (the candidates a particle, in place of the grid file's) into the map; anything
+    ! else stops the program
     subroutine map_form_pool( mp )
         type(bench_map), intent(inout) :: mp
-        integer :: pool
-        select case( arg_str('form', 'fb') )
+        character(len=:), allocatable :: form
+        integer                       :: pool
+        form = 'rows'
+        if( arg_str('device', 'gpu') == 'host' ) form = 'fb'
+        select case( arg_str('form', form) )
             case( 'fb' )
                 mp%rows = .false.
             case( 'rows' )
@@ -2272,7 +2145,7 @@ contains
         end do
         write(*,'(a,i0,a,i0,a,i0,a,i0,a,i0)') '    rows of shifted particles, map band to shell ', kstop, ', distinct '// &
             &'shifts ', nud, ', references ', cs%nrefs, ', candidates a particle ', mp%ncand, ', maps a pass ', np
-        call pftc%set_shiftmap_options(1, .false., .false., .false.)
+        call pftc%set_shiftmap_options(.false., .false., .false.)
         call mlx_synchronize()
         prep = clock_s() - t0
         call wait_for_go
@@ -2300,10 +2173,10 @@ contains
         call digest_maps(dig, res, 1, nb)
         call report_digest('maps', map_label(mp)//' part '//trim(int_str(arg_int('part', 1)))//' pool='// &
             &trim(int_str(mp%ncand)), dig)
-        call write_maps_row(d, mp, 0, [walls(1:min(3, npasses)), [(-1._real64, i = npasses + 1, 3)], prep, &
+        call write_maps_row(d, mp, [walls(1:min(3, npasses)), [(-1._real64, i = npasses + 1, 3)], prep, &
             &real(POLAR_ROWS_TILE_BYTES, real64), peak, cache, minval(walls), median_of(walls)], load1)
         ! one profiled pass: every stage evaluated before the next (slower than a timed pass)
-        call pftc%set_shiftmap_options(1, .false., .false., .true.)
+        call pftc%set_shiftmap_options(.false., .false., .true.)
         s0 = pftc%shiftmap_seconds()
         r0 = pftc%shiftmap_rows_seconds()
         t0 = clock_s()
@@ -2349,10 +2222,9 @@ contains
     ! a row of bench_polar_table.tsv for suite=maps, in the time suite's column order (scripts/run_parts.sh reads
     ! the rate in column 20, the work in 21, the MLX peak and cache in 26 and 27, the median pass in 30); vals =
     ! wall_rep1..3, prep_s, est_bytes, mlx_peak_bytes, mlx_cache_bytes, the best pass, the median pass
-    subroutine write_maps_row( d, mp, ptile, vals, load1 )
+    subroutine write_maps_row( d, mp, vals, load1 )
         type(bench_data), intent(in) :: d
         type(bench_map),  intent(in) :: mp
-        integer,          intent(in) :: ptile
         real(real64),     intent(in) :: vals(9)
         real,             intent(in) :: load1
         character(len=*), parameter   :: TSV = 'bench_polar_table.tsv'
@@ -2375,12 +2247,12 @@ contains
             &'mlx_cache_bytes'//T//'status'//T//'passes'//T//'wall_median_s'
         write(u,'(a,10(a,i0),a,a,a,a,a,a,a,f6.2,4(a,f10.4),a,es12.5,2(a,es12.5),a,f10.4,a,i0,3(a,es12.5),a,a,a,i0,a,'//&
             &'f10.4)') trim(d%cs%name), T, d%cs%nspace, T, d%cs%nstates, T, d%cs%nrefs, T, d%cs%nptcls, T, &
-            &d%cs%pftsz, T, mp%nrots, T, mp%kfrom, T, mp%kscreen, T, ptile, T, mp%ncand, T, label, T, &
+            &d%cs%pftsz, T, mp%nrots, T, mp%kfrom, T, mp%kscreen, T, 0, T, mp%ncand, T, label, T, &
             &device_name(mlx_default_device()), T, precision_mode(), T, load1, T, vals(8), T, vals(1), T, vals(2), T, &
             &vals(3), T, maps / vals(8), T, maps, T, cells, T, vals(4), T, arg_int('nthr', 1), T, vals(5), T, &
             &vals(6), T, vals(7), T, 'timed', T, arg_int('passes', 3), T, vals(9)
         close(u)
-        write(*,'(a,i0,a,f9.4,a,es11.4,a,f9.4,a,es11.4,2(a,es10.3),a)') '    maps '//label//' ptcl_tile=', ptile, &
+        write(*,'(a,i0,a,f9.4,a,es11.4,a,f9.4,a,es11.4,2(a,es10.3),a)') '    maps '//label//' ptcl_tile=', 0, &
             &' best=', vals(8), ' s, ', maps / vals(8), ' maps/s; median=', vals(9), ' s, ', maps / vals(9), &
             &' maps/s; peak ', vals(6), ' B, cache ', vals(7), ' B'
     end subroutine write_maps_row
@@ -2445,8 +2317,6 @@ contains
                     read(val, *) mp%nrho
                 case( 'nalpha' )
                     read(val, *) mp%nalpha
-                case( 'norder' )
-                    read(val, *) mp%norder
                 case( 'nrefs' )
                     read(val, *) mp%nrefs
                 case( 'nptcls' )
@@ -2455,14 +2325,6 @@ contains
                     read(val, *) mp%ncand
                 case( 'rho_max_px' )
                     read(val, *) mp%rho_max
-                case( 'prior_w' )
-                    read(val, *) mp%prior_w
-                case( 'simple_commit' )
-                    mp%simple_commit = trim(val)
-                case( 'fftw_plans' )
-                    mp%fftw_plans = trim(val)
-                case( 'maps_per_s_t24' )
-                    read(val, *) mp%cpu_maps_per_s
             end select
         end do
         close(u)
@@ -2512,205 +2374,6 @@ contains
         end do
     end function map_candidates
 
-    ! one fill of the maps' stage: every particle's candidates read on the map, the results handed over
-    ! (candidate, particle in the batch's order: half 1's particles, then half 2's)
-    subroutine score_maps_pass( tab, nptcls, res )
-        type(eul_prob_tab),      intent(inout) :: tab
-        integer,                 intent(in)    :: nptcls
-        type(polar_map_results), intent(out)   :: res
-        call tab%fill_tab_range(1, nptcls)
-        call assert_int(0, len(tab%message()), 'bench_polar_table: the shift maps are filled: '//tab%message())
-        call tab%batch_map_results(res)
-    end subroutine score_maps_pass
-
-    ! one map on the case: the calculator's reference tiles and the map made (timed apart), then each tile of
-    ! pairs timed (warm-up, best of 3, MLX peak) and profiled once; every result in range. The calculator is fed
-    ! at the first map, and again when a map's box differs.
-    subroutine time_map( pftc, d, mp, ptiles )
-        type(polarft_calc), intent(inout) :: pftc
-        type(bench_data),   intent(inout) :: d
-        type(bench_map),    intent(in)    :: mp
-        integer,            intent(in)    :: ptiles(:)
-        type(eul_prob_tab)        :: tab
-        type(parameters)          :: params
-        type(polar_map_results)   :: res
-        type(map_timing)          :: tm
-        real(real32), allocatable :: cut(:,:)
-        type(bench_case)          :: cs
-        character(len=32)         :: tile
-        real(real64), allocatable :: rho(:)
-        real(real64)              :: t0, st0(4)
-        integer(int64)            :: dig
-        integer                   :: ip, rep, i, imap, n, n1
-        logical                   :: fits, l_evidence
-        real(real64)              :: trial_bytes, budget
-        call check_map_case(d%cs, mp)
-        ! read before any staging: a malformed value stops here, not after the data are made
-        l_evidence = arg_int('evidence', 0) /= 0
-        fits = .false.
-        budget = budget_bytes()
-        do ip = 1, size(ptiles)
-            if( ptiles(ip) < 1 ) error stop 'bench_polar_table: particle tiles must be positive'
-            trial_bytes = map_estimate_bytes(d%cs, mp, ptiles(ip), mp%norder)
-            fits = fits .or. trial_bytes <= budget
-        end do
-        if( .not. fits )then
-            do ip = 1, size(ptiles)
-                tm%ptcl_tile = ptiles(ip)
-                tm%est = map_estimate_bytes(d%cs, mp, ptiles(ip), mp%norder)
-                tm%status = budget_status()
-                call write_map_row(d, mp, tm)
-            end do
-            return
-        endif
-        ! The recorded grid order allows rejecting an impossible sweep before staging even the host memos.
-        if( .not. allocated(d%wsq) .or. d%cs%box /= map_box(mp) )then
-            cs     = d%cs
-            cs%box = map_box(mp)
-            call make_data(d, cs, POLAR_SEED_JUDGED, .false., pftc=pftc)
-        endif
-        imap = map_index(mp)
-        t0   = clock_s()
-        call prepare(pftc, bench_config(bt=POLAR_CANON_BT, rt=POLAR_CANON_RT))
-        call mlx_synchronize()
-        tm%prep(1) = clock_s() - t0
-        t0  = clock_s()
-        rho = [(real(i - 1, real64) * mp%rho_max / real(mp%nrho - 1, real64), i = 1, mp%nrho)]
-        call pftc%new_shiftmap(imap, rho, mp%nalpha, map_kstop(mp))
-        call assert_int(0, refused(pftc), 'bench_polar_table: the map is made: '//pftc%message())
-        if( refused(pftc) /= 0 ) return
-        ! the driver: every particle's candidates on this map, the maps' stage alone, one block per half
-        n            = d%cs%nptcls
-        n1           = size(half_ptcls(n, 1))
-        params%pftsz = d%cs%pftsz
-        params%box   = d%cs%box
-        call tab%new_pipeline(params, pftc, [(i, i = 1, n)])
-        call tab%set_candidates(map_candidates(d, mp))
-        call tab%set_fill_stages(.false., .true.)
-        call tab%use_shiftmap(imap, mp%prior_w)
-        call tab%set_fill_options(n, 1, .false., .false.)
-        call assert_int(0, len(tab%message()), 'bench_polar_table: the driver is made: '//tab%message())
-        call set_width_mode(cut, arg_str('widths', 'all'), mp%ncand, n)
-        if( allocated(cut) ) call tab%set_width_cutoffs(cut)
-        call mlx_synchronize()
-        tm%prep(2)     = clock_s() - t0
-        tm%norder_used = pftc%shiftmap_order(imap)
-        tm%terms = pftc%shiftmap_term_counts(imap)
-        tm%resident = real(mlx_active_memory(), real64)
-        tm%host_bytes = map_host_bytes(d%cs)
-        do ip = 1, size(ptiles)
-            tm%ptcl_tile  = ptiles(ip)
-            tm%load1      = load_average()
-            tm%est        = map_estimate_bytes(d%cs, mp, ptiles(ip), tm%norder_used)
-            tm%tile_bytes = tm%est - map_estimate_bytes(d%cs, mp, 0, tm%norder_used)
-            tm%walls      = -1._real64
-            tm%pwall      = -1._real64
-            tm%peak       = -1._real64
-            tm%cache      = -1._real64
-            tm%stages     = 0._real64
-            tm%status     = 'timed'
-            if( tm%est > budget_bytes() )then
-                tm%status = budget_status()
-                call write_map_row(d, mp, tm)
-                cycle
-            endif
-            call pftc%set_shiftmap_options(ptiles(ip), .false., l_evidence, .false.)
-            t0 = clock_s()
-            call score_maps_pass(tab, n, res)
-            call mlx_synchronize()
-            tm%cold = clock_s() - t0
-            call mlx_reset_peak_memory()
-            do rep = 1, 3
-                t0 = clock_s()
-                call score_maps_pass(tab, n, res)
-                tm%walls(rep) = clock_s() - t0
-            end do
-            tm%peak       = real(mlx_peak_memory(), real64)
-            tm%cache      = real(mlx_cache_memory(), real64)
-            call pftc%set_shiftmap_options(ptiles(ip), .false., l_evidence, .true.)
-            st0 = pftc%shiftmap_seconds()
-            t0  = clock_s()
-            call score_maps_pass(tab, n, res)
-            tm%pwall  = clock_s() - t0
-            tm%stages = pftc%shiftmap_seconds() - st0
-            if( .not. allocated(res%loss) ) return
-            tm%width_pairs = count(res%sdev >= 0._real32)
-            call assert_true(results_in_range(res, mp), 'bench_polar_table: every '//trim(mp%name)//&
-                &' result is finite and on the grid')
-            call write_map_row(d, mp, tm)
-            dig = DIGEST_START
-            call digest_maps(dig, res, 1, n1)
-            call digest_maps(dig, res, n1 + 1, n)
-            write(tile, '(a,i0)') ' ptcl_tile=', ptiles(ip)
-            call report_digest('shiftmap', trim(mp%name)//trim(tile), dig)
-            call mlx_clear_cache()
-        end do
-        call tab%kill
-        call pftc%kill_shiftmap
-        call pftc%kill_ref_tiles
-        call mlx_clear_cache()
-    end subroutine time_map
-
-    ! a conservative estimate of a shift-map configuration's device bytes: the dense workspace of both halves at
-    ! the canonical plan, the maps' resident data of both halves, and per particle of a tile its order-expanded
-    ! weighted spectra (complex), its candidates' spectra, the contraction's output with its transform and their
-    ! reordered copy, the directions' transform with its reordered copy, and the cell-sized temporaries of the
-    ! reductions per pair; counted twice: the tile in use and the previous tile's buffers MLX's cache keeps
-    real(real64) function map_estimate_bytes( cs, mp, ptcl_tile, norder )
-        type(bench_case), intent(in) :: cs
-        type(bench_map),  intent(in) :: mp
-        integer,          intent(in) :: ptcl_tile, norder
-        real(real64) :: nrots, nkb, nrefs, nord, nrho, nalpha, ncand, cells, resident, per_ptcl
-        nrots    = real(mp%nrots, real64)
-        nkb      = real(mp%kscreen - mp%kfrom + 1, real64)
-        nrefs    = real(cs%nrefs, real64)
-        nord     = real(norder + 1, real64)
-        nrho     = real(mp%nrho, real64)
-        nalpha   = real(mp%nalpha, real64)
-        ncand    = real(mp%ncand, real64)
-        cells    = nrots * nalpha * nrho
-        resident = 2._real64 * estimate_bytes(cs, bench_config(bt=POLAR_CANON_BT, rt=POLAR_CANON_RT), 1) + &
-            &2._real64 * (nrots + real(mp%pftsz + 1, real64)) * nkb * nrefs * 8._real64
-        per_ptcl = 8._real64 * (nord * nrho * nkb * nrots + 2._real64 * nord * nkb * nrots + nkb * ncand * nrots + &
-            &3._real64 * nord * nrho * ncand * nrots + 2._real64 * nalpha * nrho * ncand * nrots) + &
-            &4._real64 * 10._real64 * cells * ncand
-        map_estimate_bytes = resident + 2._real64 * real(ptcl_tile, real64) * per_ptcl
-    end function map_estimate_bytes
-
-    ! Synthetic sensitivity modes: predetermined survivors, not a production best-so-far shortlist. cut is left
-    ! unallocated when every width is wanted.
-    subroutine set_width_mode( cut, mode, ncand, nptcls )
-        real(real32), allocatable, intent(out) :: cut(:,:)
-        character(len=*),          intent(in)  :: mode
-        integer,                   intent(in)  :: ncand, nptcls
-        integer :: c
-        select case(mode)
-            case('all')
-                return
-            case('none', 'quarter')
-                allocate(cut(ncand, nptcls))
-                cut = -huge(1._real32)
-                if( mode == 'quarter' )then
-                    do c = 4, ncand, 4
-                        cut(c, :) = huge(1._real32)
-                    end do
-                endif
-            case default
-                error stop 'bench_polar_table: widths=all|none|quarter'
-        end select
-    end subroutine set_width_mode
-
-    ! the host bytes the route holds for a case: the calculator's memos of both parities' references and of the
-    ! particles, the particles' shell and weighted square sums, the shell weights and the temperatures
-    real(real64) function map_host_bytes( cs ) result(bytes)
-        type(bench_case), intent(in) :: cs
-        integer(int64) :: n1, nk
-        n1    = int(cs%pftsz + 1, int64)
-        nk    = int(cs%kto - cs%kfrom + 1, int64)
-        bytes = real(8_int64 * (4_int64 * n1 * nk * int(cs%nrefs, int64) + 2_int64 * n1 * nk * int(cs%nptcls, int64) + &
-            &(nk + 2_int64) * int(cs%nptcls, int64)) + 4_int64 * (6_int64 * nk + int(cs%nptcls, int64)), real64)
-    end function map_host_bytes
-
     logical function results_in_range( res, mp )
         type(polar_map_results), intent(in) :: res
         type(bench_map),         intent(in) :: mp
@@ -2718,64 +2381,6 @@ contains
             &all(res%sdev < huge(1._real32)) .and. all(res%irot >= 1 .and. res%irot <= mp%nrots) .and. &
             &all(res%irho >= 1 .and. res%irho <= mp%nrho) .and. all(res%ialpha >= 1 .and. res%ialpha <= mp%nalpha)
     end function results_in_range
-
-    ! a row of bench_polar_table_shiftmap.tsv: SIMPLE's shift-map columns by name (device for nthr, precision for
-    ! fftw_plans, us_map_thread the device's microseconds per map), then the Bessel order used, the MLX peak and
-    ! cache, the preparation and the copy-out (the profiled pass's), and the tile, the preparation's parts, the
-    ! host's share of the profiled pass per map, its wall, and SIMPLE's full-team rate with the ratio (context)
-    subroutine write_map_row( d, mp, tm )
-        type(bench_data), intent(in) :: d
-        type(bench_map),  intent(in) :: mp
-        type(map_timing), intent(in) :: tm
-        character(len=*), parameter :: TSV = 'bench_polar_table_shiftmap.tsv'
-        character(len=*), parameter :: FMT = '(a,5(a,i0),a,a,7(a,i0),a,f10.4,a,es12.5,a,f6.2,4(a,f10.4),a,f10.3,a,'//&
-            &'es12.5,3(a,f10.3),a,a,a,i0,2(a,es12.5),2(a,f10.4),a,i0,2(a,f10.4),2(a,f10.3),a,f10.4,a,es12.5,a,f8.3,'//&
-            &'a,es12.5,a,a)'
-        character(len=1), parameter :: T = achar(9)
-        real(real64)                :: wall, nmaps, us(4), cpu, rate, ratio
-        integer                     :: u
-        logical                     :: l_new, matched
-        nmaps = real(mp%nptcls, real64) * real(mp%ncand, real64)
-        wall  = minval(tm%walls)
-        us    = tm%stages * 1.e6_real64 / nmaps
-        cpu   = maxval(mp%cpu_maps_per_s)
-        rate  = -1._real64
-        if( wall > 0._real64 ) rate = nmaps / wall
-        ratio = -1._real64
-        matched = arg_str('widths', 'all') == 'all'
-        matched = arg_int('evidence', 0) == 0 .and. matched
-        matched = matched .and. mp%simple_commit /= 'unknown' .and. mp%fftw_plans == 'measure'
-        if( cpu > 0._real64 .and. matched ) ratio = rate / cpu
-        inquire(file=TSV, exist=l_new)
-        l_new = .not. l_new
-        open(newunit=u, file=TSV, position='append', action='write', status='unknown')
-        if( l_new ) write(u,'(a)') 'map'//T//'nspace'//T//'nstates'//T//'nrefs'//T//'nptcls'//T//'ncand'//T//&
-            &'device'//T//'pftsz'//T//'nrots'//T//'kfrom'//T//'kscreen'//T//'nrho'//T//'nalpha'//T//'norder'//T//&
-            &'rho_max_px'//T//'prior_w'//T//'load1'//T//'wall_s'//T//'wall_rep1'//T//'wall_rep2'//T//'wall_rep3'//&
-            &T//'us_map_thread'//T//'maps_per_s'//T//'us_construct'//T//'us_select'//T//'us_reduce'//T//&
-            &'precision'//T//'norder_used'//T//'mlx_peak_bytes'//T//'mlx_cache_bytes'//T//'prep_s'//T//'copyout_s'//T//&
-            &'ptcl_tile'//T//'prep_refs_s'//T//'prep_maps_s'//T//'us_copyout'//T//'us_host'//T//'profile_wall_s'//T//&
-            &'cpu_maps_per_s'//T//'ratio_cpu'//T//'est_bytes'//T//'status'//T//'mlx_revision'//T//'simple_commit'//T//&
-            &'fftw_plans'//T//'width_mode'//T//'evidence'//T//'width_pairs'//T//'active_radius_orders'//T//&
-            &'executed_radius_orders'//T//'cold_s'//T//'prepared_device_bytes'//T//'host_bytes'//T//&
-            &'tile_cache_est_bytes'
-        write(u,FMT, advance='no') trim(mp%name), T, &
-            &d%cs%nspace, T, d%cs%nstates, T, d%cs%nrefs, T, d%cs%nptcls, T, mp%ncand, T, &
-            &device_name(mlx_default_device()), T, mp%pftsz, T, mp%nrots, T, mp%kfrom, T, mp%kscreen, T, mp%nrho, &
-            &T, mp%nalpha, T, mp%norder, T, mp%rho_max, T, mp%prior_w, T, tm%load1, T, wall, T, tm%walls(1), T, &
-            &tm%walls(2), T, tm%walls(3), T, wall * 1.e6_real64 / nmaps, T, rate, T, us(1), T, us(2), T, &
-            &us(3), T, precision_mode(), T, tm%norder_used, T, tm%peak, T, tm%cache, T, sum(tm%prep), T, tm%stages(4), &
-            &T, tm%ptcl_tile, T, tm%prep(1), T, tm%prep(2), T, us(4), T, &
-            &(tm%pwall - sum(tm%stages)) * 1.e6_real64 / nmaps, T, tm%pwall, T, cpu, T, ratio, T, tm%est, T, tm%status
-        write(u,'(8a,4(a,i0),4(a,es16.8))') T, arg_str('revision', 'working-tree'), T, trim(mp%simple_commit), &
-            &T, trim(mp%fftw_plans), T, arg_str('widths', 'all'), T, arg_int('evidence', 0), T, tm%width_pairs, &
-            &T, tm%terms(1), T, tm%terms(2), T, tm%cold, T, tm%resident, T, tm%host_bytes, T, tm%tile_bytes
-        close(u)
-        write(*,'(a,i0,a,i0,a,f9.4,a,es11.4,a,f7.3,2(a,es10.3),2(a,f8.3),a)') '    shiftmap '//trim(mp%name)//&
-            &' ptcl_tile=', tm%ptcl_tile, ' norder_used=', tm%norder_used, ' wall=', wall, ' s, ', rate, &
-            &' maps/s (x', ratio, ' SIMPLE full team), peak ', tm%peak, ' B, cache ', tm%cache, ' B, prep ', &
-            &sum(tm%prep), ' s, copy-out ', tm%stages(4), ' s: '//tm%status
-    end subroutine write_map_row
 
     ! ---- neigh -------------------------------------------------------------------------------------------------
 

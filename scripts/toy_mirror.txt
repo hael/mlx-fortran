@@ -70,16 +70,6 @@ mlxf_toy_polarft_calc polarft_calc%get_nthr addition inquiry: the team the host 
 mlxf_toy_polarft_calc polarft_calc%ptcl_iseven simple_polarft_calc polarft_calc%ptcl_iseven
 mlxf_toy_polarft_calc polarft_calc%wsqsum_ptcl_band simple_polarft_calc polarft_calc%wsqsum_ptcl_band
 mlxf_toy_polarft_calc polarft_calc%shiftmap_shift simple_polarft_calc polarft_calc%shiftmap_shift
-# The shift maps' reductions (in the workspace's device graphs, mlxf_toy_polarft_workspace_mapreduce) were read at
-# the header's commit (shiftmap_draw) and take its steps in its order: the log mass from the construction's
-# parts with each rotation's largest cross term and the smallest row loss removed before float32 rounding; the mode
-# by the maximum per magnitude, the first magnitude holding it and its first cell; the width's moments about the
-# physical mode, each row's in its own frame and turned into the particle's; sums compensated; the removed constant
-# restored in the log evidence alone. What stays different, the device's: no double precision on the GPU, so the
-# rows' sums are a pairwise compensated float32 tree (SIMPLE: sum_compensated per row, rows in double); MLX's
-# exponential with the cut at 40 where SIMPLE has exp_neg_array; the physical map is built from the parts at the
-# physical temperature, the same map as SIMPLE's affine image of the tempered one, and defined at a tempered
-# temperature of zero, which the toy's interface admits; the toy has no draw (its modes are the greedy cells).
 # The maps' host route (mlxf_toy_polarft_shiftmap_host, the calculator's host backend) is SIMPLE's
 # gen_shiftmap_kernel and shiftmap_draw for the greedy cell, read at the header's commit, in their precisions: the
 # full-ring spectra from the memos, the shell sums of every order in single precision weighted by the Bessel table
@@ -145,15 +135,14 @@ mlxf_toy_polarft_calc polarft_calc%new_grad_work addition the continuous evaluat
 mlxf_toy_polarft_calc polarft_calc%set_block_reduction addition the classic reduction (best pair, best k, hill climb) of the blocks queued on the MLX backend, decided on the device; SIMPLE's strategies reduce on the host, particle by particle
 mlxf_toy_polarft_calc polarft_calc%set_prev_refs addition the next block's previous references and the ranks of its particles' visiting orders, which the device's hill climb reads; SIMPLE's search object holds its own
 mlxf_toy_polarft_calc polarft_calc%collect_block_peaks addition a classic block's reduced results (a few entries per particle) and, under the rows option, its table; SIMPLE has no device blocks
-mlxf_toy_polarft_calc polarft_calc%set_shiftmap_options addition the particles of one device graph, and the outputs SIMPLE's test hooks give: every map, the log evidence, the profiled stages
-mlxf_toy_polarft_calc polarft_calc%set_shiftmap_form addition the form of the maps made from here on: SIMPLE's Fourier-Bessel map, or on the MLX backend the rows of shifted particles (a device form with no host route and no counterpart in SIMPLE: every reference against the particle's copies at the grid's distinct shifts, a dense row each), with the bytes of a tile's rows
+mlxf_toy_polarft_calc polarft_calc%set_shiftmap_options addition the outputs SIMPLE's test hooks give: every map, the log evidence, the profiled stages
+mlxf_toy_polarft_calc polarft_calc%set_shiftmap_form addition the form of the maps made from here on: SIMPLE's Fourier-Bessel map on the host backend, on the MLX backend the rows of shifted particles and no other (a device form with no host route and no counterpart in SIMPLE: every reference against the particle's copies at the grid's distinct shifts, a dense row each), with the bytes of a tile's rows
 mlxf_toy_polarft_calc polarft_calc%shiftmap_rows_seconds addition inquiry: the two parts of the rows form's profiled construction, the particles' copies and the rows, for the benchmark's unit costs
 mlxf_toy_polarft_calc polarft_calc%shiftmap_evidence addition hands over the log evidence of the last modes, which the testers hold to the oracle
 mlxf_toy_polarft_calc polarft_calc%shiftmap_maps addition hands over the maps of the last modes, which the testers hold to the oracle (SIMPLE: the private shiftmap_objfun_grid)
 mlxf_toy_polarft_calc polarft_calc%shiftmap_shifts addition hands over the modes' shifts in the reference's axes, what SIMPLE's callers compute with shiftmap_shift at the mode's cell
-mlxf_toy_polarft_calc polarft_calc%shiftmap_kstop addition inquiry: the last shell of a map's band, which the driver needs for a map the fixture handed in (SIMPLE's setup returns kscreen)
-mlxf_toy_polarft_calc polarft_calc%shiftmap_order addition inquiry: the Bessel orders a map keeps, which the folding test and the benchmark's rows read
-mlxf_toy_polarft_calc polarft_calc%shiftmap_term_counts addition inquiry: the radius-order terms kept and executed, a column of the benchmark's rows
+mlxf_toy_polarft_calc polarft_calc%shiftmap_kstop addition inquiry: the last shell of a map's band (SIMPLE's setup returns kscreen)
+mlxf_toy_polarft_calc polarft_calc%shiftmap_order addition inquiry: the Bessel orders a map of the host backend keeps, which the folding test and the benchmark read
 mlxf_toy_polarft_calc polarft_calc%shiftmap_seconds addition inquiry: the profiled map stages' seconds of the benchmark's rows
 
 # ---- the classic strategies' search object, peaks and strategies (src/main/strategies/search) ----
@@ -199,9 +188,9 @@ mlxf_toy_strategy3D_matcher strategy3D_batch%message addition the reason the las
 # through shiftmap_shift); an entry replaced when the refinement beat the stored shift or its distance
 # (eulprob_dist_switch) beats the entry, each replacement a refined entry with insert_pose_loss and the screen's width.
 # What stays different: one state (the split over several states, and the seeded path, are not modelled); the maps
-# are read on the fill's calculator, which must be of the MLX backend (the toy's maps run there only), and the
-# searches run on a host calculator of the same references and particles (the toy's all-rotation scans run on the
-# host route only), where SIMPLE's one calculator does both; a particle's pool is screened in one call and the running
+# are read, and the searches run, on a host calculator of the same references and particles beside the fill's (the
+# toy's maps in SIMPLE's form and its all-rotation scans run on the host route only), where SIMPLE's one calculator
+# does both; a particle's pool is screened in one call and the running
 # cutoff applied in the pool's order after it, which gives SIMPLE's results (the cutoff decides whether a width is
 # kept, never its value) and on the device the same work (a batch computes every width); equal distances or losses
 # are taken lower reference first, where SIMPLE's selection leaves them unordered; the screens run on the calling
@@ -223,16 +212,11 @@ mlxf_toy_eul_prob_tab eul_prob_tab%map_path_profile addition inquiry: the map pa
 mlxf_toy_eul_prob_tab eul_prob_tab%batch_row_minima addition hands over each pair's least row distance of the host fill's map path (score_block_posterior's dmins), for the judged set
 mlxf_toy_eul_prob_tab eul_prob_tab%set_draw_keys addition the seed and each reference's full index of the keyed draws; SIMPLE takes its scope from the iteration (prob_rnd_scope) and the index from ref_full
 mlxf_toy_eul_prob_tab eul_prob_tab%set_temps addition the fixtures give each particle's inverse temperature; SIMPLE's fill takes it from the calculator (ptcl_posterior_temp)
-mlxf_toy_eul_prob_tab eul_prob_tab%set_candidates addition the candidates of the map suites' shift maps come from the fixture; the map path selects SIMPLE's pool from the dense rows
-mlxf_toy_eul_prob_tab eul_prob_tab%set_width_cutoffs addition the fixture's loss above which a pair's width is skipped; SIMPLE takes it from the best widths so far
-mlxf_toy_eul_prob_tab eul_prob_tab%use_shiftmap addition reads the candidates on a map the fixture made on its own grid; SIMPLE's fill sets its two maps up by rule and chooses per particle
 mlxf_toy_eul_prob_tab eul_prob_tab%set_screen_rows addition the map path's screen by the device's rows of shifted particles, per grid (the window, the disk), a block of particles a call with each one's pool; no counterpart in SIMPLE, whose screen is gen_shiftmap and shiftmap_mode a pair; the modes' shifts are read from the calculator in the reference's axes
 mlxf_toy_eul_prob_tab eul_prob_tab%set_search_rows addition the map path's searches by the device's patches of shifted references, per grid (the window, the disk), a block's searches of a grid in one batch on the fill's calculator, SIMPLE's rule applied to each answer; SIMPLE refines a particle a thread on the host
 mlxf_toy_eul_prob_tab eul_prob_tab%set_fill_options addition the particles of a block, one or two blocks in flight on the device, the full rows, the profile
-mlxf_toy_eul_prob_tab eul_prob_tab%set_fill_stages addition the benchmark times the dense score and the maps apart; SIMPLE's fill always runs both
 mlxf_toy_eul_prob_tab eul_prob_tab%batch_entries addition hands over the batch's dense rows; SIMPLE keeps them for the batch's own selection (keep_batch_rows)
 mlxf_toy_eul_prob_tab eul_prob_tab%batch_full_rows addition hands over every rotation's distance, which the testers hold to the oracle
-mlxf_toy_eul_prob_tab eul_prob_tab%batch_map_results addition hands over the maps' modes, losses and widths; SIMPLE refines them in the cell and keeps the refined entries
 mlxf_toy_eul_prob_tab eul_prob_tab%fill_seconds addition inquiry: the fill's host seconds by stage, the benchmark's columns (SIMPLE: get_fill_profile)
 mlxf_toy_eul_prob_tab eul_prob_tab%message addition inquiry: the reason of the last refusal; SIMPLE stops where the toy refuses
 
@@ -288,11 +272,9 @@ mlxf_toy_polarft_workspace polarft_workspace%stage_seconds addition inquiry: the
 mlxf_toy_polarft_workspace polarft_workspace%set_prep_profile addition the device route's part of the preparation's profile on or off
 mlxf_toy_polarft_workspace polarft_workspace%prep_seconds addition inquiry: the device route's parts of the preparation and their seconds
 mlxf_toy_polarft_workspace polarft_workspace%prepare_maps addition one map's grid and resident data from one parity's reference memos
-mlxf_toy_polarft_workspace polarft_workspace%score_maps addition the maps of a block's pairs, built and reduced on the device to modes, widths and evidence
+mlxf_toy_polarft_workspace polarft_workspace%score_maps addition the rows of shifted particles of a block's pairs, built and reduced on the device to modes and widths
 mlxf_toy_polarft_workspace polarft_workspace%kill_map addition releases one map's resident data
 mlxf_toy_polarft_workspace polarft_workspace%kill_maps addition releases every map
-mlxf_toy_polarft_workspace polarft_workspace%map_order addition inquiry: the Bessel orders a map keeps
-mlxf_toy_polarft_workspace polarft_workspace%map_term_counts addition inquiry: the radius-order terms kept and executed
 mlxf_toy_polarft_workspace polarft_workspace%map_seconds addition inquiry: the profiled map stages' accumulated seconds
 mlxf_toy_polarft_workspace polarft_workspace%map_rows_seconds addition inquiry: the two parts of the rows form's profiled construction, the particles' copies and the rows
 mlxf_toy_polarft_workspace polarft_workspace%set_sections addition the device route: a projected bank of sections kept on the device until memoize_refs

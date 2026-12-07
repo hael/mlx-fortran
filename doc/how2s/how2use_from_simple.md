@@ -212,7 +212,7 @@ the toy has no host route the other branch is a refusal.
 | `vol_pad2ref_pfts_opt` | on the device route a guarded call that passes the projector's bank on as `class(device_work)`; the host route as in SIMPLE |
 | `polarft_calc%memoize_refs`, `%memoize_ref_bins` | a guarded call each (the tiles and the memos of the device route); on the host backend SIMPLE's sums per angular bin |
 | `polarft_calc%score_block_posterior` | a guarded call on the MLX backend; on the host backend SIMPLE's block kernel (no change of its dummy list) |
-| `polarft_calc%new_shiftmap`, `%kill_shiftmap`, `%shiftmap_mode` | a guarded call each; the host backend refuses the maps (not modelled) |
+| `polarft_calc%new_shiftmap`, `%kill_shiftmap`, `%shiftmap_mode` | a guarded call each: on the MLX backend the maps are the rows of shifted particles and no other form; on the host backend SIMPLE's maps, unchanged |
 | `eul_prob_tab%fill_tab_range` | one selection: the host branch calls `score_block_posterior` from inside `!$omp parallel do` over the blocks; the MLX branch submits and collects serially from one thread |
 | `projector%new` | the backend (an optional `params`); a guarded call that makes the device state; a refusal on the host backend |
 | `projector%get_cmat`, `%pad_fft`, `%expand_cmat`, `%is_expanded`, `%kill_expanded` | a guarded call each |

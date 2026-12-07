@@ -66,7 +66,6 @@ end type map_fixture
 ! cands(:, b), a tempered and a physical inverse temperature per particle, the prior's weight, the options, and
 ! per pair the loss above which its width is skipped
 type :: map_request
-    integer                   :: ptcl_tile = 16
     logical                   :: maps      = .true.
     logical                   :: evidence  = .true.
     logical                   :: profile   = .false.
@@ -95,22 +94,8 @@ contains
         do i = 1, size(devs)
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
-            call test_maps_against_oracle(devs(i), .false.)
-            call test_maps_against_oracle(devs(i), .true.)
-            call test_zero_radius(devs(i))
-            call test_folding(devs(i))
-            call test_nyquist(devs(i))
-            call test_broadband_maps(devs(i))
-            call test_evidence_width(devs(i))
-            call test_requested_outputs(devs(i))
-            call test_width_cutoff(devs(i))
-            call test_map_repreparation(devs(i))
-            call test_candidates_and_tiles(devs(i))
             call test_refusals_rebuild(devs(i))
             call test_lifecycle(devs(i))
-            call test_mode_ties(devs(i))
-            call test_seeded_widths(devs(i))
-            call test_host_against_device(devs(i))
             call test_rows_form(devs(i), 0)
             call test_rows_ties(devs(i))
             call test_rows_tiles(devs(i))
@@ -141,73 +126,6 @@ contains
         name = 'host'
         if( dev /= ROUTE_HOST ) name = device_name(dev)
     end function route_name
-
-    ! the host route against device dev on the same perturbed fixture, both halves: every map within the normalised
-    ! L2 cap of the device's, each returned loss within it, the evidence within its absolute cap, the width's variance
-    ! within its cap, and the mode the same wherever the oracle's margin exceeds twice the map's bound
-    subroutine test_host_against_device( dev )
-        integer, intent(in) :: dev
-        type(map_fixture)         :: fx, fh
-        type(polarft_calc)        :: pdev, phost
-        type(map_request)         :: mb
-        type(polar_map_results)   :: rd, rh
-        type(map_summary)         :: sm
-        real(real64), allocatable :: lor(:,:,:)
-        real(real64)              :: worst(4), bound, rmax2
-        integer,      allocatable :: pids(:)
-        integer                   :: h, b, c, st(2), njudged, nmodes
-        write(*,'(a)') 'test_host_against_device ('//route_name(dev)//')'
-        fx       = make_map_fixture(.false., .true.)
-        fx%route = dev
-        fh       = fx
-        fh%route = ROUTE_HOST
-        worst    = 0._real64
-        njudged  = 0
-        nmodes   = 0
-        rmax2    = max(1._real64, maxval(fx%rho)**2)
-        do h = 1, 2
-            pids = half_pids(h)
-            call prepare_half(fx, pdev)
-            call prepare_half(fh, phost)
-            mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
-            mb%prior_w = PRIOR_SCREEN
-            call score_maps(pdev, mb, rd, st(1))
-            call score_maps(phost, mb, rh, st(2))
-            call assert_int(0, sum(st), route_name(dev)//' and host maps are scored: '//pdev%message()//phost%message())
-            if( sum(st) /= 0 ) return
-            do b = 1, size(pids)
-                do c = 1, size(CANDS, 1)
-                    worst(1) = nan_max(worst(1), sqrt(sum((real(rh%maps(:, :, :, c, b), real64) - &
-                        &real(rd%maps(:, :, :, c, b), real64))**2)) / sqrt(sum(real(rd%maps(:, :, :, c, b), real64)**2)))
-                    worst(2) = nan_max(worst(2), abs(real(rh%loss(c, b), real64) - real(rd%loss(c, b), real64)) / &
-                        &max(1._real64, abs(real(rd%loss(c, b), real64))))
-                    worst(3) = nan_max(worst(3), abs(real(rh%logz(c, b), real64) - real(rd%logz(c, b), real64)))
-                    worst(4) = nan_max(worst(4), abs(real(rh%sdev(c, b), real64)**2 - real(rd%sdev(c, b), real64)**2) / &
-                        &rmax2)
-                    lor   = oracle_map(fx, pids(b), CANDS(c, 1))
-                    sm    = summarize(fx, lor, [TEMP_T, TEMP_PHYS], PRIOR_SCREEN)
-                    bound = real(TEMP_T, real64) * POLAR_MAP_CAP_L2 * sqrt(sum(lor**2))
-                    if( sm%margin > 2._real64 * bound )then
-                        njudged = njudged + 1
-                        if( rh%ialpha(c, b) == rd%ialpha(c, b) .and. rh%irot(c, b) == rd%irot(c, b) .and. &
-                            &rh%irho(c, b) == rd%irho(c, b) ) nmodes = nmodes + 1
-                    endif
-                end do
-            end do
-            call pdev%kill
-            call phost%kill
-        end do
-        write(*,'(a,4es10.3)') '    host against '//route_name(dev)//': maps (L2), loss, evidence, width''s variance ', &
-            &worst
-        call assert_true(worst(1) <= POLAR_MAP_CAP_L2 .and. worst(2) <= POLAR_MAP_CAP_L2, 'the host route''s maps '// &
-            &'and losses are the '//route_name(dev)//'''s within the normalised L2 cap')
-        call assert_true(worst(3) <= POLAR_MAP_CAP_LOG, 'the host route''s evidence is the '//route_name(dev)// &
-            &'''s within its cap')
-        call assert_true(worst(4) <= POLAR_MAP_CAP_VAR, 'the host route''s width is the '//route_name(dev)//'''s '// &
-            &'within the variance cap')
-        call assert_true(njudged > 0 .and. nmodes == njudged, 'the host route''s mode is the '//route_name(dev)// &
-            &'''s wherever the oracle''s margin exceeds twice the map''s bound')
-    end subroutine test_host_against_device
 
     ! the host route on a team of HOST_TEAM threads against one thread, both halves and every request's output: the
     ! same bits (a pair's map is built and reduced on one thread, in its own work)
@@ -256,39 +174,33 @@ contains
         original = mlx_default_device()
         do grid = 1, 2
             fx = make_map_fixture(.false., .true., production=grid, broadband=.true.)
-            ! every device, then the host route (d = 0)
-            do d = size(devs), 0, -1
-                fx%route = ROUTE_HOST
-                if( d > 0 )then
-                    fx%route = devs(d)
-                    call mlx_set_default_device(devs(d))
-                endif
-                do h = 1, 2
-                    call prepare_half(fx, pftc)
-                    mb = map_block([h], reshape([2, 7], [2, 1]), [TEMP_T, TEMP_PHYS])
-                    mb%prior_w = PRIOR_SCREEN
-                    call score_maps(pftc, mb, res, st)
-                    call assert_int(0, st, 'production-geometry sample scores')
-                    if( st /= 0 ) cycle
-                    err2 = 0._real64
-                    norm2 = 0._real64
-                    do c = 1, 2
-                        do sample = 0, 63
-                            pose = [modulo(13*sample, fx%nalpha)+1, modulo(31*sample, fx%nrot)+1, &
-                                &modulo(7*sample, size(fx%rho))+1]
-                            expected = oracle_cell(fx, h, mb%cands(c, 1), pose)
-                            err2 = err2 + (real(res%maps(pose(1), pose(2), pose(3), c, 1), real64)-expected)**2
-                            norm2 = norm2 + expected**2
-                        end do
-                        pose = [res%ialpha(c, 1), res%irot(c, 1), res%irho(c, 1)]
+            ! the host route: SIMPLE's maps, the reference of the rows below
+            fx%route = ROUTE_HOST
+            do h = 1, 2
+                call prepare_half(fx, pftc)
+                mb = map_block([h], reshape([2, 7], [2, 1]), [TEMP_T, TEMP_PHYS])
+                mb%prior_w = PRIOR_SCREEN
+                call score_maps(pftc, mb, res, st)
+                call assert_int(0, st, 'production-geometry sample scores')
+                if( st /= 0 ) cycle
+                err2 = 0._real64
+                norm2 = 0._real64
+                do c = 1, 2
+                    do sample = 0, 63
+                        pose = [modulo(13*sample, fx%nalpha)+1, modulo(31*sample, fx%nrot)+1, &
+                            &modulo(7*sample, size(fx%rho))+1]
                         expected = oracle_cell(fx, h, mb%cands(c, 1), pose)
-                        call assert_true(abs(real(res%loss(c, 1), real64)-expected) <= &
-                            &POLAR_MAP_CAP_L2*max(1._real64, abs(expected)), 'selected loss matches the direct residual')
+                        err2 = err2 + (real(res%maps(pose(1), pose(2), pose(3), c, 1), real64)-expected)**2
+                        norm2 = norm2 + expected**2
                     end do
-                    err = sqrt(err2/norm2)
-                    write(*,'(a,a,a,i0,a,i0,a,es12.5)') '  ', route_name(fx%route), ' grid=', grid, ' half=', h, ' error=', err
-                    call assert_true(err <= POLAR_MAP_CAP_L2, 'production-geometry sampled maps satisfy the frozen cap')
+                    pose = [res%ialpha(c, 1), res%irot(c, 1), res%irho(c, 1)]
+                    expected = oracle_cell(fx, h, mb%cands(c, 1), pose)
+                    call assert_true(abs(real(res%loss(c, 1), real64)-expected) <= &
+                        &POLAR_MAP_CAP_L2*max(1._real64, abs(expected)), 'selected loss matches the direct residual')
                 end do
+                err = sqrt(err2/norm2)
+                write(*,'(a,a,a,i0,a,i0,a,es12.5)') '  ', route_name(fx%route), ' grid=', grid, ' half=', h, ' error=', err
+                call assert_true(err <= POLAR_MAP_CAP_L2, 'production-geometry sampled maps satisfy the frozen cap')
             end do
         end do
         call pftc%kill
@@ -750,7 +662,7 @@ contains
             temp(p)  = real(mb%temps((p - 1) / ncand + 1), real64)
             tph(p)   = real(mb%temps_phys((p - 1) / ncand + 1), real64)
         end do
-        call pftc%set_shiftmap_options(mb%ptcl_tile, mb%maps, mb%evidence, mb%profile)
+        call pftc%set_shiftmap_options(mb%maps, mb%evidence, mb%profile)
         call pftc%gen_shiftmap(IMAP, iref, iptcl)
         st = refused(pftc)
         if( st /= 0 ) return
@@ -1113,7 +1025,6 @@ contains
             mb%prior_w = PRIOR_SCREEN
             mb%temps = [3._real32, 9._real32, 27._real32]
             mb%temps_phys = [7._real32, 30._real32, 90._real32]
-            mb%ptcl_tile = 2
             allocate(expected(fx%nalpha, fx%nrot, size(fx%rho), 7, 3))
             do b = 1, 3
                 do c = 1, 7
@@ -1181,7 +1092,6 @@ contains
         mb%prior_w = PRIOR_SCREEN
         mb%temps = [3._real32, 9._real32, 27._real32]
         mb%temps_phys = [7._real32, 30._real32, 90._real32]
-        mb%ptcl_tile = 2
         call score_maps(pftc, mb, base, st)
         call assert_int(0, st, 'cutoff-disabled reference succeeds')
         if( st /= 0 ) return
@@ -1289,7 +1199,6 @@ contains
         call prepare_half(fx, pftc)
         mb = map_block(half_pids(1), same_cands(CANDS(:, 1), 3), [TEMP_T, TEMP_PHYS])
         mb%prior_w = PRIOR_SCREEN
-        mb%ptcl_tile = 2
         do mode = 0, 3
             mb%maps = btest(mode, 0)
             mb%evidence = btest(mode, 1)
@@ -1311,77 +1220,9 @@ contains
         call pftc%kill
     end subroutine test_requested_outputs
 
-    ! candidate permutations and duplicates give the same entry for the same pair, tiles of one and of two
-    ! particles (three particles: the last tile partial) the entries of one graph, and three repeats identical
-    ! entries
-    subroutine test_candidates_and_tiles( dev )
-        integer, intent(in) :: dev
-        type(map_fixture)       :: fx
-        type(polarft_calc)      :: pftc
-        type(map_request)       :: mb
-        type(polar_map_results) :: r0, r1, r2
-        integer, allocatable    :: pids(:)
-        integer                 :: st, b, c, c2, rep, ptile
-        logical                 :: same_idx, same_vals, ident
-        write(*,'(a)') 'test_candidates_and_tiles'
-        fx   = make_map_fixture(.false., .true.)
-        fx%route = dev
-        pids = half_pids(1)
-        call prepare_half(fx, pftc)
-        mb = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
-        mb%prior_w = PRIOR_SCREEN
-        mb%maps = .false.
-        call score_maps(pftc, mb, r0, st)
-        call assert_true(loss_error(fx, pids, mb%cands, r0) <= POLAR_MAP_CAP_L2, route_name(dev)//': without maps, '//&
-            &'every returned loss is the direct residual at the returned pose')
-        ! the same pairs in another order and with a duplicate
-        same_idx  = .true.
-        same_vals = .true.
-        do rep = 2, 3
-            mb%cands = same_cands(CANDS(:, rep), size(pids))
-            call score_maps(pftc, mb, r1, st)
-            do b = 1, size(pids)
-                do c = 1, 3
-                    c2 = findloc(CANDS(:, 1), CANDS(c, rep), dim=1)
-                    same_idx  = same_idx .and. r1%irot(c, b) == r0%irot(c2, b) .and. r1%irho(c, b) == r0%irho(c2, b) &
-                        &.and. r1%ialpha(c, b) == r0%ialpha(c2, b)
-                    same_vals = same_vals .and. abs(r1%loss(c, b) - r0%loss(c2, b)) <= &
-                        &real(POLAR_MAP_CAP_L2, real32) * max(1._real32, abs(r0%loss(c2, b)))
-                end do
-            end do
-        end do
-        call assert_true(same_idx, route_name(dev)//': permuted and duplicated candidates give the same modes')
-        call assert_true(same_vals, route_name(dev)//': permuted and duplicated candidates give the same losses')
-        ! tiles of one and of two particles (the last one partial)
-        mb%cands = same_cands(CANDS(:, 1), size(pids))
-        same_idx  = .true.
-        same_vals = .true.
-        do ptile = 1, 2
-            mb%ptcl_tile = ptile
-            call score_maps(pftc, mb, r1, st)
-            same_idx  = same_idx .and. all(r1%irot == r0%irot) .and. all(r1%irho == r0%irho) .and. &
-                &all(r1%ialpha == r0%ialpha)
-            same_vals = same_vals .and. all(abs(r1%loss - r0%loss) <= real(POLAR_MAP_CAP_L2, real32) * &
-                &max(1._real32, abs(r0%loss)))
-        end do
-        call assert_true(same_idx, route_name(dev)//': tiles of one and of two particles give the same modes')
-        call assert_true(same_vals, route_name(dev)//': tiles of one and of two particles give the same losses')
-        ! three repeats at fixed inputs: identical entries, bit for bit
-        mb%ptcl_tile = 16
-        ident    = .true.
-        do rep = 1, 3
-            call score_maps(pftc, mb, r2, st)
-            ident = ident .and. all(bits_equal(r2%loss, r0%loss)) .and. all(bits_equal(r2%sdev, r0%sdev)) .and. &
-                &all(bits_equal(r2%logz, r0%logz)) .and. all(r2%irot == r0%irot) .and. all(r2%irho == r0%irho) .and. &
-                &all(r2%ialpha == r0%ialpha)
-        end do
-        call assert_true(ident, route_name(dev)//': three repeats give identical results')
-        call pftc%kill
-    end subroutine test_candidates_and_tiles
-
-    ! what does not match the calculator's state is refused; maps need memoized references and particles and
-    ! their own preparation; references that change are memoized again with their maps, which then match the
-    ! oracle of the new references
+    ! what does not match the calculator's state is refused, under the rows of shifted particles; maps need memoized
+    ! references and particles and their own preparation; references that change are memoized again with their maps,
+    ! which then match the oracle of the new references
     subroutine test_refusals_rebuild( dev )
         integer, intent(in) :: dev
         type(map_fixture)         :: fx, fb
@@ -1389,17 +1230,17 @@ contains
         type(map_request)         :: mb, bad
         type(polar_map_results)   :: res
         real(real32), allocatable :: rows(:,:,:)
-        real(real64), allocatable :: lor(:,:,:)
-        real(real64)              :: worst
+        real(real64)              :: worst, err2, nrm2, expected
         integer,      allocatable :: pids(:)
-        integer                   :: st, b, c, nbad, kstop
+        integer                   :: st, b, c, r, ia, irho, nbad, kstop
         write(*,'(a)') 'test_refusals_rebuild'
-        fx    = make_map_fixture(.false., .true.)
-        fx%route = dev
+        fx    = rows_fixture(dev, 0)
         pids  = half_pids(1)
         kstop = fx%kfrom + fx%nk - 1
         mb    = map_block(pids, same_cands(CANDS(:, 1), size(pids)), [TEMP_T, TEMP_PHYS])
+        mb%evidence = .false.
         call feed_calc(pftc, fx, nbad)
+        call pftc%set_shiftmap_form(fx%form)
         call score_maps(pftc, mb, res, st)
         call assert_true(st /= 0, route_name(dev)//': a calculator without maps refuses them')
         call prepare_half(fx, pftc)
@@ -1447,19 +1288,31 @@ contains
         call score_maps(pftc, mb, res, st)
         call assert_int(0, st, 'the rebuilt maps are scored')
         if( st /= 0 ) return
+        ! every row against the direct residual of the new references at its shift turned back by its rotation
         worst = 0._real64
         do b = 1, size(pids)
             do c = 1, size(CANDS, 1)
-                lor   = oracle_map(fb, pids(b), CANDS(c, 1))
-                worst = max(worst, sqrt(sum((real(res%maps(:, :, :, c, b), real64) - lor)**2)) / sqrt(sum(lor**2)))
+                err2 = 0._real64
+                nrm2 = 0._real64
+                do irho = 1, size(fb%rho)
+                    do r = 1, fb%nrot
+                        do ia = 1, fb%nalpha
+                            expected = oracle_at(fb, [pids(b), CANDS(c, 1), r], turned_back(grid_shift(fb, irho, ia), r, &
+                                &fb%nrot))
+                            err2 = err2 + (real(res%maps(ia, r, irho, c, b), real64) - expected)**2
+                            nrm2 = nrm2 + expected**2
+                        end do
+                    end do
+                end do
+                worst = max(worst, sqrt(err2 / nrm2))
             end do
         end do
         call assert_true(worst <= POLAR_MAP_CAP_L2, route_name(dev)//': the rebuilt maps follow the new references')
         call pftc%kill
     end subroutine test_refusals_rebuild
 
-    ! after a warm cycle, 100 create/use/kill cycles of the workspace with maps return the live count and the
-    ! active memory to their warm values
+    ! after a warm cycle, 100 create/use/kill cycles of the workspace with its maps of rows return the live count
+    ! and the active memory to their warm values
     subroutine test_lifecycle( dev )
         integer, intent(in) :: dev
         type(map_fixture) :: fx
@@ -1468,6 +1321,7 @@ contains
         write(*,'(a)') 'test_lifecycle (100 cycles)'
         fx   = make_map_fixture(.true., .true.)
         fx%route = dev
+        fx%form  = POLARFT_MAP_FORMS%rows
         nbad = 0
         call map_cycle(fx, nbad)
         call mlx_synchronize()
@@ -1485,9 +1339,9 @@ contains
             &'value')
     end subroutine test_lifecycle
 
-    ! one calculator: fed, the two coarse maps set up on SIMPLE's grid (the band's last shell and the prior's
-    ! weight as SIMPLE defines them), the screen's maps of two particles read, killed; nbad counts what failed
-    ! after the setup
+    ! one calculator: fed, the two coarse maps set up in the fixture's form on SIMPLE's grid (the band's last shell
+    ! and the prior's weight as SIMPLE defines them), the screen's maps of two particles read, killed; nbad counts
+    ! what failed after the feed
     subroutine map_cycle( fx, nbad )
         type(map_fixture), intent(in)    :: fx
         integer,           intent(inout) :: nbad
@@ -1497,6 +1351,8 @@ contains
         integer              :: irot(6), irho(6), ialpha(6), kscreen, n
         call feed_calc(pftc, fx, n)
         call assert_int(0, n, 'the references and particles are set and memoized: '//pftc%message())
+        call pftc%set_shiftmap_form(fx%form)
+        nbad     = nbad + refused(pftc)
         sigma_px = 2._real64
         call pftc%setup_shiftmaps(sigma_px, 3._real64 * sigma_px, 4._real64, prior_w, kscreen)
         call assert_int(0, refused(pftc), 'the two coarse maps are set up: '//pftc%message())
@@ -1796,7 +1652,8 @@ contains
     end subroutine test_rows_tiles
 
     ! what the rows form refuses: the host backend, an unknown form, a budget below one pair's rows, the evidence, and
-    ! a reference listed twice for a particle at two temperatures; a calculator made again has SIMPLE's maps
+    ! a reference listed twice for a particle at two temperatures; and what the MLX backend refuses: a map in SIMPLE's
+    ! form, the form of a calculator made again
     subroutine test_rows_refusals( dev )
         integer, intent(in) :: dev
         type(map_fixture)       :: fx, fh
@@ -1832,7 +1689,7 @@ contains
         mb = map_block([1], reshape([2, 7], [2, 1]), [TEMP_T, TEMP_PHYS])
         call score_maps(pftc, mb, res, st)
         call assert_true(st /= 0 .and. refused_for(pftc, 'evidence'), 'the rows give no evidence')
-        call pftc%set_shiftmap_options(16, .false., .false., .false.)
+        call pftc%set_shiftmap_options(.false., .false., .false.)
         call pftc%gen_shiftmap(IMAP, [2, 2], [1, 1])
         call pftc%shiftmap_mode(IMAP, [9._real64, 10._real64], 0._real64, irot, irho, ialpha, loss)
         call assert_true(refused_for(pftc, 'twice'), 'a reference listed twice at two temperatures is refused')
@@ -1840,13 +1697,29 @@ contains
         call assert_true(refused(pftc) == 0 .and. irot(1) == irot(2) .and. irho(1) == irho(2) .and. &
             &ialpha(1) == ialpha(2) .and. bits_equal(loss(1), loss(2)), 'a reference listed twice at one '// &
             &'temperature gives one entry twice: '//pftc%message())
-        ! a calculator made again starts with SIMPLE's maps: the evidence is given
+        ! a calculator made again starts in SIMPLE's form, which the MLX backend does not make: the map is refused by
+        ! name and none is made in another form; so it is when the form is set back after the rows, whose map goes
         call pftc%kill
-        fx%form = POLARFT_MAP_FORMS%fb
-        call prepare_half(fx, pftc)
+        call feed_calc(pftc, fx, nbad)
+        call assert_int(0, nbad, 'the calculator is made again: '//pftc%message())
+        call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
+        call assert_true(refused_for(pftc, 'set_shiftmap_form'), 'a device calculator in SIMPLE''s form refuses a '// &
+            &'map and names set_shiftmap_form: '//pftc%message())
+        mb%evidence = .false.
         call score_maps(pftc, mb, res, st)
-        call assert_true(st == 0 .and. allocated(res%logz), 'a calculator made again has SIMPLE''s maps: '// &
-            &pftc%message())
+        call assert_true(st /= 0 .and. refused_for(pftc, 'no shift map'), 'the refused map is not made in another '// &
+            &'form: '//pftc%message())
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%rows)
+        call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
+        call score_maps(pftc, mb, res, st)
+        call assert_int(0, st, 'the rows are made and scored on the calculator made again: '//pftc%message())
+        call pftc%set_shiftmap_form(POLARFT_MAP_FORMS%fb)
+        call pftc%new_shiftmap(IMAP, fx%rho, fx%nalpha, fx%kfrom + fx%nk - 1)
+        call assert_true(refused_for(pftc, 'set_shiftmap_form'), 'SIMPLE''s form set after the rows is refused the '// &
+            &'same way: '//pftc%message())
+        call score_maps(pftc, mb, res, st)
+        call assert_true(st /= 0 .and. refused_for(pftc, 'no shift map'), 'the refused map leaves no map of rows '// &
+            &'behind: '//pftc%message())
         call pftc%kill
     end subroutine test_rows_refusals
 

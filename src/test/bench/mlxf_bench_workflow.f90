@@ -8,8 +8,8 @@
 ! A key the mode does not read stops the program. The workflow match has twelve 2D sizes besides, size=<box><l|h>
 ! <classes> (88l100 ... 128h500), in both modes and under mode=agree. pcg, reproject and pose take plan=: the host
 ! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
-! match at size=bench takes refine=none|map|map_device|map_rows|joint_rows: SIMPLE's map path after the dense fill
-! (none, the default, runs none of it); map runs the maps on the host route, map_device (mode=gpu) on the device,
+! match at size=bench takes refine=none|map|map_rows|joint_rows: SIMPLE's map path after the dense fill
+! (none, the default, runs none of it); map runs the maps on the host route,
 ! map_rows (mode=gpu) screens by the device's rows of shifted particles, joint_rows (mode=gpu) searches on the device
 ! too, by its patches of shifted references; hybrid none or map. Under a map path match takes
 ! screen=window|disk: every particle on the window (the default) or, at a first centring, on the disk.
@@ -56,8 +56,8 @@ integer,          parameter :: NLONG     = 3
 ! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split); match's form of a
 ! row (form=, dense by default; l_form when the key is given) and its share of the bank kept in percent (keep=, 0
 ! when the form keeps every class); the planner of the host route's padded cubes (plan=, '' for a workflow without
-! one) and whether it measures; match's map path (refine=: none, map with the maps on the host route, map_device
-! with them on the device)
+! one) and whether it measures; match's map path (refine=: none, map with the maps on the host route, map_rows
+! and joint_rows with the screen by the device's rows)
 type :: workflow_cfg
     character(len=:), allocatable :: name, mode, size, go
     character(len=:), allocatable :: form
@@ -508,7 +508,7 @@ interface
         class(wf_match), intent(inout) :: self
     end subroutine match_kill
 
-    ! the device's map stages timed apart under refine=map_device, and their rows
+    ! the device's map stages timed apart under refine=map_rows and joint_rows, and their rows
     module subroutine match_parts( self, l_on )
         class(wf_match), intent(inout) :: self
         logical,         intent(in)    :: l_on
@@ -997,8 +997,8 @@ contains
         cfg%l_measure = cfg%plan == 'measure'
     end subroutine read_plan
 
-    ! refine=: none (the default), map, map_device, map_rows or joint_rows; a key of match (at size=bench with form=dense, its
-    ! particles then WORKFLOW_MATCH_REFINE_NWORK in all, map_device, map_rows and joint_rows with the GPU only) and of the chain
+    ! refine=: none (the default), map, map_rows or joint_rows; a key of match (at size=bench with form=dense, its
+    ! particles then WORKFLOW_MATCH_REFINE_NWORK in all, map_rows and joint_rows with the GPU only) and of the chain
     ! (none or map). screen=: window (the default) or disk, a key of match under a map path: the disk case has
     ! WORKFLOW_MATCH_DISK_NWORK particles in all
     subroutine read_refine( cfg )
@@ -1008,17 +1008,12 @@ contains
         cfg%refine = arg_str('refine', 'none')
         if( arg_given('refine') .and. cfg%name /= 'match' .and. cfg%name /= 'hybrid' )then
             why = 'refine= is a key of the workflow match and of the chain (hybrid)'
-        else if( cfg%refine /= 'none' .and. cfg%refine /= 'map' .and. cfg%refine /= 'map_device' .and. &
-            &cfg%refine /= 'map_rows' .and. cfg%refine /= 'joint_rows' )then
-            why = 'refine= is none, map (the maps on the host route), map_device (the maps on the device), map_rows '// &
-                &'(the screen by the device''s rows of shifted particles) or joint_rows (the searches on the device too)'
+        else if( cfg%refine /= 'none' .and. cfg%refine /= 'map' .and. cfg%refine /= 'map_rows' .and. &
+            &cfg%refine /= 'joint_rows' )then
+            why = 'refine= is none, map (the maps on the host route), map_rows (the screen by the device''s rows of '// &
+                &'shifted particles) or joint_rows (the searches on the device too)'
         else if( cfg%refine /= 'none' .and. cfg%name == 'match' .and. (cfg%size /= 'bench' .or. cfg%form /= 'dense') )then
             why = 'refine='//cfg%refine//' of match runs at size=bench with form=dense'
-        else if( cfg%refine == 'map_device' .and. .not. cfg%l_gpu )then
-            why = 'refine=map_device reads the maps on the device: mode=gpu'
-        else if( cfg%refine == 'map_device' .and. cfg%name == 'hybrid' )then
-            why = 'refine=map_device: the chain''s device reference route makes no host memos, which the device''s '// &
-                &'maps read (refine=map runs its maps on the host)'
         else if( (cfg%refine == 'map_rows' .or. cfg%refine == 'joint_rows') .and. .not. cfg%l_gpu )then
             why = 'refine='//cfg%refine//' screens on the device: mode=gpu'
         else if( (cfg%refine == 'map_rows' .or. cfg%refine == 'joint_rows') .and. cfg%name == 'hybrid' )then

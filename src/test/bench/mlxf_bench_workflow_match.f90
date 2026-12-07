@@ -16,9 +16,9 @@ use mlxf_test_defs,              only: PFTC_BLOCK_NB, POLARFT_TAILS, POLAR_ROW_F
                                        WORKFLOW_MATCH_SEED, WORKFLOW_MATCH_POOL, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, &
                                        WORKFLOW_MATCH2D_BT, WORKFLOW_REF_MATCH, WORKFLOW_MATCH_PROJS_NS, &
                                        WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, &
-                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_MAP_TILE, WORKFLOW_MATCH_ROWS_WINDOW, &
-                                       WORKFLOW_MATCH_ROWS_DISK, WORKFLOW_MATCH_CELLS_WINDOW, &
-                                       WORKFLOW_MATCH_CELLS_DISK, polar_table_entries, polar_row_check
+                                       WORKFLOW_MATCH_SHSIG, WORKFLOW_MATCH_ROWS_WINDOW, WORKFLOW_MATCH_ROWS_DISK, &
+                                       WORKFLOW_MATCH_CELLS_WINDOW, WORKFLOW_MATCH_CELLS_DISK, polar_table_entries, &
+                                       polar_row_check
 use mlxf_toy_polarft_calc,       only: keyed_variate
 use mlxf_toy_polarft_workspace,  only: pair_kernel_builds
 use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature, disk_radius_px
@@ -136,7 +136,7 @@ contains
         if( self%refine /= 'none' )then
             call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
             if( note(self%tab%message()) ) return
-            call self%tab%set_map_path(self%shsig, self%psrch, host_maps=self%refine /= 'map_device', deferred=.true.)
+            call self%tab%set_map_path(self%shsig, self%psrch, deferred=.true.)
             if( note(self%tab%message()) ) return
             if( self%refine == 'map_rows' .or. self%refine == 'joint_rows' )then
                 call self%tab%set_screen_rows(WORKFLOW_MATCH_ROWS_WINDOW, WORKFLOW_MATCH_ROWS_DISK)
@@ -530,12 +530,9 @@ contains
             call rec%add('map path', 'refine='//self%refine//', layout L4: rows on the device, the screen by its '// &
                 &'rows of shifted particles and the window''s searches by its patches of shifted references (the '// &
                 &'disk''s on the host)')
-        else if( self%refine == 'map_rows' )then
+        else
             call rec%add('map path', 'refine='//self%refine//', layout L3: rows on the device and the screen by its '// &
                 &'rows of shifted particles, searches on the host')
-        else
-            call rec%add('map path', 'refine='//self%refine//', layout L2: rows and maps on the device, searches on '// &
-                &'the host')
         endif
         call rec%add('map path model', 'projs_ns '//itoa_m(WORKFLOW_MATCH_PROJS_NS)//', trs '//es_m(real( &
             &WORKFLOW_MATCH_TRS, real64))//' px, shift_sigma '//es_m(real(WORKFLOW_MATCH_SHIFT_SIGMA, real64))// &
@@ -1239,14 +1236,14 @@ contains
         endif
     end function gpu_tile
 
-    ! the device's map stages timed apart (refine=map_device: each stage evaluated), the profile pass's rows (under
+    ! the device's map stages timed apart (refine=map_rows and joint_rows: each stage evaluated), the profile pass's rows (under
     ! refine=map the host's stages, which are always timed, in thread-seconds)
     module subroutine match_parts( self, l_on )
         class(wf_match), intent(inout) :: self
         logical,         intent(in)    :: l_on
         if( .not. map_path(self) ) return
-        if( self%refine /= 'map_device' .and. self%refine /= 'map_rows' .and. self%refine /= 'joint_rows' ) return
-        call self%pmaps%set_shiftmap_options(WORKFLOW_MATCH_MAP_TILE, .false., .false., l_on)
+        if( self%refine /= 'map_rows' .and. self%refine /= 'joint_rows' ) return
+        call self%pmaps%set_shiftmap_options(.false., .false., l_on)
         self%l_map_parts = l_on
     end subroutine match_parts
 

@@ -8,11 +8,11 @@ module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES, &
                                       mlx_metal_is_available
-use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLAR_MAP_SHIFT_TOL, POLARFT_MAP_FORMS, JUDGED_NSEEDS, &
-                                      JUDGED_SCREEN_WINDOW, JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, &
-                                      SHIFTMAP_SCREEN, POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, &
-                                      parameters, polar_map_results, polarft_host_fixture, prob_dense_entry, &
-                                      prob_refined_entry, prob_screen, polar_cell_batch
+use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLARFT_MAP_FORMS, JUDGED_NSEEDS, JUDGED_SCREEN_WINDOW, &
+                                      JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
+                                      POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
+                                      polarft_host_fixture, prob_dense_entry, prob_refined_entry, prob_screen, &
+                                      polar_cell_batch
 use mlxf_toy_polarft_calc,      only: polarft_calc
 use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
 use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad
@@ -23,7 +23,7 @@ use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
 use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
                                       family_seeds
 use mlxf_test_fftw,             only: fftw_available
-use mlxf_test_reduce,           only: nan_max, nan_maxval
+use mlxf_test_reduce,           only: nan_max
 implicit none
 private
 public :: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_screen_judged_tests
@@ -34,15 +34,12 @@ integer,      parameter :: NK             = 4
 integer,      parameter :: BOX            = 32
 integer,      parameter :: NREF           = 5
 integer,      parameter :: NPTCL          = 6
-integer,      parameter :: NCAND          = 2
 integer,      parameter :: SEED           = 7
 ! the window of the maps (pixels) and the shift prior's width; with the box and the shells 1..NK, SIMPLE's rule
-! gives the band's last shell max(1 + 1, NK / 2), radii a step of BOX / KSCREEN / 4 apart out to the window, and
-! the smallest count of directions of small prime factors at or above 2 ceiling(2 pi KSCREEN TRS / BOX) + 3
+! gives the band's last shell max(1 + 1, NK / 2) = 2, radii a step of BOX / 2 / 4 apart out to the window, and
+! the smallest count of directions of small prime factors at or above 2 ceiling(2 pi 2 TRS / BOX) + 3
 real(real32), parameter :: TRS            = 8._real32
 real(real32), parameter :: SHIFT_SIGMA    = 4._real32
-integer,      parameter :: KSCREEN        = 2
-integer,      parameter :: NRHO           = 3
 integer,      parameter :: NALPHA         = 12
 real(real64), parameter :: RHO_STEP       = 4._real64
 ! the dense draws' inverse temperature: high enough that a draw is the minimising rotation
@@ -84,7 +81,6 @@ contains
                 do is = 1, size(seeds)
                     call test_map_path(devs(i), seeds(is), 4)
                     call test_map_path(devs(i), seeds(is), 3)
-                    call test_map_path(devs(i), seeds(is), 2)
                     call test_map_path(devs(i), seeds(is), 1)
                     if( i == 1 ) call test_map_path(devs(i), seeds(is), 0)
                 end do
@@ -183,7 +179,6 @@ contains
         n0 = tests_run
         call test_fill_order_and_draws(dev, form)
         call test_blocks_slots_range(dev, form)
-        call test_coarse_maps(dev, form)
         call test_refusals(dev, form)
         write(*,'(a,i0,a)') '    ', tests_run - n0, ' checks of the device'
     end subroutine run_device_tests
@@ -236,9 +231,9 @@ contains
         do i = 1, PH_NPTCLS
             shsig(i) = MP_SHSIG(1 + mod(i, size(MP_SHSIG)))
         end do
-        ! the layout: L0 the rows and maps on the host, L1 the rows on the device and the maps on the host, L2 both on
-        ! the device, L3 the device's rows of shifted particles for the screen, L4 that screen and the searches by the
-        ! device's patches of shifted references; the searches on the host in every other layout
+        ! the layout: L0 the rows and maps on the host, L1 the rows on the device and the maps on the host, L3 the
+        ! device's rows of shifted particles for the screen, L4 that screen and the searches by the device's patches
+        ! of shifted references; the searches on the host in every other layout
         pf       => pdev
         pm       => pdev
         params_f =  params
@@ -257,7 +252,7 @@ contains
         call tab%set_draw_keys(seed, hf%ref_full)
         call tab%set_temps(hf%temps)
         call tab%set_iteration_model(MP_PROJS_NS, 0._real32)
-        call tab%set_map_path(shsig, phost, host_maps=layout == 1)
+        call tab%set_map_path(shsig, phost)
         if( layout >= 3 ) call tab%set_screen_rows(.true., .true.)
         if( layout == 4 ) call tab%set_search_rows(.true., .true.)
         call tab%fill_tab_range(1, PH_NPTCLS)
@@ -472,7 +467,7 @@ contains
         call tab0%set_draw_keys(seed, hf%ref_full)
         call tab0%set_temps(hf%temps)
         call tab0%set_iteration_model(MP_PROJS_NS, 0._real32)
-        call tab0%set_map_path(shsig, phost, host_maps=layout == 1, deferred=.true.)
+        call tab0%set_map_path(shsig, phost, deferred=.true.)
         if( layout >= 3 ) call tab0%set_screen_rows(.true., .true.)
         if( layout == 4 ) call tab0%set_search_rows(.true., .true.)
         call tab0%fill_tab_range(1, PH_NPTCLS)
@@ -645,28 +640,6 @@ contains
             end do
         end do
     end function make_fixture
-
-    ! the normalised residual of particle i against reference j of its half at rotation ir (1-based) and cell
-    ! (irho, ialpha), over the shells 1..KSCREEN: sum w |X - C R_pose|^2 / sum w |X|^2 on the full ring, real64
-    function oracle_cell( fx, i, j, pose ) result(loss)
-        type(tab_fixture), intent(in) :: fx
-        integer,           intent(in) :: i, j, pose(3)
-        real(real64)    :: loss, num, den
-        complex(real64) :: xf(NROT), cf(NROT), shifted(NROT)
-        integer         :: k, h
-        h   = half_of(i)
-        num = 0._real64
-        den = 0._real64
-        do k = 1, KSCREEN
-            xf = polar_full_ring(cmplx(fx%x(:, k, i), kind=real64))
-            cf = cmplx(real([fx%ctf(:, k, i), fx%ctf(:, k, i)], real64), 0._real64, real64)
-            shifted = posed(polar_full_ring(cmplx(fx%rref(:, k, j, h), kind=real64)), k, pose(1) - 1, &
-                &grid_shift(pose(2), pose(3)))
-            num = num + fx%w(k, h) * sum(abs(xf - cf * shifted)**2)
-            den = den + fx%w(k, h) * sum(abs(xf)**2)
-        end do
-        loss = num / den
-    end function oracle_cell
 
     ! ---- the calculator and the driver ---------------------------------------------------------------------
 
@@ -856,70 +829,6 @@ contains
         call pftc%kill
     end subroutine test_blocks_slots_range
 
-    ! the fill sets the two coarse maps up by SIMPLE's rule and reads each particle's candidates on the window:
-    ! the band ends at the rule's shell, every mode lies on the rule's grid, and its loss is the direct residual
-    ! at that cell of that grid
-    subroutine test_coarse_maps( dev , form )
-        integer, intent(in) :: dev, form
-        type(tab_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(eul_prob_tab)        :: tab
-        type(polar_map_results)   :: res
-        real(real32), allocatable :: dists(:,:)
-        integer,      allocatable :: irots(:,:), order(:)
-        real(real64)              :: worst, lo, sworst
-        integer                   :: nbad, n, i, j, c, cands(NCAND, NPTCL)
-        write(*,'(a)') 'test_coarse_maps'
-        fx = make_fixture()
-        fx%tail = form
-        call feed_calc(pftc, fx, nbad)
-        call make_driver(tab, pftc, n)
-        call assert_int(0, nbad + n, 'the calculator and the driver are made')
-        do i = 1, NPTCL
-            cands(:, i) = [fx%src(i), 1 + mod(fx%src(i), NREF)]
-        end do
-        call tab%set_candidates(cands)
-        call assert_int(0, len(tab%message()), 'the candidates are set: '//tab%message())
-        call pftc%set_shiftmap_options(2, .false., .false., .false.)
-        call tab%set_fill_options(3, 1, .false., .false.)
-        call tab%fill_tab_range(1, NPTCL)
-        call assert_int(0, len(tab%message()), device_name(dev)//': the dense rows and the maps are filled: '//&
-            &tab%message())
-        call assert_int(KSCREEN, pftc%shiftmap_kstop(SHIFTMAP_WINDOW), device_name(dev)//': the window''s band ends '//&
-            &'at SIMPLE''s shell max(kfrom + 1, kto / 2)')
-        call tab%batch_entries(dists, irots, order)
-        call tab%batch_map_results(res)
-        call assert_true(allocated(res%shifts), device_name(dev)//': the driver hands over the modes'' shifts')
-        if( .not. allocated(res%loss) .or. .not. allocated(order) .or. .not. allocated(res%shifts) ) return
-        call assert_true(all(shape(res%loss) == [NCAND, NPTCL]), 'the maps'' results are (candidates, particles)')
-        call assert_true(all(res%irot >= 1 .and. res%irot <= NROT) .and. all(res%irho >= 1 .and. res%irho <= NRHO) &
-            &.and. all(res%ialpha >= 1 .and. res%ialpha <= NALPHA), device_name(dev)//': every mode lies on the '//&
-            &'grid of SIMPLE''s rule')
-        call assert_true(all(res%sdev >= 0._real32), 'every pair has a width')
-        worst  = 0._real64
-        sworst = 0._real64
-        do j = 1, NPTCL
-            do c = 1, NCAND
-                lo     = oracle_cell(fx, order(j), cands(c, order(j)), [res%irot(c, j), res%irho(c, j), res%ialpha(c, j)])
-                worst  = nan_max(worst, abs(real(res%loss(c, j), real64) - lo) / max(1._real64, abs(lo)))
-                sworst = nan_max(sworst, nan_maxval(abs(res%shifts(:, c, j) - grid_shift(res%irho(c, j), &
-                    &res%ialpha(c, j)))))
-            end do
-        end do
-        write(*,'(a,es10.3)') '    coarse maps: largest returned loss error at the returned cell ', worst
-        call assert_true(sworst <= POLAR_MAP_SHIFT_TOL, device_name(dev)//': every mode''s shift is its cell''s in the '//&
-            &'reference''s axes')
-        call assert_true(worst <= POLAR_MAP_CAP_L2, device_name(dev)//': every returned loss is the direct residual '//&
-            &'at the returned cell of the grid of SIMPLE''s rule')
-        ! the maps alone: the same results without the dense stage
-        call tab%set_fill_stages(.false., .true.)
-        call tab%fill_tab_range(1, NPTCL)
-        call tab%batch_entries(dists, irots, order)
-        call assert_true(len(tab%message()) == 0 .and. .not. allocated(dists), device_name(dev)//': the maps'' '//&
-            &'stage runs alone and leaves no dense rows')
-        call pftc%kill
-    end subroutine test_coarse_maps
-
     ! what the driver cannot carry out is refused with its reason, and the calculator's refusals come through
     subroutine test_refusals( dev , form )
         integer, intent(in) :: dev, form
@@ -948,13 +857,6 @@ contains
         call tab%fill_tab_range(0, NPTCL)
         call assert_true(index(tab%message(), 'range') > 0, device_name(dev)//': a range outside the particles '//&
             &'is refused')
-        call tab%set_fill_stages(.false., .true.)
-        call assert_true(index(tab%message(), 'set_candidates') > 0, device_name(dev)//': the maps'' stage without '//&
-            &'candidates is refused')
-        call tab%set_fill_stages(.false., .false.)
-        call tab%fill_tab_range(1, NPTCL)
-        call assert_true(index(tab%message(), 'no stage') > 0, device_name(dev)//': a fill without a stage is refused')
-        call tab%set_fill_stages(.true., .false.)
         call tab%set_fill_options(0, 1, .false., .false.)
         call assert_true(index(tab%message(), 'block') > 0, device_name(dev)//': a block without a particle is refused')
         call tab%fill_tab_range(1, NPTCL)

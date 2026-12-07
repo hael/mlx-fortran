@@ -27,9 +27,9 @@
 #   agree  every workflow's agreement of its CPU and GPU routes: bench_workflow mode=agree size=small
 #   E2     transfer costs: bench_user_costs suite=costs on both devices
 #   E3     parts sharing one card: scripts/run_parts.sh at parts= parts (default 1, 2, 3, 4 and 6; nthr= threads a
-#          part, default cores / parts) on the polar table (suite time) and the shift maps (suite maps), without and
+#          part, default cores / parts) on the polar table (suite time), without and
 #          with MPS when nvidia-cuda-mps-control starts
-#   E4     the toys' graph forms at SIMPLE's sizes on the GPU: the polar table and maps, the projector, the PCG
+#   E4     the toys' graph forms at SIMPLE's sizes on the GPU: the polar table, the projector, the PCG
 #          reconstructor at n = 160 and 256; with cpu_device=yes the same on the host's CPU device (the polar table
 #          there takes hours: the card was 124 to 178 times faster on 2026-12-04)
 #   E5     precision: the accuracy suites on the GPU; with repeat=2 their two invocations' lines compared
@@ -56,9 +56,10 @@
 #          map, map. A grid's part count is the first of rows_parts= at which its first form runs (the guard of
 #          scripts/run_parts.sh refuses what the card cannot hold); its other forms run at that count
 # A GPU session needs nvidia-smi to list a GPU and MLXC_ROOT's MLX to be a CUDA build (its libmlx.so links
-# libcuda.so.1). Elsewhere a step that needs the GPU prints a SKIP line and the CPU parts run. The polar table and
-# its maps read SIMPLE's measured sizes: --cases and --grid, by default scripts/cuda_session_cases.txt and
-# scripts/cuda_session_grid.txt (the grid on case 2500_4). Every step records its wall time, the load and the
+# libcuda.so.1). Elsewhere a step that needs the GPU prints a SKIP line and the CPU parts run. The polar table's
+# steps read SIMPLE's measured sizes from --cases, by default scripts/cuda_session_cases.txt. E3 and E4 still ask
+# for --grid (by default scripts/cuda_session_grid.txt, the grid on case 2500_4), which no step reads now; the step
+# rows reads its own grid, scripts/cuda_session_grid_2500_1.txt. Every step records its wall time, the load and the
 # card's processes before it (steps.tsv). The directory is packed as <dir>.tar.gz without the build trees and MLX's
 # caches. --gate runs facts, build and E1 alone and exits 1 on any failure: the CUDA release check. Exit status: 1
 # when the build, E1 or gate failed, 2 on a usage error, else 0 (the other steps are reported, not gated).
@@ -451,7 +452,6 @@ if want E3; then
     series() {  # series SUITE UNIT MPS: one table of parts= parts
         local suite=$1 unit=$2 mps=$3 n nthr keys
         keys=(cases="$CASES" passes=3)
-        [[ $suite == maps ]] && keys+=(grid="$GRID" maps=screen ptiles=16)
         for n in ${PARTS//,/ }; do
             nthr=${NTHR:-$(( NCORES / n ))}
             [[ $nthr -ge 1 ]] || nthr=1
@@ -466,16 +466,13 @@ if want E3; then
         skip E3 "parts sharing one card" "needs --cases and --grid"
     else
         series time pairs off
-        series maps maps off
         export CUDA_MPS_PIPE_DIRECTORY="$OUT/tmp/mps_pipe" CUDA_MPS_LOG_DIRECTORY="$OUT/E3/mps_log"
         mkdir -p "$CUDA_MPS_PIPE_DIRECTORY" "$CUDA_MPS_LOG_DIRECTORY"
         if [[ $PLAN -eq 1 ]]; then
             series time pairs on
-            series maps maps on
         elif command -v nvidia-cuda-mps-control > /dev/null 2>&1 && \
                 nvidia-cuda-mps-control -d > "$OUT/E3/mps_start.log" 2>&1; then
             series time pairs on
-            series maps maps on
             echo quit | nvidia-cuda-mps-control > "$OUT/E3/mps_stop.log" 2>&1
         else
             skip E3 "parts sharing one card with MPS" "nvidia-cuda-mps-control did not start (E3/mps_start.log)"
@@ -493,21 +490,17 @@ if want E4; then
     if [[ $GPU -eq 1 && -n "$CASES" && -n "$GRID" ]]; then
         twice E4 "polar table suite=time device=gpu" polar_time_gpu "$EXE" test=bench_polar_table suite=time \
             cases="$CASES" device=gpu passes=3
-        twice E4 "polar table suite=maps device=gpu" polar_maps_gpu "$EXE" test=bench_polar_table suite=maps \
-            cases="$CASES" grid="$GRID" maps=screen device=gpu passes=3
         if [[ $CPU_DEVICE == yes ]]; then
             twice E4 "polar table suite=time device=cpu" polar_time_cpu "$EXE" test=bench_polar_table suite=time \
                 cases="$CASES" device=cpu nthr="$NCORES" passes=3
-            twice E4 "polar table suite=maps device=cpu" polar_maps_cpu "$EXE" test=bench_polar_table suite=maps \
-                cases="$CASES" grid="$GRID" maps=screen device=cpu nthr="$NCORES" passes=3
         else
-            skip E4 "the polar table and its maps on the CPU device" "cpu_device=yes runs them (hours)"
+            skip E4 "the polar table on the CPU device" "cpu_device=yes runs it (hours)"
         fi
     elif [[ $GPU -eq 1 ]]; then
-        skip E4 "the polar table and its maps" "needs --cases and --grid"
+        skip E4 "the polar table" "needs --cases and --grid"
     else
-        skip E4 "the polar table and its maps, both devices" \
-            "their memory budget is the GPU's: no CUDA GPU in this session"
+        skip E4 "the polar table, both devices" \
+            "its memory budget is the GPU's: no CUDA GPU in this session"
     fi
     if [[ $GPU -eq 1 ]]; then
         twice E4 "projector suite=time" projector_time "$EXE" test=bench_projector suite=time passes=3

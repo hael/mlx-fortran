@@ -110,6 +110,7 @@ the same machine at the same sizes; where it was not, the page says so.
 | Polar, the correlation and the classic strategies (best pair, best k, hill climb) | graph form only | both objectives within 4.2e-7 of the oracle and every reduction exactly the oracle's, on the host and both devices; 1.3e7 to 1.8e7 pairs/s under the correlation, 1.9e7 to 3.0e7 under the Euclidean objective; no kernel can gain 30 % (ceilings 1.28, 1.01 and 1.27) |
 | Polar, reference lists | a SIMD group per (pair, bin), kept | lists 2.49 times the dense fill; the kernel 3.65 times the list route, at a 10-degree cone |
 | Polar, shift lattices and fused map reductions | measured, not kept | 1.23 at best against the required 1.30, or failed a decision-level test |
+| Polar, SIMPLE's shift maps as a graph on the device | measured, removed | 0.55 and 0.58 of the rate of SIMPLE's 30 threads; in the table's shift refinement a pass 4.7 times slower than with the maps on the host; the device screens by rows of shifted particles instead |
 | Projection of a state's references | one thread per sample, kept | 24 times the graph form |
 | Insertion | a pull with a stencil pre-pass, one thread per voxel; removed with SIMPLE's gridding reconstructor | SIMPLE's CPU sum bit for bit; 0.69 to 0.70 times the atomic kernel's time; a batch about 12 times faster than the graph form on the GPU, yet the whole insertion was no faster than the CPU route (0.83) |
 | Pose refinement | one threadgroup per (particle, pose), kept | 6.5 times the graph form at one process, about 9 at three |

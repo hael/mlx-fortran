@@ -9,8 +9,8 @@ use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count
 use mlxf_test_defs,            only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, POLAR_DIST_MAX, &
                                      POLAR_DIST_INVALID, POLAR_FIXTURE_ERR_CPU, POLAR_FIXTURE_ROT_CPU, &
-                                     POLAR_FIXTURE_ROT_Q, POLAR_ROW_FACTOR, SHIFTMAP_WINDOW, parameters, &
-                                     polar_table_entries, polar_row_check, polarft_host_fixture, polarft_host_table
+                                     POLAR_FIXTURE_ROT_Q, POLAR_ROW_FACTOR, parameters, polar_table_entries, &
+                                     polar_row_check, polarft_host_fixture, polarft_host_table
 use mlxf_toy_polarft_calc,     only: polarft_calc
 use mlxf_toy_eul_prob_tab,     only: eul_prob_tab
 use mlxf_polarft_host_fixture, only: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, &
@@ -223,7 +223,7 @@ contains
     end subroutine test_direct_call
 
     ! what the host route refuses, each with a message: a block above PFTC_BLOCK_NB, a fill without the draws' keys,
-    ! a team above the calculator's, a driver whose parameters name the other backend, a shift map
+    ! a team above the calculator's, a driver whose parameters name the other backend
     subroutine test_refusals( fx )
         type(polarft_host_fixture), intent(in) :: fx
         type(polarft_calc), target    :: pftc
@@ -254,7 +254,7 @@ contains
         call pftc%check_block_work(3)
         call assert_true(index(pftc%message(), 'team') > 0, 'polarft_host: a team above the calculator''s is refused '// &
             &'before its region')
-        ! the driver: a block size above SIMPLE's, the other backend's parameters, a shift map
+        ! the driver: a block size above SIMPLE's, the other backend's parameters
         call drv%new_pipeline(params, pftc, [(i, i = 1, PH_NPTCLS)])
         call drv%set_draw_keys(fx%seed, fx%ref_full)
         call drv%set_temps(fx%temps)
@@ -262,12 +262,6 @@ contains
         call drv%fill_tab_range(1, PH_NPTCLS)
         call assert_true(index(drv%message(), 'PFTC_BLOCK_NB') > 0, 'polarft_host: the fill refuses blocks above '// &
             &'PFTC_BLOCK_NB particles on the host backend')
-        call drv%set_fill_options(PFTC_BLOCK_NB, 1, .false., .false.)
-        call drv%set_candidates(reshape([(1, i = 1, PH_NPTCLS)], [1, PH_NPTCLS]))
-        call drv%use_shiftmap(SHIFTMAP_WINDOW, 0._real64)
-        call drv%fill_tab_range(1, PH_NPTCLS)
-        call assert_true(index(drv%message(), 'refused') > 0, 'polarft_host: the fill refuses the shift maps on the '// &
-            &'host backend')
         call drv%kill()
         params%l_mlx = .true.
         call drv%new_pipeline(params, pftc, [(i, i = 1, PH_NPTCLS)])

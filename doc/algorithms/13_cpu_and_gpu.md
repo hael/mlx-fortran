@@ -55,9 +55,9 @@ SIMPLE transforms:
 A CPU route makes no MLX array (its record would be refused). The **GPU route** is the toys' kept forms: for the
 insertion, while it was here, the deterministic pull, which gave the CPU route's bits; the fused tail for the
 table (under `refine=map` the GPU fills the rows and the host makes the maps and the searches, as on the CPU route;
-`refine=map_device` builds the maps on the GPU too; `refine=map_rows` and `refine=joint_rows` run the device's own
-forms of the screen and of the search, [page 6](06_polar_matching.md)); the fused gather with the sections handed to the calculator on the device; the fused pose kernel with the
-solves of a batch in step; the reconstruction's operator as MLX operations. Before anything was timed, each CPU
+`refine=map_rows` and `refine=joint_rows` run the device's own forms of the screen and of the search,
+[page 6](06_polar_matching.md)); the fused gather with the sections handed to the calculator on the device; the
+fused pose kernel with the solves of a batch in step; the reconstruction's operator as MLX operations. Before anything was timed, each CPU
 route was held to its toy's double-precision reference at the bound already frozen for the GPU route, and the two
 routes' outputs were compared with each other at the small sizes: the same bits for the insertion, and within the
 sum of the two routes' bounds for the table's rows, the sections, the refined poses and the maps.
@@ -216,11 +216,13 @@ per pass, the stages the slowest process's:
 | --- | --- | --- | --- | --- |
 | CPU route | 25.19 and 25.51 | 0.589 | 13.7 to 14.0 | 10.9 to 11.0 |
 | with the GPU filling the rows, the maps and searches on the host | 24.75 | 0.053 | 13.7 to 14.0 | 10.9 |
-| with the GPU filling the rows and making the maps (one process of ten threads) | 274.8, against 58.0 and 58.5 | 0.77 | 246.5 | 27.5 |
+| with the GPU filling the rows and making SIMPLE's maps as a graph (one process of ten threads; since removed) | 274.8, against 58.0 and 58.5 | 0.77 | 246.5 | 27.5 |
 
-The GPU's rows alone make the pass 1.02 times faster. Its maps (`refine=map_device`) make it 4.7 times slower: each particle's
-pool has its own size, so nearly every particle compiles and caches new map graphs. One process held 85 GB, and
-three would not fit the machine's memory. With the origin's best read from the row (the CPU route's form since
+The GPU's rows alone make the pass 1.02 times faster. SIMPLE's maps built as a graph on the GPU, the table's third
+row, made it 4.7 times slower: each particle's pool has its own size, so nearly every particle compiled and cached
+new map graphs. One process held 85 GB, and three would not fit the machine's memory. That form was measured and
+then removed, with its key: its screen took 246.5 s of a pass in the one process that fit, where the rows of
+shifted particles, the device's form of the screen below, take 2.0 s of a pass in each of three. With the origin's best read from the row (the CPU route's form since
 SIMPLE `a8b82df33`) a search makes 43.07 scans in place of 44.07. The same reduction on the GPU's rows made the pass 1.018 times faster,
 so it is not kept. On these synthetic particles (random rings, shifts planted in the window) a search makes 44
 scans, nearly all inside the solver; on noisy projections of a phantom it makes 4.8, near the 5.1 SIMPLE recorded on

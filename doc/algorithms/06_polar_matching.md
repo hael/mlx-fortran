@@ -120,13 +120,19 @@ built because a free one could gain at most 1.15 and 1.21 times.
 ## Shift maps
 
 For refinement with shifts, SIMPLE builds per pair a map of the posterior over in-plane shifts by a truncated
-Fourier-Bessel expansion, and reduces it to its mode, width and evidence. The implementation builds them on both
-routes. On the device they come from the resident tiles, with the reductions as compiled graphs. On the host they
-follow SIMPLE's form: each map's construction, mode and width under the OpenMP team, FFTW's batched
-two-dimensional inverse transform, and single-precision work with double-precision finishing. The host's maps are
-within 7.4e-7 of the device's (losses 3.6e-7, log evidence 3.3e-6), inside the maps' frozen caps of 1e-4, and a
-team of four gives the bits of a team of one. Three alternatives on the device were built and measured, and none
-was kept:
+Fourier-Bessel expansion, and reduces it to its mode, width and evidence. The implementation builds them on the
+host route, in SIMPLE's form: each map's construction, mode and width under the OpenMP team, FFTW's batched
+two-dimensional inverse transform, and single-precision work with double-precision finishing. A team of four gives
+the bits of a team of one.
+
+The same maps were also built on the device, as an MLX graph from the resident tiles with the reductions as
+compiled graphs. The host's maps were within 7.4e-7 of that graph's (losses 3.6e-7, log evidence 3.3e-6), inside
+the maps' frozen caps of 1e-4. The graph was measured and then removed: on SIMPLE's grids it ran at about half the
+rate of SIMPLE's 30 threads ("What was measured", below), and in the table's shift refinement, where every particle's
+pool has its own size, it made a pass 4.7 times slower and held 85 GB in one process
+([page 13](13_cpu_and_gpu.md)). A calculator on the device now makes one form of the screen, the rows of shifted
+particles ("On the device", below), and refuses a map in any other form. Three alternatives to the graph were
+built and measured while it was there, and none was kept:
 
 - **A lattice of shifts on the reference side** reproduces SIMPLE's cells exactly, but needs one ring transform
   per reference and shift and shares nothing at the benchmark's candidates: it reached 0.18 of the
@@ -203,8 +209,9 @@ SIMPLE's search: its mean over the seeds plus twice its largest difference betwe
 - *A stencil of nine scans and a fit: not built.* A model built from measured unit costs put it above SIMPLE's
   search on both routes.
 
-**On the device: the screen as rows of shifted particles.** The Fourier-Bessel maps are slow on the device because
-each particle's pool has its own size. A second form of the screen, kept beside them, has no such shapes. For a
+**On the device: the screen as rows of shifted particles.** The Fourier-Bessel maps were slow as a graph on the
+device because each particle's pool has its own size, and that graph is gone. The device's form of the screen has
+no such shapes. For a
 tile of particles it shifts each particle's ring to every distinct shift of the map's grid (43 on the window, 441 on
 the disk at box 160), one copy a shift shared by every reference: the ring sample at angle theta of shell k is
 multiplied by `exp(-i z sin(theta - beta))`, `z = 2 pi k rho / box`, for the shift of radius rho and direction beta
@@ -305,8 +312,8 @@ before the classic strategies were added.
 - The keyed uniform variates of the draws, made on the host and handed in, so a draw is a function of its key.
 - The block order, the driver's loop and, for the `state` fill, the peaks and pools chosen by SIMPLE's rule
   between the two stages.
-- The host waits when the tiles are made, when a block's entries are collected, and once per tile of
-  particles when a shift map's mode is read.
+- The host waits when the tiles are made, when a block's entries are collected, and when the modes of a block's
+  rows of shifted particles are read.
 - For the classic strategies: the particles' powers and the scaling of their cross terms, in double; the hill
   climb's ranks, made from each particle's keyed order of the references by a stable merge sort (0.40 s a pass
   of the largest case on one process, the part of the hill climb that several processes run in parallel); and
@@ -385,15 +392,17 @@ At the 10-degree cone the list route runs at 5.7e5 listed pairs per second, belo
 30 threads, and the pair-list kernel at about 2.1e6; the `state` fill runs at 7.1e6 to 7.5e6 listed pairs per
 second, about twice the 30 threads' dense rate.
 
-**Shift maps** on the GPU, on SIMPLE's two map grids (its window and screen grids), 32,000 maps per grid: 5.94e4
-and 1.18e4 maps per second (the screen grid at a tile of 4 particles; about 7.0e3 at the default of 16), against
-SIMPLE's 1.09e5 and 2.05e4 on 30 threads, that is 0.55 and 0.58 of the cores' rate. Before the maps took SIMPLE's
-arithmetic (the cross term removed before rounding, compensated sums, the moments about the mode) they ran at
-7.84e4 and 2.02e4. A negative result, reported as one. The host route's maps on ten threads make 2.35e4 window maps
-a second at the screen band and 4.48e3 disk maps, where the GPU makes 5.93e4 and 7.1e3.
+**Shift maps.** SIMPLE's maps as a graph on the GPU, measured while the implementation had that form, on SIMPLE's
+two map grids (its window and screen grids), 32,000 maps per grid: 5.94e4 and 1.18e4 maps per second (the screen
+grid at a tile of 4 particles; about 7.0e3 at 16), against SIMPLE's 1.09e5 and 2.05e4 on 30 threads, that is 0.55
+and 0.58 of the cores' rate. Before the maps took SIMPLE's arithmetic (the cross term removed before rounding,
+compensated sums, the moments about the mode) they ran at 7.84e4 and 2.02e4. A negative result, reported as one;
+the graph has been removed, and the device's screen is the rows of shifted particles, whose cost is given with
+them above. The host route's maps on ten threads make 2.35e4 window maps a second at the screen band and 4.48e3
+disk maps, where the GPU's graph made 5.93e4 and 7.1e3.
 
 **Memory.** A part process holds 19.03e9 bytes of peak footprint for all 2,000 particles of the largest case
-(graph tail); three processes scoring maps share the GPU at 6.6e10 bytes summed.
+(graph tail); three processes scoring maps as a graph shared the GPU at 6.6e10 bytes summed.
 
 **The classic strategies** on the device route, on the canonical driver (tiles of 64 particles by 250 references,
 one part's particles searched per pass, median of nine passes; pairs per second, the sum over the processes):

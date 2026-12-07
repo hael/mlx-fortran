@@ -8,9 +8,9 @@
 module mlxf_toy_polarft_workspace
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                 only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
-use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, POLARFT_MAP_FORMS, OBJFUN_EUCLID, polarft_tile_spec, &
-                                polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
-                                polar_block_peaks, polar_cont_resident, polar_cont_round, polar_cell_rows
+use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, polarft_block_spec, &
+                                polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks, &
+                                polar_cont_resident, polar_cont_round, polar_cell_rows
 use mlxf_toy_device_work, only: device_work
 implicit none
 
@@ -60,19 +60,14 @@ type :: polarft_workspace_slot
     type(classic_peaks) :: pk
 end type polarft_workspace_slot
 
-! one shift map's grid and resident data: the references' full-ring spectra over the band in rfull (nkb, nrots,
-! nrefs) and their squared-modulus memos (pftsz+1, nkb, nrefs), the real Bessel weights of every order in wfold
-! (nkb, 1, norder+1, nrho, 1, 1), the phase of each order's shift per rotation in ffold (1, norder+1, 1, nrots,
-! 1), the band's weights (1, nkb, 1), the cells' shift components and squared radius, the radii and the area of
-! one cell per radius, and the compiled selection (mode, loss) and separate reductions (width, evidence) of a
-! tile's maps. Under the rows form (form, POLARFT_MAP_FORMS) the map holds instead: the distinct shifts nud (a first
-! radius of zero is one shift), the references a band tile rtm and the band tiles ntm of the byte budget, the
-! weighted conjugated ring memos of the band as packed tiles ringt (2nkb, 2rtm, pftsz+1, ntm) and the squared
-! modulus's alike in powt, the phase of every distinct shift at every ring position and shell (nrots, nkb, nud),
-! each cell's row (nalpha nrho), and per row its radius, its direction, and the cells that share it
+! one shift map's grid and resident data, the rows of shifted particles: the grid (the ring, the references, the
+! band's shells, the radii and the directions, the radii themselves and the area of one cell per radius), the
+! distinct shifts nud (a first radius of zero is one shift), the references a band tile rtm and the band tiles ntm
+! of the byte budget, the weighted conjugated ring memos of the band as packed tiles ringt (2nkb, 2rtm, pftsz+1, ntm)
+! and the squared modulus's alike in powt, the phase of every distinct shift at every ring position and shell
+! (nrots, nkb, nud), each cell's row (nalpha nrho), and per row its radius, its direction, and the cells that share it
 type :: polarft_workspace_map
     logical                   :: ready  = .false.
-    integer                   :: form   = POLARFT_MAP_FORMS%fb
     integer                   :: nud    = 0
     integer                   :: rtm    = 0
     integer                   :: ntm    = 0
@@ -90,59 +85,9 @@ type :: polarft_workspace_map
     integer                   :: nkb    = 0
     integer                   :: nrho   = 0
     integer                   :: nalpha = 0
-    integer                   :: norder = 0
     real(real64), allocatable :: rho(:)
     real(real64), allocatable :: area(:)
-    integer,      allocatable :: nharm(:)
-    type(mlx_array)           :: rfull
-    type(mlx_array)           :: ref2b
-    type(mlx_array)           :: wfold
-    type(mlx_array)           :: ffold
-    type(mlx_array)           :: wband
-    type(mlx_array)           :: cellx
-    type(mlx_array)           :: celly
-    type(mlx_array)           :: cellr2
-    type(mlx_function)        :: map_select
-    type(mlx_function)        :: map_reduce
-    type(mlx_function)        :: map_evidence
 end type polarft_workspace_map
-
-! the device arrays every tile of a block of maps shares: the particles' full-ring spectra, real parts then
-! imaginary parts along the shells (nrots, 2 nkb, nptcls), the band CTF memos (pftsz+1, nkb, nptcls), the
-! rotations' cosines and sines (nrots, 1), the particle's ring index shifted by each order, (m' + n) modulo nrots
-! (nrots, 1, 1, norder+1), the cells' prior with the log area of one cell per radius (1, 1, nrho, 1); and the
-! prior's log normaliser over every cell
-type :: map_shared
-    type(mlx_array) :: ydev
-    type(mlx_array) :: c2dev
-    type(mlx_array) :: cosr
-    type(mlx_array) :: sinr
-    type(mlx_array) :: shiftidx
-    type(mlx_array) :: cellprior
-    real(real64)    :: lse_prior = 0._real64
-end type map_shared
-
-! one tile of particles with every candidate of each: the particles' places in the block and their candidate
-! references (ncand, particles), and per pair (candidate fastest) its reference and particle (inputs); the
-! tile's maps lp (nalpha, nrots, nrho, pairs) on the device and their parts before rounding, the cross terms gout
-! (nalpha, nrots, nrho, pairs), the reference's power rp (1, nrots, 1, pairs) and the particle's pp (1, 1, 1, pairs),
-! which the construction makes and the reductions read; the flat mode index, loss, width and log evidence per pair,
-! and the maps when asked (outputs)
-type :: map_tile
-    integer,      allocatable :: ptcls(:)
-    integer,      allocatable :: cands(:,:)
-    integer,      allocatable :: pref(:)
-    integer,      allocatable :: pptcl(:)
-    integer,      allocatable :: idx(:)
-    real(real32), allocatable :: loss(:)
-    real(real32), allocatable :: sdev(:)
-    real(real32), allocatable :: logz(:)
-    real(real32), allocatable :: maps(:,:,:,:)
-    type(mlx_array)           :: lp
-    type(mlx_array)           :: gout
-    type(mlx_array)           :: rp
-    type(mlx_array)           :: pp
-end type map_tile
 
 ! the inputs of a tile's tail: the inverse transform's rows (nrots, rt, bt), 1/(2 wsq) and inverse
 ! temperatures (1, 1, bt), variates (rt, bt)
@@ -283,8 +228,6 @@ type, extends(device_work) :: polarft_workspace
     procedure :: score_maps    => polarft_workspace_score_maps
     procedure :: kill_map      => polarft_workspace_drop_map
     procedure :: kill_maps
-    procedure :: map_order
-    procedure :: map_term_counts
     procedure :: map_seconds
     procedure :: map_rows_seconds
     procedure :: set_cont_data
@@ -569,29 +512,15 @@ interface
         class(polarft_workspace), intent(inout) :: self
     end subroutine kill_maps
 
-    ! the shift maps of a block's candidate pairs, reduced on the device to their modes, widths and optional
-    ! evidence; the particles' memos are read at the block's batch slots; a refusal or failure leaves its
-    ! reason in message(), which is empty otherwise
+    ! the rows of shifted particles of a block's candidate pairs, reduced on the device to their modes and widths;
+    ! the particles' memos are read at the block's batch slots; a refusal or failure leaves its reason in
+    ! message(), which is empty otherwise
     module subroutine polarft_workspace_score_maps( self, mblk, ft_ctf2, ft_ptcl_ctf, res )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_map_block),  intent(in)    :: mblk
         complex(real32),          intent(in)    :: ft_ctf2(:,:,:), ft_ptcl_ctf(:,:,:)
         type(polar_map_results),  intent(out)   :: res
     end subroutine polarft_workspace_score_maps
-
-    ! the Bessel orders 0..map_order(imap) the map keeps
-    pure module integer function map_order( self, imap )
-        class(polarft_workspace), intent(in) :: self
-        integer,                  intent(in) :: imap
-    end function map_order
-
-    ! the radius-order terms of a map's contraction: those the truncation keeps, and those executed (every
-    ! radius padded to the largest order)
-    pure module function map_term_counts( self, imap ) result(counts)
-        class(polarft_workspace), intent(in) :: self
-        integer,                  intent(in) :: imap
-        integer(int64) :: counts(2)
-    end function map_term_counts
 
     ! the profiled map stages' accumulated seconds (see mstage_s)
     pure module function map_seconds( self ) result(t)
@@ -638,37 +567,6 @@ interface
         integer,                  intent(in)  :: imap, irefs(:,:)
         type(mlx_array),          intent(out) :: g(2)
     end subroutine band_list_tiles
-
-    ! a tile's reductions of its maps tl%lp: the mode and its loss, the widths of the pairs under their cutoffs,
-    ! the evidence when asked, copied into tl; status /= 0 on a failure (message)
-    module subroutine reduce_map_tile( self, mblk, sh, tl, status )
-        class(polarft_workspace), intent(inout) :: self
-        type(polarft_map_block),  intent(in)    :: mblk
-        type(map_shared),         intent(in)    :: sh
-        type(map_tile),           intent(inout) :: tl
-        integer,                  intent(out)   :: status
-    end subroutine reduce_map_tile
-
-    ! the compiled reductions' callbacks: the selection (maps, tempered inverse temperatures, prior to the mode's
-    ! flat index and loss), the width and the evidence; separate module procedures, since the preparation compiles
-    ! what the reduction defines
-    module subroutine map_select_callback( inputs, outputs, status )
-        type(mlx_array),              intent(in)  :: inputs(:)
-        type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,                      intent(out) :: status
-    end subroutine map_select_callback
-
-    module subroutine map_reduce_callback( inputs, outputs, status )
-        type(mlx_array),              intent(in)  :: inputs(:)
-        type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,                      intent(out) :: status
-    end subroutine map_reduce_callback
-
-    module subroutine map_evidence_callback( inputs, outputs, status )
-        type(mlx_array),              intent(in)  :: inputs(:)
-        type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,                      intent(out) :: status
-    end subroutine map_evidence_callback
 
     ! the continuous evaluations' resident data from the host calculator's arrays, evaluated
     module subroutine set_cont_data( self, res, status )
@@ -765,14 +663,6 @@ interface
     module function map_clock() result(t)
         real(real64) :: t
     end function map_clock
-
-    ! a profiled map stage: its arrays evaluated (a barrier), its seconds since t0 added to mstage_s(i)
-    module subroutine map_stage_done( self, i, t0, arrays )
-        class(polarft_workspace), intent(inout) :: self
-        integer,                  intent(in)    :: i
-        real(real64),             intent(in)    :: t0
-        type(mlx_array),          intent(in)    :: arrays(:)
-    end subroutine map_stage_done
 end interface
 
 end module mlxf_toy_polarft_workspace

@@ -30,8 +30,6 @@ scripts/run_workflow.sh match nparts=3 nthr=10 size=88h200 form=pairs keep=10
 - `none`, the default, fills the table alone;
 - `map` goes on to SIMPLE's shift refinement (the pool of shift maps, the searches in their cells, the refined
   entries) on 480 particles, with the maps and searches on the host in both modes;
-- `map_device` (`match`, `mode=gpu` only) makes the maps on the GPU; it needs far more memory, and only one process
-  of ten threads fits this machine;
 - `map_rows` (`match`, `mode=gpu` only) makes the screen on the GPU as rows of shifted particles, the searches on
   the host;
 - `joint_rows` (`match`, `mode=gpu` only) makes that screen and, for particles on the window, the searches on the

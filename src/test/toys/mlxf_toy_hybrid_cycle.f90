@@ -373,8 +373,7 @@ contains
         if( associated(self%psrch) )then
             call self%tab%set_iteration_model(WORKFLOW_MATCH_PROJS_NS, 0._real32)
             if( note(self, 'match: set_iteration_model', self%tab%message()) ) return
-            call self%tab%set_map_path(spread(WORKFLOW_MATCH_SHSIG, 1, size(self%fx%id)), self%psrch, &
-                &host_maps=self%spec%refine == 'map')
+            call self%tab%set_map_path(spread(WORKFLOW_MATCH_SHSIG, 1, size(self%fx%id)), self%psrch)
             if( note(self, 'match: set_map_path', self%tab%message()) ) return
         endif
         call self%tab%fill_tab_range(1, size(self%fx%id))

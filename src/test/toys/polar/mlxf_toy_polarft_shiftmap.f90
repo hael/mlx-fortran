@@ -41,7 +41,10 @@ contains
         if( self%sm_imap == imap ) self%sm_imap = 0
         if( self%l_mlx ) call kill_shiftmap_mlx(self, imap)
         call kill_shiftmap_host(self, imap)
-        if( kstop <= self%kfromto(1) .or. kstop > self%kfromto(2) )then
+        if( self%l_mlx .and. self%sm_form /= POLARFT_MAP_FORMS%rows )then
+            self%msg = 'polarft_calc%new_shiftmap: refused: the MLX backend makes the rows of shifted particles and '// &
+                &'no other form (set_shiftmap_form); SIMPLE''s maps are the host backend''s'
+        else if( kstop <= self%kfromto(1) .or. kstop > self%kfromto(2) )then
             self%msg = 'polarft_calc%new_shiftmap: refused: the map''s last shell must lie in the band'
         else if( self%ldim(1) < 2 )then
             self%msg = 'polarft_calc%new_shiftmap: refused: the calculator has no box (the parameters'' box)'
@@ -323,7 +326,6 @@ contains
             mblk%width_cutoff = reshape(width_cutoff, [ncand, nb])
         endif
         mblk%imap      = imap
-        mblk%ptcl_tile = self%sm_ptcl_tile
         mblk%maps      = self%sm_l_maps
         mblk%evidence  = self%sm_l_evidence
         mblk%profile   = self%sm_l_profile
@@ -351,12 +353,10 @@ contains
         if( allocated(res%shifts) ) call move_alloc(res%shifts, self%sm_shifts)
     end subroutine shiftmap_mode
 
-    module subroutine set_shiftmap_options( self, ptcl_tile, maps, evidence, profile )
+    module subroutine set_shiftmap_options( self, maps, evidence, profile )
         class(polarft_calc), intent(inout) :: self
-        integer,             intent(in)    :: ptcl_tile
         logical,             intent(in)    :: maps, evidence, profile
         self%msg           = ''
-        self%sm_ptcl_tile  = ptcl_tile
         self%sm_l_maps     = maps
         self%sm_l_evidence = evidence
         self%sm_l_profile  = profile
@@ -439,26 +439,9 @@ contains
         class(polarft_calc), intent(in) :: self
         integer,             intent(in) :: imap
         shiftmap_order = 0
-        if( self%l_mlx )then
-            shiftmap_order = shiftmap_order_mlx(self, imap)
-        else if( imap >= 1 .and. imap <= NSHIFTMAPS )then
-            shiftmap_order = self%hmaps(imap)%nmax
-        endif
+        if( self%l_mlx .or. imap < 1 .or. imap > NSHIFTMAPS ) return
+        shiftmap_order = self%hmaps(imap)%nmax
     end function shiftmap_order
-
-    pure module function shiftmap_term_counts( self, imap ) result(counts)
-        class(polarft_calc), intent(in) :: self
-        integer,             intent(in) :: imap
-        integer(int64) :: counts(2)
-        counts = 0_int64
-        if( self%l_mlx )then
-            counts = shiftmap_term_counts_mlx(self, imap)
-        else if( imap >= 1 .and. imap <= NSHIFTMAPS )then
-            if( .not. allocated(self%hmaps(imap)%nharm) ) return
-            counts(1) = sum(int(self%hmaps(imap)%nharm + 1, int64))
-            counts(2) = int(self%hmaps(imap)%nmax + 1, int64) * int(size(self%hmaps(imap)%nharm), int64)
-        endif
-    end function shiftmap_term_counts
 
     pure module function shiftmap_seconds( self ) result(t)
         class(polarft_calc), intent(in) :: self

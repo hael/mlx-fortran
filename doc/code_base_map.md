@@ -202,10 +202,9 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
         - `mlxf_toy_polarft_workspace_grad.f90` — the polar workspace's continuous evaluations (test only, device): the resident rings and terms, and the shift, joint and view evaluations of a round's entries in graph form
         - `mlxf_toy_polarft_workspace_lifecycle.f90` — the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
         - `mlxf_toy_polarft_workspace_lists.f90` — the polar workspace's list tiles: a block's reference list gathered from the resident tiles into tiles of the same plan
-        - `mlxf_toy_polarft_workspace_mapreduce.f90` — the polar workspace's shift-map reductions: a tile's mode, widths and evidence from its maps, and their compiled callbacks
         - `mlxf_toy_polarft_workspace_reduce.f90` — the polar workspace's classic reductions: the best pair, the best k and the hill climb of a block's table, as MLX graphs, and their collection
         - `mlxf_toy_polarft_workspace_score.f90` — the polar workspace's scoring: block validation, the per-tile graph, the draw, copy-out
-        - `mlxf_toy_polarft_workspace_shiftmap.f90` — the polar workspace's shift maps: the particle-reusing contraction, the direction transform and requested posterior outputs
+        - `mlxf_toy_polarft_workspace_shiftmap.f90` — the polar workspace's shift maps: a map's grid, its checks and its release; the rows of shifted particles are its resident data
         - `mlxf_toy_polarft_workspace_shiftrows.f90` — the polar workspace's shift maps as rows of shifted particles: band tiles, a tile's copies, rows and reductions
         - `mlxf_toy_polarft_workspace_tail.f90` — the polar workspace's fused tail: a custom kernel per tile (Metal and CUDA sources) for the distances and draw of every pair
         - `mlxf_toy_srchspace_map.f90` — the toy search-space map (test only): SIMPLE's srchspace_map, a full space of directions mapped to the cells of a subspace

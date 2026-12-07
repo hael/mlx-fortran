@@ -136,7 +136,10 @@ The dense score runs at 1.76e7 pairs per second on the GPU against 3.75e6 for SI
 at one process. For neighbourhood searches, the listed references are gathered from the resident tiles into tiles of
 the same layout (2.49 times the dense fill at a 10-degree cone), and a kernel with a SIMD group per (pair, angular
 bin) scores sparse lists 3.65 times faster again. Shift lattices and fused map reductions were built, measured and
-removed: the fastest gained 1.23 or failed a test of agreement with SIMPLE frozen before timing.
+removed: the fastest gained 1.23 or failed a test of agreement with SIMPLE frozen before timing. SIMPLE's shift
+maps themselves were built as a graph on the device, measured at about half the rate of the 30 cores, and removed
+too: the host makes SIMPLE's maps, and the device screens a particle's references by rows of shifted particles
+([page 6](06_polar_matching.md)).
 
 SIMPLE's classic strategies (the best pair, the best k, the stochastic hill climb) and its correlation objective run
 on the device as MLX operations only: two products and two inverse FFTs for the correlation, a compiled stage that
