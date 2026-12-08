@@ -272,7 +272,8 @@ visit).
 5. **The second report's item 4, the guard:** within 4 % at every admitted count (section 7), so keeping it as it is
    (predicting from the share, not from MLX's peak) is the recommendation. *Ruled 2026-12-07:* kept as it is.
 6. **The second report's item 3, `reproject`'s sample:** 2.975e-05 against 2.903e-05, the second visit's value to
-   three digits; it still waits for the ruling (a CUDA bound by another route, or recorded apart).
+   three digits; it still waits for the ruling (a CUDA bound by another route, or recorded apart). *Ruled
+   2026-12-07:* recorded apart; the card session writes the step as `apart` (the plan's Progress).
 7. **The second report's other items** (2, 5, 6, 8 to 10) stand as they were.
 
 ## 11. Commit message

@@ -24,7 +24,8 @@
 #   E1     bring-up: the fast gate in both builds, the named-only sub-suites in Release (distributed_ring aside), and
 #          the CUDA sources compiled as MLX compiles them (scripts/check_cuda_sources.sh, when mlx= is given)
 #   gate   the fast gate of the Release tree (release= or the build's); the card check's first step
-#   agree  every workflow's agreement of its CPU and GPU routes: bench_workflow mode=agree size=small
+#   agree  every workflow's agreement of its CPU and GPU routes: bench_workflow mode=agree size=small; reproject's
+#          one GPU sample beyond its gate, recorded apart on CUDA (rounding upstream of the gather), is status apart
 #   E2     transfer costs: bench_user_costs suite=costs on both devices
 #   E3     parts sharing one card: scripts/run_parts.sh at parts= parts (default 1, 2, 3, 4 and 6; nthr= threads a
 #          part, default cores / parts) on the polar table (suite time), without and
@@ -241,6 +242,18 @@ skip() {
     echo "SKIP $1 ($2): $3" | tee -a "$OUT/skips.txt"
     printf '%s\t%s\tskipped\t0\t%s\t%s\n' "$1" "$2" "$(load1)" "$3" >> "$STEPS"
 }
+# recorded_apart STEP WHAT LOG: whether a failed step is the miss Hans ruled recorded apart on CUDA (2026-12-07):
+# reproject's agreement at small with one GPU sample beyond its Metal-calibrated gate and nothing else failed, the
+# GPU's error no larger than the card's 2.975e-05. The test stays as it is; a larger or another miss still fails
+REPROJECT_APART_GPU=2.975e-05
+recorded_apart() {
+    [[ $1 == agree && $2 == "reproject agreement at small" ]] || return 1
+    grep -q '^Assertions: [0-9]* evaluated; [0-9]* passed; 1 failed\.$' "$3" || return 1
+    grep -qx 'FAIL: bench_workflow reproject: the two modes agree:  gpu sections beyond the gate: 1' "$3" || return 1
+    awk -v cap="$REPROJECT_APART_GPU" '/sections against the stencil in double:/ {
+            for (i = 1; i < NF; i++) if ($i == "gpu") { g = $(i + 1); sub(/,$/, "", g); n++ } }
+        END { exit !(n == 1 && g + 0 > 0 && g + 0 <= cap + 0) }' "$3"
+}
 # run_step STEP WHAT LOG CMD...: CMD in $OUT/STEP/run, its output in $OUT/STEP/LOG with the load and the card's
 # processes before it and the load after it; a row of steps.tsv; returns CMD's status. Under --plan the step's line
 # and estimate instead; with budget= a step past the budget is skipped (never a build or a gate)
@@ -274,6 +287,7 @@ run_step() {
     echo "exit $rc, end $(date '+%F %T') load: $(uptime)" >> "$d/$log"
     st=ok
     [[ $rc -eq 0 ]] || st=failed
+    [[ $st == failed ]] && recorded_apart "$step" "$what" "$d/$log" && st=apart
     printf '%s\t%s\t%s\t%.1f\t%s\t%s\n' "$step" "$what" "$st" "$(awk -v a="$t0" -v b="$t1" 'BEGIN{print b - a}')" \
         "$lb" "$step/$log" >> "$STEPS"
     echo "$step: $what: $st"

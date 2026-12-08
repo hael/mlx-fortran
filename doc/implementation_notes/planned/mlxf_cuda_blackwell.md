@@ -794,8 +794,8 @@ recommended, open to his read.
       the Release tree, every workflow's agreement at small, the accuracy suites once, E7's fused-against-graph
       lines, and the kernel twins with the polar tail at one cell (B=250 R=250: it watches the kernel and is not
       acceptance 4's verdict, which reads the grid); a second invocation only of a pair whose ratio lies within
-      15 % of 1.30. Run after a change that touches a CUDA path, and first at a visit. Until Hans rules on it,
-      `reproject`'s agreement fails here by its one sample (the second visit's report, section 10, item 3).
+      15 % of 1.30. Run after a change that touches a CUDA path, and first at a visit. `reproject`'s agreement
+      fails here by its one sample, recorded apart (the third visit's Progress, Hans's rulings).
     - **Characterization** (`tier=full`; about 2.6 hours planned on this card with `record=6`): only when a
       question it answers is open, named in the visit's plan with its estimate; unattended, on a quiet host. What
       bought little is off by default: the CPU device (`cpu_device=yes`), the dry run (`dry=yes`); `cpu=no` times
@@ -866,12 +866,11 @@ not wait for this visit; its choice of parts per card does.
 31. **The card check first** (decision 29's tier): `scripts/cuda_session.sh --out <evidence>/check` on the Release
     tree of (a). New in it since the second visit: `unit_kernels`'s part `table` now holds the rows' tests
     (`polar_shiftmap`, `eul_prob_tab`, `pftc_shsrch_grad_device`, which replay the device forms against the host's
-    maps and scans). Expected: the gate 15 of 15 with the one expected failure (Apple
-    question 40); `reproject`'s agreement failing by its one sample until Hans rules the second visit's item 3. Any
-    other failure is classed by decision 7. A bit-identity assertion that fails where the M5 holds bits (the second
-    visit met two, MLX's CUDA reduction choosing by the output's size) is class (e) proposed, goes to the findings
-    and does not stop the visit; an accuracy assertion off by more than decision 6's factor of ten is a stop put to
-    Hans.
+    maps and scans). Expected: the gate 15 of 15 with the one expected failure (Apple question 40); `reproject`'s
+    agreement failing by its one sample, recorded apart (status `apart`; Hans, 2026-12-07). Any other failure is
+    classed by decision 7. A bit-identity assertion that fails where the M5 holds bits (the second visit met two,
+    MLX's CUDA reduction choosing by the output's size) is class (e) proposed, goes to the findings and does not
+    stop the visit; an accuracy assertion off by more than decision 6's factor of ten is a stop put to Hans.
 
 32. **The fetched build on Linux with a CUDA MLX** (ranks 2t and 2v; "not run: anything on Linux"; the second
     visit's item 7, the installed package not finding the checkout's mlx-c without `MLXC_ROOT`, which rank 2t's
@@ -1445,3 +1444,14 @@ first seed, and the named-only sub-suite `eul_prob_tab_map_path_seeds` replays t
 207 and 270 checks, the 477 of before. On the card the replay was nearly all of the suite's 64.6 s, so the gate
 should drop by about 43 s, to about 96 s, still above its 60 s budget (*inferred*; `polarft_objfun`, 33.4 s there,
 is the next largest).
+
+Hans's third ruling (2026-12-07): **`reproject`'s one sample is recorded apart** ("Record it apart"; the second
+visit's item 3). At `size=small` one GPU sample of 6,907,962 lies 2.5 % past the gate frozen on Metal (2.975e-05
+against 2.903e-05), the same to three digits at both visits; the graph gather gives it too (2.972e-05), so it is
+rounding upstream of the gather, and the projector's own fixture passes on the card under Metal's value. The
+workflow has one seed, so decision 6 cannot freeze a CUDA value, and no toy is added for one (roadmap decision
+22). The test stays as it is and keeps failing on CUDA; the test library's `CUDA_EXPECTED` stays closed to it
+(defects of MLX only). `scripts/cuda_session.sh` writes the `agree` step's status as `apart` when reproject's
+agreement fails by that one GPU sample alone at an error no larger than 2.975e-05; two samples, a larger error,
+another failed assertion or the routes' mutual bound still fail the step (shown on the card's log and four
+altered copies).
