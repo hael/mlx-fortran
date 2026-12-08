@@ -1,7 +1,7 @@
 # Construction errors as statuses for the first seam (C7): report of the run
 
 Run `mlxf_checked_construction`, unattended on the M5 Ultra on 2026-12-07, base `f3e3795` on `main`. The plan is
-[`planned/mlxf_checked_construction.md`](../planned/mlxf_checked_construction.md); its Progress section holds the
+[`mlxf_checked_construction.md`](mlxf_checked_construction.md); its Progress section holds the
 detail of every phase. Nothing is committed: the change is the working tree against `f3e3795`. The run's
 directory is `R` = `/Users/hael/agent_runs/mlxf_checked_construction`; the driver's diffs are
 `R/review/phase_N.diff`, the records `R/scratch/keep/records` (`K/records` below).

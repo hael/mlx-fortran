@@ -354,7 +354,8 @@ All ruled as recommended by Hans on 2026-11-29 ("Rule as recommended"). Never re
    does not touch.
 10. **C7 is planned before the first class is integrated,** for the procedures the first seam calls: checked
     forms with an explicit status, the existing operators unchanged. Its plan is written when Hans lifts the hold
-    or earlier at his word.
+    or earlier at his word. Delivered on 2026-12-07 (roadmap rank 2u,
+    [`mlxf_checked_construction.md`](../completed/mlxf_checked_construction.md)).
 11. **Which Apple questions are sent, and when,** is Hans's. Recommended before integration: the sections a
     seam's design rests on, E (memory and threads), R (the repeatability of scatter-add) and S (the accuracy of
     the inverse real FFT on the GPU).

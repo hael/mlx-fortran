@@ -1,13 +1,21 @@
 # Construction errors as statuses for the first seam (C7)
 
-Status, 2026-12-07: **ruled and launched** as run `mlxf_checked_construction` on the M5 Ultra. Hans, asked
+Status, 2026-12-07, later the same day: **delivered, read and committed; moved to `completed/`.** The run ended
+with all four phases done, the controller rebuilt its diff from scratch, and the maintainer committed it as
+"Construction errors as statuses for the first seam (C7): mlx_from_checked, the start recipe, the toy
+calculator's new (run mlxf_checked_construction, rank 2u)". The report is
+[`mlxf_checked_construction_report.md`](mlxf_checked_construction_report.md). The failure the run recorded as
+the base's own (`unit_kernels device=cpu`, suite `hybrid_cycle`) was fixed in the same commit, and rule
+`devrestore` now checks its cause. Still owed: the measurements on a CUDA card that the report lists.
+
+Earlier status, 2026-12-07: **ruled and launched** as run `mlxf_checked_construction` on the M5 Ultra. Hans, asked
 "Launch the C7 run (rank 2u) on the M5 once you have committed this?" after the housekeeping of that day:
 "Launch C7". Decisions 3 to 9 stand as written; decision 9's form is the `arun` run. Roadmap rank 2u. Drafted on
 2026-12-06 in the M5 session because rank 4's plan made it due (roadmap decision 25).
 Base: `f3e3795` on `main` ("Housekeeping after the removal: seven delivered plans to completed/, index and
 roadmap current, six unused names and one unread key deleted"), written here at the launch; it holds rank 2s
 (`46d2279`). Section 1's counts were taken again at it and hold: 35 procedures, 40 uploads. Supersedes:
-none; it takes up item C7 of [`mlxf_user_hardening.md`](mlxf_user_hardening.md) (designed, prototyped and
+none; it takes up item C7 of [`mlxf_user_hardening.md`](../planned/mlxf_user_hardening.md) (designed, prototyped and
 deferred on 2026-11-26).
 Depends on: the prototype of design A (validated: yes on the M5's GPU, in scratch only, for one operation);
 the first seam's list of calls (validated: yes as a list of imports at the base, section 1; no as the list SIMPLE
@@ -194,7 +202,7 @@ Gates no ruling may waive: the identity set; the guards; both builds with warnin
 | `doc/policies/binding_contract_policy.md`, `doc/api_reference.md` (generated), `doc/quickstart.md`, `doc/how2s/how2use_from_simple.md` | the contract, the reference, the limits, the recipe | 1, 2 |
 | `doc/algorithms/01_lifetime_and_errors.md` | the page for people: which errors are statuses, in plain language | 2, 3 |
 | `doc/collaboration/apple_questions.md` | a question, if Phase 0 finds one | 3 |
-| `doc/implementation_notes/planned/mlxf_checked_construction.md` | Progress | each |
+| `doc/implementation_notes/completed/mlxf_checked_construction.md` | Progress | each |
 | `doc/implementation_notes/completed/mlxf_checked_construction_report.md` | new: the report | 3 |
 | `doc/implementation_notes/planned/mlxf_roadmap.md`, `doc/implementation_notes/README.md`, `doc/history/2026-12.md` | the records | 3 |
 | `doc/code_base_map.md` | written by its generator when a file is added or a description changes | 1, 2, 3 |

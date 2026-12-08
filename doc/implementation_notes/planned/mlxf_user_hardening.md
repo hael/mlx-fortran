@@ -6,6 +6,9 @@ decision 12's architecture coverage. The C11 benchmark correctness fix is also v
 constructors) is closed (2026-11-27, Hans's ruling (a): `mlx_from` refuses an array of unknown size, guard
 `guard_from_unknown_size`); RB2 (a clean tagged release gate) is withdrawn: when to tag a release is the maintainer's decision, outside the plans (hans, 2026-11-27). The plan
 stays in `planned/` for the deferred follow-ups (C7, documented limits, residual test gaps). Report: [`completed/mlxf_user_hardening_report.md`](../completed/mlxf_user_hardening_report.md).
+C7 was taken up for the procedures the first seam calls and delivered on 2026-12-07 (roadmap rank 2u,
+[`mlxf_checked_construction.md`](../completed/mlxf_checked_construction.md)): one checked form, `mlx_from_checked`.
+Checked forms beyond that seam stay deferred here.
 Originally planned on 2026-11-26 at Hans's request.
 Written against `96c5c5c272af7b688047f841897dfc98e9f30fdf`, with the existing working-tree RoPE test adjustment
 and Claude review. The implementation pins its actual base in Phase 0. Supersedes: no implementation plan;
