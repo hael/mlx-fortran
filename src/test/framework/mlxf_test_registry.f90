@@ -50,7 +50,8 @@ use mlxf_export_tester,                 only: run_all_export_tests, run_all_gold
 use mlxf_print_tester,                  only: run_all_print_tests
 use mlxf_toy_polarft_calc_tester,       only: run_all_polarft_calc_tests
 use mlxf_toy_polarft_shiftmap_tester,   only: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
-use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_screen_judged_tests
+use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_map_path_seeds_tests, &
+                                              run_all_eul_prob_tab_screen_judged_tests
 use mlxf_toy_eul_prob_tab_neigh_tester, only: run_all_eul_prob_tab_neigh_tests
 use mlxf_toy_polarft_tail_tester,       only: run_all_polarft_tail_tests
 use mlxf_oracle_projection_tester,      only: run_all_oracle_projection_tests
@@ -111,10 +112,10 @@ character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table',
     &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(12) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+character(len=*), parameter :: NAMED_ONLY(13) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
     &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged', &
-    &'eul_prob_tab_screen_judged']
+    &'eul_prob_tab_screen_judged', 'eul_prob_tab_map_path_seeds']
 
 ! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
 ! names a part of one of them, and of no other area
@@ -259,6 +260,7 @@ contains
                     call run_suite('polar_shiftmap', run_all_polar_shiftmap_tests, suite, ran)
                     call run_suite('polar_shiftmap_accuracy', run_all_polar_shiftmap_accuracy_tests, suite, ran)
                     call run_suite('eul_prob_tab', run_all_eul_prob_tab_tests, suite, ran)
+                    call run_suite('eul_prob_tab_map_path_seeds', run_all_eul_prob_tab_map_path_seeds_tests, suite, ran)
                     call run_suite('polarft_tail', run_all_polarft_tail_tests, suite, ran)
                     call run_suite('oracle_polar', run_all_oracle_polar_tests, suite, ran)
                     call run_suite('oracle_neigh', run_all_oracle_neigh_tests, suite, ran)

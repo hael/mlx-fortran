@@ -1436,3 +1436,12 @@ working tree beside the checked-construction batch: `./compile_debug.sh` and `./
 no compiler warning, the static gate and the fast gate 15 of 15 in each; `eul_prob_tab_screen_judged` 10 of 10 in
 each (both grids admitted, as before on Metal), `eul_prob_tab` 477 of 477. The report is the visit's, written on
 the card, with what the read added (the M2's gates, the rule, the evidence's further numbers).
+
+Hans's rulings after the read (2026-12-07): **the guard stays as it is** (it predicts from a part's share of the
+card, and was within 4 % at every count it admitted; the second visit's item 4 is closed), and **`eul_prob_tab`'s
+replay of the map path is trimmed in the gate**: the gate replays every layout on every device on the family's
+first seed, and the named-only sub-suite `eul_prob_tab_map_path_seeds` replays them on the other two (the card's
+`rows` step runs it). On the M5 in Release the gate's part went from 20.4 to 6.7 s, the named-only part 13.2 s,
+207 and 270 checks, the 477 of before. On the card the replay was nearly all of the suite's 64.6 s, so the gate
+should drop by about 43 s, to about 96 s, still above its 60 s budget (*inferred*; `polarft_objfun`, 33.4 s there,
+is the next largest).

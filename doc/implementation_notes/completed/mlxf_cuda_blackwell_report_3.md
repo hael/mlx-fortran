@@ -266,10 +266,11 @@ visit).
    (the M2, the rule, this report's additions, the roadmap and the history) follows it (section 11).
 2. **Memory per part** (finding 1, section 8): the budget's owner (the library, the toy or SIMPLE's calculator),
    and whether the guard's 0.8 stays.
-3. **The gate's time on this host** (finding 2).
+3. **The gate's time on this host** (finding 2). *Ruled 2026-12-07:* `eul_prob_tab`'s replay trimmed in the gate to
+   the family's first seed, the other two in the named-only `eul_prob_tab_map_path_seeds` (the plan's Progress).
 4. **The second report's item 7 is answered** (section 2, item 3): close it.
 5. **The second report's item 4, the guard:** within 4 % at every admitted count (section 7), so keeping it as it is
-   (predicting from the share, not from MLX's peak) is the recommendation.
+   (predicting from the share, not from MLX's peak) is the recommendation. *Ruled 2026-12-07:* kept as it is.
 6. **The second report's item 3, `reproject`'s sample:** 2.975e-05 against 2.903e-05, the second visit's value to
    three digits; it still waits for the ruling (a CUDA bound by another route, or recorded apart).
 7. **The second report's other items** (2, 5, 6, 8 to 10) stand as they were.

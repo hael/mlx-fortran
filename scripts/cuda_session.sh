@@ -49,9 +49,9 @@
 #   fetched  the library fetched and built by a parent project's build (scripts/check_fetched.sh --keep, deps= the
 #          checkout's .deps), and ldd of the parent's program: the runtime it loads on this host
 #   rows   the joint search's device forms: the unit sub-suites that replay them against the host's maps and scans
-#          (eul_prob_tab_screen_judged among them), the screen's sweep (bench_polar_table suite=maps form=rows,
-#          case 2500_1 on scripts/cuda_session_grid_2500_1.txt, the M5's sweep's grid, the window and the screen at
-#          pools 238, 1466 and 2500, one part of nthr= threads, default 8),
+#          (eul_prob_tab_map_path_seeds and eul_prob_tab_screen_judged among them), the screen's sweep
+#          (bench_polar_table suite=maps form=rows, case 2500_1 on scripts/cuda_session_grid_2500_1.txt, the M5's
+#          sweep's grid, the window and the screen at pools 238, 1466 and 2500, one part of nthr= threads, default 8),
 #          and match at bench on the GPU in brackets: the window joint_rows, map, map_rows, map; the disk map_rows,
 #          map, map. A grid's part count is the first of rows_parts= at which its first form runs (the guard of
 #          scripts/run_parts.sh refuses what the card cannot hold); its other forms run at that count
@@ -712,7 +712,8 @@ fi
 if want rows; then
     if [[ $GPU -eq 1 && -n "$CASES" ]]; then
         rnthr=${NTHR:-8}
-        for suite in polar_shiftmap eul_prob_tab pftc_shsrch_grad_device eul_prob_tab_screen_judged; do
+        for suite in polar_shiftmap eul_prob_tab eul_prob_tab_map_path_seeds pftc_shsrch_grad_device \
+            eul_prob_tab_screen_judged; do
             run_step rows "unit_kernels suite=$suite" "$suite.log" "$EXE" test=unit_kernels suite=$suite
         done
         for map in window screen; do

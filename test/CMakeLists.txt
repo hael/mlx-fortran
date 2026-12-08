@@ -220,7 +220,8 @@ endfunction()
 #   devices; its own process keeps the workspace's lifecycle checks (live count and active memory back to warm
 #   values) apart from other areas. Above 0.5 s in Release: the oracles' direct sums over every rotation and
 #   cell, the GPU's first compilation of its kernels, and the map path's replay on both devices, where a
-#   search answered alone in a batch still fills a whole device tile (a third of unit_kernels_table's time).
+#   search answered alone in a batch still fills a whole device tile; the gate replays it on one seed, and
+#   the sub-suite eul_prob_tab_map_path_seeds, run by name only, on the family's other two.
 #   Three entries, one a family of the registry's rows
 #   (the owner's decision of 2026-12-01, budget 13 to 15): unit_kernels_table, the polar table of the discrete
 #   search; unit_kernels_recon, projection and reconstruction (and the toys' seam); unit_kernels_pose, continuous

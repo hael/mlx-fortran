@@ -25,7 +25,7 @@ use mlxf_test_fftw,             only: fftw_available
 use mlxf_test_reduce,           only: nan_max
 implicit none
 private
-public :: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_screen_judged_tests
+public :: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_map_path_seeds_tests, run_all_eul_prob_tab_screen_judged_tests
 
 integer,      parameter :: NROT           = 24
 integer,      parameter :: PFTSZ          = NROT / 2
@@ -67,7 +67,7 @@ contains
 
     subroutine run_all_eul_prob_tab_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, is, original
+        integer              :: i, original
         write(*,'(a)') '**** running all eul_prob_tab tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -76,16 +76,7 @@ contains
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call run_device_tests(devs(i), POLARFT_TAILS%graph)
-            if( fftw_available() )then
-                do is = 1, size(seeds)
-                    call test_map_path(devs(i), seeds(is), 4)
-                    call test_map_path(devs(i), seeds(is), 3)
-                    call test_map_path(devs(i), seeds(is), 1)
-                    if( i == 1 ) call test_map_path(devs(i), seeds(is), 0)
-                end do
-            else
-                write(*,'(a)') 'SKIP: the map path''s searches need FFTW'
-            endif
+            call run_map_paths(devs(i), i == 1, seeds(1:1))
             if( devs(i) == MLX_DEVICES%gpu )then
                 ! the fused form where MLX builds its kernel
                 if( tail_kernel_builds() )then
@@ -98,6 +89,42 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_eul_prob_tab_tests
+
+    ! SIMPLE's map path replayed on the other seeds of the family (named only: the suite above replays every layout
+    ! on every device on the first seed; these repeat the same paths on other data)
+    subroutine run_all_eul_prob_tab_map_path_seeds_tests
+        integer, allocatable :: devs(:), seeds(:)
+        integer              :: i, original
+        write(*,'(a)') '**** running all eul_prob_tab_map_path_seeds tests ****'
+        call test_devices(devs)
+        original = mlx_default_device()
+        seeds    = family_seeds()
+        do i = 1, size(devs)
+            call mlx_set_default_device(devs(i))
+            write(*,'(a)') '  on the '//device_name(devs(i))
+            call run_map_paths(devs(i), i == 1, seeds(2:))
+        end do
+        call mlx_set_default_device(original)
+    end subroutine run_all_eul_prob_tab_map_path_seeds_tests
+
+    ! the map path against its replay on each seed given, at layouts 4, 3 and 1, and at layout 0 (everything on the
+    ! host) on the first device only
+    subroutine run_map_paths( dev, first, seeds )
+        integer, intent(in) :: dev
+        logical, intent(in) :: first
+        integer, intent(in) :: seeds(:)
+        integer :: is
+        if( .not. fftw_available() )then
+            write(*,'(a)') 'SKIP: the map path''s searches need FFTW'
+            return
+        endif
+        do is = 1, size(seeds)
+            call test_map_path(dev, seeds(is), 4)
+            call test_map_path(dev, seeds(is), 3)
+            call test_map_path(dev, seeds(is), 1)
+            if( first ) call test_map_path(dev, seeds(is), 0)
+        end do
+    end subroutine run_map_paths
 
     ! the screen by the rows of shifted particles judged beside SIMPLE's maps after the refinement (named only: it
     ! fills the bench's table for JUDGED_SCREEN_NPTCLS noisy particles twice on each of JUDGED_NSEEDS seeds and both
