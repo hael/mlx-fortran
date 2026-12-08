@@ -170,9 +170,12 @@ Rules:
              mlxf_test_utils (test_devices, gpu_present, gpu_check_runs, metal_check_runs), which tells the
              sessions apart (Metal or CUDA with a GPU, either without one, a CPU-only MLX) and so asks both
              backends, mlx_metal_is_available and mlx_cuda_is_available: a call of mlx_device_count(MLX_DEVICES%gpu)
-             elsewhere is in DEVQUERY_LEDGER or fails. The outside programs of test/consumer/, which cannot use the
-             test library, classify for themselves: a file that asks for the GPU count also calls both backend
-             queries, else a CUDA build without a GPU looks like a CPU-only MLX
+             elsewhere is in DEVQUERY_LEDGER or fails. Nor does test code outside mlxf_test_utils ask
+             mlx_metal_is_available whether a GPU runs (on CUDA it is false with a GPU there, and the check skips):
+             a call of it elsewhere is in METALQUERY_LEDGER or fails; a self-test plants one on every run. The
+             outside programs of test/consumer/, which cannot use the test library, classify for themselves: a
+             file that asks for the GPU count also calls both backend queries, else a CUDA build without a GPU
+             looks like a CPU-only MLX
   docex      the documents' Fortran is run: every fenced fortran block of README.md, doc/quickstart.md,
              CONTRIBUTING.md and doc/how2s/how2time.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
              file's lines (scripts/check_install.sh compiles and runs those programs against the installed
@@ -268,6 +271,12 @@ PUBLIST_LEDGER = {}
 # test code that asks MLX for the GPU count itself (rule devquery); may only shrink
 DEVQUERY_LEDGER = {
     'src/core/runtime/mlxf_device_tester.f90': (2, 'tests mlx_device_count itself: a stable, non-negative count'),
+}
+# test code that asks mlx_metal_is_available itself (rule devquery), each a question about Metal, not about a GPU;
+# may only shrink
+METALQUERY_LEDGER = {
+    'src/core/runtime/mlxf_device_tester.f90': (2, 'tests mlx_metal_is_available itself: a stable answer'),
+    'test/mlxf_test_exec.f90': (1, 'a guard member that needs Metal\'s allocator skips on a CUDA build with a GPU'),
 }
 # (module, constant) -> reason: a constant another module imports from outside src/defs, argued here
 DEFS_EXCEPTIONS = {}
@@ -1147,10 +1156,24 @@ def is_test_code(rel):
             (rel.startswith('test/') and '/' not in rel[len('test/'):]))
 
 
+def metal_query_count(rel, codes):
+    if not is_test_code(rel) or rel == TEST_UTILS or rel.startswith(CONSUMER_DIR):
+        return 0
+    return sum(len(METAL_QUERY.findall(c)) for c in codes)
+
+
 def check_devquery(root, files, out):
-    counts = {}
+    counts, metal = {}, {}
+    # the self-test, on every run: a Metal query asked for a GPU in a toy's tester is counted
+    planted = ['        l_gpu = mlx_metal_is_available()', '        ! mlx_metal_is_available() in a comment']
+    if metal_query_count('src/test/toys/polar/planted_tester.f90', [code_of(l) for l in planted]) != 1:
+        out.append('scripts/check_rules.py: devquery: self-test: a planted mlx_metal_is_available call in test '
+                   'code was not counted once')
     for rel in files:
         codes = [code_of(l) for l in read(root, rel).split('\n')]
+        m = metal_query_count(rel, codes)
+        if m:
+            metal[rel] = m
         n = sum(len(GPU_COUNT.findall(c)) for c in codes)
         if not n:
             continue
@@ -1162,6 +1185,7 @@ def check_devquery(root, files, out):
         if is_test_code(rel) and rel != TEST_UTILS:
             counts[rel] = n
     ledger_check('devquery', counts, DEVQUERY_LEDGER, out)
+    ledger_check('devquery', metal, METALQUERY_LEDGER, out)
     return out
 
 

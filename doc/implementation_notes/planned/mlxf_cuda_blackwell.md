@@ -24,8 +24,10 @@ library, its suite and the six kernels run there, with three assertions failing.
 next visit, is section 10.
 
 Second visit, 2026-12-03 and 04 ([report](../completed/mlxf_cuda_blackwell_report_2.md)), committed on `main`. Third
-visit prepared 2026-12-06: section 11 (the card check at the new base, the fetched build on Linux, the joint search's
-forms on the card, the M2's gates).
+visit prepared 2026-12-06 (section 11) and run 2026-12-07 at `2f474dc`, with the M2's gates beside it
+([report](../completed/mlxf_cuda_blackwell_report_3.md)): the rows bit for bit on CUDA, 2 parts of `joint_rows` and 3
+of `map_rows` on the 48 GB card, the fetched build on Linux; one sub-suite skipped on CUDA by a Metal-only gate,
+changed and run on the card after the visit. On NVIDIA, memory per part decides the throughput (Hans).
 
 ## 0. Read this first
 
@@ -1391,7 +1393,7 @@ bus each pass costs thirty times what it costs on the M5. Two of the five kept k
 card. The record stands as the first visit's. The visit is committed on `main`, rebased onto `db9466a` (Hans,
 2026-12-04: no branch), and a short addendum was run at the new `HEAD` (the report's section 12).
 
-### The third visit (2026-12-07, `fwl-c143206`, base `2f474dc` on `main`)
+### The third visit (2026-12-07, `fwl-c143206`, base `2f474dc` on `main`; the M2 at work beside it)
 
 Written at the end of the visit; the report is
 [`completed/mlxf_cuda_blackwell_report_3.md`](../completed/mlxf_cuda_blackwell_report_3.md) and holds the numbers,
@@ -1406,7 +1408,8 @@ device to the maps' cap.
 
 - **Decision 30 (a)**: `./compile_clean.sh` in a bare shell, 207 s, 0 warnings, its gate 15 of 15. Decision 25's
   check is met.
-- **Decision 31**: 28 steps ok, `reproject`'s agreement failed by one section as expected, E6's split skipped (no
+- **Decision 31**: 28 steps ok, `reproject`'s agreement failed by one section as expected (2.975e-05 against
+  2.903e-05, the second visit's value), E6's split skipped (no
   E3 in the tier). The gate 139.0 s against the 60 s budget (`eul_prob_tab` 64.6 s of it). E6: K1 1.302, K2 2.007,
   K3 1.098, K5 1.899.
 - **Decision 32**: the fetched build passed both ways without a warning; mlx-c found through the package with no
@@ -1415,7 +1418,8 @@ device to the maps' cap.
   `eul_prob_tab_screen_judged` skipped (it asked for Metal), changed to ask for a GPU and run after the visit: both
   grids admitted with the M5's counts. The sweep's six cells ran; the brackets found 2 parts on the window and 3 on
   the disk (the guard refused more: a part's share of the card 17.4 GB under `joint_rows`, 16.2 under `map_rows`).
-- **Decision 34**: not run (the M2).
+- **Decision 34** (on the M2, the same night at the same commit, `scripts/work_visit.sh`; read on the M5 from its
+  archive): `./compile_clean.sh`, `./compile_debug.sh` and `scripts/release_gate.sh` passed, nothing failed.
 - **Decision 35**: the report; nothing committed by the session.
 
 What it means, in short: the rows' forms are correct on the card and the fastest measured there (`joint_rows` 9.71 s
@@ -1423,3 +1427,12 @@ a pass on the window, `map_rows` 10.1 s on the disk), but each part holds 11 to 
 two or three parts and the host's searches run on 16 or 24 of its 96 cores. On NVIDIA, memory per part decides the
 throughput (Hans, 2026-12-07: memory management must be dealt with correctly, or performance is lost on the NVIDIA
 chips): rank 4 should size its tiles and cap MLX's cache from a part's budget of the card.
+
+At the read on the M5 (the two archives; Hans: "Fix it now"): the visit's gate change is the one in the tree, and
+rule `devquery` now counts `mlx_metal_is_available` in test code outside `mlxf_test_utils` against a ledger of two
+(the device tester, which tests the query; the guard table's Metal-only members in `test/mlxf_test_exec.f90`), with
+a planted call as its self-test; the old gate planted back into the tester fails it. Built on a copy of the M5's
+working tree beside the checked-construction batch: `./compile_debug.sh` and `./compile_clean.sh -DMLXF_WERROR=ON`,
+no compiler warning, the static gate and the fast gate 15 of 15 in each; `eul_prob_tab_screen_judged` 10 of 10 in
+each (both grids admitted, as before on Metal), `eul_prob_tab` 477 of 477. The report is the visit's, written on
+the card, with what the read added (the M2's gates, the rule, the evidence's further numbers).

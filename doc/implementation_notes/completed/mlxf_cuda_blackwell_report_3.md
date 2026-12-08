@@ -1,7 +1,8 @@
 # Report of the first session on a Blackwell card (`mlxf_cuda_blackwell`, roadmap rank 5c): the third visit
 
 Plan: [`mlxf_cuda_blackwell.md`](../planned/mlxf_cuda_blackwell.md), section 11 (decisions 30 to 35); its Progress
-holds the visit's entry. The second visit's report: [`mlxf_cuda_blackwell_report_2.md`](mlxf_cuda_blackwell_report_2.md).
+holds the visit's entry. The earlier reports: [first visit](mlxf_cuda_blackwell_report.md),
+[second visit](mlxf_cuda_blackwell_report_2.md).
 Run on `fwl-c143206` (the earlier visits' host and card: Oracle Linux 8.10, two Xeon Platinum 8268, 96 logical cores,
 251 GB; one RTX PRO 5000 Blackwell, 48 GB, driver 580.105.08, PCIe generation 3, also the desktop's card),
 2026-12-07 00:20 to 03:00, at `2f474dc` on `main` (a descendant of `9e01126`; one uncommitted line of the history
@@ -11,7 +12,12 @@ ran decision 30's steps (a) to (d); what ran by hand after it is in `after/` and
 packed as `2026-12-07_visit3.tar.gz` beside it.
 
 The host was quiet but for a security scanner (`nessus-agent`, about 9 % of one core); every load above 2 in the logs
-is the visit's own parts. The M2's gates (decision 34) need the M2 and were not run.
+is the visit's own parts. The M2 Ultra at work ran its gates (decision 34) the same night at the same commit, by
+`scripts/work_visit.sh` (`$HOME/mlxf_evidence/m2_gates/2026-12-07_0049/`, packed as `2026-12-07_0049.tar.gz`).
+
+Written on the card at the end of the visit and committed by Hans; completed on the M5 from the two archives (the
+M2's gates, rule `devquery`'s change, and further numbers of the evidence: section 2's items 2, 3 and 7, section
+3's last paragraph, section 7's notes for rank 4, section 10).
 
 ## 1. Findings for the M5
 
@@ -53,19 +59,23 @@ marked).
 
 3. **The judged screen did not run on CUDA as the tree stood:** `eul_prob_tab_screen_judged` skipped with "needs
    FFTW and the GPU" because it asked for Metal (`mlx_metal_is_available`), not for a GPU; its comment says "on the
-   GPU". Changed to `gpu_present()` (section 3; it runs what it ran on a Mac). On the card both grids are then
-   admitted with the M5's counts to within a few pairs (section 2, item 4).
+   GPU", and passed with 0 assertions in 0.07 s. Changed to `gpu_present()` (section 3; it runs what it ran on a
+   Mac). On the card both grids are then admitted with the M5's counts to within a few pairs (section 2, item 4).
+   Rule `devquery` did not catch the Metal query used for a GPU; it does since the read (section 3).
 
 4. **The window's screen at a pool of 1,466 is slower than at 2,500 on the card:** 19.2 s a pass against 13.0 s
    (one part of 8), its width stage 10.7 s against 4.4 s (2.1e-6 s a pooled pair against 8.8e-7). The M5's pass
-   rises with the pool (10.44 and 12.04 s). Not diagnosed.
+   rises with the pool (10.44 and 12.04 s). Not diagnosed. Nor is the other thing the M5 does not show: at a pool
+   of 238 a row costs 5.0e-9 s (disk) to 8.7e-9 s (window), 3.4 to 5.8 times less than at the larger pools, with
+   the same count of rows a pass (2.15e8 on the window, 1.755e9 on the disk).
 
 What agrees: every correctness sub-suite of the rows on the card (`polar_shiftmap` 1,179 of 1,179, `eul_prob_tab`
 630 of 630 with the driver's replay bit for bit at layouts 3 and 4 on the GPU, `pftc_shsrch_grad_device` 296 of 296),
 so the card's transforms keep the batch's bits where Metal's complex transform does (the joint search's Phase 3
 change 1); the guard's predictions now match the card (within -3.6 % to +1.5 % of the measured share, where the second
-visit found it pessimistic); the build from scratch in a shell with nothing set; the fetched build on Linux with a
-CUDA MLX, both ways, without a warning and without `MLXC_ROOT`; the card check as decision 31 expected it.
+visit found it pessimistic); the M2's gates at the same commit; the build from scratch in a shell with nothing set; the
+fetched build on Linux with a CUDA MLX, both ways, without a warning and without `MLXC_ROOT`; the card check as decision
+31 expected it.
 
 ## 2. What was learned, with evidence
 
@@ -78,17 +88,22 @@ Paths are relative to the evidence directory.
 2. **(b) The card check** (`check/`, 793 s): 28 steps ok, one failed, one skipped.
    - The gate 15 of 15, 139.0 s, exception 40 the one expected failure.
    - Agreement at `size=small`: `match`, `pose`, `pcg`, `shift`, `joint`, `view`, `hybrid` agree; `reproject` fails
-     by one section beyond the gate (sections differ by 2.835e-5, bound 5.806e-5, over 6,907,962 judged samples),
+     by one section beyond the gate (sections differ by 2.835e-5, bound 5.806e-5, over 6,907,962 judged samples;
+     the GPU's sections against the stencil 2.975e-05 against the gate 2.903e-05, the second visit's 2.972e-05),
      as decision 31 expected until the second report's item 3 is ruled.
-   - E5's four accuracy suites (polar table, projector, cartft, PCG at n=160), invocation 1: ok. E7's six unit
-     sub-suites on the GPU: ok. E6, fused over graph at one process: K1 the tail 1.302 (two invocations, 3.0 %
-     apart; the addendum's 1.254), K2 the gather 2.007 (2.03), K3 the pair list 1.098 (1.14), K5 the pose evaluation
-     1.899 (1.93). The skip is E6's split at the best part count, which E3 (not in this tier) would give.
+   - E5's four accuracy suites (polar table 76, projector 2, Cartesian 12, PCG reconstructor at n=160 7
+     assertions), invocation 1: ok. E7's six unit sub-suites on the GPU: ok (`polarft_calc` 237, `projector` 112,
+     `eul_prob_tab_neigh` 1,533, `cartft_calc` 315, `polarft_cont_device` 73, `polarft_cont_fused` 63); the second
+     visit's two bit-identity failures sit at sizes these suites do not run. E6, fused over graph at one process: K1 the
+     tail 1.302 (two invocations, 3.0 % apart; the addendum's 1.254), K2 the gather 2.007 (2.03), K3 the pair list 1.098
+     (1.14), K5 the pose evaluation 1.899 (1.93). The skip is E6's split at the best part count, which E3 (not in this
+     tier) would give.
 3. **(c) The fetched build** (`rows/fetched/check_fetched.log`, `ldd.txt`): passed both ways (a pinned archive; a
    source that moves), no warning. mlx-c was found through the package in `.deps/install-cuda` with no `MLXC_ROOT`:
    the second report's open item 7 is answered by rank 2t's changes. The parent's program loads `libgfortran`,
-   `libgomp` and `libstdc++` from the site's GCC 15.2 (`/mnt/nasapps/production/gcc/15.2.0/lib64`), not the system's
-   GCC 8.5 runtime, and `libmlx`/`libmlxc` from `.deps/install-cuda/lib`.
+   `libgomp`, `libstdc++` and `libgcc_s` from the site's GCC 15.2 (`/mnt/nasapps/production/gcc/15.2.0/lib64`), not
+   the system's GCC 8.5 runtime, `libmlx`/`libmlxc` from `.deps/install-cuda/lib`, `libopenblas` from `/lib64`
+   (MLX's CPU backend), and CUDA 13.0 and cuDNN 9.14 through `libmlx.so`'s RUNPATH.
 4. **(d) The rows' correctness** (`rows/rows/<suite>.log`): `polar_shiftmap` 1,179 of 1,179 (194.7 s),
    `eul_prob_tab` 630 of 630 (109.2 s; at layout 2 the GPU's pair-alone maps equal the pool's, difference 0),
    `pftc_shsrch_grad_device` 296 of 296 (3.1 s). `eul_prob_tab_screen_judged`: skipped in the visit (finding 3); run
@@ -106,6 +121,10 @@ Paths are relative to the evidence directory.
 6. **(d) The brackets** (`rows/rows/match_<n>_*.log`, `match_window/`, `match_disk/`; section 7's tables): the part
    count found once a grid with its first form, then every form at it, two invocations of 3 passes each (`map`, run
    twice in the order, has four).
+7. **(e) The M2's gates** (decision 34; `2026-12-07_0049/`, at `2f474dc`): `./compile_clean.sh` 15 of 15 and the
+   static gate (162 s); `./compile_debug.sh` 15 of 15 (144 s); `scripts/release_gate.sh` passed: Debug and Release
+   with warnings as errors, `check_fetched` both ways, the toy without the library in Debug and Release (its tables
+   byte for byte), no side effects (373 s). Nothing failed; nothing on the M2 was timed.
 
 ## 3. What changed, phase by phase
 
@@ -118,6 +137,13 @@ Paths are relative to the evidence directory.
   `final/fast_gate.log`).
 - **Before the visit, committed by Hans as `2f474dc`:** the map path's layout 2 on MLX's CPU device held to the
   maps' cap (x86-64's CPU device does not give the pool's bits; the history's entry of 2026-12-07).
+- **At the read on the M5** (Hans: "Fix it now"): `scripts/check_rules.py`, rule `devquery`: test code outside
+  `mlxf_test_utils` (and outside `test/consumer/`) that calls `mlx_metal_is_available` is counted against
+  `METALQUERY_LEDGER`, which holds the calls that ask about Metal itself: `mlxf_device_tester.f90` (2, it tests the
+  query) and `test/mlxf_test_exec.f90` (1, the guard table's Metal-only members). A self-test counts a planted call
+  on every run; the old gate planted back into the tester fails the rule ("1 new violation(s)", exit 1). Built on
+  the M5 with the tester's change: Debug and Release with warnings as errors, no warning, 15 of 15 in each;
+  `eul_prob_tab_screen_judged` 10 of 10 in each, `eul_prob_tab` 477 of 477.
 
 ## 4. Decisions taken and Hans's rulings
 
@@ -127,13 +153,16 @@ Paths are relative to the evidence directory.
   otherwise we will lose performance on the NVIDIA chips" (finding 1 and section 8).
 - The judged screen's gate changed and the sub-suite run by hand after the visit, not the visit run again
   (*the session's*: the change touches no other step's code).
-- No commit by the session; no branch (decision 35).
+- No commit by the session; no branch (decision 35). No stop arose: the card check's one failure is `reproject`'s
+  known sample (decision 31), and the brackets' refused counts are the guard doing its work (decision 33).
+- Hans at the read: "Fix it now", of the rule that let the Metal gate through (section 3).
 
 ## 5. To check on a Mac
 
 | File | What changed | Why a Mac runs what it ran | Covered by |
 | --- | --- | --- | --- |
 | `src/test/toys/polar/mlxf_toy_eul_prob_tab_tester.f90` | the judged screen's gate `gpu_present()` in place of `mlx_metal_is_available()` | on a Mac a GPU opens exactly when Metal does | `mlxf_test_exec test=unit_kernels suite=eul_prob_tab_screen_judged` (the decision-5 counts as before, about 25 s), the static gate |
+| `scripts/check_rules.py` | rule `devquery`'s Metal-query ledger and self-test | run on the M5 at the read | `scripts/check_tree.sh` |
 
 ## 6. Deviations from the plan, and files changed outside its table
 
@@ -143,7 +172,12 @@ Paths are relative to the evidence directory.
   `OMP_NUM_THREADS=1` (taken from CTest's environment) ran its host fills on one thread and was stopped after 10
   minutes (`after/eul_prob_tab_screen_judged_omp1_stopped.log`); the result is the second run, with the threads unset
   as `cuda_session.sh` runs it.
-- **Not run:** the M2's gates (decision 34), Debug on this host.
+- **Not run:** Debug on this host (the M2's gates ran on the M2).
+- **The base is `2f474dc`,** a descendant of the plan's `863d7a9` by two commits (the fetched check's parent on a
+  path with a space; layout 2 of the map path on MLX's CPU device held to the maps' cap on x86-64), neither in the
+  card's routes.
+- **The rows' brackets took 1 h 47 min,** not the hour guessed: four of their invocations are `refine=map`, whose
+  screen runs on the host at 8 threads a part.
 - **Files outside the table:** none; the test file is under `src/test/toys/polar/` (the table's row for a defect of
   the rows' device forms the card shows).
 
@@ -192,6 +226,13 @@ the used before, over the parts; the cache is MLX's at the part's end):
 
 The guard admits a split when its prediction is at most 0.8 of the card's free memory (49.2 GB at the visit).
 
+For rank 4, from these tables (*inferred*): under `joint_rows` the second part adds 8 % (one part 10.53 s, two
+9.71 s), so the card is the bound there and more parts would buy little even where memory allowed them; under
+`map_rows` on the window the host's refinement is the bound, so parts there are worth what host threads are worth.
+A part's share exceeds MLX's peak by 0.5 GB (`map`) to 3.7 GB (`joint_rows`). Four parts of `map_rows` on the disk
+(45.4 GB predicted) were not tried, the series being 6, 3, 2, 1. The counts scale with the references a part
+holds, not measured at other sizes.
+
 ## 8. Proposals for the shared record
 
 - **For rank 4 (SIMPLE's first class, the dense fill and shift screen), memory first** (Hans, 2026-12-07):
@@ -216,29 +257,34 @@ The guard admits a split when its prediction is at most 0.8 of the card's free m
 
 ## 9. What was not reached
 
-The M2's gates (decision 34, on the M2); Debug on this host; `map` at its own part count; a tile sweep (not in the
+Debug on this host; four parts of `map_rows` on the disk; `map` at its own part count; a tile sweep (not in the
 visit).
 
 ## 10. Left open for Hans
 
-1. **The commit:** the test change, this report and the plan's Progress (section 11).
+1. **The commits:** the visit's (the test change, this report and the plan's Progress) is `a3d112e`; the read's
+   (the M2, the rule, this report's additions, the roadmap and the history) follows it (section 11).
 2. **Memory per part** (finding 1, section 8): the budget's owner (the library, the toy or SIMPLE's calculator),
    and whether the guard's 0.8 stays.
 3. **The gate's time on this host** (finding 2).
-4. **The second report's items 2 to 6 and 8 to 10** stand as they were; item 7 is answered (section 2, item 3) and
-   item 3 (`reproject`) failed as expected.
+4. **The second report's item 7 is answered** (section 2, item 3): close it.
+5. **The second report's item 4, the guard:** within 4 % at every admitted count (section 7), so keeping it as it is
+   (predicting from the share, not from MLX's peak) is the recommendation.
+6. **The second report's item 3, `reproject`'s sample:** 2.975e-05 against 2.903e-05, the second visit's value to
+   three digits; it still waits for the ruling (a CUDA bound by another route, or recorded apart).
+7. **The second report's other items** (2, 5, 6, 8 to 10) stand as they were.
 
 ## 11. Commit message
 
+The visit's commit is `a3d112e` ("Blackwell test round 3"). The read's:
+
 ```
-The third visit to the Blackwell card: the joint search's forms on CUDA, the fetched build on Linux, and memory per
-part as what limits the card
+The third visit's read on the M5: the M2's gates, rule devquery against a Metal query in a GPU's place, the
+report completed
 
-New: doc/implementation_notes/completed/mlxf_cuda_blackwell_report_3.md (the visit's report).
-
-The judged screen of the rows (eul_prob_tab_screen_judged) runs where a GPU opens, not only where Metal does. The
-plan's Progress: the third visit. On fwl-c143206 at 2f474dc: the build from scratch in a bare shell, the card check
-(28 ok; reproject's agreement by one section as expected), the fetched build both ways without MLXC_ROOT, the rows'
-sub-suites, the screen's sweep and the match brackets at the part counts the card holds (2 on the window, 3 on the
-disk: a part's share of the card is 11 to 17 GB under the rows' forms).
+The M2's gates at 2f474dc passed (compile_clean, compile_debug, release_gate). Rule devquery counts
+mlx_metal_is_available in test code outside mlxf_test_utils against a ledger of the two calls that ask about Metal
+itself, with a planted call as its self-test; the judged screen's old gate fails it. The report gains the M2, the
+rule, the evidence's further numbers and the open items; the plan's Progress, the roadmap's row 5c and the history
+record the visit, with Hans's ruling that memory per part decides the throughput on NVIDIA.
 ```
