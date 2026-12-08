@@ -24,7 +24,7 @@
 # commit" names an item whose form was taken from SIMPLE in a catch-up and holds at this commit: the members taken
 # at an earlier commit are unchanged in these files at this one, and those SIMPLE changed since (the PCG
 # reconstruction's accumulation, shell sums and transform rule; the search object's limits and joint box) were
-# taken at this one. At SIMPLE commit a8b82df33, which applied the toy's F0 to SIMPLE: score_block_posterior's
+# taken at this one. At SIMPLE commit 9238515c3, which applied the toy's F0 to SIMPLE: score_block_posterior's
 # optional dmins (each pair's least distance over the rotations, kept beside its draw), minimize_in_cell's optional
 # origin_corr (the stored shift's best read from the row in place of the scan at it), and the driver's map path,
 # which passes the one to the other on the host's fill.
@@ -198,6 +198,10 @@ mlxf_toy_strategy3D_matcher strategy3D_batch%message addition the reason the las
 # a particle's prior width comes from the caller (SIMPLE: the project's shsig), and the physical temperature of the
 # insertion's loss is the given tempered one over prob_beta; the window search's shift prior (sigma2_prior) is kept and
 # not used, as the map path's searches have none.
+# SIMPLE's de5630b5b screens the pool as rows of shifted particles (simple_polarft_shiftrows.f90), the form of the
+# toy's device rows; the toy's host route keeps the maps, the oracle of those rows at the rotations where both are
+# defined. The two forms of rows differ only in rounding, the 40-nat cuts and the order among exact ties of the mode
+# (doc/implementation_notes/completed/mlxf_toys_vs_simple_check.md).
 mlxf_toy_eul_prob_tab eul_prob_tab simple_eul_prob_tab eul_prob_tab
 mlxf_toy_eul_prob_tab eul_prob_tab%new_pipeline simple_eul_prob_tab eul_prob_tab%new_pipeline
 mlxf_toy_eul_prob_tab eul_prob_tab%fill_tab_range simple_eul_prob_tab eul_prob_tab%fill_tab_range
@@ -212,7 +216,7 @@ mlxf_toy_eul_prob_tab eul_prob_tab%map_path_profile addition inquiry: the map pa
 mlxf_toy_eul_prob_tab eul_prob_tab%batch_row_minima addition hands over each pair's least row distance of the host fill's map path (score_block_posterior's dmins), for the judged set
 mlxf_toy_eul_prob_tab eul_prob_tab%set_draw_keys addition the seed and each reference's full index of the keyed draws; SIMPLE takes its scope from the iteration (prob_rnd_scope) and the index from ref_full
 mlxf_toy_eul_prob_tab eul_prob_tab%set_temps addition the fixtures give each particle's inverse temperature; SIMPLE's fill takes it from the calculator (ptcl_posterior_temp)
-mlxf_toy_eul_prob_tab eul_prob_tab%set_screen_rows addition the map path's screen by the device's rows of shifted particles, per grid (the window, the disk), a block of particles a call with each one's pool; no counterpart in SIMPLE, whose screen is gen_shiftmap and shiftmap_mode a pair; the modes' shifts are read from the calculator in the reference's axes
+mlxf_toy_eul_prob_tab eul_prob_tab%set_screen_rows addition the map path's screen by the device's rows of shifted particles, per grid (the window, the disk), a block of particles a call with each one's pool; no counterpart in SIMPLE, whose screen since de5630b5b is shiftrows_copies and shiftrows_screen, a particle a call on the host's threads; the modes' shifts are read from the calculator in the reference's axes
 mlxf_toy_eul_prob_tab eul_prob_tab%set_search_rows addition the map path's searches by the device's patches of shifted references, per grid (the window, the disk), a block's searches of a grid in one batch on the fill's calculator, SIMPLE's rule applied to each answer; SIMPLE refines a particle a thread on the host
 mlxf_toy_eul_prob_tab eul_prob_tab%set_fill_options addition the particles of a block, one or two blocks in flight on the device, the full rows, the profile
 mlxf_toy_eul_prob_tab eul_prob_tab%batch_entries addition hands over the batch's dense rows; SIMPLE keeps them for the batch's own selection (keep_batch_rows)
