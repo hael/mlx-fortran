@@ -1,9 +1,13 @@
 !@descr: the polar workspace's lifecycle: reference memos validated and prepared as resident tiles with their tail, teardown
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_lifecycle
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_compile, mlx_zeros, mlx_slice, mlx_slice_update, &
-                          mlx_concatenate, mlx_fft, mlx_rfft, mlx_permute, reshape, conjg, real, aimag, MLX_DTYPES
+use mlxf,           only: mlx_from_checked, mlx_to, mlx_eval, mlx_compile, mlx_zeros, mlx_slice, mlx_slice_update, &
+                          mlx_concatenate, mlx_fft, mlx_rfft, mlx_permute, mlx_last_error, reshape, conjg, real, aimag, &
+                          MLX_DTYPES
 use mlxf_test_defs, only: OBJFUN_CC
 implicit none
+
+! what new says when the device refuses the reference tiles, before MLX's own message
+character(len=*), parameter :: UPLOAD_REFUSED = 'polarft_workspace%new: the reference tiles could not be uploaded: '
 
 contains
 
@@ -55,8 +59,14 @@ contains
                 end do
             end do
         end do
-        self%refs = mlx_from(rtiles)
+        ! the one step of the construction that allocates on the device at once: a refusal is a status here
+        call mlx_from_checked(rtiles, self%refs, ierr)
         deallocate(rtiles)
+        if( ierr /= 0 )then
+            self%msg = UPLOAD_REFUSED//mlx_last_error()
+            call drop_tiles(self)
+            return
+        endif
         call finish_tiles(self, spec, nrefs, status)
     end subroutine polarft_workspace_new
 
@@ -101,9 +111,14 @@ contains
                 end do
             end do
         end do
-        self%refs_pow   = mlx_from(tpow)
-        self%refs_cross = mlx_from(tcross)
+        call mlx_from_checked(tpow, self%refs_pow, ierr)
+        if( ierr == 0 ) call mlx_from_checked(tcross, self%refs_cross, ierr)
         deallocate(tpow, tcross)
+        if( ierr /= 0 )then
+            self%msg = UPLOAD_REFUSED//mlx_last_error()
+            call drop_tiles(self)
+            return
+        endif
         call finish_tiles(self, spec, nrefs, status)
     end subroutine new_cc_tiles
 

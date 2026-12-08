@@ -14,7 +14,7 @@ module mlxf_toy_reconstructor_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
 use mlxf,                      only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_set_default_device, mlx_live_count, &
-                                     mlx_active_memory, mlx_synchronize
+                                     mlx_active_memory, mlx_synchronize, mlx_default_device
 use mlxf_test_defs,            only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
                                      RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
                                      RECON_PCG_TOLERANCES, FFTW_MISSING, KBWINSZ, PCG_KB_FAST_COEFFS, parameters, &
@@ -174,10 +174,11 @@ contains
     subroutine run_all_reconstructor_tests
         integer, allocatable :: devs(:), seeds(:)
         type(recon_fixture)  :: fx
-        integer              :: is, id, ib
+        integer              :: is, id, ib, original
         write(*,'(a)') '**** running all reconstructor tests ****'
         call test_devices(devs)
-        seeds = family_seeds()
+        original = mlx_default_device()
+        seeds    = family_seeds()
         do is = 1, size(seeds)
             call make_fixture(RECON_PCG_N_SMALL, RECON_PCG_MSKRAD_SMALL, seeds(is), fx)
             do id = 1, size(devs)
@@ -196,6 +197,7 @@ contains
         end do
         if( .not. fftw_available() )then
             call test_host_refused(fx)
+            call mlx_set_default_device(original)
             return
         endif
         do is = 1, size(seeds)
@@ -224,16 +226,18 @@ contains
             call accum_fixture(fx)
             if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_small(fx)
         end do
+        call mlx_set_default_device(original)
     end subroutine run_all_reconstructor_tests
 
     ! the named-only fixture: n = 32 against the oracle's matrix-free products, on every device
     subroutine run_all_reconstructor_n32_tests
         integer, allocatable :: devs(:), seeds(:)
         type(recon_fixture)  :: fx
-        integer              :: is, id
+        integer              :: is, id, original
         write(*,'(a)') '**** running all reconstructor_n32 tests ****'
         call test_devices(devs)
-        seeds = family_seeds()
+        original = mlx_default_device()
+        seeds    = family_seeds()
         do is = 1, size(seeds)
             call make_fixture(RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_NAMED, seeds(is), fx)
             do id = 1, size(devs)
@@ -247,6 +251,7 @@ contains
             if( any(judged_seeds(SOLVE_FIRST, SOLVE_LAST) == seeds(is)) ) call test_solve_n32(fx)
             fx%l_host = .false.
         end do
+        call mlx_set_default_device(original)
     end subroutine run_all_reconstructor_n32_tests
 
     ! the named-only team checks: the loop and the walk of the entry at the connected chain's teams

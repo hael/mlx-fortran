@@ -71,6 +71,25 @@ and returns. What happens next depends on when the error occurs:
   `mlx_last_error()`, and MLX stays usable. An evaluation that needs a buffer beyond the device's limit returns
   a status, and the same graph at a smaller batch then evaluates.
 
+One step of building a graph is not lazy: an upload allocates its array at once, so it can fail for a reason
+the program cannot rule out, the allocator refusing the array. That one step has a second form,
+`call mlx_from_checked(x, a, status)`, which returns a status where `mlx_from(x)` stops and leaves `a` as it was.
+Which steps need such a form was measured, not assumed. The 35 procedures a first consumer's device code calls
+were each run, on the GPU and on MLX's CPU device, under four forced conditions: an upload beyond the
+allocator's maximum buffer (62.6 GB on an M5 Ultra with 96 GB), a memory limit set below the arrays' size, the
+GPU asked of an MLX built without one, and a custom kernel whose source does not compile. Only the upload
+stopped while a graph was built. A computed array beyond the maximum failed at its evaluation, with a status and
+the class memory; the kernel failed at the first evaluation of its result, with the compiler's message; the
+absent GPU was refused when it was selected; and the memory limit refused nothing, on either allocator: it is a
+guideline, and unified memory pages before it fails. So on a Mac each of these failures now arrives as a
+status, and a stop while a graph is built is a program error. On an NVIDIA card the four conditions have not
+been run.
+
+A program that has another route when the GPU cannot be used asks once, at its start, with checked calls only:
+does a GPU device open (`mlx_device_count`), can it be selected, does it take an upload and evaluate a small
+product, does its driver compile and run a small kernel. `test/consumer/mlxf_example_errors.f90` holds that
+sequence as one procedure, with what to print when the answer is no.
+
 Beside the message, `mlx_last_error_class()` says what kind of failure it was, so that a program can react
 without reading text: a refused argument, memory, something the device or MLX cannot do, a file, a callback,
 or an error of MLX's own (a member of `MLX_ERROR_CLASSES`). The status keeps its value; the class is a second

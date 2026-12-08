@@ -8,7 +8,8 @@ use mlxf,             only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, M
                             mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, mlx_synchronize, &
                             mlx_clear_cache, mlx_active_memory, mlx_live_count, mlx_is_live, mlx_last_error, &
                             mlx_default_device, mlx_set_default_device, exp, sum, sqrt, reshape, transpose, matmul, &
-                            mlx_rfft, mlx_irfft, mlx_built_since_eval, mlx_set_build_limit, mlx_async_eval
+                            mlx_rfft, mlx_irfft, mlx_built_since_eval, mlx_set_build_limit, mlx_async_eval, &
+                            mlx_from_checked
 use mlxf_registry,    only: registry_stale_releases
 use mlxf_array,       only: mlxf_handle
 use mlxf_calls,       only: mlxf_unary
@@ -65,6 +66,7 @@ contains
             call test_device_dtypes(devs(i))
             call test_kind_leaks(devs(i))
             call test_built_count
+            call test_from_checked(devs(i))
             call test_build_limit
         end do
         call mlx_set_default_device(original)
@@ -1006,6 +1008,155 @@ contains
         call f%apply([a], outputs)
         call mlx_eval(outputs)
     end subroutine compiled_leak_body
+
+    ! mlx_from_checked without a failure against mlx_from: status 0, the same kind, shape and bytes for every
+    ! transfer kind, a scalar and an empty array; one array built by each and no evaluation; a result that held
+    ! an array holds the new one, and nothing is left alive
+    subroutine test_from_checked( dev )
+        integer, intent(in) :: dev
+        real(real32)                 :: x(3, 2, 4), xs, e(0)
+        real(real32),    allocatable :: yt(:,:,:), yc(:,:,:)
+        real(real64)                 :: d(5)
+        real(real64),    allocatable :: dt(:), dc(:)
+        complex(real32)              :: z(4, 3)
+        complex(real32), allocatable :: zt(:,:), zc(:,:)
+        integer(int8)                :: i1(6)
+        integer(int8),   allocatable :: i1t(:), i1c(:)
+        integer(int16)               :: i2(6)
+        integer(int16),  allocatable :: i2t(:), i2c(:)
+        integer(int32)               :: i4(2, 3)
+        integer(int32),  allocatable :: i4t(:,:), i4c(:,:)
+        integer(int64)               :: i8(6), n0, n1, n2
+        integer(int64),  allocatable :: i8t(:), i8c(:)
+        logical(c_bool)              :: l(5)
+        logical(c_bool), allocatable :: lt(:), lc(:)
+        type(mlx_array)              :: t, c
+        integer,         allocatable :: shp(:)
+        integer                      :: st, s1, s2, k, live0
+        logical                      :: same
+        write(*,'(A)') 'test_from_checked'
+        live0 = mlx_live_count()
+        x  = reshape([(real(0.25_real64 * real(k, real64) - 1.7_real64, real32), k = 1, 24)], [3, 2, 4])
+        d  = [(1._real64 / real(2 * k + 1, real64), k = 1, 5)]
+        z  = reshape([(cmplx(real(k, real32), -0.5_real32 * real(k, real32), real32), k = 1, 12)], [4, 3])
+        i1 = [(int(k - 4, int8), k = 1, 6)]
+        i2 = [(int(1000 * k - 3500, int16), k = 1, 6)]
+        i4 = reshape([(100000 * k - 350000, k = 1, 6)], [2, 3])
+        i8 = [(int(k, int64) * 2_int64**40 - 7_int64, k = 1, 6)]
+        l  = [(logical(mod(k, 2) == 0, c_bool), k = 1, 5)]
+        xs = 2.5_real32
+        t  = mlx_from(x)
+        call mlx_eval(t)
+        n0 = mlx_built_since_eval()
+        t  = mlx_from(x)
+        n1 = mlx_built_since_eval()
+        call mlx_from_checked(x, c, st)
+        n2 = mlx_built_since_eval()
+        call assert_true(st == 0 .and. n1 - n0 == 1_int64 .and. n2 - n1 == 1_int64, device_name(dev)//&
+            &': a checked upload builds one array, as mlx_from does, and evaluates nothing')
+        same = same_form(t, c, MLX_DTYPES%float32)
+        call mlx_to_alloc(yt, t, status=s1)
+        call mlx_to_alloc(yc, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(bits_equal(yt, yc)) .and. all(bits_equal(yc, x))
+        call assert_true(same, device_name(dev)//': float32 rank 3: the checked upload is mlx_from''s, bit for bit')
+        ! the result held the float32 array: it now holds the complex one
+        t = mlx_from(z)
+        call mlx_from_checked(z, c, st)
+        same = same_form(t, c, MLX_DTYPES%complex64)
+        same = same .and. st == 0
+        call mlx_to_alloc(zt, t, status=s1)
+        call mlx_to_alloc(zc, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(bits_equal(zt, zc)) .and. all(bits_equal(zc, z))
+        call assert_true(same, device_name(dev)//': complex64: the same, and a result that held an array holds '//&
+            &'the new one')
+        t = mlx_from(i4)
+        call mlx_from_checked(i4, c, st)
+        same = same_form(t, c, MLX_DTYPES%int32)
+        same = same .and. st == 0
+        call mlx_to_alloc(i4t, t, status=s1)
+        call mlx_to_alloc(i4c, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(i4t == i4c) .and. all(i4c == i4)
+        call assert_true(same, device_name(dev)//': int32: the same')
+        t = mlx_from(i1)
+        call mlx_from_checked(i1, c, st)
+        same = same_form(t, c, MLX_DTYPES%int8)
+        same = same .and. st == 0
+        call mlx_to_alloc(i1t, t, status=s1)
+        call mlx_to_alloc(i1c, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(i1t == i1c) .and. all(i1c == i1)
+        call assert_true(same, device_name(dev)//': int8: the same')
+        t = mlx_from(i2)
+        call mlx_from_checked(i2, c, st)
+        same = same_form(t, c, MLX_DTYPES%int16)
+        same = same .and. st == 0
+        call mlx_to_alloc(i2t, t, status=s1)
+        call mlx_to_alloc(i2c, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(i2t == i2c) .and. all(i2c == i2)
+        call assert_true(same, device_name(dev)//': int16: the same')
+        t = mlx_from(i8)
+        call mlx_from_checked(i8, c, st)
+        same = same_form(t, c, MLX_DTYPES%int64)
+        same = same .and. st == 0
+        call mlx_to_alloc(i8t, t, status=s1)
+        call mlx_to_alloc(i8c, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(i8t == i8c) .and. all(i8c == i8)
+        call assert_true(same, device_name(dev)//': int64: the same')
+        t = mlx_from(l)
+        call mlx_from_checked(l, c, st)
+        same = same_form(t, c, MLX_DTYPES%bool)
+        same = same .and. st == 0
+        call mlx_to_alloc(lt, t, status=s1)
+        call mlx_to_alloc(lc, c, status=s2)
+        if( same ) same = s1 == 0 .and. s2 == 0
+        if( same ) same = all(lt .eqv. lc) .and. all(lc .eqv. l)
+        call assert_true(same, device_name(dev)//': bool: the same')
+        if( dev == MLX_DEVICES%cpu )then
+            t = mlx_from(d)
+            call mlx_from_checked(d, c, st)
+            same = same_form(t, c, MLX_DTYPES%float64)
+        same = same .and. st == 0
+            call mlx_to_alloc(dt, t, status=s1)
+            call mlx_to_alloc(dc, c, status=s2)
+            if( same ) same = s1 == 0 .and. s2 == 0
+            if( same ) same = all(bits_equal(dt, dc)) .and. all(bits_equal(dc, d))
+            call assert_true(same, device_name(dev)//': float64: the same')
+        endif
+        call mlx_from_checked(xs, c, st)
+        shp  = c%shape()
+        same = st == 0 .and. size(shp) == 0
+        xs   = 0._real32
+        if( same ) call mlx_item(c, xs, status=st)
+        call assert_true(same .and. st == 0 .and. bits_equal(xs, 2.5_real32), device_name(dev)//': a scalar '//&
+            &'uploads as a rank-0 array')
+        call mlx_from_checked(e, c, st)
+        shp  = c%shape()
+        same = st == 0 .and. size(shp) == 1
+        if( same ) same = shp(1) == 0
+        call assert_true(same, device_name(dev)//': an empty array uploads as an empty array')
+        call t%kill()
+        call c%kill()
+        call assert_int(live0, mlx_live_count(), device_name(dev)//': nothing is left alive')
+    end subroutine test_from_checked
+
+    ! whether t and c have the same shape and both the kind dtype
+    logical function same_form( t, c, dtype )
+        type(mlx_array), intent(in) :: t, c
+        integer,         intent(in) :: dtype
+        integer, allocatable :: st(:), sc(:)
+        integer              :: kt, kc
+        kt = t%kind()
+        kc = c%kind()
+        st = t%shape()
+        sc = c%shape()
+        same_form = kt == dtype .and. kc == dtype .and. size(st) == size(sc)
+        if( same_form ) same_form = all(st == sc)
+    end function same_form
 
     ! the affine callback the compiled leak loop applies
     ! the count of arrays built since the last evaluation: one per operator of two arrays, back to 0 after each call

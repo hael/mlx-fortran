@@ -1,6 +1,7 @@
 !@descr: data movement between Fortran arrays and mlx_arrays: copies, scalars, read-only views and writable buffers
-! mlx_from, mlx_to, mlx_to_alloc and mlx_item copy (submodule mlxf_transfer_copy); mlx_view borrows the
-! evaluated buffer and mlx_alloc lends MLX page-aligned Fortran memory (submodule mlxf_transfer_borrow).
+! mlx_from and mlx_from_checked copy in (submodule mlxf_transfer_upload); mlx_to, mlx_to_alloc and mlx_item copy out
+! (submodule mlxf_transfer_copy); mlx_view borrows the evaluated buffer and mlx_alloc lends MLX page-aligned Fortran
+! memory (submodule mlxf_transfer_borrow).
 module mlxf_transfer
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_ptr, c_size_t
 use, intrinsic :: iso_fortran_env, only: int16, int32, int64, int8, real32, real64
@@ -8,7 +9,7 @@ use mlxf_c_types, only: mlxc_array
 use mlxf_array,   only: mlx_array
 implicit none
 
-public :: mlx_from, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc
+public :: mlx_from, mlx_from_checked, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc
 private
 
 ! the largest rank MLX takes; Fortran arrays up to rank 15 reach it through assumed rank
@@ -55,6 +56,58 @@ interface mlx_from
         type(mlx_array) :: a
     end function from_l
 end interface mlx_from
+
+! mlx_from with a status: an upload MLX refuses (an array beyond the allocator's maximum buffer) returns a
+! nonzero status and leaves a as it was, where mlx_from stops
+interface mlx_from_checked
+    module subroutine from_checked_r32( x, a, status )
+        real(real32), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                  intent(inout) :: a
+        integer,                          intent(out)   :: status
+    end subroutine from_checked_r32
+
+    module subroutine from_checked_r64( x, a, status )
+        real(real64), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                  intent(inout) :: a
+        integer,                          intent(out)   :: status
+    end subroutine from_checked_r64
+
+    module subroutine from_checked_c32( x, a, status )
+        complex(real32), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                     intent(inout) :: a
+        integer,                             intent(out)   :: status
+    end subroutine from_checked_c32
+
+    module subroutine from_checked_i32( x, a, status )
+        integer(int32), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                    intent(inout) :: a
+        integer,                            intent(out)   :: status
+    end subroutine from_checked_i32
+
+    module subroutine from_checked_i8( x, a, status )
+        integer(int8), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                   intent(inout) :: a
+        integer,                           intent(out)   :: status
+    end subroutine from_checked_i8
+
+    module subroutine from_checked_i16( x, a, status )
+        integer(int16), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                    intent(inout) :: a
+        integer,                            intent(out)   :: status
+    end subroutine from_checked_i16
+
+    module subroutine from_checked_i64( x, a, status )
+        integer(int64), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                    intent(inout) :: a
+        integer,                            intent(out)   :: status
+    end subroutine from_checked_i64
+
+    module subroutine from_checked_l( x, a, status )
+        logical(c_bool), target, contiguous, intent(in)    :: x(..)
+        type(mlx_array),                     intent(inout) :: a
+        integer,                             intent(out)   :: status
+    end subroutine from_checked_l
+end interface mlx_from_checked
 
 interface mlx_to
     module subroutine to_r32( y, a, status )

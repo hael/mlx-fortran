@@ -71,7 +71,9 @@ A library built against one MLX stops at its first call in a process that loads 
 
 Errors while a graph is built stop the program (`error stop 86`) and cannot be caught by a later `status`; a
 caller that must survive bad input validates it before building (S3), and float64 work is placed on the CPU device
-(row D15). Integer statistics need no conversion:
+(row D15). One construction error has a checked form: an upload the allocator refuses (an array beyond its maximum
+buffer) returns a nonzero status from `call mlx_from_checked(x, a, status)` and leaves `a` as it was, where
+`mlx_from(x)` stops. Every other error while a graph is built still stops. Integer statistics need no conversion:
 
 <!-- example: test/consumer/mlxf_example_user_safety.f90 -->
 ```fortran
@@ -105,9 +107,9 @@ end do
 | --- | --- | --- |
 | threads | build and evaluate graphs from one thread | with `USE_OPENMP=ON` (the default) every call inside an OpenMP parallel region, at any level, stops; another host thread (pthreads, GCD, a C++ caller) is not detected, nor anything with `USE_OPENMP=OFF` |
 | the error handler | leave mlx-c's error handler to the library | its first call replaces mlx-c's process-wide handler with one that records MLX's messages for `mlx_last_error()`; a host that installs its own afterwards receives the messages itself (the statuses still fail, `mlx_last_error()` is then empty); one that restores mlx-c's default makes an MLX error print and `exit(-1)` |
-| errors | treat a stop as a program error; check the status of what can fail at run time | building a graph stops with `error stop 86` on any MLX error; the checked procedures (`mlx_eval`, `mlx_to`, `mlx_to_alloc`, `mlx_view`, `mlx_alloc`, `mlx_set_default_device`, `mlx_set_memory_limit`, the `apply` of functions and kernels, ...) return a status and leave the message in `mlx_last_error()` |
+| errors | treat a stop as a program error; check the status of what can fail at run time | building a graph stops with `error stop 86` on any MLX error, but for an upload through `mlx_from_checked`, which returns a status when the allocator refuses the array; the checked procedures (`mlx_eval`, `mlx_to`, `mlx_to_alloc`, `mlx_view`, `mlx_alloc`, `mlx_set_default_device`, `mlx_set_memory_limit`, the `apply` of functions and kernels, ...) return a status and leave the message in `mlx_last_error()` |
 | callbacks | a callback of `mlx_function` returns a status and never stops | the library turns a missing or stale output into a failure; it cannot intercept a `stop` in the callback |
-| memory | size work from `mlx_peak_memory()` and a budget | over-subscribed unified memory pages rather than fails; one buffer above the device's maximum fails with a status |
+| memory | size work from `mlx_peak_memory()` and a budget | over-subscribed unified memory pages rather than fails; one buffer above the device's maximum fails with a status at evaluation, and at the upload with `mlx_from_checked` (`mlx_from` stops there) |
 | `mlx_view` | the owner is a named variable: `w = exp(a)`, then `call mlx_view(w, p)`; `p` is valid until `w` changes and is never written through | a refused view leaves `p` disassociated; a view of an expression, `call mlx_view(exp(a), p)`, dangles at the end of the statement and is not detected |
 | `mlx_alloc` | write through `view` only until the array is first passed to any library procedure | the buffer is handed to MLX without a copy when Metal accepts it, else copied once; later writes are not detected |
 | devices | choose the device; float64 on the CPU only | the sessions: Metal or CUDA with a GPU (both devices), either without one (headless, sandboxed, virtual; no CUDA device, or none visible through `CUDA_VISIBLE_DEVICES`: MLX cannot allocate, and the first operation that would stops; without NVIDIA's driver a CUDA build does not load at all), a CPU-only MLX (the CPU device); a float64 operation built on the GPU stops |
@@ -136,7 +138,10 @@ endif
 ```
 
 The same program shows a refused copy reported through `status` and `mlx_last_error()`, and the named owner
-of a view.
+of a view. Its procedure `gpu_usable` answers, once and at the start, whether this process can use the GPU and
+whether its driver compiles a custom kernel, with checked calls only (a device opens, it can be selected, it takes
+an upload and evaluates a small product, a small kernel runs): a program that has a CPU route calls it, and prints
+its reason when the answer is no.
 
 Aids when something goes wrong or is slow: `mlx_last_error_class()` says what kind of failure the last error was (a
 member of `MLX_ERROR_CLASSES`); `mlx_print(a)` writes an array's values as Fortran sees them, for every dtype;

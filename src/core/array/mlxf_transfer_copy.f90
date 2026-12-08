@@ -1,8 +1,8 @@
-!@descr: copies between Fortran arrays and mlx_arrays: mlx_from, mlx_to, mlx_to_alloc, mlx_item
+!@descr: copies out of mlx_arrays into Fortran arrays and scalars: mlx_to, mlx_to_alloc, mlx_item
 submodule(mlxf_transfer) mlxf_transfer_copy
 use, intrinsic :: iso_c_binding, only: c_null_ptr, c_loc
-use mlxf_c_array,  only: mlxc_array_free, mlxc_array_new_data, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, &
-                         mlxc_array_new, mlxc_array_item_float32, mlxc_array_item_float64, mlxc_array_item_complex64, &
+use mlxf_c_array,  only: mlxc_array_free, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, mlxc_array_new, &
+                         mlxc_array_item_float32, mlxc_array_item_float64, mlxc_array_item_complex64, &
                          mlxc_array_item_int8, mlxc_array_item_int16, mlxc_array_item_int32, mlxc_array_item_int64, &
                          mlxc_array_item_bool, mlxc_array_data_bool, mlxc_array_data_int8, mlxc_array_data_int16, &
                          mlxc_array_data_int32, mlxc_array_data_int64, mlxc_array_data_float32, &
@@ -14,122 +14,12 @@ use mlxf_c_types,  only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_UINT16, MLXC_UIN
 use mlxf_defs,     only: MLX_ERROR_CLASSES
 use mlxf_registry, only: registry_evaluated
 use mlxf_libc,     only: c_memcpy
-use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report
-use mlxf_device,   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,    only: mlxf_adopt, mlxf_handle
+use mlxf_error,    only: mlxf_check, mlxf_report
+use mlxf_device,   only: mlxf_enter, mlxf_default_stream
+use mlxf_array,    only: mlxf_handle
 implicit none
 
 contains
-
-    ! a new MLX array holding a copy of n bytes at p (null when the array has no element), Fortran shape fshape
-    subroutine new_from_data( a, p, fshape, dtype, proc )
-        type(mlx_array),  intent(inout) :: a
-        type(c_ptr),      intent(in)    :: p
-        integer(int64),   intent(in)    :: fshape(:)
-        integer(c_int),   intent(in)    :: dtype
-        character(len=*), intent(in)    :: proc
-        integer(c_int) :: cshape(MAX_RANK)
-        integer        :: n
-        call mlxf_require_device(proc)
-        n = size(fshape)
-        if( n > MAX_RANK ) call mlxf_fail(proc, 'rank above 15')
-        ! an extent of -1 is an assumed-size actual, or an empty array constructor that GNU Fortran passes with a
-        ! corrupt descriptor (size -1); the two cannot be told apart here, so neither guesses a size
-        if( any(fshape < 0_int64) ) call mlxf_fail(proc, 'an array of unknown size (an assumed-size array, or '//&
-            &'an empty array constructor, which GNU Fortran passes with extent -1): pass a named array, x(0) '//&
-            &'for an empty one')
-        if( any(fshape > int(huge(1_c_int), int64)) ) call mlxf_fail(proc, 'a dimension above 2**31 - 1')
-        cshape(1:n) = int(fshape(n:1:-1), c_int)
-        call mlxf_adopt(a, mlxc_array_new_data(p, cshape, int(n, c_int), dtype), proc)
-    end subroutine new_from_data
-
-    module function from_r32( x ) result(a)
-        real(real32), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_FLOAT32, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_FLOAT32, 'mlx_from')
-        endif
-    end function from_r32
-
-    module function from_r64( x ) result(a)
-        real(real64), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_FLOAT64, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_FLOAT64, 'mlx_from')
-        endif
-    end function from_r64
-
-    module function from_c32( x ) result(a)
-        complex(real32), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_COMPLEX64, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_COMPLEX64, 'mlx_from')
-        endif
-    end function from_c32
-
-    module function from_i32( x ) result(a)
-        integer(int32), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_INT32, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_INT32, 'mlx_from')
-        endif
-    end function from_i32
-
-    module function from_i8( x ) result(a)
-        integer(int8), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_INT8, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_INT8, 'mlx_from')
-        endif
-    end function from_i8
-
-    module function from_i16( x ) result(a)
-        integer(int16), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_INT16, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_INT16, 'mlx_from')
-        endif
-    end function from_i16
-
-    module function from_i64( x ) result(a)
-        integer(int64), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_INT64, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_INT64, 'mlx_from')
-        endif
-    end function from_i64
-
-    module function from_l( x ) result(a)
-        logical(c_bool), target, contiguous, intent(in) :: x(..)
-        type(mlx_array) :: a
-        call mlxf_enter('mlx_from')
-        if( size(x, kind=int64) == 0_int64 )then
-            call new_from_data(a, c_null_ptr, shape(x, kind=int64), MLXC_BOOL, 'mlx_from')
-        else
-            call new_from_data(a, c_loc(x), shape(x, kind=int64), MLXC_BOOL, 'mlx_from')
-        endif
-    end function from_l
 
     ! evaluates a and copies it, in Fortran order, to p, the storage of a Fortran array of shape yshape and type
     ! dtype: a's shape, or rank 1 and a's size

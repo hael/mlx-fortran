@@ -198,6 +198,7 @@ produces a conforming result should also pass.
 | Need | Procedure | What happens |
 | --- | --- | --- |
 | Import a Fortran value or array | `mlx_from(x)` | Copies the value. A strided actual can incur a compiler copy first. A zero-size array needs no source address. |
+| Import it where the allocation may be refused | `mlx_from_checked(x, a, status)` | The same copy into `a`, with a status in place of the stop when MLX refuses the allocation (section 6). |
 | Copy into an existing array | `mlx_to(y, a)` | Evaluates `a` and copies to `y` with the same kind and shape. A rank-1 buffer of the same size receives elements in Fortran order. |
 | Allocate the destination | `mlx_to_alloc(y, a)` | Copies into a new allocation with the same kind, rank, and shape. Supports ranks 1 to 7. The destination changes only on success. |
 | Read one element | `mlx_item(a, value[, status])` | Evaluates a size-one array of any rank and copies its value to a scalar of the same kind. |
@@ -319,6 +320,35 @@ operations, and the `apply` methods for closures and custom kernels.
 then moves it into the destination. If the call returns a failure status,
 the original destination retains its allocation and contents. Allow space
 for both allocations during the copy.
+
+### A checked form of graph construction
+
+Building a graph stops on any error, with one exception. An upload is the one
+construction step that allocates at once, so it can fail for a reason a correct
+program cannot rule out: MLX's allocator refuses an array beyond its maximum
+buffer (`max_buffer_length` of `mlx_device_info_size`; Metal names one, and its
+allocator serves both devices). `call mlx_from_checked(x, a, status)` is
+`mlx_from` for that case. It takes every kind and rank `mlx_from` takes, and
+`status` is required.
+
+- On success `status` is zero and `a` holds what `a = mlx_from(x)` would hold,
+  bit for bit. It builds one array and evaluates nothing. Like every checked
+  procedure it counts that array and does not stop on the build limit
+  (section 8).
+- When MLX refuses the upload, `status` is nonzero, `a` keeps what it held (a
+  fresh `a` stays empty), `x` is untouched, no array was built, and
+  `mlx_last_error()` and `mlx_last_error_class()` describe the refusal: the
+  allocator's message and `%memory`. MLX and the library stay usable.
+- An empty `a` passed on to an operation stops, as every empty array does.
+- A program error keeps stopping: an array of unknown size, a rank above 15, an
+  extent above 2**31 - 1, a call inside an OpenMP parallel region, and a session
+  in which MLX cannot allocate at all (`mlx_device_count` tells beforehand).
+
+Every other error while a graph is built still stops. The ones a correct program
+can meet arrive later, where a status exists already: a computed buffer beyond
+the maximum at evaluation, a custom kernel that does not compile at the first
+evaluation of its result, an absent GPU at `mlx_set_default_device`. A memory
+limit set with `mlx_set_memory_limit` is a guideline and refuses nothing.
 
 ### Error classes
 

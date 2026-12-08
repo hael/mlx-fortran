@@ -63,15 +63,17 @@ contains
 
     subroutine run_all_pcg_solver_tests
         integer, allocatable :: devs(:)
-        integer              :: id
+        integer              :: id, original
         write(*,'(a)') '**** running all pcg_solver tests ****'
         call test_devices(devs)
+        original = mlx_default_device()
         do id = 1, size(devs)
             call mlx_set_default_device(devs(id))
             call test_constructed_stops
             call test_recomputation
             call test_stencil
         end do
+        call mlx_set_default_device(original)
     end subroutine run_all_pcg_solver_tests
 
     ! the tolerance of a named gate: frozen, or its ceiling while it is not

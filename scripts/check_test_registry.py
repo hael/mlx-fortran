@@ -11,7 +11,7 @@ Three lists must agree, or a tester never runs and nothing reports it:
 And the guard groups agree: every `expect_aborts <group>` entry of test/CMakeLists.txt names a group of the
 registry's GUARDS table, every group of the table has such an entry, and every member of the table has its
 case() branch in run_guard (and no branch lacks a member), and every member names the device its fixture
-needs (guard_member('<name>', '<group>', 'cpu'|'gpu')). And the benchmarks agree: every name of the registry's
+needs (guard_member('<name>', '<group>', 'cpu'|'gpu'|'mtl')). And the benchmarks agree: every name of the registry's
 BENCHES table has its case() branch in run_bench, and no branch lacks a name. And the parts agree: an area that
 test/CMakeLists.txt runs as several entries (set(MLXF_TEST_PARTS_<area> <name> ...)) has the blocks
 if( in_part(part, '<name>') ) of those names in its case() branch, in that order, and every row of the branch is
@@ -31,8 +31,8 @@ TABLE_RE = re.compile(r"AREAS\s*\(\s*\d+\s*\)\s*=\s*\[[^\]]*::([^\]]*)\]", re.IG
 CASE_RE = re.compile(r"^\s*case\s*\(\s*'(\w+)'\s*\)", re.IGNORECASE)
 ROW_RE = re.compile(r"call\s+run_suite\s*\(\s*'([^']+)'\s*,\s*(\w+)", re.IGNORECASE)
 ENTRY_DEF_RE = re.compile(r"^\s*(?:module\s+)?subroutine\s+(run_all_\w+_tests)\b", re.IGNORECASE)
-# a member, its group and the device its fixture needs (cpu or gpu)
-GUARD_RE = re.compile(r"guard_member\(\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*'(?:cpu|gpu)'\s*\)", re.IGNORECASE)
+# a member, its group and the device its fixture needs (cpu, gpu, or mtl: a GPU on Metal)
+GUARD_RE = re.compile(r"guard_member\(\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*'(?:cpu|gpu|mtl)'\s*\)", re.IGNORECASE)
 GUARD_ANY_RE = re.compile(r"guard_member\(\s*'", re.IGNORECASE)
 CMAKE_GUARD_RE = re.compile(r"expect_aborts\s+(\w+)", re.IGNORECASE)
 CMAKE_PARTS_RE = re.compile(r"set\(\s*MLXF_TEST_PARTS_(\w+)\s+([^)]*)\)", re.IGNORECASE)
@@ -89,7 +89,7 @@ def main():
                 problems.append("row %s/%s is outside the in_part blocks of its area" % (area, name))
     guards = GUARD_RE.findall("".join(reg))
     if len(guards) != len(GUARD_ANY_RE.findall("".join(reg))):
-        problems.append("a GUARDS row is not guard_member('<name>', '<group>', 'cpu'|'gpu'): every member names "
+        problems.append("a GUARDS row is not guard_member('<name>', '<group>', 'cpu'|'gpu'|'mtl'): every member names "
                         "the device its fixture needs")
     guard_groups = sorted(set(g for _, g in guards))
     cmake_groups = sorted(set(CMAKE_GUARD_RE.findall(re.sub(r"#[^\n]*", "", cmake_text))))

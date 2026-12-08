@@ -1,6 +1,6 @@
 # The mlxf API reference
 
-Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 323 names.
+Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 324 names.
 
 ## `mlxf_version_string`
 
@@ -915,6 +915,46 @@ generic mlx_from
     function mlx_from(x)
         x              logical(c_bool), target, contiguous, intent(in) :: x(..)
         result         type(mlx_array) :: a
+```
+
+## `mlx_from_checked`
+
+*Module* `mlxf_transfer`; *contract:* [4. Data in and out](policies/binding_contract_policy.md#4-data-in-and-out)
+
+```text
+generic mlx_from_checked: mlx_from with a status: an upload MLX refuses (an array beyond the allocator's maximum buffer) returns a nonzero status and leaves a as it was, where mlx_from stops
+    subroutine mlx_from_checked(x, a, status)
+        x              real(real32), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              real(real64), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              complex(real32), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              integer(int32), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              integer(int8), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              integer(int16), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              integer(int64), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
+    subroutine mlx_from_checked(x, a, status)
+        x              logical(c_bool), target, contiguous, intent(in) :: x(..)
+        a              type(mlx_array), intent(inout) :: a
+        status         integer, intent(out) :: status
 ```
 
 ## `mlx_to`

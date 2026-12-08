@@ -172,7 +172,8 @@ And four limits:
   (TF32) unless `MLX_ENABLE_TF32=0`.
 - Graphs are built and evaluated from one thread; a library call inside an OpenMP parallel region stops.
 - An error while a graph is built stops the program (`error stop 86`). The procedures that run a graph or move
-  data take an optional `status`, and `mlx_last_error()` has MLX's message.
+  data take an optional `status`, and `mlx_last_error()` has MLX's message. An upload the allocator may refuse
+  has a form that returns a status instead of stopping, `mlx_from_checked`.
 - A library built against one MLX stops at its first call in a process that loads another, naming both versions:
   rebuild it against the MLX in use.
 

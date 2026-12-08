@@ -171,6 +171,55 @@ lists what the caller must do and what the library enforces) and `mlxf_example_e
 owner of a view, the three device sessions). Follow the [binding contract](../policies/binding_contract_policy.md)
 for ownership, supported expressions and the one-submitting-thread rule.
 
+## Whether a part can use the GPU
+
+A program that has a CPU route asks once, at its start, whether this process can use the GPU, and takes the CPU
+route with a line in its log when it cannot. The question is four checked calls, none of which can stop the
+process; `gpu_usable` of `test/consumer/mlxf_example_errors.f90` is the sequence as one procedure, run by the
+install check on every platform, and it can be lifted as it is:
+
+1. **A GPU device opens:** `mlx_device_count(MLX_DEVICES%gpu) > 0`. It is 0 with a CPU-only MLX, on a node
+   without a GPU, and in a headless or sandboxed session. Ask this before anything else: on a Metal or CUDA
+   build without a device MLX cannot allocate at all, and the first operation that allocates stops.
+2. **It can be selected:** `call mlx_set_default_device(MLX_DEVICES%gpu, status=st)`.
+3. **It takes an upload and evaluates:** `call mlx_from_checked(h, m, st)` on a small array, a product
+   `c = matmul(m, m)`, then `call mlx_to(r, c, status=st)`.
+4. **Its driver compiles and runs a kernel:** `call k%new(spec, status=st)`, `call k%apply([m], outs, status=st)`,
+   `call mlx_to(r, outs(1), status=st)`. A source is compiled at the first evaluation of its result, so the status
+   that tells is the last one. A program whose kernels each have a graph form may run without this step's yes.
+
+When a step fails, `mlx_last_error()` holds MLX's message, and that is what to print beside the route taken, for
+instance "the GPU cannot be used: no GPU device opens in this session" or "the GPU cannot allocate or evaluate:"
+followed by the message. The procedure leaves the default device as it found it.
+
+In SIMPLE's terms: under `mlx=auto` a part calls the procedure when it starts and sets `l_mlx` from its answer;
+under `mlx=yes` the same answer, when it is no, is the message the part stops with.
+
+A GPU that is there may still refuse the device state of a class. For the polar calculator, what `new` does on
+the device is upload the reference tiles, compile the tail and evaluate the tiles:
+
+| Step of the calculator's `new` | What a refusal is |
+| --- | --- |
+| the reference tiles' upload (`mlx_from_checked`) | a status from `new` with "the reference tiles could not be uploaded:" and MLX's message; the workspace holds nothing |
+| the fused tail's kernel object | a line in the log, and the compiled tail runs instead |
+| the tiles' evaluation (`mlx_eval(..., status)`) | a status from `new` with its message; the workspace holds nothing |
+
+After a status from `new` the calculator holds no device state and the library is usable: the part takes the CPU
+route. What is not turned into a status is a failure inside a step that has started. A block's uploads use
+`mlx_from` and its submissions `mlx_async_eval` without a status, so an allocation refused there, or a kernel
+source the driver compiles only at the first block and rejects, stops the process: a step does not change route
+half way. Step 4 above is what rules the second case out before a class is built.
+
+On a Mac a memory limit is not a refusal. `mlx_set_memory_limit` guides the allocator and unified memory pages
+before it fails, so a part that would not fit is not told so by any call; size it from `mlx_peak_memory()` and a
+budget. A buffer is refused only beyond `max_buffer_length` of `mlx_device_info_size`.
+
+On a CUDA card the same four steps apply, and these remain to be measured there, since nothing of this page
+has run on NVIDIA: what an upload does when another process holds the card's memory (whether `mlx_from_checked`
+returns a status, with the class memory, or the runtime ends the process); where a kernel source NVRTC rejects is
+reported; what `mlx_device_count` and the selection return on a node without NVIDIA's driver, where the library
+may not load at all; and whether a memory limit refuses there.
+
 SIMPLE production integration needs its own reviewed performance verdict and integration plan. A future
 integration should keep reference tiles and their lifecycle with the calculator; its build fetches and builds the
 library as the section above describes and links the installed target. This guide establishes the generic package

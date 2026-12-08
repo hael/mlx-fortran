@@ -10,7 +10,8 @@ module mlxf_toy_hybrid_cycle_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 use omp_lib,                      only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                         only: mlx_peak_memory, mlx_reset_peak_memory
+use mlxf,                         only: mlx_peak_memory, mlx_reset_peak_memory, mlx_default_device, &
+                                        mlx_set_default_device, MLX_DEVICES
 use mlxf_test_defs,               only: WORKFLOW_PCG_MSKRAD_FRAC, CARTFT_NOT_ATTEMPTED, HYBRID_TINY, HYBRID_PCG_ITERS, &
                                         PROJ_FORMS, CARTFT_FORMS, HYBRID_POLAR_ERR, HYBRID_MAP_RESID, &
                                         HYBRID_SCALE_SPREAD, PCG_LAMBDA, RECON_PCG_TOLERANCES, FFTW_MISSING, &
@@ -23,7 +24,7 @@ use mlxf_toy_hybrid_cycle,        only: hybrid_cycle, pack_raw_accum
 use mlxf_toy_projector_workspace, only: gather_kernel_builds
 use mlxf_toy_cartft_workspace,    only: cartft_kernel_source_available
 use mlxf_oracle_hybrid_fixture,   only: hybrid_fixture_make, hybrid_fixture_polar_error, hybrid_fixture_map_terms
-use mlxf_test_utils,              only: assert_true, bits_equal, gpu_present
+use mlxf_test_utils,              only: assert_true, bits_equal, test_devices
 use mlxf_test_reduce,             only: nan_max, nan_maxval
 implicit none
 private
@@ -43,6 +44,8 @@ integer,      parameter :: MAP_PER_BOX   = 8
 contains
 
     subroutine run_all_hybrid_cycle_tests
+        integer, allocatable :: devs(:)
+        integer              :: original
         write(*,'(a)') '**** running all hybrid_cycle tests ****'
         if( .not. fftw_available() )then
             call test_refused_without_fftw()
@@ -52,9 +55,14 @@ contains
         call test_polar_forms(FORM_BOXES(1))
         call test_chain(.false.)
         call test_handoff(.false.)
-        if( gpu_present() )then
+        ! the GPU's route selects its device: its fused forms are refused on any other, whatever the default was
+        call test_devices(devs)
+        if( any(devs == MLX_DEVICES%gpu) )then
+            original = mlx_default_device()
+            call mlx_set_default_device(MLX_DEVICES%gpu)
             call test_chain(.true.)
             call test_handoff(.true.)
+            call mlx_set_default_device(original)
         endif
         call test_refusals()
     end subroutine run_all_hybrid_cycle_tests

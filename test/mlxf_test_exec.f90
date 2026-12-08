@@ -5,7 +5,7 @@
 ! the MLX it runs on into <dir>/mlx-<version>, a directory it makes and that must not exist (a pin's set is written
 ! once, with mlxf_test_exec golden=test/golden from the source), and exits 1 when a file cannot be written.
 program mlxf_test_exec
-use mlxf,               only: MLXF_HARD_ERROR_STATUS
+use mlxf,               only: MLXF_HARD_ERROR_STATUS, mlx_metal_is_available
 use mlxf_io_tester,     only: golden_prepare, write_golden_arrays
 use mlxf_export_tester, only: write_golden_functions
 use mlxf_test_registry, only: run_area, list_areas, run_guard, guard_members, guard_need, run_bench
@@ -167,12 +167,22 @@ contains
 #endif
     end function session_allocates
 
-    ! a member whose fixture needs the GPU skips on a CPU-only MLX; the others run
+    ! a member whose fixture needs the GPU skips on a CPU-only MLX, and one that needs Metal's allocator also on a
+    ! CUDA build; the others run
     logical function member_runs( member )
         character(len=*), intent(in) :: member
-        member_runs = trim(guard_need(member)) /= 'gpu'
-        if( .not. member_runs ) member_runs = gpu_present()
-        if( .not. member_runs ) write(*,'(A)') '    SKIP: GPU-only check on a CPU-only MLX build: '//trim(member)
+        character(len=3) :: need
+        need        = guard_need(member)
+        member_runs = need /= 'gpu' .and. need /= 'mtl'
+        if( member_runs ) return
+        member_runs = gpu_present()
+        if( .not. member_runs )then
+            write(*,'(A)') '    SKIP: GPU-only check on a CPU-only MLX build: '//trim(member)
+            return
+        endif
+        if( need /= 'mtl' ) return
+        member_runs = mlx_metal_is_available()
+        if( .not. member_runs ) write(*,'(A)') '    SKIP: Metal-only check on a CUDA build: '//trim(member)
     end function member_runs
 
     logical function stops_as_guard( member )

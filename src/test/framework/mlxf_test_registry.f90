@@ -4,7 +4,7 @@
 ! A guard member is a stop the library makes by contract: it runs in a child process (mlxf_test_exec
 ! expect_aborts <group>) and its last reachable statement is the guarded call.
 module mlxf_test_registry
-use, intrinsic :: iso_fortran_env,      only: int32, real32, real64
+use, intrinsic :: iso_fortran_env,      only: int32, int64, real32, real64
 use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx_live_count, mlx_last_error, &
                                               mlx_set_build_limit, mlx_slice, mlx_set_default_device, MLX_DEVICES, &
                                               MLX_DTYPES, exp, mlx_fft, mlx_fft2, mlx_astype, mlx_zeros, mlx_arange, &
@@ -13,11 +13,13 @@ use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx
                                               mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
                                               mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
                                               mlx_set_compile_mode, mlx_scaled_dot_product_attention, &
-                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send, mlx_clamp_indices
+                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send, &
+                                              mlx_clamp_indices, mlx_device_info_size
 use mlxf_device,                        only: mlxf_require_mlx_version
 use mlxf_array_tester,                  only: run_all_array_tests
 use mlxf_device_tester,                 only: run_all_device_tests
-use mlxf_error_tester,                  only: run_all_error_tests, run_all_recovery_half_tests
+use mlxf_error_tester,                  only: run_all_error_tests, run_all_recovery_half_tests, &
+                                              run_all_checked_construction_tests
 use mlxf_memory_tester,                 only: run_all_memory_tests
 use mlxf_registry_tester,               only: run_all_registry_tests
 use mlxf_stream_tester,                 only: run_all_stream_tests
@@ -118,15 +120,16 @@ character(len=*), parameter :: NAMED_ONLY(12) = [character(len=32) :: 'recovery_
 ! names a part of one of them, and of no other area
 character(len=*), parameter :: SPLIT_AREAS(1) = [character(len=16) :: 'kernels']
 
-! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates) or 'gpu' (a
-! GPU device; on a CPU-only MLX the member skips)
+! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates), 'gpu' (a
+! GPU device; on a CPU-only MLX the member skips) or 'mtl' (a GPU on Metal, whose allocator the fixture needs;
+! on a CPU-only MLX and on a CUDA build the member skips)
 type :: guard_member
     character(len=32) :: name   = ''
     character(len=32) :: group  = ''
     character(len=3)  :: device = 'cpu'
 end type guard_member
 
-type(guard_member), parameter :: GUARDS(46) = [&
+type(guard_member), parameter :: GUARDS(47) = [&
     &guard_member('guard_empty_operation',   'object_contracts', 'cpu'), &
     &guard_member('guard_stale_handle',      'object_contracts', 'cpu'), &
     &guard_member('guard_openmp_region',     'object_contracts', 'cpu'), &
@@ -172,7 +175,8 @@ type(guard_member), parameter :: GUARDS(46) = [&
     &guard_member('guard_clamp_extent',      'object_contracts', 'cpu'), &
     &guard_member('guard_clamp_size_low',    'object_contracts', 'cpu'), &
     &guard_member('guard_clamp_size_high',   'object_contracts', 'cpu'), &
-    &guard_member('guard_clamp_empty',       'object_contracts', 'cpu')]
+    &guard_member('guard_clamp_empty',       'object_contracts', 'cpu'), &
+    &guard_member('guard_from_over_maximum', 'object_contracts', 'mtl')]
 
 contains
 
@@ -196,6 +200,7 @@ contains
                 call run_suite('registry',      run_all_registry_tests,      suite, ran)
                 call run_suite('error',         run_all_error_tests,         suite, ran)
                 call run_suite('recovery_half', run_all_recovery_half_tests, suite, ran)
+                call run_suite('checked_construction', run_all_checked_construction_tests, suite, ran)
                 call run_suite('abi',           run_all_abi_tests,           suite, ran)
                 call run_suite('test_utils',    run_all_test_utils_tests,    suite, ran)
                 call run_suite('test_random',   run_all_test_random_tests,   suite, ran)
@@ -445,6 +450,8 @@ contains
                 call guard_scalar_uint8
             case('guard_from_unknown_size')
                 call guard_from_unknown_size
+            case('guard_from_over_maximum')
+                call guard_from_over_maximum
             case('guard_dtype_zeros')
                 call guard_dtype_zeros
             case('guard_dtype_arange')
@@ -833,6 +840,22 @@ contains
         write(*,'(a)') 'guard_from_unknown_size: mlx_from of an empty array constructor'
         a = mlx_from([real(real32) ::])
     end subroutine guard_from_unknown_size
+
+    ! mlx_from of an array beyond the maximum buffer of the Metal allocator stops: the allocator refuses it before
+    ! it copies, so the array is allocated and never written. mlx_from_checked returns a status there. A session
+    ! whose allocator names no maximum, or that cannot reserve the array, returns: the guard then fails
+    subroutine guard_from_over_maximum
+        real(real32), allocatable :: big(:,:)
+        type(mlx_array)           :: a
+        integer(int64)            :: maxbuf
+        integer                   :: ierr
+        write(*,'(a)') 'guard_from_over_maximum: mlx_from of an array beyond the maximum buffer'
+        maxbuf = mlx_device_info_size(MLX_DEVICES%gpu, 'max_buffer_length')
+        if( maxbuf <= 0_int64 ) return
+        allocate(big(2**20, int(maxbuf / (4_int64 * 2_int64**20)) + 1), stat=ierr)
+        if( ierr /= 0 ) return
+        a = mlx_from(big)
+    end subroutine guard_from_over_maximum
 
     ! the callback of the guards that need a function: its first input back
     subroutine guard_callback( inputs, outputs, status )

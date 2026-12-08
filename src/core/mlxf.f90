@@ -16,7 +16,7 @@ use mlxf_memory,          only: mlx_active_memory, mlx_peak_memory, mlx_reset_pe
                                 mlx_clear_cache, mlx_set_memory_limit, mlx_set_cache_limit, mlx_memory_limit, &
                                 mlx_set_wired_limit
 use mlxf_array,           only: mlx_array, mlx_eval, mlx_async_eval, mlx_synchronize, mlx_is_live, exp, mlx_buffer_size
-use mlxf_transfer,        only: mlx_from, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc
+use mlxf_transfer,        only: mlx_from, mlx_from_checked, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc
 use mlxf_ops_elementwise, only: real, aimag, conjg, sqrt, mlx_astype, mlx_bitcast, max, merge, cmplx
 use mlxf_ops_math,        only: abs, sin, cos, tan, sinh, cosh, tanh, log, log10, erf, asin, acos, atan, asinh, acosh, &
                                 atanh, floor, ceiling, aint, mlx_sign, mlx_sigmoid, mlx_square, mlx_reciprocal, &
@@ -85,7 +85,8 @@ public :: mlx_save, mlx_load, mlx_save_safetensors, mlx_load_safetensors, mlx_sa
 public :: mlx_export_to_dot
 public :: mlx_group, mlx_distributed_init, mlx_distributed_is_available, mlx_all_sum, mlx_all_max, mlx_all_min
 public :: mlx_all_gather, mlx_sum_scatter, mlx_send, mlx_recv, mlx_recv_like
-public :: mlx_array, mlx_from, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc, mlx_eval, mlx_async_eval
+public :: mlx_array, mlx_from, mlx_from_checked, mlx_to, mlx_to_alloc, mlx_item, mlx_view, mlx_alloc, mlx_eval
+public :: mlx_async_eval
 public :: mlx_synchronize, mlx_is_live, exp
 public :: real, aimag, conjg, sqrt, mlx_astype, mlx_bitcast, max, merge, cmplx, reshape, mlx_permute, transpose, &
     &mlx_concatenate, mlx_slice, mlx_take_along_dim, mlx_take, sum, minval, mlx_logsumexp, mlx_cumsum, minloc, &

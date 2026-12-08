@@ -9,7 +9,10 @@ that would break a program is announced. The behaviour itself is described in th
 The API is the set of public names of the module `mlxf`, the one module a program imports, with the behaviour the
 binding contract gives them. That behaviour includes how a procedure reports a failure: where it takes a
 `status`, the status is 0 on success and nonzero on a failure, with MLX's message in `mlx_last_error()`; where it
-does not, the program stops with `error stop 86` (`MLXF_HARD_ERROR_STATUS`). A program that uses only these names,
+does not, the program stops with `error stop 86` (`MLXF_HARD_ERROR_STATUS`). A name that ends in `_checked`
+(`mlx_from_checked`) is the form of a stopping procedure that returns a status for the failures a correct program
+cannot rule out; the two are kept side by side, and neither changes how the other reports. A program that uses
+only these names,
 as the contract describes them, keeps building and keeps its meaning in every later release whose number differs
 from its own in the last part only (0.x.y to 0.x.z); a release that raises x lists what it removed or changed
 (below). What follows MLX is the exception.
