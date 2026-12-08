@@ -59,6 +59,12 @@ admission rules; `doc/architecture_principles.md`, section 7).
   device tests report a skip, which `MLXF_REQUIRE_GPU` (ON on a development Mac) turns into a failure.
   Anything that reaches the Metal allocator (the memory limits too) needs a device. Headless on a Mac:
   `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"` around a `-DMLXF_REQUIRE_GPU=OFF` build.
+- A procedure that selects a device hands back the one it found: `original = mlx_default_device()` before its
+  first `mlx_set_default_device`, and `call mlx_set_default_device(original)` before every `return` and at its
+  end. A check that needs the GPU selects it, when the GPU is among the devices asked for, and never takes the
+  default for granted: the suites of an area run in one process, so the device one leaves is the next one's
+  default (rule `devrestore`; outside it are the benchmarks, each a process of its own, and the guard members,
+  each a child that stops at its guard).
 - GPU results are compared with tolerances, never bytes: float32 only, and atomic reductions
   (scatter-add) sum in an order that changes from run to run. float64 exists on the CPU device only.
 - CTest runs with `MLX_ENABLE_TF32=0`: full float32 matrix products.

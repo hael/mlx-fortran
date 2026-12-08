@@ -176,6 +176,16 @@ Rules:
              outside programs of test/consumer/, which cannot use the test library, classify for themselves: a
              file that asks for the GPU count also calls both backend queries, else a CUDA build without a GPU
              looks like a CPU-only MLX
+  devrestore a procedure of the test code the suites run (src/test/ and *_tester.f90 under src/; aside: the
+             benchmarks of src/test/bench/, each a process of its own, and the guard members, guard_*, each a
+             child that stops at its guard) that selects a device hands back the one it found: it saves it
+             first (<name> = mlx_default_device()) and, read from top to bottom, never returns or ends with its
+             own selection standing (call mlx_set_default_device(<name>) comes first). The suites of an area
+             run in one process, so the device one leaves is the next one's default, and a check that needs
+             the GPU then meets the CPU when the CPU alone was asked for. DEVRESTORE_LEDGER names the files
+             with a procedure that keeps its selection, with their count and the reason; a self-test plants a
+             loop that keeps its last device and a return before the restore on every run, and fails the rule
+             when either is not found
   docex      the documents' Fortran is run: every fenced fortran block of README.md, doc/quickstart.md,
              CONTRIBUTING.md and doc/how2s/how2time.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
              file's lines (scripts/check_install.sh compiles and runs those programs against the installed
@@ -277,6 +287,12 @@ DEVQUERY_LEDGER = {
 METALQUERY_LEDGER = {
     'src/core/runtime/mlxf_device_tester.f90': (2, 'tests mlx_metal_is_available itself: a stable answer'),
     'test/mlxf_test_exec.f90': (1, 'a guard member that needs Metal\'s allocator skips on a CUDA build with a GPU'),
+}
+# test code that selects a device and does not hand back the one it found (rule devrestore), counted in
+# procedures; may only shrink
+DEVRESTORE_LEDGER = {
+    'src/core/io/mlxf_io_tester.f90': (1, 'golden_prepare writes the golden files (golden=<dir>), a process of its own, on the CPU device their function files record'),
+    'src/core/runtime/mlxf_device_tester.f90': (1, 'test_device_info asks for an unknown device type: the selection is refused and the device stays'),
 }
 # (module, constant) -> reason: a constant another module imports from outside src/defs, argued here
 DEFS_EXCEPTIONS = {}
@@ -1186,6 +1202,90 @@ def check_devquery(root, files, out):
             counts[rel] = n
     ledger_check('devquery', counts, DEVQUERY_LEDGER, out)
     ledger_check('devquery', metal, METALQUERY_LEDGER, out)
+    return out
+
+
+BENCH_DIR = 'src/test/bench/'
+GUARD_PREFIX = 'guard_'
+DEVICE_SELECT = re.compile(r'\bcall\s+mlx_set_default_device\s*\(', re.I)
+# a selection whose device is a bare name: the restore, when the name is one the procedure saved
+DEVICE_SELECT_NAME = re.compile(r'\bcall\s+mlx_set_default_device\s*\(\s*(?:\w+\s*=\s*)?(\w+)\s*[,)]', re.I)
+DEVICE_SAVE = re.compile(r'^\s*(\w+)\s*=\s*mlx_default_device\s*\(\s*\)\s*$', re.I)
+RETURN_STMT = re.compile(r'(?:^|\))\s*return\s*$', re.I)
+DEVRESTORE_UNSAVED = 'selects a device before it saved the one it found (<name> = mlx_default_device())'
+DEVRESTORE_RETURN = 'returns with its own selection standing (call mlx_set_default_device(<name>) first)'
+DEVRESTORE_END = 'ends with its own selection standing: its last selection does not hand back the device it found'
+
+
+def devrestore_scope(rel):
+    """the test code the suites of one process run: the testers and src/test, the benchmarks aside"""
+    return rel.startswith('src/') and is_test_code(rel) and not rel.startswith(BENCH_DIR)
+
+
+def devrestore_findings(codes):
+    """(line, procedure, what) for each procedure, a guard member aside, that selects a device and, read from
+    top to bottom, selects before it saved the device it found, or returns or ends with its selection standing"""
+    found, stack = [], []
+    for start, stmt in logical_lines(codes):
+        m = PROC_HEAD.match(stmt)
+        if m:
+            stack.append({'name': m.group(2).lower(), 'saved': set(), 'selected': False, 'why': None})
+            continue
+        if not stack:
+            continue
+        frame = stack[-1]
+        if PROC_END.match(stmt):
+            stack.pop()
+            if frame['selected'] and not frame['why']:
+                frame['why'] = (start, DEVRESTORE_END)
+            if frame['why'] and not frame['name'].startswith(GUARD_PREFIX):
+                found.append((frame['why'][0], frame['name'], frame['why'][1]))
+            continue
+        m = DEVICE_SAVE.match(stmt)
+        if m:
+            frame['saved'].add(m.group(1).lower())
+        elif DEVICE_SELECT.search(stmt):
+            m = DEVICE_SELECT_NAME.search(stmt)
+            if m and m.group(1).lower() in frame['saved']:
+                frame['selected'] = False
+                continue
+            if not frame['saved'] and not frame['why']:
+                frame['why'] = (start, DEVRESTORE_UNSAVED)
+            frame['selected'] = True
+        elif RETURN_STMT.search(stmt) and frame['selected'] and not frame['why']:
+            frame['why'] = (start, DEVRESTORE_RETURN)
+    return found
+
+
+def check_devrestore(root, files, out):
+    # the self-test, on every run: a loop that keeps its last device and a return before the restore are found;
+    # the form that holds and a guard member are not
+    planted = ['    subroutine keeps', '        do id = 1, size(devs)',
+               '            call mlx_set_default_device(devs(id))', '        end do', '    end subroutine keeps',
+               '    subroutine leaves', '        original = mlx_default_device()',
+               '        call mlx_set_default_device(MLX_DEVICES%gpu)', '        if( n == 0 ) return',
+               '        call mlx_set_default_device(original)', '    end subroutine leaves',
+               '    subroutine holds', '        original = mlx_default_device()', '        do id = 1, size(devs)',
+               '            call mlx_set_default_device(devs(id))', '        end do',
+               '        call mlx_set_default_device(original, status=st)', '        if( n == 0 ) return',
+               '    end subroutine holds',
+               '    subroutine guard_planted', '        call mlx_set_default_device(MLX_DEVICES%cpu)',
+               '    end subroutine guard_planted']
+    if [f[1] for f in devrestore_findings([code_of(l) for l in planted])] != ['keeps', 'leaves']:
+        out.append('scripts/check_rules.py: devrestore: self-test: of four planted procedures, the two that keep '
+                   'their selection were not the two found')
+    counts = {}
+    for rel in files:
+        if not devrestore_scope(rel):
+            continue
+        found = devrestore_findings([code_of(l) for l in read(root, rel).split('\n')])
+        if not found:
+            continue
+        counts[rel] = len(found)
+        if len(found) > DEVRESTORE_LEDGER.get(rel, (0, ''))[0]:
+            for line, name, what in found:
+                out.append('%s:%d: devrestore: %s %s' % (rel, line, name, what))
+    ledger_check('devrestore', counts, DEVRESTORE_LEDGER, out)
     return out
 
 
@@ -2468,6 +2568,7 @@ def main():
     check_depsroot(root, out)
     check_fortlsoff(root, out)
     check_devquery(root, files, out)
+    check_devrestore(root, files, out)
     check_docex(root, out)
     check_humandocs(root, out)
     check_fftw(root, files, out)
@@ -2488,7 +2589,7 @@ def main():
         print(__doc__)
         for name, ledger in (('cbind', CBIND_LEDGER), ('libc', LIBC_LEDGER), ('prints', PRINT_LEDGER),
                              ('state', STATE_LEDGER), ('devquery', DEVQUERY_LEDGER),
-                             ('nanmax', NANMAX_LEDGER), ('publist', PUBLIST_LEDGER), ('size', SIZE_LEDGER)):
+                             ('devrestore', DEVRESTORE_LEDGER), ('nanmax', NANMAX_LEDGER), ('publist', PUBLIST_LEDGER), ('size', SIZE_LEDGER)):
             for rel, (n, why) in sorted(ledger.items()):
                 print('ledger %-7s %-50s %3d  %s' % (name, rel, n, why))
         for (suite, message), q in sorted(XFAIL_LEDGER.items()):

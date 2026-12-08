@@ -283,7 +283,9 @@ the style of the others and checked where reading can check them.
   first run on an NVIDIA card added `kcontract` (a kernel whose Metal source turns contraction off writes each
   multiply that feeds an add or subtract of its CUDA source as `__fmul_rn`, so that the two sources round alike)
   and `xfail` (the assertions a CUDA session expects to fail for a defect of MLX are a list that only shrinks,
-  each line owned by an open numbered question).
+  each line owned by an open numbered question). A suite that failed only when the CPU device alone was asked for
+  added `devrestore` (a test procedure that selects a device hands back the one it found, since the suites of an
+  area run in one process and the next one inherits the device).
 
 ## 9. Documentation and records
 

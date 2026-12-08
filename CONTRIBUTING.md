@@ -32,7 +32,7 @@ were adopted and why. What is checked is checked by a script, so a change that b
   generated layer's boundary, the entry guard, ownership traps of gfortran (`ctorcall`, `ctorexpr`), at most five
   dummy arguments, exported constants in `src/defs`, the parity ledger, NaN-safe error reductions (`nanmax`),
   CMake paths (`cmakeroot`), the one setting of the dependency directory (`depsroot`), `-DFORTLS=OFF` downstream
-  (`fortlsoff`), device queries in test code (`devquery`),
+  (`fortlsoff`), device queries in test code (`devquery`), the default device a test hands back (`devrestore`),
   the documents' examples (`docex`), the callbacks' passing modes (`cbsig`) and the finalizer and defined
   assignment of every type that holds a handle (`handle`). `python3 scripts/check_rules.py --list` prints them
   with their ledgers;

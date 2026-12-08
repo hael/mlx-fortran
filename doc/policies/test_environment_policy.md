@@ -166,6 +166,13 @@ Without `libcuda.so.1`, a CUDA build needs the toolkit stub to link on a build h
 and cannot run there. Test code uses `mlxf_test_utils` for GPU queries. The device
 tester tests the raw count and is the exception recorded by the `devquery` rule.
 
+The suites of an area run in one process, so the default device one suite leaves is
+the next one's. A test procedure that selects a device saves the one it found and
+sets it back before it returns. A check that needs the GPU selects it when the GPU
+is among the devices asked for, and does not rely on the default. The `devrestore`
+rule checks the first half and records its two exceptions; benchmarks and guard
+members each run in a process of their own and are outside it.
+
 `MLXF_REQUIRE_GPU` turns a missing GPU into a test failure. It defaults to ON on
 Apple silicon and on builds against CUDA MLX. CPU-only CI sets it OFF. A headless
 Metal session can be reproduced with `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"`
