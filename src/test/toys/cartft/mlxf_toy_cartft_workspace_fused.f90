@@ -64,18 +64,21 @@ character(len=*), parameter :: POWER = &
     &'      wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - o * o; wt[2][a] = op * op * 0.5f;'//NL// &
     &'      nb[a] = int(mr) + OFF;'//NL// &
     &'    }'//NL// &
+    &'    const uint center = rbase + uint(nb[0]+1) + uint(EE)*(uint(nb[1]+1) + uint(EE)*uint(nb[2]+1));'//NL// &
+    &'    const complex64_t anchor = bank[center];'//NL// &
     &'    float vr = 0.0f, vi = 0.0f;'//NL// &
     &'    for (int c = 0; c < 3; ++c) {'//NL// &
     &'      for (int b = 0; b < 3; ++b) {'//NL// &
     &'        for (int a = 0; a < 3; ++a) {'//NL// &
     &'          const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
     &NL// &
-    &'          const complex64_t g = bank[pos];'//NL// &
+    &'          const complex64_t g = bank[pos] - anchor;'//NL// &
     &'          const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'          vr += w * g.real; vi += w * g.imag;'//NL// &
     &'        }'//NL// &
     &'      }'//NL// &
     &'    }'//NL// &
+    &'    vr += anchor.real; vi += anchor.imag;'//NL// &
     &'    const float arg = (hh * s1 + kk * s2) * fsc;'//NL// &
     &'    const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
     &'    const float pc = metal::precise::cos(arg) * tr;'//NL// &
@@ -122,13 +125,15 @@ character(len=*), parameter :: PIXEL = &
     &'    dt[0][a] = om; dt[1][a] = o * (-2.0f); dt[2][a] = op;'//NL// &
     &'    nb[a] = int(mr) + OFF;'//NL// &
     &'  }'//NL// &
+    &'  const uint center = rbase + uint(nb[0]+1) + uint(EE)*(uint(nb[1]+1) + uint(EE)*uint(nb[2]+1));'//NL// &
+    &'  const complex64_t anchor = bank[center];'//NL// &
     &'  float vr = 0.0f, vi = 0.0f, dr[3] = {0.0f, 0.0f, 0.0f}, di[3] = {0.0f, 0.0f, 0.0f};'//NL// &
     &'  for (int c = 0; c < 3; ++c) {'//NL// &
     &'    for (int b = 0; b < 3; ++b) {'//NL// &
     &'      for (int a = 0; a < 3; ++a) {'//NL// &
     &'        const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
     &NL// &
-    &'        const complex64_t g = bank[pos];'//NL// &
+    &'        const complex64_t g = bank[pos] - anchor;'//NL// &
     &'        const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'        const float w1 = dt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'        const float w2 = wt[a][0] * dt[b][1] * wt[c][2];'//NL// &
@@ -140,6 +145,7 @@ character(len=*), parameter :: PIXEL = &
     &'      }'//NL// &
     &'    }'//NL// &
     &'  }'//NL// &
+    &'  vr += anchor.real; vi += anchor.imag;'//NL// &
     &'  const float arg = (hh * s1 + kk * s2) * fsc;'//NL// &
     &'  const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
     &'  const complex64_t xo = obs[uint(NPIX) * s0 + p];'//NL// &
@@ -276,18 +282,21 @@ character(len=*), parameter :: CUDA_POWER = &
     &'      wt[0][a] = om * om * 0.5f; wt[1][a] = 0.75f - __fmul_rn(o, o); wt[2][a] = op * op * 0.5f;'//NL// &
     &'      nb[a] = int(mr) + OFF;'//NL// &
     &'    }'//NL// &
+    &'    const uint center = rbase + uint(nb[0]+1) + uint(EE)*(uint(nb[1]+1) + uint(EE)*uint(nb[2]+1));'//NL// &
+    &'    const complex64_t anchor = bank[center];'//NL// &
     &'    float vr = 0.0f, vi = 0.0f;'//NL// &
     &'    for (int c = 0; c < 3; ++c) {'//NL// &
     &'      for (int b = 0; b < 3; ++b) {'//NL// &
     &'        for (int a = 0; a < 3; ++a) {'//NL// &
     &'          const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
     &NL// &
-    &'          const complex64_t g = bank[pos];'//NL// &
+    &'          const complex64_t g = bank[pos] - anchor;'//NL// &
     &'          const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'          vr += __fmul_rn(w, g.real()); vi += __fmul_rn(w, g.imag());'//NL// &
     &'        }'//NL// &
     &'      }'//NL// &
     &'    }'//NL// &
+    &'    vr += anchor.real(); vi += anchor.imag();'//NL// &
     &'    const float arg = (__fmul_rn(hh, s1) + __fmul_rn(kk, s2)) * fsc;'//NL// &
     &'    const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
     &'    const float pc = cosf(arg) * tr;'//NL// &
@@ -334,13 +343,15 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'    dt[0][a] = om; dt[1][a] = o * (-2.0f); dt[2][a] = op;'//NL// &
     &'    nb[a] = int(mr) + OFF;'//NL// &
     &'  }'//NL// &
+    &'  const uint center = rbase + uint(nb[0]+1) + uint(EE)*(uint(nb[1]+1) + uint(EE)*uint(nb[2]+1));'//NL// &
+    &'  const complex64_t anchor = bank[center];'//NL// &
     &'  float vr = 0.0f, vi = 0.0f, dr[3] = {0.0f, 0.0f, 0.0f}, di[3] = {0.0f, 0.0f, 0.0f};'//NL// &
     &'  for (int c = 0; c < 3; ++c) {'//NL// &
     &'    for (int b = 0; b < 3; ++b) {'//NL// &
     &'      for (int a = 0; a < 3; ++a) {'//NL// &
     &'        const uint pos = rbase + uint(nb[0] + a) + uint(EE) * (uint(nb[1] + b) + uint(EE) * uint(nb[2] + c));'// &
     &NL// &
-    &'        const complex64_t g = bank[pos];'//NL// &
+    &'        const complex64_t g = bank[pos] - anchor;'//NL// &
     &'        const float w = wt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'        const float w1 = dt[a][0] * wt[b][1] * wt[c][2];'//NL// &
     &'        const float w2 = wt[a][0] * dt[b][1] * wt[c][2];'//NL// &
@@ -352,6 +363,7 @@ character(len=*), parameter :: CUDA_PIXEL = &
     &'      }'//NL// &
     &'    }'//NL// &
     &'  }'//NL// &
+    &'  vr += anchor.real(); vi += anchor.imag();'//NL// &
     &'  const float arg = (__fmul_rn(hh, s1) + __fmul_rn(kk, s2)) * fsc;'//NL// &
     &'  const float tr = trv[uint(NPIX) * s0 + p];'//NL// &
     &'  const complex64_t xo = obs[uint(NPIX) * s0 + p];'//NL// &

@@ -24,6 +24,13 @@ shifts. For one particle at one trial pose, every pixel (h, k) of the half plane
    derivatives follow from the phase;
 5. the products whose sums make the objective, the gradient and the matrix.
 
+For the fused evaluator, subtract the middle Fourier coefficient from each tap before accumulating the value
+and its three derivatives. Add that coefficient back to the value. The value weights sum to one and each
+derivative's weights sum to zero, so a constant Fourier bank gives exactly zero rotational curvature.
+In eight alternating timing pairs on an M2 Ultra (box 160 and 320 particles), centering increased median
+paired solve time by 5.10% for correlation and 4.96% for Euclidean loss. Reference preparation was timed
+separately. The centered CUDA kernel still needs a device run.
+
 For the Euclidean objective that is **23 sums**: the residual's power, 5 gradient sums, the 15 entries of the
 symmetric 5 × 5 Gauss-Newton matrix, and two sums of a regression slope. The correlation is SIMPLE's residual
 form: with the model and the observation scaled to unit norm, m = M/|M| and x = X/|X|, one minus the correlation is
