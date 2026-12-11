@@ -148,15 +148,17 @@ contains
             ! Six rotation entries of the packed upper triangle after the cost and five gradients.
             select case(j)
                 case(1,2)
-                    call assert_true(all(partials(1:4,:,:) == 0.), 'flat reference has zero residual power and rotation gradient')
-                    call assert_true(all(partials([7,12,16],:,:) == 0.), 'flat reference has zero rotation curvature')
+                    call assert_true(all(bits_equal(abs(partials(1:4,:,:)), 0._real32)), &
+                        &'flat reference has zero residual power and rotation gradient')
+                    call assert_true(all(bits_equal(abs(partials([7,12,16],:,:)), 0._real32)), &
+                        &'flat reference has zero rotation curvature')
                 case(3)
                     curvature = partials([7,8,9,12,13,16],:,1)
                     call assert_true(maxval(abs(curvature)) > 1., 'structured reference has measurable rotation curvature')
                 case(4)
                     write(*,'(a,2es14.5)') '    offset change in rotation curvature and unshifted peak: ', &
                         maxval(abs(partials([7,8,9,12,13,16],:,1)-curvature)), maxval(abs(curvature))
-                    call assert_true(all(partials([7,8,9,12,13,16],:,1) == curvature), &
+                    call assert_true(all(bits_equal(partials([7,8,9,12,13,16],:,1), curvature)), &
                         &'adding a real constant preserves structured rotation curvature')
             end select
             call work%kill()
