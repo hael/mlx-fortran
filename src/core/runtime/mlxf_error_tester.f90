@@ -24,6 +24,7 @@ contains
         call test_examples
         call test_recovery
         call test_cuda_out_of_memory
+        call test_initial_thread_in_region
     end subroutine run_all_error_tests
 
     ! the half-batch form of the recovery gate, run only when named: it allocates half the maximum buffer
@@ -188,6 +189,58 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine test_checked_upload_refused
+
+    ! the initial thread builds, evaluates and releases inside a parallel region, and inside a region it opens there,
+    ! while the team's other thread works on host data: the bytes of the same graph built outside, no handle left
+    subroutine test_initial_thread_in_region
+        !$ use omp_lib, only: omp_get_thread_num, omp_get_num_threads
+        integer, allocatable :: devs(:)
+        real(real32)         :: x(64), y0(64), y1(64), y2(64), host(2)
+        type(mlx_array)      :: a, b
+        integer              :: i, k, ithr, nteam, live0, st(3), original
+        write(*,'(A)') 'test_initial_thread_in_region'
+        call test_devices(devs)
+        if( size(devs) == 0 ) return
+        original = mlx_default_device()
+        x = [(real(k, real32) / 8.0_real32, k = 1, size(x))]
+        do i = 1, size(devs)
+            call mlx_set_default_device(devs(i))
+            live0 = mlx_live_count()
+            a = mlx_from(x)
+            b = a * a + a
+            call mlx_to(y0, b, status=st(1))
+            call a%kill()
+            call b%kill()
+            host  = 0.0_real32
+            nteam = 1
+            y1   = 0.0_real32
+            y2   = 0.0_real32
+            !$omp parallel num_threads(2) default(shared) private(ithr)
+            ithr = 0
+            !$ ithr = omp_get_thread_num()
+            if( ithr == 0 )then
+                !$ nteam = omp_get_num_threads()
+                a = mlx_from(x)
+                b = a * a + a
+                call mlx_to(y1, b, status=st(2))
+                !$omp parallel num_threads(1) default(shared)
+                b = a * a + a
+                call mlx_to(y2, b, status=st(3))
+                !$omp end parallel
+                call a%kill()
+                call b%kill()
+            endif
+            host(ithr + 1) = sum(x)
+            !$omp end parallel
+            call assert_true(all(st == 0), 'the copies out succeed on '//device_name(devs(i)))
+            call assert_true(all(bits_equal(y1, y0)), 'the initial thread inside a parallel region gives the bytes of '//&
+                &'the graph built outside on '//device_name(devs(i)))
+            call assert_true(all(bits_equal(y2, y0)), 'and so inside a region it opens there on '//device_name(devs(i)))
+            call assert_int(live0, mlx_live_count(), 'no handle is left by the region on '//device_name(devs(i)))
+            call assert_true(all(bits_equal(host(:nteam), sum(x))), 'the team worked on host data beside it')
+        end do
+        call mlx_set_default_device(original)
+    end subroutine test_initial_thread_in_region
 
     ! a checked procedure reports a failure through its status and records the message
     subroutine test_checked_status

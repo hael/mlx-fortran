@@ -341,7 +341,7 @@ allocator serves both devices). `call mlx_from_checked(x, a, status)` is
   allocator's message and `%memory`. MLX and the library stay usable.
 - An empty `a` passed on to an operation stops, as every empty array does.
 - A program error keeps stopping: an array of unknown size, a rank above 15, an
-  extent above 2**31 - 1, a call inside an OpenMP parallel region, and a session
+  extent above 2**31 - 1, a call from a worker thread of an OpenMP parallel region, and a session
   in which MLX cannot allocate at all (`mlx_device_count` tells beforehand).
 
 Every other error while a graph is built still stops. The ones a correct program
@@ -421,18 +421,22 @@ default stream even when the default device is the GPU.
 
 ### The submitting thread
 
-Build and evaluate graphs from one thread outside any OpenMP parallel region,
-including a region with a team of one. The public entry check runs before
+Build and evaluate graphs from one thread, the program's initial thread. It
+may call the library inside an OpenMP parallel region, where it is thread 0 of
+every enclosing level, while the team's other threads do host work; a call
+from any other thread of a team stops. The public entry check runs before
 operand validation and covers inquiries and empty evaluation lists. On the
 first call it also installs the error handler and checks the MLX version.
 
 Assignment, `kill`, and finalization use the same thread guard when they touch
-a live handle. Empty handles can be copied or released inside a parallel
-region. A live `firstprivate` handle is a bitwise copy and must stay out of
-library calls and release paths there. GNU Fortran 16.2 drops such private
-copies without finalizing them. If a compiler does finalize one, the thread
-guard stops it before it changes the registry. OpenMP workers may use data
-that was copied out of MLX before entering the region.
+a live handle. Empty handles can be copied or released on any thread of a
+parallel region. A live `firstprivate` handle is a bitwise copy and must stay
+out of library calls and release paths there. GNU Fortran 16.2 drops such
+private copies without finalizing them. If a compiler does finalize one, the
+thread guard stops it on a worker thread before it changes the registry; on
+the initial thread the copy's release is taken as the original's, and the
+original is then a stale handle (section 3). OpenMP workers may use data that
+was copied out of MLX before entering the region.
 
 ### Floating-point precision
 

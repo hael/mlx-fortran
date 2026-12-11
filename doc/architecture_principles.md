@@ -246,7 +246,7 @@ the style of the others and checked where reading can check them.
   equal the registered count or configuration fails; it changes only with an owner decision or a plan that
   names the new entry.
 - **Adopt (XEMA): failure paths as guard groups.** Where dying is the contract (a stale handle used, an
-  operation on an empty array, a call from inside an OpenMP region), the test is a member of a guard group that
+  operation on an empty array, a call from a worker thread of an OpenMP region), the test is a member of a guard group that
   `mlxf_test_exec expect_aborts <group>` runs in child processes, accepting only `MLXF_HARD_ERROR_STATUS`;
   never raw `WILL_FAIL`. The intended stop is the last statement the child can reach.
 - **Adopt (XEMA): a new check is shown to fail on the previous tree** when it comes with a fix.

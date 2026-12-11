@@ -19,7 +19,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Build options
 # ------------------------------------------------------------------------------
 option(BUILD_TESTS       "Build mlxf_test_exec and the *_tester modules" ON)
-option(USE_OPENMP        "Compile with OpenMP so that calls from inside a parallel region are refused" ON)
+option(USE_OPENMP        "Compile with OpenMP so that calls from a worker thread of a parallel region are refused" ON)
 option(FORTLS            "Install the fortls Fortran language server and its Claude Code plugin in the build tree" ON)
 option(MLXF_WERROR       "Treat compiler warnings as errors (CI)" OFF)
 option(MLXF_DEBUG_TRAPS  "Debug build: trap invalid, zero and overflow; initialise reals to signalling NaN" OFF)

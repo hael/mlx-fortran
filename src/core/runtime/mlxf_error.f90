@@ -79,7 +79,7 @@ contains
     end subroutine record_mlx_error
 
     ! stops with the library's hard-error status: mlxf: <procedure>: <message>. One thread stops the process: when
-    ! every thread of a parallel region arrives at once (the one-thread guard), the others wait at the critical
+    ! several threads of a parallel region arrive at once (the one-thread guard), the others wait at the critical
     ! section while the first one exits. A C library whose exit is not safe for concurrent callers otherwise lets
     ! the exit handlers of the loaded libraries meet, and the process ends on a signal instead of this status
     subroutine mlxf_fail( proc, msg )
@@ -116,12 +116,16 @@ contains
         call mlxf_fail(proc, msg)
     end subroutine mlxf_report
 
-    ! graphs are built and evaluated from one thread: refuse a call from inside an OpenMP parallel region
+    ! graphs are built and evaluated from one thread, the program's initial thread: refuse a call from any other
+    ! thread of an OpenMP team. Inside parallel regions the initial thread is thread 0 of every enclosing level
     subroutine mlxf_guard_thread( proc )
-        !$ use omp_lib, only: omp_get_level
+        !$ use omp_lib, only: omp_get_level, omp_get_ancestor_thread_num
         character(len=*), intent(in) :: proc
-        !$ if( omp_get_level() > 0 ) call mlxf_fail(proc, 'called inside an OpenMP parallel region; graphs are '//&
-        !$     &'built and evaluated from one thread')
+        !$ integer :: lev
+        !$ do lev = 1, omp_get_level()
+        !$     if( omp_get_ancestor_thread_num(lev) /= 0 ) call mlxf_fail(proc, 'called inside an OpenMP parallel '//&
+        !$         &'region from a thread other than the initial thread; graphs are built and evaluated from one thread')
+        !$ end do
     end subroutine mlxf_guard_thread
 
 end module mlxf_error

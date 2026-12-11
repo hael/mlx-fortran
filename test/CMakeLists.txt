@@ -243,9 +243,10 @@ foreach(_area IN LISTS MLXF_TEST_AREAS)
 endforeach()
 
 # ---- guard groups: stops that are the contract, each member in a child (expect_aborts) ----------------
-# object_contracts: an operation on an empty array, a stale handle used, a call inside an OpenMP region, a
+# object_contracts: an operation on an empty array, a stale handle used, a call on a worker thread of an OpenMP
+#   region (also in a region a worker opens, and in a team the initial thread opens inside a region), a
 #   float64 operation built on the GPU, and the one-thread guard on the paths that touch no operand (an empty
-#   evaluation list, mlx_live_count, mlx_last_error) and on a live private copy released in a region; a
+#   evaluation list, mlx_live_count, mlx_last_error) and on a live private copy released by a worker; a
 #   invalid 1D/2D FFT normalizations; a custom kernel built from a spec without outputs and an empty kernel
 #   applied; segments of the wrong shape; a factorisation of a rank-1 array, a triangle that is neither 'L' nor
 #   'U' and a convolution spec with a list of the wrong length; a strided view reaching past its input; matmul of

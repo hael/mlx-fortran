@@ -80,8 +80,8 @@ In full: [lazy graphs and unified memory](02_evaluation_and_memory.md).
 ## Devices, threads and processes
 
 The GPU is the default device when present; nothing falls back silently between devices or kinds, and float64
-exists on the CPU device only. Graphs are built and evaluated from one thread: in an OpenMP build every library
-call inside a parallel region stops. Host work runs in parallel regions on data copied out, and the device work is
+exists on the CPU device only. Graphs are built and evaluated from one thread, the program's initial thread: in an
+OpenMP build a library call from any other thread of a parallel region stops. Host work runs in parallel regions on data copied out, and the device work is
 submitted serially between them; the pose refinement does exactly that, round after round.
 
 SIMPLE runs as several part processes, each with a team of threads, all sharing the one GPU. Every benchmark is

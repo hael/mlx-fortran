@@ -130,7 +130,7 @@ type :: guard_member
     character(len=3)  :: device = 'cpu'
 end type guard_member
 
-type(guard_member), parameter :: GUARDS(47) = [&
+type(guard_member), parameter :: GUARDS(49) = [&
     &guard_member('guard_empty_operation',   'object_contracts', 'cpu'), &
     &guard_member('guard_stale_handle',      'object_contracts', 'cpu'), &
     &guard_member('guard_openmp_region',     'object_contracts', 'cpu'), &
@@ -139,6 +139,8 @@ type(guard_member), parameter :: GUARDS(47) = [&
     &guard_member('guard_region_live_count', 'object_contracts', 'cpu'), &
     &guard_member('guard_region_last_error', 'object_contracts', 'cpu'), &
     &guard_member('guard_region_private',    'object_contracts', 'cpu'), &
+    &guard_member('guard_region_nested',     'object_contracts', 'cpu'), &
+    &guard_member('guard_region_inner_team', 'object_contracts', 'cpu'), &
     &guard_member('guard_fft_norm',          'object_contracts', 'cpu'), &
     &guard_member('guard_fft2_norm',         'object_contracts', 'cpu'), &
     &guard_member('guard_dtype_astype',      'object_contracts', 'cpu'), &
@@ -514,6 +516,10 @@ contains
                 call guard_region_last_error
             case('guard_region_private')
                 call guard_region_private
+            case('guard_region_nested')
+                call guard_region_nested
+            case('guard_region_inner_team')
+                call guard_region_inner_team
             case default
                 found = .false.
         end select
@@ -888,14 +894,14 @@ contains
         b = exp(s)
     end subroutine guard_stale_handle
 
-    ! a library call from inside an OpenMP parallel region stops
+    ! a library call from a thread of a parallel region other than the initial thread stops
     subroutine guard_openmp_region
         real(real32)    :: x(3)
         type(mlx_array) :: a
         x = 1.0_real32
-        write(*,'(A)') 'guard_openmp_region: mlx_from inside a parallel region'
+        write(*,'(A)') 'guard_openmp_region: mlx_from on a worker thread of a parallel region'
         !$omp parallel num_threads(2) default(shared) private(a)
-        a = mlx_from(x)
+        if( on_worker_thread() ) a = mlx_from(x)
         !$omp end parallel
     end subroutine guard_openmp_region
 
@@ -910,45 +916,86 @@ contains
         b = a + a
     end subroutine guard_float64_on_gpu
 
-    ! the one-thread guard runs before the operands are looked at: evaluating an empty list inside a parallel
-    ! region stops although there is nothing to evaluate
+    ! the one-thread guard runs before the operands are looked at: evaluating an empty list on a worker thread of
+    ! a parallel region stops although there is nothing to evaluate
     subroutine guard_region_empty_eval
         type(mlx_array) :: none(0)
-        write(*,'(A)') 'guard_region_empty_eval: mlx_eval of an empty list inside a parallel region'
+        write(*,'(A)') 'guard_region_empty_eval: mlx_eval of an empty list on a worker thread of a parallel region'
         !$omp parallel num_threads(2) default(shared)
-        call mlx_eval(none)
+        if( on_worker_thread() ) call mlx_eval(none)
         !$omp end parallel
     end subroutine guard_region_empty_eval
 
     ! the registry's count is read only from the thread that builds graphs
     subroutine guard_region_live_count
         integer :: n
-        write(*,'(A)') 'guard_region_live_count: mlx_live_count inside a parallel region'
+        write(*,'(A)') 'guard_region_live_count: mlx_live_count on a worker thread of a parallel region'
         !$omp parallel num_threads(2) default(shared) private(n)
-        n = mlx_live_count()
+        if( on_worker_thread() ) n = mlx_live_count()
         !$omp end parallel
     end subroutine guard_region_live_count
 
     ! the last error is process-global: it is read only from the thread that builds graphs
     subroutine guard_region_last_error
         character(len=:), allocatable :: msg
-        write(*,'(A)') 'guard_region_last_error: mlx_last_error inside a parallel region'
+        write(*,'(A)') 'guard_region_last_error: mlx_last_error on a worker thread of a parallel region'
         !$omp parallel num_threads(2) default(shared) private(msg)
-        msg = mlx_last_error()
+        if( on_worker_thread() ) msg = mlx_last_error()
         !$omp end parallel
     end subroutine guard_region_last_error
 
-    ! a live handle copied into a parallel region (firstprivate, a bitwise copy) and released there stops: the
-    ! registry would be updated from several threads
+    ! a live handle copied into a parallel region (firstprivate, a bitwise copy) and released by a worker thread
+    ! stops: the registry would be updated from several threads
     subroutine guard_region_private
         real(real32)    :: x(3)
         type(mlx_array) :: a
         x = 1.0_real32
         a = mlx_from(x)
-        write(*,'(A)') 'guard_region_private: a firstprivate live handle inside a parallel region'
+        write(*,'(A)') 'guard_region_private: a firstprivate live handle released on a worker thread'
         !$omp parallel num_threads(2) default(shared) firstprivate(a)
-        call a%kill()
+        if( on_worker_thread() ) call a%kill()
         !$omp end parallel
     end subroutine guard_region_private
+
+    ! thread 0 of a nested region is the initial thread only when the thread of every enclosing level is: a call
+    ! in a region a worker thread opens stops
+    subroutine guard_region_nested
+        real(real32)    :: x(3)
+        type(mlx_array) :: a
+        x = 1.0_real32
+        write(*,'(A)') 'guard_region_nested: mlx_from in a region a worker thread opens'
+        !$omp parallel num_threads(2) default(shared) private(a)
+        if( on_worker_thread() )then
+            !$omp parallel num_threads(1) default(shared) private(a)
+            a = mlx_from(x)
+            !$omp end parallel
+        endif
+        !$omp end parallel
+    end subroutine guard_region_nested
+
+    ! a worker thread of a team the initial thread opens inside a parallel region is not the initial thread either: a
+    ! call there stops
+    subroutine guard_region_inner_team
+        !$ use omp_lib, only: omp_set_max_active_levels
+        real(real32)    :: x(3)
+        type(mlx_array) :: a
+        x = 1.0_real32
+        write(*,'(A)') 'guard_region_inner_team: mlx_from on a worker thread of a team inside a parallel region'
+        !$ call omp_set_max_active_levels(2)
+        !$omp parallel num_threads(2) default(shared) private(a)
+        if( .not. on_worker_thread() )then
+            !$omp parallel num_threads(2) default(shared) private(a)
+            if( on_worker_thread() ) a = mlx_from(x)
+            !$omp end parallel
+        endif
+        !$omp end parallel
+    end subroutine guard_region_inner_team
+
+    ! a thread other than thread 0 of the innermost parallel region
+    logical function on_worker_thread()
+        !$ use omp_lib, only: omp_get_thread_num
+        on_worker_thread = .false.
+        !$ on_worker_thread = omp_get_thread_num() /= 0
+    end function on_worker_thread
 
 end module mlxf_test_registry
