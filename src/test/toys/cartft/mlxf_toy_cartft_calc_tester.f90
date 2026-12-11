@@ -109,10 +109,11 @@ contains
     ! An impulse at the FFT origin makes every padded Fourier coefficient the same.
     ! A matching image has zero residual, and no rotation can change its score.
     subroutine test_fused_flat_reference()
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
         use mlxf_test_defs,            only: cartft_eval_entries
         use mlxf_toy_cartft_workspace, only: cartft_workspace
-        integer,      parameter :: BOX = 16, NPIX = 64
-        real(real32), parameter :: LEVELS(4) = [1._real32, 8192._real32, 0._real32, 8192._real32]
+        integer,      parameter   :: BOX = 16, NPIX = 64
+        real(real32), parameter   :: LEVELS(4) = [1._real32, 8192._real32, 0._real32, 8192._real32]
         type(cartft_workspace)    :: work
         type(cartft_eval_entries) :: entries
         real(real32)              :: padded(2*BOX, 2*BOX, 2*BOX), table(4, NPIX), transfer(NPIX, 1)
@@ -124,20 +125,20 @@ contains
         ! Padded first two rows of the 60-degree rotation about (1,1,1).
         entries%rows = reshape([4., -2., 4., 4., 4., -2., 0., 0., 3.]/3., [9, 1])
         do i = 1, NPIX
-            table(:,i) = [real(mod(i-1,8)), real((i-1)/8-3), 2., 1.]
+            table(:, i) = [real(mod(i-1, 8)), real((i-1)/8-3), 2., 1.]
         end do
         transfer = 1.
         do j = 1, size(LEVELS)
             call work%new_refs(BOX, 1)
             padded = 0.
-            padded(1,1,1) = LEVELS(j)*BOX**3
+            padded(1, 1, 1) = LEVELS(j)*BOX**3
             ! A second impulse one half-period along y gives Fourier coefficients
             ! with exactly representable differences on top of the background.
-            if( j >= 3 ) padded(1,1+BOX,1) = real(BOX**3,real32)
+            if( j >= 3 ) padded(1, 1+BOX, 1) = real(BOX**3, real32)
             call work%set_ref(1, padded, status)
             call assert_true(status == 0, 'Fourier reference prepared')
             if( status /= 0 ) return
-            observed = cmplx(merge(LEVELS(j),1._real32,j <= 2),0._real32,real32)
+            observed = cmplx(merge(LEVELS(j), 1._real32, j <= 2), 0._real32, real32)
             call work%upload(observed, transfer, table, status)
             call assert_true(status == 0, 'observations uploaded')
             if( status /= 0 ) return
@@ -147,18 +148,19 @@ contains
             if( status /= 0 ) return
             ! Six rotation entries of the packed upper triangle after the cost and five gradients.
             select case(j)
-                case(1,2)
-                    call assert_true(all(bits_equal(abs(partials(1:4,:,:)), 0._real32)), &
+                case(1, 2)
+                    call assert_true(all(bits_equal(abs(partials(1:4, :,:)), 0._real32)), &
                         &'flat reference has zero residual power and rotation gradient')
-                    call assert_true(all(bits_equal(abs(partials([7,12,16],:,:)), 0._real32)), &
+                    call assert_true(all(bits_equal(abs(partials([7, 12, 16], :,:)), 0._real32)), &
                         &'flat reference has zero rotation curvature')
                 case(3)
-                    curvature = partials([7,8,9,12,13,16],:,1)
-                    call assert_true(maxval(abs(curvature)) > 1., 'structured reference has measurable rotation curvature')
+                    curvature = partials([7, 8, 9, 12, 13, 16], :, 1)
+                    call assert_true(all(ieee_is_finite(curvature)) .and. any(abs(curvature) > 1.), &
+                        &'structured reference has measurable rotation curvature')
                 case(4)
                     write(*,'(a,2es14.5)') '    offset change in rotation curvature and unshifted peak: ', &
-                        maxval(abs(partials([7,8,9,12,13,16],:,1)-curvature)), maxval(abs(curvature))
-                    call assert_true(all(bits_equal(partials([7,8,9,12,13,16],:,1), curvature)), &
+                        nan_maxval(abs(partials([7, 8, 9, 12, 13, 16], :, 1)-curvature)), nan_maxval(abs(curvature))
+                    call assert_true(all(bits_equal(partials([7, 8, 9, 12, 13, 16], :, 1), curvature)), &
                         &'adding a real constant preserves structured rotation curvature')
             end select
             call work%kill()
