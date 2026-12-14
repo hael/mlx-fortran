@@ -36,23 +36,33 @@ contains
         v = mlxf_mlx_version('mlx_runtime_version')
     end function mlx_runtime_version
 
-    ! what decides MLX's arithmetic here: its version, the default device, the GPU's architecture and
+    ! what decides MLX's arithmetic and its start-up here: its version, the default device, the GPU's architecture,
     ! MLX_ENABLE_TF32 (MLX's own variable: unset or 1 lets GPUs with matrix units multiply float32 at reduced
-    ! precision; the library never changes it)
+    ! precision; the library never changes it) and MLX_PTX_CACHE_DIR (MLX's own too: the directory of its cache of
+    ! compiled CUDA kernels, which mlx_set_kernel_cache_dir names)
     function mlxf_runtime_description() result(d)
-        character(len=:), allocatable :: d, dev, arch, tf32
-        character(len=64)             :: buf
-        integer                       :: n, stat
+        character(len=:), allocatable :: d, dev, arch
         call mlxf_enter('mlxf_runtime_description')
         dev = 'cpu'
         if( mlx_default_device() == MLX_DEVICES%gpu ) dev = 'gpu'
         arch = 'none'
         if( mlx_device_count(MLX_DEVICES%gpu) > 0 ) arch = mlx_device_info_string(MLX_DEVICES%gpu, 'architecture')
-        call get_environment_variable('MLX_ENABLE_TF32', buf, length=n, status=stat)
-        tf32 = 'unset'
-        if( stat == 0 ) tf32 = buf(1:min(n, len(buf)))
         d = 'MLX '//mlx_runtime_version()//'; default device '//dev//'; GPU architecture '//arch//&
-            &'; MLX_ENABLE_TF32='//tf32
+            &'; MLX_ENABLE_TF32='//environment_value('MLX_ENABLE_TF32')//&
+            &'; MLX_PTX_CACHE_DIR='//environment_value('MLX_PTX_CACHE_DIR')
     end function mlxf_runtime_description
+
+    ! what a variable of MLX's holds in the environment of the process, or "unset"
+    function environment_value( name ) result(v)
+        character(len=*), intent(in) :: name
+        character(len=:), allocatable :: v
+        integer                       :: n, stat
+        v = 'unset'
+        call get_environment_variable(name, length=n, status=stat)
+        if( stat /= 0 ) return
+        deallocate(v)
+        allocate(character(len=n) :: v)
+        if( n > 0 ) call get_environment_variable(name, value=v, status=stat)
+    end function environment_value
 
 end module mlxf_version

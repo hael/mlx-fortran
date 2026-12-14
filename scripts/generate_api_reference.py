@@ -74,6 +74,7 @@ MODULE_SECTIONS = {
     'mlxf_export': ('14. Function transforms, functions in files, compilation controls',
                     '14-function-transforms-functions-in-files-compilation-controls'),
     'mlxf_fast': ('15. Fused layers', '15-fused-layers'),
+    'mlxf_kernel_cache': ('12. Custom kernels: Metal and CUDA sources', '12-custom-kernels-metal-and-cuda-sources'),
     'mlxf_random': ('13. Random numbers', '13-random-numbers'),
 }
 PREFIX = r'(?:(?:pure|impure|elemental|recursive|module)\s+)*'

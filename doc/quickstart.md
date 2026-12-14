@@ -114,6 +114,7 @@ end do
 | `mlx_alloc` | write through `view` only until the array is first passed to any library procedure | the buffer is handed to MLX without a copy when Metal accepts it, else copied once; later writes are not detected |
 | devices | choose the device; float64 on the CPU only | the sessions: Metal or CUDA with a GPU (both devices), either without one (headless, sandboxed, virtual; no CUDA device, or none visible through `CUDA_VISIBLE_DEVICES`: MLX cannot allocate, and the first operation that would stops; without NVIDIA's driver a CUDA build does not load at all), a CPU-only MLX (the CPU device); a float64 operation built on the GPU stops |
 | precision | `MLX_ENABLE_TF32=0` in the environment for full float32 matrix products | the library never changes it; `mlxf_runtime_description()` reports it |
+| kernel start-up on CUDA | a program that starts many processes names a private directory first: `call mlx_set_kernel_cache_dir(dir, status=st)` | MLX compiles each custom kernel in every process, over a second each, unless a directory is named; the call must be the library's first and does nothing on Metal |
 
 A program tells the sessions apart with `mlx_metal_is_available()`, `mlx_cuda_is_available()` and
 `mlx_device_count`, as [`test/consumer/mlxf_example_errors.f90`](../test/consumer/mlxf_example_errors.f90) does:

@@ -60,6 +60,8 @@ recreates its scratch directory on every run. Run it with `--help` for all optio
 CMake checks the downloaded archives against the SHA-256 values in `CMakeLists.txt`. MLX's own
 configure step can still need network access for its dependencies. Later builds reuse the
 installation as long as its `mlxf_deps.txt` records the pinned tags, backend, and build recipe.
+The script applies the patches of the pinned MLX tag in `scripts/patches/` and lists them, with
+their checksums, in the same record.
 When the record is missing or out of date, CMake rebuilds the prefix and replaces it after a
 successful build. To try a different pair, set `mlx_ref=` and `mlxc_ref=` with a separate `prefix=`,
 then select that prefix with `MLXC_ROOT`.
@@ -209,8 +211,11 @@ Use `scripts/cuda_session.sh --gate` on the GPU host for release validation. Set
 If CUDA 12.x fails to compile the system math headers with glibc 2.41 or later, the dependency
 script diagnoses the declaration mismatch and prints the header fix for the toolkit owner.
 CUDA 13.0 includes the fix. For runtime problems, check the selected toolkit paths and NVRTC
-logs. Kernel compilation uses the toolkit headers and `libnvrtc-builtins`, with a cache under
-`TMPDIR` or `MLX_PTX_CACHE_DIR`.
+logs. Kernel compilation uses the toolkit headers and `libnvrtc-builtins`. MLX caches its own
+kernels under `TMPDIR`. Custom kernels are cached only in a directory that `MLX_PTX_CACHE_DIR`
+names: CTest names `.deps/tmp/kernel_cache`, and a program calls `mlx_set_kernel_cache_dir`
+([binding contract](../policies/binding_contract_policy.md#the-compiled-kernel-cache-on-cuda)).
+Remove the directory to time a cold start.
 
 See the [test policy](../policies/test_environment_policy.md#cuda-exception-40) for the versioned
 expected failure, and the [Blackwell plan](../implementation_notes/planned/mlxf_cuda_blackwell.md)

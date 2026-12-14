@@ -26,6 +26,8 @@ use mlxf_stream_tester,                 only: run_all_stream_tests
 use mlxf_io_tester,                     only: run_all_io_tests, run_all_golden_tests
 use mlxf_distributed_tester,            only: run_all_distributed_tests, run_all_distributed_ring_tests
 use mlxf_version_tester,                only: run_all_version_tests
+use mlxf_kernel_cache_tester,           only: run_all_kernel_cache_k_tests, run_all_kernel_cache_k2_tests, &
+                                              run_all_kernel_cache_call_tests, run_all_kernel_cache_env_tests
 use mlxf_ops_tester,                    only: run_all_ops_tests
 use mlxf_ops_math_tester,               only: run_all_ops_math_tests
 use mlxf_ops_logic_tester,              only: run_all_ops_logic_tests
@@ -112,10 +114,11 @@ character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table',
     &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(13) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
+character(len=*), parameter :: NAMED_ONLY(17) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
     &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
     &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged', &
-    &'eul_prob_tab_screen_judged', 'eul_prob_tab_map_path_seeds']
+    &'eul_prob_tab_screen_judged', 'eul_prob_tab_map_path_seeds', 'kernel_cache_k', 'kernel_cache_k2', &
+    &'kernel_cache_call', 'kernel_cache_env']
 
 ! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
 ! names a part of one of them, and of no other area
@@ -208,6 +211,11 @@ contains
                 call run_suite('test_utils',    run_all_test_utils_tests,    suite, ran)
                 call run_suite('test_random',   run_all_test_random_tests,   suite, ran)
                 call run_suite('stream',        run_all_stream_tests,        suite, ran)
+                ! the members of the kernel-cache check, each a process of scripts/check_kernel_cache.py
+                call run_suite('kernel_cache_k',    run_all_kernel_cache_k_tests,    suite, ran)
+                call run_suite('kernel_cache_k2',   run_all_kernel_cache_k2_tests,   suite, ran)
+                call run_suite('kernel_cache_call', run_all_kernel_cache_call_tests, suite, ran)
+                call run_suite('kernel_cache_env',  run_all_kernel_cache_env_tests,  suite, ran)
             case('array')
                 call run_suite('array',    run_all_array_tests,    suite, ran)
             case('ops')
@@ -974,13 +982,22 @@ contains
     end subroutine guard_region_nested
 
     ! a worker thread of a team the initial thread opens inside a parallel region is not the initial thread either: a
-    ! call there stops
+    ! call there stops. The inner region has a second thread only where the runtime nests: an OpenMP 5 runtime
+    ! reads the number of active levels, an older one (the libgomp of GCC 8, which Red Hat's later compilers link)
+    ! its nesting switch as well. OpenMP 5.0 deprecates the switch, so it is declared here and not taken from
+    ! omp_lib, where a compiler may warn on its use
     subroutine guard_region_inner_team
         !$ use omp_lib, only: omp_set_max_active_levels
+        !$ interface
+        !$     subroutine omp_set_nested( nested )
+        !$         logical, intent(in) :: nested
+        !$     end subroutine omp_set_nested
+        !$ end interface
         real(real32)    :: x(3)
         type(mlx_array) :: a
         x = 1.0_real32
         write(*,'(A)') 'guard_region_inner_team: mlx_from on a worker thread of a team inside a parallel region'
+        !$ call omp_set_nested(.true.)
         !$ call omp_set_max_active_levels(2)
         !$omp parallel num_threads(2) default(shared) private(a)
         if( .not. on_worker_thread() )then

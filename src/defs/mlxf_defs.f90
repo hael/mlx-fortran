@@ -263,11 +263,13 @@ type :: mlx_custom_kernel_spec
 end type mlx_custom_kernel_spec
 
 ! what lstat says of a path (mlxf_libc's c_file_info), the link itself and not what it names: whether it exists,
-! is a symbolic link or a regular file, its permission bits (with set-id and sticky), its hard links and its owner
+! is a symbolic link, a regular file or a directory, its permission bits (with set-id and sticky), its hard links
+! and its owner
 type :: mlxf_file_info
     logical :: exists  = .false.
     logical :: link    = .false.
     logical :: regular = .false.
+    logical :: directory = .false.
     integer :: mode    = 0
     integer :: nlink   = 0
     integer :: uid     = -1

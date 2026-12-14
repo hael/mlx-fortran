@@ -73,6 +73,8 @@ contains
         call assert_true(index(d, 'MLX '//mlx_runtime_version()//';') == 1, &
             &'the runtime description starts with the MLX version loaded')
         call assert_true(index(d, 'MLX_ENABLE_TF32=') > 0, 'the runtime description reports MLX_ENABLE_TF32')
+        call assert_true(index(d, 'MLX_PTX_CACHE_DIR=') > index(d, 'MLX_ENABLE_TF32='), &
+            &'the runtime description reports MLX_PTX_CACHE_DIR, the directory of the kernel cache, last')
         call assert_true(index(d, 'default device ') > 0 .and. index(d, 'GPU architecture ') > 0, &
             &'the runtime description names the default device and the GPU architecture')
     end subroutine test_runtime_description

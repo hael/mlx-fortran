@@ -178,6 +178,11 @@ route with a line in its log when it cannot. The question is four checked calls,
 process; `gpu_usable` of `test/consumer/mlxf_example_errors.f90` is the sequence as one procedure, run by the
 install check on every platform, and it can be lifted as it is:
 
+A program whose parts are separate processes names the kernel cache before the question, as its
+first call of the library: `call mlx_set_kernel_cache_dir(dir, status=st)`. On CUDA every process
+otherwise compiles each custom kernel again, over a second a kernel
+([binding contract](../policies/binding_contract_policy.md#the-compiled-kernel-cache-on-cuda)).
+
 1. **A GPU device opens:** `mlx_device_count(MLX_DEVICES%gpu) > 0`. It is 0 with a CPU-only MLX, on a node
    without a GPU, and in a headless or sandboxed session. Ask this before anything else: on a Metal or CUDA
    build without a device MLX cannot allocate at all, and the first operation that allocates stops.

@@ -1,6 +1,6 @@
 # The mlxf API reference
 
-Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 324 names.
+Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 326 names.
 
 ## `mlxf_version_string`
 
@@ -39,7 +39,7 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlxf_runtime_description()
         result         character(len=:), allocatable :: d
-        ! what decides MLX's arithmetic here: its version, the default device, the GPU's architecture and MLX_ENABLE_TF32 (MLX's own variable: unset or 1 lets GPUs with matrix units multiply float32 at reduced precision; the library never changes it)
+        ! what decides MLX's arithmetic and its start-up here: its version, the default device, the GPU's architecture, MLX_ENABLE_TF32 (MLX's own variable: unset or 1 lets GPUs with matrix units multiply float32 at reduced precision; the library never changes it) and MLX_PTX_CACHE_DIR (MLX's own too: the directory of its cache of compiled CUDA kernels, which mlx_set_kernel_cache_dir names)
 ```
 
 ## `MLXF_HARD_ERROR_STATUS`
@@ -305,6 +305,27 @@ call mlx_print(a, name='a', unit=u)
     function mlx_cuda_is_available()
         result         logical
         ! whether MLX was built with its CUDA backend; true on a CUDA build also when no GPU opens in this session (none present, or none visible through CUDA_VISIBLE_DEVICES: mlx_device_count says whether one does)
+```
+
+## `mlx_set_kernel_cache_dir`
+
+*Module* `mlxf_kernel_cache`; *contract:* [12. Custom kernels: Metal and CUDA sources](policies/binding_contract_policy.md#12-custom-kernels-metal-and-cuda-sources)
+
+```text
+    subroutine mlx_set_kernel_cache_dir(dir, [status])
+        dir            character(len=*), intent(in) :: dir
+        status         integer, optional, intent(out) :: status
+        ! names dir, an absolute path, as the directory of MLX's kernel cache. Refused, with the reason as the last error: after any other call of the library that initialised it; a relative path; a directory that cannot be made, is a link, is another user's or is writable by others. A directory the environment names is kept, and on an MLX without CUDA nothing is done: both are status 0. With status the call never stops
+```
+
+## `mlx_kernel_cache_dir`
+
+*Module* `mlxf_kernel_cache`; *contract:* [12. Custom kernels: Metal and CUDA sources](policies/binding_contract_policy.md#12-custom-kernels-metal-and-cuda-sources)
+
+```text
+    function mlx_kernel_cache_dir()
+        result         character(len=:), allocatable :: dir
+        ! the directory of MLX's kernel cache in effect for a kernel built from now on: the one the environment or mlx_set_kernel_cache_dir named; empty when none is named, and on an MLX without CUDA
 ```
 
 ## `mlx_active_memory`

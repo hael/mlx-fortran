@@ -88,7 +88,10 @@ Rules:
              the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
              hand, the CI's and the configure's are one pair; and the script names its recipe in one line
-             RECIPE=<number>, which the configure compares with the record of a checkout's own prefix
+             RECIPE=<number>, which the configure compares with the record of a checkout's own prefix; and
+             every file under scripts/patches is a patch of the pinned MLX, mlx-<pinned tag>-<name>.patch,
+             since the script applies the pinned tag's patches and no others: one left from an earlier pin
+             would be dropped without a word
   apicompat  a public name of the last release stays public or is announced: scripts/public_api_released.txt,
              written by scripts/list_public_api.py --freeze when a release is tagged (absent before the first),
              lists the released names, and each one the public block of src/core/mlxf.f90 no longer has stands
@@ -429,7 +432,8 @@ PRINT = re.compile(r'\bwrite\s*\(\s*(unit\s*=\s*)?(\*|6|0|output_unit|error_unit
                    r'|[^=<>/]=\s*(output_unit|error_unit)\b', re.I)
 BIND_MLX = re.compile(r'\bbind\s*\(\s*c\s*,\s*name\s*=\s*[\'"]mlx_', re.I)
 LIBC_NAMES = ('strlen', 'memcpy', 'memset', 'posix_memalign', 'malloc', 'free', 'fopen', 'fclose', 'dup', 'fdopen',
-              'rename', 'unlink', 'chmod', 'lstat', 'getpid', 'geteuid', 'symlink', 'link', 'mkdir', 'rmdir')
+              'rename', 'unlink', 'chmod', 'lstat', 'getpid', 'geteuid', 'symlink', 'link', 'mkdir', 'rmdir',
+              'setenv', 'getenv', 'putenv', 'unsetenv')
 BIND_LIBC = re.compile(r'\bbind\s*\(\s*c\s*,\s*name\s*=\s*[\'"](' + '|'.join(LIBC_NAMES) + r')[\'"]', re.I)
 USE_MLXF = re.compile(r'^\s*use\s+mlxf\s*(,|$)', re.I)
 PROC_END = re.compile(r'^\s*end\s*(subroutine|function)\b', re.I)
@@ -1496,6 +1500,13 @@ def check_mlxpin(root, out):
     if len(re.findall(r'^RECIPE=\d+$', script, re.M)) != 1:
         out.append('scripts/build_mlx_deps.sh: mlxpin: the recipe is one line RECIPE=<number> (the configure reads '
                    "it and builds again a checkout's prefix of another recipe)")
+    pinned = re.search(r'^set\(MLXF_MLX_PINNED_VERSION ([\d.]+)\)$', cmake, re.M)
+    patches = os.path.join(root, 'scripts', 'patches')
+    for name in sorted(os.listdir(patches)) if os.path.isdir(patches) else []:
+        if not pinned or not re.match(r'mlx-v%s-[a-z0-9-]+\.patch$' % re.escape(pinned.group(1)), name):
+            out.append('scripts/patches/%s: mlxpin: not a patch of the pinned MLX (mlx-v%s-<name>.patch); '
+                       'scripts/build_mlx_deps.sh applies the pinned tag\'s patches only, so carry it over to the '
+                       'pin or delete it' % (name, pinned.group(1) if pinned else '<pinned version>'))
     return out
 
 

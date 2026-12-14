@@ -1,4 +1,4 @@
-!@descr: the C library entry points the library calls (strlen, memcpy, posix_memalign, free, fopen, fclose, dup, fdopen, rename, unlink, chmod, lstat through a C helper, getpid, geteuid; symlink, link, mkdir, rmdir for the tests), C-string copies and a file's facts
+!@descr: the C library entry points the library calls (strlen, memcpy, posix_memalign, free, fopen, fclose, dup, fdopen, rename, unlink, chmod, mkdir, setenv, lstat through a C helper, getpid, geteuid; symlink, link, rmdir for the tests), C-string copies and a file's facts
 module mlxf_libc
 use, intrinsic :: iso_c_binding, only: c_char, c_int, c_int16_t, c_int32_t, c_ptr, c_size_t, c_associated, c_f_pointer, &
                                        c_null_char
@@ -6,11 +6,11 @@ use mlxf_defs, only: mlxf_file_info
 implicit none
 
 public :: c_strlen, c_memcpy, c_posix_memalign, c_free, c_string_copy, c_fopen, c_fclose, c_dup, c_fdopen, c_rename, &
-    &c_unlink, c_chmod, c_getpid, c_geteuid, c_file_info, c_symlink, c_link, c_mkdir, c_rmdir
+    &c_unlink, c_chmod, c_getpid, c_geteuid, c_file_info, c_symlink, c_link, c_mkdir, c_rmdir, c_setenv
 private
 
 ! the file types the lstat helper reports (mlxf_libc_lstat.c); anything else is 0
-integer, parameter :: LSTAT_LINK = 1, LSTAT_REGULAR = 2
+integer, parameter :: LSTAT_LINK = 1, LSTAT_REGULAR = 2, LSTAT_DIRECTORY = 3
 
 interface
     function c_strlen( s ) bind(c, name='strlen') result(n)
@@ -126,6 +126,15 @@ interface
         character(kind=c_char), intent(in) :: path(*)
         integer(c_int) :: ierr
     end function c_rmdir
+
+    ! a variable of the process's environment given a value (overwrite 0: an existing value is kept), for a
+    ! setting MLX reads from its own variable and nowhere else
+    function c_setenv( name, value, overwrite ) bind(c, name='setenv') result(ierr)
+        import :: c_int, c_char
+        character(kind=c_char), intent(in) :: name(*), value(*)
+        integer(c_int),         value      :: overwrite
+        integer(c_int) :: ierr
+    end function c_setenv
 end interface
 
 contains
@@ -157,6 +166,7 @@ contains
         info%exists  = .true.
         info%link    = ftype == LSTAT_LINK
         info%regular = ftype == LSTAT_REGULAR
+        info%directory = ftype == LSTAT_DIRECTORY
         info%mode    = int(perm)
         info%nlink   = int(nlink)
         info%uid     = int(uid)

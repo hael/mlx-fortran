@@ -98,8 +98,9 @@ Skills live in `.claude/skills/` (a symlink to `.github/skills/`, shared with Co
   Release.
 - mlx-c is found under `MLXC_ROOT`, `.deps/install` (`scripts/build_mlx_deps.sh`) or Homebrew
   (`brew install mlx-c`); it must be the shared library.
-- The library reads no environment variable of its own; MLX's (`MLX_ENABLE_TF32`) are MLX's, and CTest sets
-  `MLX_ENABLE_TF32=0`.
+- The library reads no environment variable of its own. MLX's are MLX's: the library reads `MLX_ENABLE_TF32` and
+  `MLX_PTX_CACHE_DIR` to describe the run, and sets the latter when a caller names a kernel cache
+  (`mlx_set_kernel_cache_dir`). CTest sets `MLX_ENABLE_TF32=0` and, off macOS, `MLX_PTX_CACHE_DIR`.
 - A script's settings are its arguments (`key=value`, as `scripts/run_workflow.sh`; CMake's options as
   `-D<option>=<value>` to the compile scripts); no script reads an environment variable of its own, and the
   variables of others a script may read are listed in rule `scriptargs`.

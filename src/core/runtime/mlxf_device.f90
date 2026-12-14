@@ -26,7 +26,7 @@ public :: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_d
 public :: mlx_device_info_size
 public :: mlx_device_info_string, mlxf_enter, mlxf_require_device, mlxf_default_stream, mlxf_synchronize_device
 public :: mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture
-public :: mlxf_mlx_version, mlxf_version_mismatch, mlxf_require_mlx_version
+public :: mlxf_mlx_version, mlxf_version_mismatch, mlxf_require_mlx_version, mlxf_initialised
 private
 
 #include "mlxf_build_info.inc"
@@ -59,6 +59,11 @@ contains
         init_state = METAL_WITHOUT_DEVICE
         if( cuda ) init_state = CUDA_WITHOUT_DEVICE
     end subroutine mlxf_enter
+
+    ! whether the first public entry has been made: what MLX reads once a process is settled before it
+    logical function mlxf_initialised()
+        mlxf_initialised = init_state /= NOT_INITIALISED
+    end function mlxf_initialised
 
     ! the version of the MLX library loaded, as MLX reports it (mlx_version); enters nothing, so that the first
     ! entry can read it

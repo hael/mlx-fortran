@@ -41,11 +41,15 @@ CTest entry has a 600-second timeout.
 
 CTest sets `OMP_NUM_THREADS=1`, `OMP_WAIT_POLICY=PASSIVE`, `OMP_THREAD_LIMIT=4`, and
 `MLX_ENABLE_TF32=0`. On Linux it uses `<checkout>/.deps/tmp` for `TMPDIR`, so MLX can
-load its compiled CPU kernels even when `/tmp` is mounted `noexec`. Each CTest entry
-has its own working directory.
+load its compiled CPU kernels even when `/tmp` is mounted `noexec`. It also names
+`<checkout>/.deps/tmp/kernel_cache` in `MLX_PTX_CACHE_DIR`, so that a CUDA build compiles
+each custom kernel once and not in every test process. Remove that directory to time a
+cold gate. Each CTest entry has its own working directory.
 
-The budget is **15 CTest entries**. There are 11 `unit_<area>` suites, the `kernels`
-area split into three parts, and one `object_contracts` guard group. Add assertions to
+The budget is **16 CTest entries**. There are 11 `unit_<area>` suites, the `kernels`
+area split into three parts, one `object_contracts` guard group, and `kernel_cache`,
+which runs `scripts/check_kernel_cache.py` on the
+[kernel cache](binding_contract_policy.md#the-compiled-kernel-cache-on-cuda). Add assertions to
 an existing area when possible.
 CMake checks the process count against `MLXF_CTEST_BUDGET`. Any increase needs a
 maintainer decision or a plan that names the new entry, recorded in project history.

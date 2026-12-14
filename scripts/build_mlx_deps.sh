@@ -74,6 +74,9 @@
 # holds another pair, another backend or another recipe than the checkout's is built again (cmake/BuildMLX.cmake).
 # So a prefix under <deps> holds the pinned pair and nothing else: what an earlier build left there is removed
 # when the new MLX is ready to be installed, and a build of other tags to keep goes to a prefix= elsewhere.
+# MLX's tree is the tag's with the patches of the tag applied: every scripts/patches/mlx-<tag>-*.patch, in the order
+# of their names, with git apply (no fuzz: a patch that does not apply whole stops the build). The record's line
+# "patches" names each with its SHA-256, or says none (another mlx_ref= has no patch of its name).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh"
@@ -82,8 +85,9 @@ usage() { sed -n '4,6p' "$0" >&2; exit 1; }
 MLX_TAG=v0.32.4
 MLXC_TAG=v0.8.0
 # the recipe: raised by one in the change that makes this script build something else into a prefix (a flag of
-# MLX's or mlx-c's configure, the run path, what is installed), so that every checkout's prefix is built again
-RECIPE=1
+# MLX's or mlx-c's configure, the run path, what is installed, a patch of MLX's source), so that every checkout's
+# prefix is built again
+RECIPE=2
 PINNED_PAIR="$MLX_TAG $MLXC_TAG"
 JOBS=""
 CPU_ONLY=0
@@ -253,6 +257,26 @@ except Exception:
 }
 
 die() { echo "build_mlx_deps.sh: $*" >&2; exit 1; }
+
+# apply_patches NAME REF: the patches of tag REF (scripts/patches/NAME-REF-*.patch) applied to $WORK/NAME in the
+# order of their names; PATCHES is the record's line. git looks for no repository above the tree (its
+# GIT_CEILING_DIRECTORIES), where it would take the paths as the checkout's and skip them without a word; and each
+# patch is then shown to be in the tree, by reversing it as a check
+apply_patches() {
+    local name="$1" ref="$2" patch sum list=""
+    for patch in "$ROOT/scripts/patches/$name-$ref"-*.patch; do
+        [[ -f "$patch" ]] || continue
+        command -v git >/dev/null 2>&1 || die "no git to apply $patch with"
+        GIT_CEILING_DIRECTORIES="$WORK" git -C "$WORK/$name" apply --whitespace=nowarn "$patch" ||
+            die "$patch does not apply to $name $ref: nothing is built"
+        GIT_CEILING_DIRECTORIES="$WORK" git -C "$WORK/$name" apply --check --reverse "$patch" ||
+            die "$patch left $name $ref as it was: nothing is built"
+        sum=$(python3 -I -c 'import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$patch")
+        list="$list${list:+, }$(basename "$patch") $sum"
+    done
+    PATCHES="${list:-none}"
+}
 
 # gcc_major CXX: the major version of a GCC driver (fails for anything else)
 gcc_major() {
@@ -596,6 +620,7 @@ mkdir -p "$WORK" "$PREFIX"
 : > "$WORK/$WORK_MARK"
 tag_source "$MLX_SOURCE" "$MLX_TAG" mlx
 MLX_COMMIT="$COMMIT"
+apply_patches mlx "$MLX_TAG"
 tag_source "$MLXC_SOURCE" "$MLXC_TAG" mlx-c
 MLXC_COMMIT="$COMMIT"
 if [[ $OS == Darwin ]]; then
@@ -651,6 +676,7 @@ cmake --install "$WORK/build-mlx-c"
     echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
     echo "Metal $METAL"
     echo "recipe $RECIPE"
+    echo "patches $PATCHES"
     if [[ $OS == Darwin ]]; then
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) with $(/usr/bin/clang --version | head -n 1)"
     elif [[ $CUDA -eq 1 ]]; then

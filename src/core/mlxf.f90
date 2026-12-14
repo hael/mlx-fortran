@@ -11,6 +11,7 @@ use mlxf_registry,        only: mlx_live_count, mlx_built_since_eval, mlx_set_bu
 use mlxf_device,          only: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_default_device, &
                                 mlx_set_default_device, mlx_device_info_size, mlx_device_info_string, &
                                 mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture
+use mlxf_kernel_cache,    only: mlx_set_kernel_cache_dir, mlx_kernel_cache_dir
 use mlxf_stream,          only: mlx_stream, mlx_new_stream, mlx_default_stream, mlx_set_default_stream, mlx_synchronize
 use mlxf_memory,          only: mlx_active_memory, mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, &
                                 mlx_clear_cache, mlx_set_memory_limit, mlx_set_cache_limit, mlx_memory_limit, &
@@ -76,7 +77,7 @@ public :: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf
 public :: MLXF_HARD_ERROR_STATUS, MLX_DEVICES, MLX_DTYPES, mlx_last_error, mlx_live_count
 public :: MLX_ERROR_CLASSES, mlx_last_error_class, mlx_built_since_eval, mlx_set_build_limit, mlx_print
 public :: mlx_metal_is_available, mlx_device_count, mlx_default_device, mlx_set_default_device, mlx_device_info_size
-public :: mlx_device_info_string, mlx_cuda_is_available
+public :: mlx_device_info_string, mlx_cuda_is_available, mlx_set_kernel_cache_dir, mlx_kernel_cache_dir
 public :: mlx_active_memory, mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache
 public :: mlx_set_memory_limit, mlx_set_cache_limit, mlx_memory_limit, mlx_set_wired_limit, mlx_buffer_size
 public :: mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture

@@ -164,10 +164,14 @@ set(MLXF_TEST_RUNS_DIR "${PROJECT_BINARY_DIR}/test_runs")
 # .deps): MLX keeps the CPU kernels of compiled graphs
 # under TMPDIR and loads them as shared objects, which a /tmp mounted noexec refuses, and there its caches (the CUDA
 # kernels' too) outlive the compile scripts' rm -rf build, so a clean build's gate does not compile them again.
+# The custom kernels' compiled code is cached only in a directory MLX's variable MLX_PTX_CACHE_DIR names (the MLX
+# that scripts/build_mlx_deps.sh builds; mlx_set_kernel_cache_dir is how a program names it): kernel_cache/ there,
+# so that an entry compiles a kernel with NVRTC once a source and not in every process.
 set(MLXF_TEST_ENVIRONMENT "OMP_NUM_THREADS=1;OMP_WAIT_POLICY=PASSIVE;OMP_THREAD_LIMIT=4;GFORTRAN_UNBUFFERED_ALL=y;MLX_ENABLE_TF32=0")
 if(NOT APPLE)
-    file(MAKE_DIRECTORY "${MLXF_DEPS_ROOT}/tmp")
-    list(APPEND MLXF_TEST_ENVIRONMENT "TMPDIR=${MLXF_DEPS_ROOT}/tmp")
+    file(MAKE_DIRECTORY "${MLXF_DEPS_ROOT}/tmp/kernel_cache")
+    list(APPEND MLXF_TEST_ENVIRONMENT "TMPDIR=${MLXF_DEPS_ROOT}/tmp"
+        "MLX_PTX_CACHE_DIR=${MLXF_DEPS_ROOT}/tmp/kernel_cache")
 endif()
 function(mlxf_add_test name label timeout)
     cmake_parse_arguments(ARG "" "" "COMMAND" ${ARGN})
@@ -259,8 +263,24 @@ endforeach()
 #   entry because every member ends its process.
 mlxf_add_test(object_contracts fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> expect_aborts object_contracts)
 
+# ---- the kernel cache: a directory's contents across processes ---------------------------------------
+# kernel_cache: scripts/check_kernel_cache.py runs the members of the registry's rows kernel_cache_* (area core,
+#   by name only), each in a process of its own, with a cache directory named in the member's environment, by the
+#   member's first call, or not at all, and judges what the directory holds afterwards: nothing written when none
+#   is named; one whole entry after a first process and the same entry after a second; an entry that was cut
+#   short, altered or made for another compiler compiled again; one entry from six processes started together;
+#   and the refusals of mlx_set_kernel_cache_dir, which acts only as the first call of the library in a process.
+#   A separate entry because every step is a process and the judge reads directories between them. It takes MLX's
+#   record beside the libraries (mlxf_deps.txt): the steps that need the cache's entries run on a CUDA MLX built
+#   with the cache patch and are reported as skipped elsewhere. About 20 s on a CUDA card (each member opens the
+#   GPU, and half of them compile the kernel); under a second on Metal, where only the call's members run.
+get_filename_component(_mlxf_mlx_libdir "${MLXF_MLXC_LIBRARY}" DIRECTORY)
+get_filename_component(_mlxf_mlx_record "${_mlxf_mlx_libdir}/../mlxf_deps.txt" ABSOLUTE)
+mlxf_add_test(kernel_cache fast 600 COMMAND "${MLXF_PYTHON3}" -I "${PROJECT_SOURCE_DIR}/scripts/check_kernel_cache.py"
+    $<TARGET_FILE:mlxf_test_exec> "${_mlxf_mlx_record}")
+
 # ---- the budget ----------------------------------------------------------------------------------
-set(MLXF_CTEST_BUDGET 15)
+set(MLXF_CTEST_BUDGET 16)
 get_property(_mlxf_tests DIRECTORY PROPERTY TESTS)
 list(LENGTH _mlxf_tests _mlxf_ntests)
 if(NOT _mlxf_ntests EQUAL MLXF_CTEST_BUDGET)

@@ -446,8 +446,10 @@ precision on GPUs with matrix units. The setting concerns matrix products.
 Other primitives have their own intermediate precision, described in section 5.
 
 `mlxf_runtime_description()` reports the MLX version, default device, GPU
-architecture, and environment variable. MLX 0.32.5 adds C++ and Python runtime
-overrides whose effective value is unavailable through mlx-c 0.8.0.
+architecture, and MLX's two environment variables as the process holds them:
+`MLX_ENABLE_TF32` and `MLX_PTX_CACHE_DIR`, the directory of
+[the kernel cache](#the-compiled-kernel-cache-on-cuda). MLX 0.32.5 adds C++ and Python runtime
+overrides of the precision whose effective value is unavailable through mlx-c 0.8.0.
 
 ## 8. Evaluation and memory
 
@@ -1193,6 +1195,42 @@ returns; building a kernel from an invalid spec stops, as an operator does on a 
 builds only from a spec known to be valid. The grid and the output shapes are those of the trace: a
 compiled function that holds a kernel is for the shapes it was traced with; MLX refuses to compile one
 shapeless ("CustomKernel cannot infer output shapes", returned through the status; MLX 0.32.4).
+
+### The compiled-kernel cache on CUDA
+
+On CUDA, MLX compiles a kernel's source with NVRTC at its first evaluation in every process:
+1.2 to 1.8 s a kernel on an RTX PRO 5000 Blackwell. A program that starts many processes
+names a directory in which MLX keeps the compiled kernels, and a later process loads them:
+
+```fortran
+call mlx_set_kernel_cache_dir('/opt/myprogram/mlx_kernels', status=st)
+```
+
+- **Call it first.** MLX reads the directory once, from its variable `MLX_PTX_CACHE_DIR`, and
+  the call sets that variable. After any other call of the library it is refused with a status.
+- **The environment wins.** If `MLX_PTX_CACHE_DIR` is set already, the call keeps it and returns
+  status 0. `mlx_kernel_cache_dir()` returns the directory in effect, or an empty string.
+- **The directory is private.** An entry is code that the GPU runs. The path is absolute, and
+  missing components are made with mode 0700. The call refuses a symbolic link, a directory of
+  another user, and one that its group or others can write. A directory named through the
+  environment is the user's responsibility.
+- **Every machine reaches it.** Name a directory that every machine starting the program mounts,
+  such as one beside the program's installation: a cluster's nodes may not mount a home
+  directory. Machines with different GPUs share a directory safely, because an entry's name
+  holds the architecture.
+- **A cache failure costs a compile.** A missing, truncated or altered entry, an entry written for
+  another MLX version, GPU architecture or NVRTC version, and a directory that cannot be written
+  leave an evaluation's result and status as they are without the cache.
+- **Nothing is evicted.** An entry takes about 0.3 MB a kernel. Removing the directory is safe
+  at any time.
+- **Without a directory, custom kernels are not cached.**
+- **Metal and CPU-only builds.** The call returns status 0 and does nothing. Metal compiles a
+  kernel in milliseconds.
+
+The entries are written by the MLX that `scripts/build_mlx_deps.sh` builds, which applies
+`scripts/patches/mlx-v0.32.4-kernel-cache.patch`. Another CUDA build of MLX reads the directory
+and writes no custom kernel to it. The CTest entry `kernel_cache` runs
+`scripts/check_kernel_cache.py`, which holds these statements across processes.
 
 ### Math mode and validation
 

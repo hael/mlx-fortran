@@ -83,7 +83,9 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
       - `mlxf_device_tester.f90` — tests of mlxf_device: the backend, device counts, the default device, device information
       - `mlxf_error.f90` — errors: the mlx-c error handler, the hard-error stop, checked statuses, the last error and the one-thread guard
       - `mlxf_error_tester.f90` — tests of mlxf_error: recorded messages, checked statuses, recovery after a failed evaluation, checked uploads
-      - `mlxf_libc.f90` — the C library entry points the library calls (strlen, memcpy, posix_memalign, free, fopen, fclose, dup, fdopen, rename, unlink, chmod, lstat through a C helper, getpid, geteuid; symlink, link, mkdir, rmdir for the tests), C-string copies and a file's facts
+      - `mlxf_kernel_cache.f90` — MLX's cache of compiled CUDA kernels on disk: the directory a caller names before the library's first operation, and the one in effect
+      - `mlxf_kernel_cache_tester.f90` — the members of the kernel-cache check: two kernels of one name whose results a driver compares, and the refusals of mlx_set_kernel_cache_dir
+      - `mlxf_libc.f90` — the C library entry points the library calls (strlen, memcpy, posix_memalign, free, fopen, fclose, dup, fdopen, rename, unlink, chmod, mkdir, setenv, lstat through a C helper, getpid, geteuid; symlink, link, rmdir for the tests), C-string copies and a file's facts
       - `mlxf_memory.f90` — MLX's memory controls: active, peak and cache memory, the cache and memory limits
       - `mlxf_memory_tester.f90` — tests of mlxf_memory: active, peak and cache memory follow an array's life; the limits are set and restored
       - `mlxf_registry.f90` — the handle registry: each live MLX object (its ctx address) with a serial and a Fortran-side reference count
@@ -250,8 +252,9 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
   - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program (the polar host route's tables, the neighbourhood tables and the classic strategies' orientations)
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
   - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [part=] [device=] [records=], expect_abort(s), guard=, golden=
-- **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state and release checks
+- **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state, kernel-cache and release checks; patches/ holds the patches of the pinned MLX that the dependency build applies
   - **hybrid_phase0/** — the hybrid batch's Phase 0 measurements as one run per machine, by hand: the compared executables, the baseline, the FFTW planner's flag, base against instrumented, the parts' profile, and the tables to carry back
     - `fftw_plan_bench.f90` — a probe by hand: the padded cube's FFTW transform pair, planned with the estimate or measured, timed against FFTW alone
   - **hybrid_phase3/** — the hybrid batch's Phase 3 measurements as one run per machine, by hand: the base and final executables, the standalone workflows' brackets of executables and of FFTW's planning, the connected chain at two process sizes and two PCG counts, its parts' phase, its parts profile with the two ceilings, and the tables to carry back (macOS and Linux)
+  - **patches/**
   - **probes/** — C programs that probe MLX behaviour and accuracy through mlx-c, run by hand; their findings are recorded where the wrappers depend on them
