@@ -249,6 +249,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
     - `mlxf_example_user_safety.f90` — the safe spellings of today's limits, and what the library now protects: integer statistics, checkpoints, untrusted indices, handle lists, long loops, host tests, wide-range norms, shapes, gradients through merge
   - **golden/** — files this library wrote at each pinned MLX, as hexadecimal text, one directory a version; every build reads them back (unit_io, sub-suites golden and golden_functions)
     - **mlx-0.32.4/** — the golden files this library wrote at MLX 0.32.4, as hexadecimal text: four .npy, a safetensors, a GGUF and three function files
+    - **mlx-0.32.5/** — the golden files this library wrote at MLX 0.32.5, as hexadecimal text: four .npy, a safetensors, a GGUF and three function files
   - **offstate/** — the off-state build of the toys: a project of its own that compiles their host files and glue stubs without USE_MLX and without the library, and its program (the polar host route's tables, the neighbourhood tables and the classic strategies' orientations)
     - `mlxf_offstate_exec.f90` — the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
   - `mlxf_test_exec.f90` — the one test executable: mlxf_test_exec test=<unit_area|list> [suite=] [part=] [device=] [records=], expect_abort(s), guard=, golden=

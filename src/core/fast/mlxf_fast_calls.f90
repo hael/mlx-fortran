@@ -2,6 +2,7 @@
 ! An operand mlx-c may be given as null is an empty handle here (mlxf_optional_handle). The layers act along MLX's
 ! last axes, which are Fortran's first dimensions, so nothing is translated but the options' types.
 submodule(mlxf_fast) mlxf_fast_calls
+#include "mlxf_c_features.inc"
 use, intrinsic :: iso_c_binding, only: c_float_kind => c_float
 use mlxf_c_array, only: mlxc_array_new, mlxc_array_free
 use mlxf_c_types, only: mlxc_array, mlxc_optional_float
@@ -105,7 +106,7 @@ contains
     ! const mlx_array queries, const mlx_array keys, const mlx_array values, float scale, const char* mask_mode,
     ! const mlx_array mask_arr, const mlx_array sinks, bool force_fused, const mlx_stream s). The mask mode is
     ! 'causal' when the option asks for it, 'array' with a mask, and none otherwise; no sinks are passed, and a
-    ! scale that is not set is 1
+    ! scale that is not set is 1. Where the C API takes a window size, -1 keeps attention over the full sequence.
     module subroutine mlxf_attention_op( r, f, a, option, proc )
         type(mlx_array),          intent(inout) :: r
         procedure(mlxc_attention_op)            :: f
@@ -130,7 +131,11 @@ contains
         s = mlxf_default_stream(proc)
         scale = 1._c_float_kind
         if( allocated(option%scale) ) scale = real(option%scale, c_float_kind)
-        ierr = f(res, hq, hk, hv, scale, mode//c_null_char, hm, none, &
+        ierr = f(res, hq, hk, hv, scale, &
+#if MLXF_ATTENTION_HAS_WINDOW_SIZE
+            &-1_c_int, &
+#endif
+            &mode//c_null_char, hm, none, &
             &logical(option%force_fused, c_bool), s)
         call layer_done(r, res, s, ierr, proc)
     end subroutine mlxf_attention_op

@@ -18,6 +18,7 @@ Writes into <output dir>:
                          characteristics of the mlx-c function its line names, read from the headers, so that a
                          header changing a class fails the build where a helper is handed a function of it.
   mlxc_coverage.txt      the generated and the skipped names, sorted.
+  mlxf_c_features.inc    whether the installed attention prototype takes a window size.
 It skips static declarations, preprocessor-excluded blocks (float16 and bfloat16 entry points; MSVC and C++
 branches), variadic functions and the functions taking mlx_io_vtable (a struct of function pointers passed by
 value; IO is out of scope), and prints the skip list. It exits with 2 on a C type the mapping table does not
@@ -626,6 +627,11 @@ def main():
         print('gen_mlxc_bindings: error: %s' % e, file=sys.stderr)
         return 2
     os.makedirs(outdir, exist_ok=True)
+    # The 0.8.0 release and Homebrew's backport report the same version but have different attention ABIs.
+    has_window = any(name == 'mlx_fast_scaled_dot_product_attention' and 'int window_size' in params
+                     for _, name, _, params in model.protos)
+    with open(os.path.join(outdir, 'mlxf_c_features.inc'), 'w') as f:
+        f.write('#define MLXF_ATTENTION_HAS_WINDOW_SIZE %d\n' % has_window)
     for name, text in files.items():
         with open(os.path.join(outdir, name), 'w') as f:
             f.write(text)

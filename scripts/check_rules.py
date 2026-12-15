@@ -117,8 +117,9 @@ Rules:
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
              headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
              system's, each only with its include/mlx/c; or the build's prototype list when no header is
-             found), each with a known class (mlx-c PARITY_MLXC_VERSION is the minimum: headers of an older
-             release fail, a newer release's added or removed names are printed as warnings); a public line's Fortran name is in the public block of mlxf.f90
+             found), with backport lines optional in the headers. Each name has a known class. PARITY_MLXC_VERSION
+             is the minimum: older headers fail, a newer release's added or removed names are printed as warnings.
+             A public line's Fortran name is in the public block of mlxf.f90
              (for T%b, the type T is); a line is public or plumbing exactly when the library (src/core,
              src/defs, testers aside) calls the function; a pending line names a phase of the parity plan
              that its Progress has not closed; and the count of pending lines equals PARITY_PENDING (a ratchet:
@@ -370,7 +371,7 @@ SHELL_DECLARE = re.compile(r'\b(?:for|local|read(?:\s+-\w+)*)\s+((?:[A-Za-z_]\w*
 FIND_PACKAGE = re.compile(r'\bfind_package\s*\(([^)]*)\)', re.I)
 PARITY_LEDGER = 'scripts/mlxc_parity.txt'
 PARITY_PLAN = 'doc/implementation_notes/completed/mlxf_mlxc_parity.md'
-PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending')
+PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending', 'backport')
 PARITY_PHASES = range(1, 9)
 # the mlx-c release the ledger lists: the minimum; a newer one's differences are warnings, an older one fails
 PARITY_MLXC_VERSION = '0.8.0'
@@ -1918,7 +1919,7 @@ def check_parity(root, files, api, out):
             diffs = ['%s: parity: %s (in %s) has no ledger line' % (rel, n, source)
                      for n in sorted(protos - set(entries))]
             diffs += ['%s:%d: parity: %s is not an mlx-c function of %s' % (rel, entries[n][0], n, source)
-                      for n in sorted(set(entries) - protos)]
+                      for n in sorted(set(entries) - protos) if entries[n][1] != 'backport']
             if newer:
                 for d in diffs:
                     print('check_rules: warning (mlx-c %s, newer than the ledger\'s %s): %s'

@@ -53,10 +53,13 @@ contains
         endif
         call test_fixture()
         call test_polar_forms(FORM_BOXES(1))
+        call test_devices(devs)
+        ! The host chain also runs headless. Its peak-memory check needs a working MLX allocator.
+        if( size(devs) > 0 ) call mlx_reset_peak_memory()
         call test_chain(.false.)
+        if( size(devs) > 0 ) call assert_true(mlx_peak_memory() < 1, 'cpu: the CPU route makes no MLX array')
         call test_handoff(.false.)
         ! the GPU's route selects its device: its fused forms are refused on any other, whatever the default was
-        call test_devices(devs)
         if( any(devs == MLX_DEVICES%gpu) )then
             original = mlx_default_device()
             call mlx_set_default_device(MLX_DEVICES%gpu)
@@ -158,7 +161,6 @@ contains
         route = trim(merge('gpu', 'cpu', l_gpu))
         write(*,'(a)') 'test_chain '//route
         call hybrid_fixture_make(HYBRID_TINY, fx)
-        if( .not. l_gpu ) call mlx_reset_peak_memory()
         spec = hybrid_cycle_spec(l_gpu=l_gpu, pcg_iters=HYBRID_PCG_ITERS(1))
         if( l_gpu )then
             if( gather_kernel_builds() )then
@@ -216,7 +218,6 @@ contains
             &'the references are the starting maps'': other maps give other poses')
         call hc%kill()
         call hp%kill()
-        if( .not. l_gpu ) call assert_true(mlx_peak_memory() < 1, 'cpu: the CPU route makes no MLX array')
     end subroutine test_chain
 
     ! what an iteration handed over, edge by edge (the handoff table): maps0 the iteration's starting maps

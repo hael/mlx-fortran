@@ -172,7 +172,9 @@ the style of the others and checked where reading can check them.
   demonstrated need still holds, and for a public library MLX's documented C API is that need: every mlx-c
   function has one line in `scripts/mlxc_parity.txt` (public, plumbing, internal, excluded with its reason,
   or pending in a phase of `mlxf_mlxc_parity.md`). Rule `parity` keeps the ledger equal to the headers and to
-  what the library calls, and its pending count is a ratchet. Outside the ledger, no need, no wrapper.
+  what the library calls, and its pending count is a ratchet. A `backport` line records an additional C
+  query shipped by a distributor under the pinned version number. Only these lines may be absent from the
+  pinned headers. Outside the ledger, no need, no wrapper.
 
 ## 5. Errors
 

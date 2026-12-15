@@ -38,6 +38,7 @@ endif()
 string(REPLACE "\n" ";" MLXF_GENERATED_SOURCES "${_gen_outputs}")
 add_custom_command(
     OUTPUT ${MLXF_GENERATED_SOURCES} "${MLXF_GEN_DIR}/mlxc_coverage.txt" "${MLXF_GEN_DIR}/mlxc_prototypes.txt"
+        "${MLXF_GEN_DIR}/mlxf_c_features.inc"
     COMMAND "${MLXF_PYTHON3}" -I "${_list_script}" "${_mlxc_include}" -o "${MLXF_GEN_DIR}/mlxc_prototypes.txt"
     COMMAND "${MLXF_PYTHON3}" -I "${_gen_script}" "${_mlxc_include}" "${MLXF_GEN_DIR}"
             --expect "${MLXF_GEN_DIR}/mlxc_prototypes.txt"
