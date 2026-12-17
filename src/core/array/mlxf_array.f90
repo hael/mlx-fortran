@@ -6,7 +6,7 @@
 module mlxf_array
 use, intrinsic :: iso_c_binding,   only: c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_c_types, only: mlxc_array, mlxc_vector_array
+use mlxf_c_types,                  only: mlxc_array, mlxc_vector_array
 implicit none
 
 public :: mlx_array, mlx_eval, mlx_async_eval
@@ -142,25 +142,25 @@ end interface exp
 
 interface mlx_eval
     module subroutine eval_one( a, status )
-        type(mlx_array), intent(in)            :: a
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer, optional, intent(out) :: status
     end subroutine eval_one
 
     module subroutine eval_list( arrays, status )
-        type(mlx_array), intent(in)            :: arrays(:)
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: arrays(:)
+        integer, optional, intent(out) :: status
     end subroutine eval_list
 end interface mlx_eval
 
 interface mlx_async_eval
     module subroutine async_eval_one( a, status )
-        type(mlx_array), intent(in)            :: a
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer, optional, intent(out) :: status
     end subroutine async_eval_one
 
     module subroutine async_eval_list( arrays, status )
-        type(mlx_array), intent(in)            :: arrays(:)
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: arrays(:)
+        integer, optional, intent(out) :: status
     end subroutine async_eval_list
 end interface mlx_async_eval
 
@@ -733,9 +733,9 @@ interface
     end function mlxf_vector_of
 
     module subroutine mlxf_vector_import( arrays, v, status )
-        type(mlx_array),         allocatable, intent(out) :: arrays(:)
-        type(mlxc_vector_array), intent(in)               :: v
-        integer,                 intent(out)              :: status
+        type(mlx_array), allocatable, intent(out) :: arrays(:)
+        type(mlxc_vector_array),      intent(in)  :: v
+        integer,                      intent(out) :: status
     end subroutine mlxf_vector_import
 
     module subroutine mlxf_vector_export( v, arrays, status )

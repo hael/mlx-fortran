@@ -5,26 +5,26 @@
 ! (mode=time; mode=part is one process of scripts/run_parts.sh). A key a suite does not read stops the program.
 module mlxf_bench_kernel_forms
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf,                         only: mlx_array, mlx_custom_kernel, mlx_from, mlx_to, mlx_eval, mlx_async_eval, &
-                                        mlx_synchronize, mlx_set_default_device, mlx_last_error, mlx_peak_memory, &
-                                        mlx_reset_peak_memory, mlx_cache_memory, mlx_custom_kernel_spec, reshape, sum, &
-                                        maxloc, merge, mlx_take_along_dim, mlx_put_along_dim, mlx_concatenate, &
-                                        mlx_argpartition, mlx_argsort, mlx_slice, mlx_cumsum, mlx_astype, mlx_full, &
-                                        mlx_take, matmul, MLX_DEVICES, MLX_DTYPES
-use mlxf_test_defs,               only: POLAR_DIST_INVALID, POLAR_DIST_MAX, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
-                                        POLAR_DRAW_FLOOR, POLARFT_TAIL_ROT_BLK, FORMS_REDUCE_TOL, polarft_tile_spec, &
-                                        OSMPL_PAD_FAC, polar_table_entries, probe_case
-use mlxf_toy_polarft_workspace,   only: tail_spec
-use mlxf_toy_projector_workspace, only: gather_spec
-use mlxf_oracle_insert_fixture,   only: seeded_case
-use mlxf_oracle_polar,            only: polar_first_min, polar_draws_off
-use mlxf_bench_kernel_forms_src,  only: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, &
-                                        tail_plain_spec, reduce_spec, sizes_in_input, select_spec, probe_spec, &
-                                        window_coefficients
-use mlxf_test_utils,              only: assert_true, gpu_present, seeded_uniform, bits_equal, digest_bits, &
-                                        wait_for_go_file
-use mlxf_test_random,             only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,             only: nan_maxval
+use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_from, mlx_to, mlx_eval, mlx_async_eval, &
+                                         mlx_synchronize, mlx_set_default_device, mlx_last_error, mlx_peak_memory, &
+                                         mlx_reset_peak_memory, mlx_cache_memory, mlx_custom_kernel_spec, reshape, sum, &
+                                         maxloc, merge, mlx_take_along_dim, mlx_put_along_dim, mlx_concatenate, &
+                                         mlx_argpartition, mlx_argsort, mlx_slice, mlx_cumsum, mlx_astype, mlx_full, &
+                                         mlx_take, matmul, MLX_DEVICES, MLX_DTYPES
+use mlxf_test_defs,                only: POLAR_DIST_INVALID, POLAR_DIST_MAX, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
+                                         POLAR_DRAW_FLOOR, POLARFT_TAIL_ROT_BLK, FORMS_REDUCE_TOL, polarft_tile_spec, &
+                                         OSMPL_PAD_FAC, polar_table_entries, probe_case
+use mlxf_toy_polarft_workspace,    only: tail_spec
+use mlxf_toy_projector_workspace,  only: gather_spec
+use mlxf_oracle_insert_fixture,    only: seeded_case
+use mlxf_oracle_polar,             only: polar_first_min, polar_draws_off
+use mlxf_bench_kernel_forms_src,   only: group_sum_spec, simd_probe_spec, tgmem_probe_spec, tail_simd_spec, &
+                                         tail_plain_spec, reduce_spec, sizes_in_input, select_spec, probe_spec, &
+                                         window_coefficients
+use mlxf_test_utils,               only: assert_true, gpu_present, seeded_uniform, bits_equal, digest_bits, &
+                                         wait_for_go_file
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 
@@ -226,8 +226,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -239,7 +239,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: v
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         v       = arg_str(key, '?')
         read(v, *, iostat=ios) arg_int
@@ -349,7 +349,7 @@ contains
     function verdict( ratios, floor ) result(v)
         real(real64), intent(in) :: ratios(:), floor
         character(len=:), allocatable :: v
-        real(real64)                  :: m, margin
+        real(real64) :: m, margin
         m = median(ratios)
         if( m >= 1.30_real64 .and. count(ratios >= 1.30_real64) >= 4 )then
             v = 'preferred'
@@ -431,7 +431,7 @@ contains
         real(real32),            intent(out) :: sums(:)
         integer,                 intent(out) :: status
         type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: xd
+        type(mlx_array) :: xd
         xd = mlx_from(x)
         call kern%apply([xd], outs, status)
         if( status == 0 ) call mlx_eval(outs(1), status=status)
@@ -440,10 +440,10 @@ contains
 
     ! (a) small integers sum exactly in any order: each group's sum is compared with the host's, bit for bit
     subroutine probe_group_sums
-        type(mlx_custom_kernel)   :: kern
+        type(mlx_custom_kernel) :: kern
         real(real32), allocatable :: x(:), sums(:)
         real(real64), allocatable :: ref(:)
-        integer                   :: k, tg, st, nbad, g
+        integer :: k, tg, st, nbad, g
         do k = 1, size(GROUP_TGS)
             tg   = GROUP_TGS(k)
             x    = small_integers(GROUP_NG * tg, PROBE_SEED + k)
@@ -468,13 +468,13 @@ contains
     ! (b) the SIMD-group functions on integers: lane and SIMD-group indices, the width, sum, minimum, inclusive
     ! prefix sum and a shuffle, each compared with the host's for every thread
     subroutine probe_simd
-        type(mlx_custom_kernel)       :: kern
-        type(mlx_array),  allocatable :: outs(:)
-        type(mlx_array)               :: xd
+        type(mlx_custom_kernel) :: kern
+        type(mlx_array), allocatable :: outs(:)
+        type(mlx_array) :: xd
         real(real32),     allocatable :: x(:), res(:,:), ref(:,:)
         character(len=*), parameter   :: WHAT(SIMD_NOUT) = [character(len=25) :: 'lane index', 'SIMD-group index', &
             &'width', 'simd_sum', 'simd_min', 'simd_prefix_inclusive_sum', 'simd_shuffle']
-        integer                       :: st, k
+        integer :: st, k
         x    = small_integers(SIMD_N, PROBE_SEED)
         kern = mlx_custom_kernel(simd_probe_spec(SIMD_N, SIMD_TG, SIMD_NOUT))
         xd   = mlx_from(x)
@@ -501,7 +501,7 @@ contains
     function simd_reference( x ) result(ref)
         real(real32), intent(in) :: x(:)
         real(real32), allocatable :: ref(:,:)
-        integer                   :: i, loc, lane, b0
+        integer :: i, loc, lane, b0
         allocate(ref(SIMD_NOUT, size(x)))
         do i = 1, size(x)
             loc       = mod(i - 1, SIMD_TG)
@@ -520,10 +520,10 @@ contains
     ! (c) a fixed tree on values that are not integers: three runs in this process are equal bit for bit; the
     ! digest is for the comparison of invocations; the host's float32 tree in the same order is reported
     subroutine probe_tree
-        type(mlx_custom_kernel)   :: kern
+        type(mlx_custom_kernel) :: kern
         real(real32), allocatable :: x(:), sums(:,:), host(:)
-        integer(int64)            :: h
-        integer                   :: r, st, nst, g
+        integer(int64) :: h
+        integer        :: r, st, nst, g
         x = real(seeded_uniform(GROUP_NG * TREE_TG, PROBE_SEED), real32)
         allocate(sums(GROUP_NG, NREPEAT))
         kern = mlx_custom_kernel(group_sum_spec(GROUP_NG, TREE_TG))
@@ -555,9 +555,9 @@ contains
     ! the device's tree on the host in float32: level by level, the lower half adds the upper half
     pure function host_tree( v ) result(s)
         real(real32), intent(in) :: v(:)
-        real(real32)              :: s
+        real(real32) :: s
         real(real32), allocatable :: w(:)
-        integer                   :: m
+        integer :: m
         w = v
         m = size(w) / 2
         do while( m > 0 )
@@ -570,11 +570,11 @@ contains
     ! (d) the largest threadgroup array that builds: doubling its size until the first refusal, which is
     ! recorded with its status and message; every size that builds must read back its indices
     subroutine probe_tgmem
-        type(mlx_custom_kernel)      :: kern
+        type(mlx_custom_kernel) :: kern
         type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: xd
-        real(real32)                 :: x(TGMEM_THREADS), out(TGMEM_THREADS), ref(TGMEM_THREADS)
-        integer                      :: nbytes, st, largest, t
+        type(mlx_array) :: xd
+        real(real32)    :: x(TGMEM_THREADS), out(TGMEM_THREADS), ref(TGMEM_THREADS)
+        integer         :: nbytes, st, largest, t
         x       = 0._real32
         xd      = mlx_from(x)
         largest = 0
@@ -632,11 +632,11 @@ contains
     subroutine tail_prepare( b, seed, ntiles )
         type(tail_bench), intent(inout) :: b
         integer,          intent(in)    :: seed, ntiles
-        type(polarft_tile_spec)   :: spec_t
+        type(polarft_tile_spec) :: spec_t
         real(real32), allocatable :: raw(:,:,:), iw(:)
-        real(real32)              :: par(8)
-        integer                   :: t, st
-        logical                   :: ok
+        real(real32) :: par(8)
+        integer      :: t, st
+        logical      :: ok
         spec_t = polarft_tile_spec(pftsz=TAIL_PFTSZ, nk=TAIL_NK, rt=TAIL_RT, bt=TAIL_BT)
         b%kern(1) = mlx_custom_kernel(tail_spec(spec_t, .false.))
         b%kern(2) = mlx_custom_kernel(tail_simd_spec(spec_t))
@@ -716,7 +716,7 @@ contains
         type(mlx_array), allocatable, intent(out)   :: res(:)
         integer,                      intent(out)   :: status
         type(mlx_array), allocatable :: outs(:)
-        integer                      :: t
+        integer :: t
         allocate(res(2 * b%ntiles))
         do t = 1, b%ntiles
             if( vset == 1 )then
@@ -738,9 +738,9 @@ contains
     function tail_seconds( self, f ) result(sec)
         class(tail_bench), intent(inout) :: self
         integer,           intent(in)    :: f
-        real(real64)                 :: sec, t0
+        real(real64) :: sec, t0
         type(mlx_array), allocatable :: res(:)
-        integer                      :: st
+        integer :: st
         call mlx_synchronize()
         t0 = clock_s()
         call tail_queue(self, f, 0, res, st)
@@ -756,7 +756,7 @@ contains
         real(real32), allocatable, intent(out)   :: dists(:,:,:)
         integer,      allocatable, intent(out)   :: irots(:,:,:)
         type(mlx_array), allocatable :: res(:)
-        integer                      :: t, st
+        integer :: t, st
         allocate(dists(TAIL_RT, TAIL_BT, b%ntiles), irots(TAIL_RT, TAIL_BT, b%ntiles))
         call tail_queue(b, f, vset, res, st)
         call assert_true(st == 0, trim(TAIL_FORMS(f))//': every tile is evaluated')
@@ -775,14 +775,14 @@ contains
     subroutine tail_agree( b, seed )
         type(tail_bench), intent(inout) :: b
         integer,          intent(in)    :: seed
-        type(polar_table_entries)    :: ent
-        real(real32),    allocatable :: d(:,:,:,:), dm(:,:,:,:,:), d2(:,:,:), dr(:,:,:), rows(:,:)
-        integer,         allocatable :: ir(:,:,:,:), irm(:,:,:,:,:), ir2(:,:,:), irr(:,:,:), nblk(:)
-        integer(int64)               :: h
+        type(polar_table_entries) :: ent
+        real(real32), allocatable :: d(:,:,:,:), dm(:,:,:,:,:), d2(:,:,:), dr(:,:,:), rows(:,:)
+        integer,      allocatable :: ir(:,:,:,:), irm(:,:,:,:,:), ir2(:,:,:), irr(:,:,:), nblk(:)
+        integer(int64) :: h
         type(mlx_array), allocatable :: outs(:)
-        integer                      :: f, r, t, ib, jr, jb, st, imin, nmin(3), ndraw(3), nrep(3), ndist(3), nrowv, m
-        real(real64)                 :: row(2 * TAIL_PFTSZ)
-        integer                      :: shp(3)
+        integer      :: f, r, t, ib, jr, jb, st, imin, nmin(3), ndraw(3), nrep(3), ndist(3), nrowv, m
+        real(real64) :: row(2 * TAIL_PFTSZ)
+        integer      :: shp(3)
         ! a shape known only at run time keeps reshape's temporary off the stack
         shp = [2 * TAIL_PFTSZ, TAIL_RT, TAIL_BT]
         allocate(d(TAIL_RT, TAIL_BT, b%ntiles, 3), ir(TAIL_RT, TAIL_BT, b%ntiles, 3), dm(TAIL_RT, TAIL_BT, b%ntiles, 3, 2), &
@@ -869,10 +869,10 @@ contains
         integer,          intent(in)    :: seed
         character(len=:), allocatable :: form
         real(real64),     allocatable :: t(:)
-        character(len=24)             :: cols(30)
-        real(real64)                  :: w, pairs, peak, cache
-        integer                       :: f, p, npass, u
-        logical                       :: l_old
+        character(len=24) :: cols(30)
+        real(real64)      :: w, pairs, peak, cache
+        integer           :: f, p, npass, u
+        logical           :: l_old
         form  = arg_choice('form', TAIL_FORMS)
         f     = findloc(TAIL_FORMS, form, dim=1)
         npass = arg_int('passes', TAIL_PASSES)
@@ -918,7 +918,7 @@ contains
     function int_str( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: buf
+        character(len=16) :: buf
         write(buf, '(i0)') i
         s = trim(buf)
     end function int_str
@@ -926,7 +926,7 @@ contains
     function es_str( x ) result(s)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: s
-        character(len=24)             :: buf
+        character(len=24) :: buf
         write(buf, '(es13.6)') x
         s = trim(adjustl(buf))
     end function es_str
@@ -935,9 +935,9 @@ contains
 
     subroutine bench_reduce( mode )
         character(len=*), intent(in) :: mode
-        type(reduce_bench)        :: b
+        type(reduce_bench) :: b
         real(real32), allocatable :: x(:,:), y(:,:)
-        integer                   :: seed, f, nt, ne, ns
+        integer :: seed, f, nt, ne, ns
         seed = arg_int('seed', 1)
         write(*,'(a,i0)') '**** bench_kernel_forms suite=reduce mode='//mode//' seed=', seed
         ! sizes held in variables keep the operands' temporaries off the stack
@@ -970,7 +970,7 @@ contains
         type(mlx_array),    intent(out)   :: s
         integer,            intent(out)   :: status
         type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: x3, y3
+        type(mlx_array) :: x3, y3
         if( f <= 3 )then
             call b%kern(f)%apply([b%x, b%y], outs, status)
             if( status /= 0 ) return
@@ -1004,10 +1004,10 @@ contains
         integer,            intent(in)    :: seed
         real(real64), allocatable :: sd(:,:), sa(:,:)
         real(real32), allocatable :: s1(:,:), s2(:,:)
-        real(real64)              :: err(4)
-        type(mlx_array)           :: s
-        integer(int64)            :: h
-        integer                   :: f, r, e, k, st, nrep
+        real(real64)    :: err(4)
+        type(mlx_array) :: s
+        integer(int64)  :: h
+        integer         :: f, r, e, k, st, nrep
         allocate(sd(RED_NS, RED_NE), sa(RED_NS, RED_NE), s1(RED_NS, RED_NE), s2(RED_NS, RED_NE))
         err = 0._real64
         do e = 1, RED_NE
@@ -1095,10 +1095,10 @@ contains
     ! a seeded cube of (m + 5)**3 complex values in -1 .. 1, one parity
     function gather_cube( m ) result(a)
         integer, intent(in) :: m
-        type(mlx_array)              :: a
+        type(mlx_array) :: a
         complex(real32), allocatable :: c(:,:,:)
         real(real64),    allocatable :: re(:,:,:), im(:,:,:)
-        integer                      :: e
+        integer :: e
         e = m + 5
         allocate(re(e, e, e), im(e, e, e))
         call seeded_random(re)
@@ -1113,8 +1113,8 @@ contains
         integer,           intent(in)    :: seed
         type(mlx_custom_kernel_spec) :: g0, i0
         type(probe_case)             :: cs
-        real(real32), allocatable    :: hk(:,:), rot(:,:,:)
-        integer                      :: p, st
+        real(real32), allocatable :: hk(:,:), rot(:,:,:)
+        integer :: p, st
         call set_fixed_seed(seed)
         call gather_points(hk, rot, SZ_TN)
         b%hk   = mlx_from(hk)
@@ -1148,7 +1148,7 @@ contains
         type(mlx_array), allocatable, intent(out)   :: res(:)
         integer,                      intent(out)   :: status
         type(mlx_array), allocatable :: outs(:)
-        integer                      :: p
+        integer :: p
         allocate(res(2))
         status = 0
         select case( f )
@@ -1178,9 +1178,9 @@ contains
     function sizes_seconds( self, f ) result(sec)
         class(sizes_bench), intent(inout) :: self
         integer,            intent(in)    :: f
-        real(real64)                 :: sec, t0
+        real(real64) :: sec, t0
         type(mlx_array), allocatable :: res(:)
-        integer                      :: st
+        integer :: st
         call mlx_synchronize()
         t0 = clock_s()
         call sizes_run(self, f, res, st)
@@ -1196,7 +1196,7 @@ contains
         real(real32),    allocatable, intent(out)   :: x(:,:)
         type(mlx_array), allocatable :: res(:)
         integer,         allocatable :: shp(:)
-        integer                      :: st, p
+        integer :: st, p
         call sizes_run(b, f, res, st)
         call assert_true(st == 0, trim(SIZE_FORMS(f))//': the outputs are evaluated')
         if( st /= 0 ) return
@@ -1223,8 +1223,8 @@ contains
         complex(real32), allocatable :: g0(:,:,:), g1(:,:,:), gr(:,:,:)
         real(real32),    allocatable :: x0(:,:), x1(:,:), xr(:,:), dummy(:,:)
         complex(real32), allocatable :: cdummy(:,:,:)
-        integer(int64)               :: h
-        integer                      :: r, nrep
+        integer(int64) :: h
+        integer        :: r, nrep
         call sizes_fetch(b, 1, g0, dummy)
         call sizes_fetch(b, 2, g1, dummy)
         nrep = 0
@@ -1260,9 +1260,9 @@ contains
         type(mlx_custom_kernel_spec) :: i0
         type(mlx_custom_kernel)      :: k0, k1
         type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: hk, rot, om, c, q, sz
-        real(real32),    allocatable :: x(:,:,:)
-        integer                      :: i, r, st, nvox, ndep
+        type(mlx_array) :: hk, rot, om, c, q, sz
+        real(real32), allocatable :: x(:,:,:)
+        integer :: i, r, st, nvox, ndep
         cs = seeded_case('sizes sparse n=64', SZ_N, 1, .false.)
         do i = 1, cs%npix
             if( mod(nint(cs%hk(1, i)), SZ_SPARSE) /= 0 .or. mod(nint(cs%hk(2, i)), SZ_SPARSE) /= 0 )then
@@ -1310,10 +1310,10 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_custom_kernel)      :: kern
         type(mlx_array), allocatable :: outs(:)
-        type(mlx_array)              :: cube, hkd, rotd, coef, sz
-        real(real32),    allocatable :: hk(:,:), rot(:,:,:)
-        real(real64)                 :: t0, first(SZ_NCOMP), warm(SZ_NCOMP)
-        integer                      :: j, npts, st
+        type(mlx_array) :: cube, hkd, rotd, coef, sz
+        real(real32), allocatable :: hk(:,:), rot(:,:,:)
+        real(real64) :: t0, first(SZ_NCOMP), warm(SZ_NCOMP)
+        integer      :: j, npts, st
         call set_fixed_seed(seed)
         call gather_points(hk, rot, SZ_TN)
         cube = gather_cube(SZ_M)
@@ -1348,11 +1348,11 @@ contains
 
     ! the gather of one launch: the template form takes the first four inputs, the input form all five
     subroutine compile_apply( kern, form, inputs, outs, status )
-        type(mlx_custom_kernel), intent(in)               :: kern
-        character(len=*),        intent(in)               :: form
-        type(mlx_array),         intent(in)               :: inputs(:)
-        type(mlx_array),         allocatable, intent(out) :: outs(:)
-        integer,                 intent(out)              :: status
+        type(mlx_custom_kernel),      intent(in)  :: kern
+        character(len=*),             intent(in)  :: form
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outs(:)
+        integer,                      intent(out) :: status
         if( form == 'g1' )then
             call kern%apply(inputs, outs, status)
         else
@@ -1365,9 +1365,9 @@ contains
 
     subroutine bench_select( mode )
         character(len=*), intent(in) :: mode
-        type(select_bench)        :: b
+        type(select_bench) :: b
         real(real32), allocatable :: base(:,:), tab(:,:)
-        integer                   :: seed, ik
+        integer :: seed, ik
         seed = arg_int('seed', 1)
         write(*,'(a,i0)') '**** bench_kernel_forms suite=select mode='//mode//' seed=', seed
         base   = select_table(seed)
@@ -1451,8 +1451,8 @@ contains
         type(mlx_array),    intent(out)   :: idx, val
         integer,            intent(out)   :: status
         type(mlx_array), allocatable :: outs(:), ids(:), vls(:)
-        type(mlx_array)              :: work, res(2)
-        integer                      :: j
+        type(mlx_array) :: work, res(2)
+        integer         :: j
         status = 0
         select case( f )
             case( 1 )
@@ -1533,9 +1533,9 @@ contains
         integer,            intent(in)    :: seed
         integer,      allocatable :: hidx(:,:), di(:,:), di2(:,:)
         real(real32), allocatable :: hval(:,:), dv(:,:), dv2(:,:)
-        type(mlx_array)           :: idx, val
-        integer(int64)            :: h
-        integer                   :: f, p, st, nbad, nrep
+        type(mlx_array) :: idx, val
+        integer(int64)  :: h
+        integer         :: f, p, st, nbad, nrep
         allocate(hidx(b%k, SEL_NPART), hval(b%k, SEL_NPART), di(b%k, SEL_NPART), dv(b%k, SEL_NPART), &
             &di2(b%k, SEL_NPART), dv2(b%k, SEL_NPART))
         do p = 1, SEL_NPART
@@ -1599,7 +1599,7 @@ contains
         type(waits_bench), intent(inout) :: b
         integer,           intent(in)    :: seed
         real(real64), allocatable :: a(:,:,:), v(:,:)
-        integer                   :: t, cmax, np, i
+        integer :: t, cmax, np, i
         np = WAIT_BT * WAIT_RT
         call set_fixed_seed(1)
         allocate(v(WAIT_BT, WAIT_RT))
@@ -1668,8 +1668,8 @@ contains
         integer,                      intent(out)   :: counts(:)
         logical,                      intent(out)   :: ok
         type(mlx_array), allocatable :: cnt(:)
-        type(mlx_array)              :: rows, mask, pos, s
-        integer                      :: t, st
+        type(mlx_array) :: rows, mask, pos, s
+        integer         :: t, st
         allocate(res(WAIT_TILES), cnt(WAIT_TILES))
         ok = .true.
         do t = 1, WAIT_TILES
@@ -1699,10 +1699,10 @@ contains
     function waits_seconds( self, f ) result(sec)
         class(waits_bench), intent(inout) :: self
         integer,            intent(in)    :: f
-        real(real64)                 :: sec, t0
+        real(real64) :: sec, t0
         type(mlx_array), allocatable :: res(:)
-        integer                      :: counts(WAIT_TILES)
-        logical                      :: ok
+        integer :: counts(WAIT_TILES)
+        logical :: ok
         call mlx_synchronize()
         t0 = clock_s()
         call waits_pass(self, f, res, counts, ok)
@@ -1728,9 +1728,9 @@ contains
         integer,           intent(in)    :: seed
         type(mlx_array), allocatable :: r0(:), r1(:)
         real(real32),    allocatable :: s0(:), s1(:)
-        integer                      :: c0(WAIT_TILES), c1(WAIT_TILES), t, nbad, ntail, st, nrep, f
-        integer(int64)               :: h
-        logical                      :: ok
+        integer        :: c0(WAIT_TILES), c1(WAIT_TILES), t, nbad, ntail, st, nrep, f
+        integer(int64) :: h
+        logical        :: ok
         call waits_pass(b, 1, r0, c0, ok)
         call waits_pass(b, 2, r1, c1, ok)
         if( .not. ok )then

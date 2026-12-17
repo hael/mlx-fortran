@@ -6,11 +6,11 @@
 ! one process does all of it with all the threads. For the agreement of the modes each route keeps its shipped maps.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_pcg
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs,            only: PCG_LAMBDA, RECON_PCG_PLANES_PER_N, RECON_PCG_TOLERANCES, WORKFLOW_PCG_SEED, &
-                                     WORKFLOW_PCG_MSKRAD_FRAC
-use mlxf_toy_pcg_solver,       only: pcg_solver_outcome
-use mlxf_oracle_recon_fixture, only: oracle_recon_fixture_accum
-use mlxf_test_utils,           only: seeded_uniform, bits_equal
+use mlxf_test_defs,                only: PCG_LAMBDA, RECON_PCG_PLANES_PER_N, RECON_PCG_TOLERANCES, WORKFLOW_PCG_SEED, &
+                                         WORKFLOW_PCG_MSKRAD_FRAC
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
+use mlxf_oracle_recon_fixture,     only: oracle_recon_fixture_accum
+use mlxf_test_utils,               only: seeded_uniform, bits_equal
 implicit none
 
 ! the stages of one half map, and the iterations of its two solves (production's)
@@ -25,8 +25,8 @@ contains
         character(len=:), allocatable, intent(out)   :: msg
         complex(real64), allocatable :: b64(:,:,:)
         real(real64),    allocatable :: d64(:,:,:), u(:)
-        integer(int64)               :: c0, c1, rate
-        integer                      :: n, h
+        integer(int64) :: c0, c1, rate
+        integer        :: n, h
         msg        = ''
         n          = cfg%ws%box
         self%nwork = cfg%hi - cfg%lo + 1
@@ -69,9 +69,9 @@ contains
         class(wf_pcg),      intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
         integer,            intent(in)    :: k
-        type(pcg_solver_outcome)  :: oc
+        type(pcg_solver_outcome) :: oc
         real(real32), allocatable :: x(:,:,:)
-        integer                   :: h, s, n, j
+        integer :: h, s, n, j
         if( len(self%msg) > 0 ) return
         n = cfg%ws%box
         h = modulo((k - 1) / size(STAGES), 2) + 1
@@ -235,8 +235,8 @@ contains
         type(bench_record), intent(inout) :: rec
         character(len=:), allocatable :: names(:)
         real(real64),     allocatable :: s(:), tot(:)
-        character(len=24)             :: b
-        integer                       :: h, j
+        character(len=24) :: b
+        integer           :: h, j
         do h = 1, size(self%recs)
             call self%recs(h)%profile_seconds(names, s)
             if( .not. allocated(tot) ) allocate(tot(size(s)), source=0._real64)
@@ -256,7 +256,7 @@ contains
     pure function itoa_g( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_g

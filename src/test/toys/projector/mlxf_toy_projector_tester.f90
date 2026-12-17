@@ -9,27 +9,28 @@
 ! has FFTW, as one more form of the fixtures.
 module mlxf_toy_projector_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use omp_lib,                      only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                         only: mlx_array, mlx_to, mlx_set_default_device, mlx_default_device, mlx_live_count, &
-                                        mlx_active_memory, mlx_synchronize, MLX_DEVICES
-use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TIE_MARGIN, PROJ_FIXTURE_ERR, POLAR_ROW_FACTOR, &
-                                        PROJ_TG_DEFAULT, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, POLARFT_REF_ROUTES, &
-                                        PROJ_CHAIN_ERR_HOST, PROJ_CHAIN_ERR_DEVICE, POLAR_DIST_MAX, POLAR_DIST_INVALID, &
-                                        parameters, polar_table_entries, polar_row_check, fproject_spec
-use mlxf_toy_polarft_calc,        only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,           only: projector
-use mlxf_toy_projector_workspace, only: projector_workspace, gather_kernel_builds
-use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt, fproject_polar_batch_resident
-use mlxf_toy_device_work,         only: device_work
-use mlxf_test_fftw,               only: fftw_available
-use mlxf_oracle_projection,       only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_route, &
-                                        oracle_proj_stencil, oracle_proj_polar_coords, oracle_proj_padded_field, &
-                                        oracle_proj_pack, oracle_proj_edge_gather, oracle_proj_edge_index, &
-                                        oracle_proj_matrix, oracle_proj_gather
-use mlxf_oracle_polar,            only: polar_full_ring, polar_compare_rows
-use mlxf_test_utils,              only: assert_true, assert_int, device_name, bits_equal, test_devices
-use mlxf_test_random,             only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,             only: nan_maxval
+use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_array, mlx_to, mlx_set_default_device, mlx_default_device, mlx_live_count, &
+                                         mlx_active_memory, mlx_synchronize, MLX_DEVICES
+use mlxf_test_defs,                only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TIE_MARGIN, PROJ_FIXTURE_ERR, &
+                                         POLAR_ROW_FACTOR, PROJ_TG_DEFAULT, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, &
+                                         POLARFT_REF_ROUTES, PROJ_CHAIN_ERR_HOST, PROJ_CHAIN_ERR_DEVICE, &
+                                         POLAR_DIST_MAX, POLAR_DIST_INVALID, parameters, polar_table_entries, &
+                                         polar_row_check, fproject_spec
+use mlxf_toy_polarft_calc,         only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_projector_workspace,  only: projector_workspace, gather_kernel_builds
+use mlxf_toy_projector_pft_batch,  only: fproject_polar_batch_opt, fproject_polar_batch_resident
+use mlxf_toy_device_work,          only: device_work
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_oracle_projection,        only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_route, &
+                                         oracle_proj_stencil, oracle_proj_polar_coords, oracle_proj_padded_field, &
+                                         oracle_proj_pack, oracle_proj_edge_gather, oracle_proj_edge_index, &
+                                         oracle_proj_matrix, oracle_proj_gather
+use mlxf_oracle_polar,             only: polar_full_ring, polar_compare_rows
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 public :: run_all_projector_tests, run_all_projector_chain_tests
@@ -47,30 +48,30 @@ real(real64), parameter :: BOUNDARY_QUERIES(3, 4) = reshape([0.5_real64, -0.5_re
     &2.5_real64, -2.5_real64, 5.5_real64, -5.5_real64, 6._real64, -5.5_real64, 0._real64, -6._real64], [3, 4])
 
 ! the plane wave of the index control: its frequency on the 12-grid
-integer,      parameter :: WAVE(3)       = [2, -3, 1]
+integer, parameter :: WAVE(3)       = [2, -3, 1]
 ! the lifecycle's cycles
-integer,      parameter :: NCYCLES       = 100
+integer, parameter :: NCYCLES       = 100
 ! the chain: two seeded 16-cubes (the even and the odd volume), pftsz 16, shells 2 to 7, six directions, four
 ! particles per parity; the calculator's tile plan (references and particles per tile, partial tiles both ways)
-integer,      parameter :: CH_N          = 16
-integer,      parameter :: CH_PFTSZ      = 16
-integer,      parameter :: CH_NROTS      = 2 * CH_PFTSZ
-integer,      parameter :: CH_KFROM      = 2
-integer,      parameter :: CH_KTO        = 7
-integer,      parameter :: CH_NK         = CH_KTO - CH_KFROM + 1
-integer,      parameter :: CH_NSPACE     = 6
-integer,      parameter :: CH_NPTCLS     = 8
-integer,      parameter :: CH_RT         = 4
-integer,      parameter :: CH_BT         = 3
-integer,      parameter :: CH_SEED       = 301
+integer, parameter :: CH_N          = 16
+integer, parameter :: CH_PFTSZ      = 16
+integer, parameter :: CH_NROTS      = 2 * CH_PFTSZ
+integer, parameter :: CH_KFROM      = 2
+integer, parameter :: CH_KTO        = 7
+integer, parameter :: CH_NK         = CH_KTO - CH_KFROM + 1
+integer, parameter :: CH_NSPACE     = 6
+integer, parameter :: CH_NPTCLS     = 8
+integer, parameter :: CH_RT         = 4
+integer, parameter :: CH_BT         = 3
+integer, parameter :: CH_SEED       = 301
 ! the host backend among the fixtures' forms (no form of PROJ_FORMS), and the teams its results must not depend on
-integer,      parameter :: FORM_HOST     = 0
-integer,      parameter :: HOST_TEAMS(3) = [1, 2, 4]
+integer, parameter :: FORM_HOST     = 0
+integer, parameter :: HOST_TEAMS(3) = [1, 2, 4]
 
 ! a fixture: the volume (n, n, n) and its padded box m, the polar set (pftsz, shells kfromto), the directions'
 ! matrices (3, 3, ndir) in single precision; the gather's form, directions per tile and threads per group
 type :: proj_fixture
-    character(len=32)         :: name = ''
+    character(len=32)         :: name       = ''
     integer                   :: n          = 0
     integer                   :: m          = 0
     integer                   :: pftsz      = 0
@@ -118,7 +119,7 @@ contains
 
     subroutine run_all_projector_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all projector tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -203,9 +204,9 @@ contains
     function seeded_rotations( n, pftsz, kfromto ) result(rots)
         integer, intent(in) :: n, pftsz, kfromto(2)
         real(real32), allocatable :: rots(:,:,:)
-        real(real32)              :: hk(2, pftsz, kfromto(2) - kfromto(1) + 1)
-        real(real64)              :: u(3), e(3)
-        integer                   :: i
+        real(real32) :: hk(2, pftsz, kfromto(2) - kfromto(1) + 1)
+        real(real64) :: u(3), e(3)
+        integer      :: i
         allocate(rots(3, 3, n))
         hk = polar_table(pftsz, kfromto)
         do i = 1, n
@@ -264,7 +265,7 @@ contains
     function sample_coords( hk, rots ) result(t)
         real(real32), intent(in) :: hk(:,:,:), rots(:,:,:)
         real(real64), allocatable :: t(:,:)
-        integer                   :: i, k, p, s, a
+        integer :: i, k, p, s, a
         allocate(t(3, size(hk, 2) * size(hk, 3) * size(rots, 3)))
         s = 0
         do i = 1, size(rots, 3)
@@ -284,7 +285,7 @@ contains
     integer function count_ties( rots, hk ) result(n)
         real(real32), intent(in) :: rots(:,:,:), hk(:,:,:)
         real(real64), allocatable :: t(:,:)
-        integer                   :: s
+        integer :: s
         t = sample_coords(hk, rots)
         n = 0
         do s = 1, size(t, 2)
@@ -297,7 +298,7 @@ contains
     ! the bank (pftsz, nk, ndir) of fx under its gather's form, tile and threads per group; msg the refusal, if any
     subroutine toy_project( fx, refs, msg )
         type(proj_fixture),            intent(in)  :: fx
-        complex(real32), allocatable,  intent(out) :: refs(:,:,:)
+        complex(real32),  allocatable, intent(out) :: refs(:,:,:)
         character(len=:), allocatable, intent(out) :: msg
         type(polarft_calc) :: pftc
         type(projector)    :: vol, vol_pad
@@ -337,8 +338,8 @@ contains
         complex(real64), allocatable, intent(out) :: y(:)
         real(real64),    allocatable, intent(out) :: scale(:)
         complex(real64), allocatable :: f(:,:,:), p(:,:,:)
-        real(real64)                 :: w(3, 3), fac
-        integer                      :: h(3, 3), s, i, j, l, c, m
+        real(real64) :: w(3, 3), fac
+        integer      :: h(3, 3), s, i, j, l, c, m
         fac = real(OSMPL_PAD_FAC**3, real64)
         m   = OSMPL_PAD_FAC * fx%n
         allocate(f(m, m, m), p(m / 2 + 1, m, m))
@@ -384,7 +385,7 @@ contains
         complex(real64), intent(in) :: y(:)
         real(real64),    intent(in) :: scale(:)
         logical,         intent(in) :: mask(:)
-        real(real64)                 :: err
+        real(real64) :: err
         complex(real32), allocatable :: flat(:)
         real(real64),    allocatable :: e(:)
         flat = reshape(refs, [size(refs)])
@@ -416,7 +417,7 @@ contains
         type(proj_fixture), intent(in) :: fx
         logical,            intent(in) :: edge
         logical, optional,  intent(in) :: mask_in(:)
-        real(real64)                  :: err
+        real(real64) :: err
         complex(real32),  allocatable :: refs(:,:,:)
         complex(real64),  allocatable :: y(:)
         real(real64),     allocatable :: t(:,:), scale(:)
@@ -463,10 +464,10 @@ contains
     subroutine test_edge( form, gate )
         integer,      intent(in) :: form
         real(real64), intent(in) :: gate
-        type(proj_fixture)   :: fx
+        type(proj_fixture) :: fx
         logical, allocatable :: mask(:)
-        real(real64)         :: err
-        integer              :: q, i
+        real(real64) :: err
+        integer      :: q, i
         fx         = phantom_fixture(form)
         fx%name    = 'edge'
         fx%kfromto = [1, 1]
@@ -510,11 +511,11 @@ contains
     ! is 8 c, which pins the normalisation of each axis and the factor 8
     subroutine control_constant( form )
         integer, intent(in) :: form
-        real(real32),     parameter   :: C = 0.75_real32
-        type(proj_fixture)            :: fx
+        real(real32), parameter :: C = 0.75_real32
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: refs(:,:,:)
         character(len=:), allocatable :: msg
-        real(real64)                  :: err
+        real(real64) :: err
         fx = phantom_fixture(form)
         fx%vol = 0._real32
         fx%vol(fx%n / 2 + 1, fx%n / 2 + 1, fx%n / 2 + 1) = C * real(fx%m, real32)**3
@@ -529,12 +530,12 @@ contains
     ! -k cos a, 0) on the full ring of 12 angles), not the calculator's table: the origin and sense of the angle
     subroutine control_identity( form )
         integer, intent(in) :: form
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: refs(:,:,:)
         character(len=:), allocatable :: msg
         complex(real64),  allocatable :: y(:)
         real(real64),     allocatable :: tall(:,:), t(:,:), scale(:)
-        integer                       :: k, p, s
+        integer :: k, p, s
         fx      = phantom_fixture(form)
         fx%rots = fx%rots(:, :, 1:1)
         call toy_project(fx, refs, msg)
@@ -560,13 +561,13 @@ contains
     ! pattern), with the values of the matrix's weights
     subroutine control_wave( form )
         integer, intent(in) :: form
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: refs(:,:,:)
         character(len=:), allocatable :: msg
         real(real64),     allocatable :: t(:,:), g(:,:), want(:)
         logical,          allocatable :: on(:)
-        real(real64)                  :: x(3), thr, err
-        integer                       :: i, j, k, ip, im, nmis
+        real(real64) :: x(3), thr, err
+        integer      :: i, j, k, ip, im, nmis
         fx%form    = form
         fx%name    = 'wave'
         fx%n       = 12
@@ -618,13 +619,13 @@ contains
     ! direction's (a real volume), which pins the conjugate half of the expanded cube; held to twice the gate
     subroutine control_hermitian( form )
         integer, intent(in) :: form
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: refs(:,:,:)
         complex(real64),  allocatable :: y(:)
         real(real64),     allocatable :: t(:,:), scale(:), e(:)
         character(len=:), allocatable :: msg
         real(real32),     allocatable :: rots(:,:,:)
-        integer                       :: nd, ns
+        integer :: nd, ns
         fx = seeded_fixture(ELEM_SEED_CALIBRATION, form)
         call set_fixed_seed(CONTROL_SEED + 1)
         rots = seeded_rotations(3, fx%pftsz, fx%kfromto)
@@ -650,11 +651,11 @@ contains
     ! three projections of the same inputs, each from a fresh projector, give the same bits
     subroutine test_repeatability( form )
         integer, intent(in) :: form
-        type(proj_fixture)            :: fxs(2)
+        type(proj_fixture) :: fxs(2)
         complex(real32),  allocatable :: r1(:,:,:), r2(:,:,:)
         character(len=:), allocatable :: msg
-        integer                       :: f, pass
-        logical                       :: same
+        integer :: f, pass
+        logical :: same
         write(*,'(a)') 'test_repeatability '//form_name(form)
         fxs(1) = phantom_fixture(form)
         fxs(2) = seeded_fixture(ELEM_SEED_CALIBRATION, form)
@@ -674,11 +675,11 @@ contains
     ! the host backend's bank does not depend on the team: the seeded cube's bits under each of HOST_TEAMS (FFTW's
     ! plans of these boxes are serial, and every sample is one iteration's own arithmetic)
     subroutine test_host_teams
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: r1(:,:,:), r2(:,:,:)
         character(len=:), allocatable :: msg
-        integer                       :: it, nthr0
-        logical                       :: same
+        integer :: it, nthr0
+        logical :: same
         write(*,'(a)') 'test_host_teams'
         nthr0   = omp_get_max_threads()
         fx      = seeded_fixture(ELEM_SEED_CALIBRATION, FORM_HOST)
@@ -700,9 +701,9 @@ contains
     ! the host backend's states and refusals: no cube before expand_cmat, the transform held between pad_fft and
     ! expand_cmat only, the forms and the resident bank refused, nothing left after kill
     subroutine test_host_lifecycle
-        type(proj_fixture)              :: fx
-        type(polarft_calc)              :: pftc
-        type(projector)                 :: vol, vol_pad
+        type(proj_fixture) :: fx
+        type(polarft_calc) :: pftc
+        type(projector)    :: vol, vol_pad
         class(device_work), allocatable :: bank
         complex(real32),    allocatable :: refs(:,:,:), cmat(:,:,:)
         complex(real64),    allocatable :: f(:,:,:)
@@ -759,13 +760,13 @@ contains
     ! the two forms' banks of the same inputs: their largest difference relative to the sample's scale, reported
     ! (each form is held to the oracle on its own)
     subroutine test_forms_agree
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: rg(:,:,:), rf(:,:,:)
         complex(real64),  allocatable :: y(:)
         real(real64),     allocatable :: t(:,:), scale(:), e(:)
         character(len=:), allocatable :: msg
-        character(len=160)            :: line
-        integer                       :: is
+        character(len=160) :: line
+        integer            :: is
         write(*,'(a)') 'test_forms_agree'
         do is = 1, 2
             if( is == 1 )then
@@ -837,9 +838,9 @@ contains
         type(fproject_spec),       intent(in)    :: spec
         complex(real32),           intent(out)   :: a(:)
         logical,                   intent(out)   :: ok
-        type(mlx_array)           :: bank
+        type(mlx_array) :: bank
         real(real32), allocatable :: rpad(:,:,:)
-        integer                   :: st
+        integer :: st
         a  = cmplx(0._real32, 0._real32, real32)
         ok = .false.
         allocate(rpad(m, m, m), source=0._real32)
@@ -859,10 +860,10 @@ contains
     ! the same expanded projector
     subroutine test_fused_refusals( dev )
         integer, intent(in) :: dev
-        type(proj_fixture)            :: fx
-        type(polarft_calc)            :: pftc
-        type(projector)               :: vol, vol_pad
-        complex(real32),  allocatable :: refs(:,:,:)
+        type(proj_fixture) :: fx
+        type(polarft_calc) :: pftc
+        type(projector)    :: vol, vol_pad
+        complex(real32), allocatable :: refs(:,:,:)
         write(*,'(a)') 'test_fused_refusals'
         fx = phantom_fixture(PROJ_FORMS%fused)
         allocate(refs(fx%pftsz, fx%kfromto(2) - fx%kfromto(1) + 1, size(fx%rots, 3)))
@@ -895,9 +896,9 @@ contains
     ! refuse projects the phantom as the graph form does, bit for bit, in tiles of two directions (the refusal at the
     ! first tile, the graph form from there)
     subroutine test_gather_refusal
-        type(proj_fixture)           :: fx
-        type(polarft_calc)           :: pftc
-        type(projector)              :: vol, vol_pad
+        type(proj_fixture) :: fx
+        type(polarft_calc) :: pftc
+        type(projector)    :: vol, vol_pad
         complex(real32), allocatable :: rg(:,:,:), rr(:,:,:)
         write(*,'(a)') 'test_gather_refusal'
         fx = phantom_fixture(PROJ_FORMS%fused)
@@ -928,12 +929,12 @@ contains
     ! memory where they were
     subroutine test_lifecycle( form )
         integer, intent(in) :: form
-        type(proj_fixture)            :: fx
+        type(proj_fixture) :: fx
         complex(real32),  allocatable :: refs(:,:,:)
         character(len=:), allocatable :: msg
-        character(len=96)             :: line
-        integer(int64)                :: mem0, mem1
-        integer                       :: live0, live1, i
+        character(len=96) :: line
+        integer(int64)    :: mem0, mem1
+        integer           :: live0, live1, i
         write(*,'(a)') 'test_lifecycle '//form_name(form)
         fx = phantom_fixture(form)
         call toy_project(fx, refs, msg)
@@ -957,7 +958,7 @@ contains
 
     subroutine run_all_projector_chain_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all projector_chain tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -994,12 +995,12 @@ contains
     ! parities, then particles made from them (a CTF times a rotated section of the particle's half, plus noise)
     function chain_fixture_of( seed ) result(fx)
         integer, intent(in) :: seed
-        type(chain_fixture)          :: fx
+        type(chain_fixture) :: fx
         real(real64),    allocatable :: v(:,:,:), t(:,:)
         complex(real64), allocatable :: f(:,:,:), y(:)
-        real(real64)                 :: s2(CH_NK, 2), re(CH_PFTSZ, CH_NK), noise(CH_PFTSZ, CH_NK, 2), amp
-        complex(real64)              :: full(CH_NROTS), z(CH_PFTSZ)
-        integer                      :: h, i, k, j, src, shift
+        real(real64)    :: s2(CH_NK, 2), re(CH_PFTSZ, CH_NK), noise(CH_PFTSZ, CH_NK, 2), amp
+        complex(real64) :: full(CH_NROTS), z(CH_PFTSZ)
+        integer         :: h, i, k, j, src, shift
         fx%seed = seed
         call set_fixed_seed(CH_SEED + 1000 * seed)
         allocate(fx%vols(CH_N, CH_N, CH_N, 2), v(CH_N, CH_N, CH_N), f(2 * CH_N, 2 * CH_N, 2 * CH_N))
@@ -1059,9 +1060,9 @@ contains
         integer,             intent(in) :: h
         real(real64), allocatable :: d(:,:,:)
         integer,      allocatable :: pids(:)
-        complex(real64)           :: rr(CH_NROTS), xx(CH_NROTS)
-        real(real64)              :: cc(CH_NROTS), acc
-        integer                   :: b, ir, i, k, rot, m, mm
+        complex(real64) :: rr(CH_NROTS), xx(CH_NROTS)
+        real(real64)    :: cc(CH_NROTS), acc
+        integer         :: b, ir, i, k, rot, m, mm
         pids = [(i, i = h, CH_NPTCLS, 2)]
         allocate(d(CH_NROTS, CH_NSPACE, size(pids)))
         do b = 1, size(pids)
@@ -1168,10 +1169,10 @@ contains
         type(chain_fixture), intent(in)    :: fx
         type(chain_run),     intent(inout) :: run
         integer,             intent(out)   :: nbad
-        type(polarft_calc)        :: pftc
+        type(polarft_calc) :: pftc
         real(real32), allocatable :: u(:,:), dists(:,:), rows(:,:,:)
         integer,      allocatable :: irots(:,:), pids(:)
-        integer                   :: h, i
+        integer :: h, i
         nbad = 0
         if( run%form == FORM_HOST )then
             call chain_calc_host(pftc, run%l_fft)
@@ -1231,10 +1232,10 @@ contains
         type(polar_table_entries) :: ent
         type(polar_row_check)     :: chk
         real(real64), allocatable :: d(:,:,:)
-        real(real64)              :: err, gate, diff, dmax
-        character(len=200)        :: line
-        integer                   :: seeds(3), is, ir, h, nbad, pass, noff
-        logical                   :: same
+        real(real64)       :: err, gate, diff, dmax
+        character(len=200) :: line
+        integer            :: seeds(3), is, ir, h, nbad, pass, noff
+        logical            :: same
         write(*,'(a)') 'test_chain_rows '//form_name(form)
         seeds = [ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED]
         do is = 1, size(seeds)
@@ -1303,10 +1304,10 @@ contains
         type(polar_table_entries) :: ent
         type(polar_row_check)     :: chk
         real(real64), allocatable :: d(:,:,:)
-        real(real64)              :: err, diff, dmax
-        character(len=200)        :: line
-        integer                   :: seeds(3), is, ir, h, nbad, pass, noff
-        logical                   :: same
+        real(real64)       :: err, diff, dmax
+        character(len=200) :: line
+        integer            :: seeds(3), is, ir, h, nbad, pass, noff
+        logical            :: same
         write(*,'(a)') 'test_chain_rows host'
         seeds = [ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED]
         do is = 1, size(seeds)
@@ -1367,8 +1368,8 @@ contains
         type(polar_table_entries) :: ent
         type(polar_row_check)     :: chk
         real(real64), allocatable :: d(:,:,:)
-        real(real64)              :: err
-        integer                   :: ir, h, nbad
+        real(real64) :: err
+        integer      :: ir, h, nbad
         write(*,'(a)') 'test_chain_rows FFTW memoization'
         fx = chain_fixture_of(ELEM_SEED_CALIBRATION)
         do ir = 1, 2
@@ -1428,17 +1429,17 @@ contains
     ! on either route a block scored before memoize_refs is refused; on the device route the shift maps and a
     ! change of route while the sections wait are refused
     subroutine test_chain_refusals
-        type(chain_fixture)           :: fx
-        type(polarft_calc)            :: pftc
-        real(real32),     allocatable :: u(:,:), dists(:,:)
-        integer,          allocatable :: irots(:,:)
-        real(real64)                  :: prior_w
-        integer                       :: ir, nbad, kscreen, i
-        complex(real32)               :: pft(CH_PFTSZ, CH_KFROM:CH_KTO)
-        complex(real32),  allocatable :: odd_bank(:,:,:), cmat(:,:,:)
-        complex(real64),  allocatable :: f(:,:,:)
-        type(proj_fixture)            :: pfx
-        type(projector)               :: vol, vol_pad
+        type(chain_fixture) :: fx
+        type(polarft_calc)  :: pftc
+        real(real32), allocatable :: u(:,:), dists(:,:)
+        integer,      allocatable :: irots(:,:)
+        real(real64)    :: prior_w
+        integer         :: ir, nbad, kscreen, i
+        complex(real32) :: pft(CH_PFTSZ, CH_KFROM:CH_KTO)
+        complex(real32), allocatable :: odd_bank(:,:,:), cmat(:,:,:)
+        complex(real64), allocatable :: f(:,:,:)
+        type(proj_fixture) :: pfx
+        type(projector)    :: vol, vol_pad
         character(len=:), allocatable :: msg
         write(*,'(a)') 'test_chain_refusals'
         fx = chain_fixture_of(ELEM_SEED_CALIBRATION)

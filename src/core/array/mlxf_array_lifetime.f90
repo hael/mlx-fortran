@@ -1,10 +1,12 @@
 !@descr: the lifetime of an mlx_array: the defined assignment, release, kill, finalization, adoption, the handle check, the getters
 submodule (mlxf_array) mlxf_array_lifetime
 use, intrinsic :: iso_c_binding, only: c_intptr_t, c_null_ptr, c_associated, c_f_pointer
-use mlxf_c_array,  only: mlxc_array_free, mlxc_array_ndim, mlxc_array_shape, mlxc_array_size, mlxc_array_dtype
-use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_guard_thread
-use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live, registry_count_built
-use mlxf_device,   only: mlxf_enter
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_ndim, mlxc_array_shape, mlxc_array_size, &
+                                       mlxc_array_dtype
+use mlxf_error,                  only: mlxf_check, mlxf_fail, mlxf_guard_thread
+use mlxf_registry,               only: registry_add, registry_retain, registry_release, registry_is_live, &
+                                       registry_count_built
+use mlxf_device,                 only: mlxf_enter
 implicit none
 
 character(len=*), parameter :: STALE_MSG = 'stale mlx_array: copied without defined assignment (an allocatable '//&
@@ -110,10 +112,10 @@ contains
 
     module function array_shape( self ) result(s)
         class(mlx_array), intent(in) :: self
-        integer,        allocatable :: s(:)
-        type(mlxc_array)            :: h
-        integer(c_int), pointer     :: cs(:)
-        integer                     :: n, i
+        integer, allocatable :: s(:)
+        type(mlxc_array) :: h
+        integer(c_int), pointer :: cs(:)
+        integer :: n, i
         call mlxf_enter('shape')
         h = mlxf_handle(self, 'shape')
         n = int(mlxc_array_ndim(h))

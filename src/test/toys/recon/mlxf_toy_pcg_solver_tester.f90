@@ -7,14 +7,14 @@
 module mlxf_toy_pcg_solver_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
-use mlxf,                    only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_rfftn, mlx_irfftn, mlx_slice, &
-                                   mlx_set_default_device, mlx_default_device, matmul, reshape, sum
-use mlxf_test_defs,          only: pcg_solver_options, RECON_PCG_TOLERANCES, ELEM_CEILING, PCG_STOP_INDEFINITE
-use mlxf_toy_pcg_solver,     only: pcg_solver_outcome
-use mlxf_toy_pcg_solver_mlx, only: pcg_operator, pcg_solve
-use mlxf_oracle_pcg,         only: oracle_pcg_problem, oracle_pcg_true, oracle_pcg_cholesky
-use mlxf_test_utils,         only: assert_true, assert_int, device_name, test_devices, bits_equal
-use mlxf_test_reduce,        only: nan_maxval
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_rfftn, mlx_irfftn, mlx_slice, &
+                                         mlx_set_default_device, mlx_default_device, matmul, reshape, sum
+use mlxf_test_defs,                only: pcg_solver_options, RECON_PCG_TOLERANCES, ELEM_CEILING, PCG_STOP_INDEFINITE
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
+use mlxf_toy_pcg_solver_mlx,       only: pcg_operator, pcg_solve
+use mlxf_oracle_pcg,               only: oracle_pcg_problem, oracle_pcg_true, oracle_pcg_cholesky
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, test_devices, bits_equal
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 public :: run_all_pcg_solver_tests
@@ -63,7 +63,7 @@ contains
 
     subroutine run_all_pcg_solver_tests
         integer, allocatable :: devs(:)
-        integer              :: id, original
+        integer :: id, original
         write(*,'(a)') '**** running all pcg_solver tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -180,10 +180,10 @@ contains
     ! every stop on diag(1, 2, 3), identity preconditioner, b = 1 (residuals 1/sqrt(6), sqrt(2)/10, 0; steps 1,
     ! 0.408, 0.125 of |x|; x = (1/2, 1/2, 1/2), (9/10, 3/5, 3/10), (1, 1/2, 1/3)), and the refusals
     subroutine test_constructed_stops
-        type(dense_operator)          :: op
-        type(pcg_solver_outcome)      :: oc
-        real(real64)                  :: b(3), x2(3), x3(3), z3(3)
-        real(real32)                  :: x(3)
+        type(dense_operator)     :: op
+        type(pcg_solver_outcome) :: oc
+        real(real64)             :: b(3), x2(3), x3(3), z3(3)
+        real(real32)             :: x(3)
         character(len=:), allocatable :: dev
         dev = ' ('//device_name(mlx_default_device())//')'
         write(*,'(a,a)') 'test_constructed_stops', dev
@@ -305,11 +305,11 @@ contains
     ! applications for 24, 25, 30 and 50 iterations; an operator changed from its 26th application on, whose
     ! residual the solve reports at iteration 25 and still at 30
     subroutine test_recomputation
-        type(dense_operator)          :: op
-        type(pcg_solver_outcome)      :: oc
-        real(real64)                  :: d(NREC), b(NREC), ref
-        real(real32)                  :: x(NREC)
-        integer                       :: i, icase, its(6), napply(6)
+        type(dense_operator)     :: op
+        type(pcg_solver_outcome) :: oc
+        real(real64)             :: d(NREC), b(NREC), ref
+        real(real32)             :: x(NREC)
+        integer                  :: i, icase, its(6), napply(6)
         character(len=:), allocatable :: dev
         dev = ' ('//device_name(mlx_default_device())//')'
         write(*,'(a,a)') 'test_recomputation', dev
@@ -436,14 +436,14 @@ contains
     ! non-zero guess the solution and the true residual against Cholesky; the unpadded case in one iteration; -H
     ! refused before its division; the cap of two iterations; n = 8 in m = 16 against the oracle's solve
     subroutine test_stencil
-        type(oracle_pcg_problem)      :: prob
-        type(stencil_operator)        :: op
-        type(pcg_solver_outcome)      :: oc
-        type(pcg_solver_options)      :: o
-        real(real64),     allocatable :: h(:,:), cols(:,:), hist(:)
-        real(real64)                  :: xt(64), xc(64), minpivot, err, x8(8, 8, 8), b8(8, 8, 8)
-        real(real32)                  :: b32(64), x(64), x0(64), y8(512)
-        integer                       :: iwin, iguess, info(2), i, j, k
+        type(oracle_pcg_problem) :: prob
+        type(stencil_operator)   :: op
+        type(pcg_solver_outcome) :: oc
+        type(pcg_solver_options) :: o
+        real(real64), allocatable :: h(:,:), cols(:,:), hist(:)
+        real(real64) :: xt(64), xc(64), minpivot, err, x8(8, 8, 8), b8(8, 8, 8)
+        real(real32) :: b32(64), x(64), x0(64), y8(512)
+        integer      :: iwin, iguess, info(2), i, j, k
         character(len=:), allocatable :: dev
         dev = ' ('//device_name(mlx_default_device())//')'
         write(*,'(a,a)') 'test_stencil', dev

@@ -10,36 +10,38 @@
 module mlxf_toy_pftc_shsrch_grad_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
-!$ use omp_lib,                 only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_MAXITS, &
-                                      POLAR_CONT_FACTR, POLAR_CONT_PGTOL, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, &
-                                      POLAR_CONT_SOLVE_TOL, POLAR_CONT_REC_CEIL, POLAR_CONT_REC_OBJ_TOL, &
-                                      POLAR_CONT_REC_ERR, POLAR_CONT_CEIL_SIZES, POLAR_CONT_N64_SECT_ERR, &
-                                      POLAR_CONT_N64_TERM_ERR, POLAR_CONT_N64_REC_ERR, POLAR_CONT_DEV_N64_SECT_ERR, &
-                                      POLAR_CONT_DEV_N64_TERM_ERR, POLAR_CONT_DEV_FACTOR, POLAR_ROW_FACTOR, &
-                                      ELEM_SEED_CALIBRATION, polar_cont_fixture, oracle_polar_cont_spec, &
-                                      oracle_polar_cont_outcome, polar_cont_solve_batch, polar_cont_round, &
-                                      polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, SHSRCH_MAX_EVALS, &
-                                      JUDGED_NSEEDS, JUDGED_NSEARCH, JUDGED_DENSE, JUDGED_NEIGH, JUDGED_LOGP_TOL, &
-                                      JUDGED_BARS, JUDGED_NFORMS, CELL_FORMS, CELL_FORM_NAMES, judged_search, &
-                                      judged_measures, judged_profile, polar_cell_rows, polar_cell_batch, &
-                                      CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FITS, POLAR_FIXTURE_ERR_CPU
-use mlxf_toy_lm_solver,         only: lm_state, lm_begin, lm_advance, lm_answer
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_cartft_calc,       only: cartft_calc
-use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
-use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad, bounded_problem, bounded_lm_options
-use mlxf_oracle_polar_cont,     only: oracle_polar_cont
-use mlxf_oracle_polar_objfun,   only: oracle_polar_pair
-use mlxf_polar_judged_fixture,  only: judged_set, judged_measure
-use mlxf_polar_cont_fixture,    only: polar_cont_small_fixture, polar_cont_middle_fixture, polar_cont_oracle_particle, &
-                                      polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_measure_sections, &
-                                      polar_cont_measure_terms, polar_cont_compare_terms, polar_cont_round_terms
-use mlxf_test_reduce,           only: nan_max, nan_maxval
-use mlxf_test_utils,            only: assert_true, assert_int, bits_equal, family_seeds, digest_bits, test_devices, &
-                                      device_name
-use mlxf_test_fftw,             only: fftw_available
+!$ use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_MAXITS, &
+                                         POLAR_CONT_FACTR, POLAR_CONT_PGTOL, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, &
+                                         POLAR_CONT_SOLVE_TOL, POLAR_CONT_REC_CEIL, POLAR_CONT_REC_OBJ_TOL, &
+                                         POLAR_CONT_REC_ERR, POLAR_CONT_CEIL_SIZES, POLAR_CONT_N64_SECT_ERR, &
+                                         POLAR_CONT_N64_TERM_ERR, POLAR_CONT_N64_REC_ERR, POLAR_CONT_DEV_N64_SECT_ERR, &
+                                         POLAR_CONT_DEV_N64_TERM_ERR, POLAR_CONT_DEV_FACTOR, POLAR_ROW_FACTOR, &
+                                         ELEM_SEED_CALIBRATION, polar_cont_fixture, oracle_polar_cont_spec, &
+                                         oracle_polar_cont_outcome, polar_cont_solve_batch, polar_cont_round, &
+                                         polar_cont_terms, POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, &
+                                         SHSRCH_MAX_EVALS, JUDGED_NSEEDS, JUDGED_NSEARCH, JUDGED_DENSE, JUDGED_NEIGH, &
+                                         JUDGED_LOGP_TOL, JUDGED_BARS, JUDGED_NFORMS, CELL_FORMS, CELL_FORM_NAMES, &
+                                         judged_search, judged_measures, judged_profile, polar_cell_rows, &
+                                         polar_cell_batch, CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FITS, &
+                                         POLAR_FIXTURE_ERR_CPU
+use mlxf_toy_lm_solver,            only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad, bounded_problem, bounded_lm_options
+use mlxf_oracle_polar_cont,        only: oracle_polar_cont
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair
+use mlxf_polar_judged_fixture,     only: judged_set, judged_measure
+use mlxf_polar_cont_fixture,       only: polar_cont_small_fixture, polar_cont_middle_fixture, &
+                                         polar_cont_oracle_particle, polar_cont_host_calcs, polar_cont_device_calcs, &
+                                         polar_cont_measure_sections, polar_cont_measure_terms, &
+                                         polar_cont_compare_terms, polar_cont_round_terms
+use mlxf_test_reduce,              only: nan_max, nan_maxval
+use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, family_seeds, digest_bits, test_devices, &
+                                         device_name
+use mlxf_test_fftw,                only: fftw_available
 implicit none
 private
 public :: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, run_all_pftc_shsrch_grad_device_tests, &
@@ -81,7 +83,7 @@ contains
 
     subroutine run_all_pftc_shsrch_grad_tests
         integer, allocatable :: seeds(:)
-        integer              :: is
+        integer :: is
         write(*,'(a)') '**** running all pftc_shsrch_grad tests ****'
         call test_engine_fed_oracle(POLAR_CONT_SOLVES%shift)
         call test_engine_fed_oracle(POLAR_CONT_SOLVES%joint)
@@ -113,13 +115,13 @@ contains
     ! 19 (JUDGED_BARS). The control's bars printed again from the noisy seeds
     subroutine run_all_pftc_shsrch_grad_judged_tests
         type(judged_search), allocatable :: s(:)
-        type(judged_measures)            :: m(JUDGED_NSEEDS, 2, 2, JUDGED_NFORMS)
-        type(judged_profile)             :: prof
-        character(len=:),    allocatable :: msg
-        character(len=*),    parameter   :: NOISE(2) = [character(len=10) :: 'noisy', 'noise-free']
-        character(len=*),    parameter   :: CASES(2) = [character(len=5) :: 'dense', 'neigh']
-        real(real64)                     :: excess, sc_err
-        integer                          :: seed, inz, ic, k, nbad, f
+        type(judged_measures) :: m(JUDGED_NSEEDS, 2, 2, JUDGED_NFORMS)
+        type(judged_profile)  :: prof
+        character(len=:), allocatable :: msg
+        character(len=*), parameter   :: NOISE(2) = [character(len=10) :: 'noisy', 'noise-free']
+        character(len=*), parameter   :: CASES(2) = [character(len=5) :: 'dense', 'neigh']
+        real(real64) :: excess, sc_err
+        integer      :: seed, inz, ic, k, nbad, f
         write(*,'(a)') '**** running all pftc_shsrch_grad_judged tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the judged set needs FFTW'
@@ -201,8 +203,8 @@ contains
         type(judged_measures), intent(in) :: m(:)
         character(len=*),      intent(in) :: label
         character(len=*), parameter :: QNAMES(3) = [character(len=2) :: 'S1', 'S3', 'S4']
-        real(real64)                :: q(size(m), 3), mean, spread, nmean, s2next
-        integer                     :: j
+        real(real64) :: q(size(m), 3), mean, spread, nmean, s2next
+        integer      :: j
         do j = 1, size(m)
             q(j, 1) = real(m(j)%s1, real64) / real(max(1, m(j)%n), real64)
             q(j, 2) = real(m(j)%s3, real64) / real(max(1, m(j)%n), real64)
@@ -226,7 +228,7 @@ contains
     ! their recovery, each held to its frozen measure; named only (a fixture's oracle transforms a 128-cube)
     subroutine run_all_pftc_shsrch_grad_n64_tests
         integer, allocatable :: seeds(:)
-        integer              :: is
+        integer :: is
         write(*,'(a)') '**** running all pftc_shsrch_grad_n64 tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous n64 fixtures need FFTW'
@@ -245,7 +247,7 @@ contains
     ! in a batch of 64 and on teams of one and four
     subroutine run_all_pftc_shsrch_grad_device_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: id, is, original
+        integer :: id, is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_device tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous device recovery fixtures need FFTW'
@@ -278,7 +280,7 @@ contains
     ! graph form's bits
     subroutine run_all_pftc_shsrch_grad_fused_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: is, original
+        integer :: is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_fused tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous fused recovery fixtures need FFTW'
@@ -304,14 +306,14 @@ contains
     ! the batch of a solve with a kernel source MLX refuses gives the graph form's bits, entry by entry
     subroutine test_fused_search_fallback( solve )
         integer, intent(in) :: solve
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        type(polar_cont_solve_batch)        :: graph, forced
-        integer                             :: e, nbad
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: graph, forced
+        integer                      :: e, nbad
         write(*,'(a,a)') 'test_fused_search_fallback ', trim(SOLVE_NAMES(solve))
         fx = polar_cont_small_fixture(prob, solve, ELEM_SEED_CALIBRATION)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
@@ -338,7 +340,7 @@ contains
     ! by the lockstep batch, each held to its frozen measure; named only
     subroutine run_all_pftc_shsrch_grad_n64_device_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: id, is, original
+        integer :: id, is, original
         write(*,'(a)') '**** running all pftc_shsrch_grad_n64_device tests ****'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous device n64 fixtures need FFTW'
@@ -363,15 +365,15 @@ contains
     ! the middle fixture of solve and seed on the device: its sections, the solve's terms and its recovery
     subroutine test_middle_device( solve, seed )
         integer, intent(in) :: solve, seed
-        type(oracle_polar_cont)              :: prob
-        type(polar_cont_fixture)             :: fx
-        type(polarft_calc),      target      :: pftc
-        type(cartft_calc),       target      :: cftc
-        type(polarft_cont_calc), target      :: cont
-        type(polar_cont_round)               :: rnd
-        type(polar_cont_terms),  allocatable :: td(:)
-        real(real64)                         :: err(3)
-        integer                              :: q
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(polar_cont_round) :: rnd
+        type(polar_cont_terms), allocatable :: td(:)
+        real(real64) :: err(3)
+        integer      :: q
         write(*,'(a,a,a,i0)') 'test_middle_device ', trim(SOLVE_NAMES(solve)), ' seed ', seed
         fx = polar_cont_middle_fixture(prob, solve, seed)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
@@ -398,16 +400,16 @@ contains
     ! the transaction's branches of the lockstep batch on a batch of one, as the host's handmade cases: a seed no solve
     ! improves materially, a solution pinned to a shift bound, a minimum beyond the rotation's bound, a non-finite cost
     subroutine test_device_transaction
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        type(polar_cont_solve_batch)        :: b
-        complex(real32), allocatable        :: ring(:,:)
-        real(real32)                        :: lims(3, 2), xy(2)
-        integer                             :: i, irot_in
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: b
+        complex(real32), allocatable :: ring(:,:)
+        real(real32) :: lims(3, 2), xy(2)
+        integer      :: i, irot_in
         write(*,'(a)') 'test_device_transaction'
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%joint, ELEM_SEED_CALIBRATION)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
@@ -462,17 +464,17 @@ contains
     ! every solve of a batch of 64 alone (a batch of one), in the batch on a team of one and twice on a team of four:
     ! the same bits; the digest of the results printed
     subroutine test_device_repeatability( solve, fused )
-        integer, intent(in)           :: solve
+        integer,           intent(in) :: solve
         logical, optional, intent(in) :: fused
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        type(polar_cont_solve_batch)        :: alone, one, four, again, sub
-        integer                             :: e, nthr0, nbad
-        integer(int64)                      :: digest
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: alone, one, four, again, sub
+        integer                      :: e, nthr0, nbad
+        integer(int64)               :: digest
         write(*,'(a,a)') 'test_device_repeatability ', trim(SOLVE_NAMES(solve))
         nthr0 = 1
         !$ nthr0 = omp_get_max_threads()
@@ -522,10 +524,10 @@ contains
     ! the batch of the one solve of particle i from the seed cell irot_in at xy (the reference and, for the view, the
     ! drawn rotation of the particle's reference)
     subroutine entry_batch( fx, i, irot_in, xy, b )
-        type(polar_cont_fixture),     intent(in)    :: fx
-        integer,                      intent(in)    :: i, irot_in
-        real(real32),                 intent(in)    :: xy(2)
-        type(polar_cont_solve_batch), intent(out)   :: b
+        type(polar_cont_fixture),     intent(in)  :: fx
+        integer,                      intent(in)  :: i, irot_in
+        real(real32),                 intent(in)  :: xy(2)
+        type(polar_cont_solve_batch), intent(out) :: b
         allocate(b%iptcl(1), b%iref(1), b%irot(1), b%xy(2, 1), b%rref(3, 3, 1))
         b%iptcl(1)       = i
         b%iref(1)        = fx%iref(i)
@@ -702,22 +704,22 @@ contains
     ! Printed, gated by nothing: seed 1's frozen values beside the measures, the oracle's minimiser's distance from the
     ! planted pose with the objective at both (the bias of the definition), and the evaluations a solve takes
     subroutine test_recovery( solve, seed, middle, device, fused )
-        integer, intent(in)           :: solve, seed
-        logical, intent(in)           :: middle
+        integer,           intent(in) :: solve, seed
+        logical,           intent(in) :: middle
         logical, optional, intent(in) :: device, fused
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        type(polar_cont_solve_batch)        :: batch
-        type(oracle_polar_cont_spec)        :: spec
-        type(oracle_polar_cont_outcome)     :: out
-        real(real64)                        :: err(3), frozen(3), bias(3), fbias(2), x(5), xt(5), ft, gt(5), excess
-        integer                             :: i, q, nbad
-        logical                             :: l_dev
-        character(len=:), allocatable       :: label
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)          :: obj
+        type(polar_cont_solve_batch)    :: batch
+        type(oracle_polar_cont_spec)    :: spec
+        type(oracle_polar_cont_outcome) :: out
+        real(real64)                    :: err(3), frozen(3), bias(3), fbias(2), x(5), xt(5), ft, gt(5), excess
+        integer                         :: i, q, nbad
+        logical                         :: l_dev
+        character(len=:), allocatable :: label
         l_dev = .false.
         if( present(device) ) l_dev = device
         label = trim(SOLVE_NAMES(solve))
@@ -819,17 +821,17 @@ contains
     ! non-finite cost (a particle with a NaN sample), a solution at or beyond the disk's rim (valid, not improved); and
     ! a collapsed angular domain, which keeps the seed's rotation
     subroutine test_transaction
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        complex(real32), allocatable        :: ring(:,:)
-        real(real32)                        :: lims(3, 2), cxy(3), xy(2)
-        real(real64)                        :: rotind_frac, cost0
-        integer                             :: i, irot, irot_in
-        logical                             :: valid, improved
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad) :: obj
+        complex(real32), allocatable :: ring(:,:)
+        real(real32) :: lims(3, 2), cxy(3), xy(2)
+        real(real64) :: rotind_frac, cost0
+        integer      :: i, irot, irot_in
+        logical      :: valid, improved
         write(*,'(a)') 'test_transaction'
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%joint, ELEM_SEED_CALIBRATION)
         call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
@@ -924,19 +926,19 @@ contains
     ! rotation (the cell's own scan); the scans' profile counts the solver's apart
     subroutine test_cell( seed )
         integer, intent(in) :: seed
-        type(oracle_polar_cont)          :: prob
-        type(polar_cont_fixture)         :: fx
-        type(polarft_calc),      target  :: pftc
-        type(cartft_calc),       target  :: cftc
-        type(polarft_cont_calc), target  :: cont
-        type(pftc_shsrch_grad)           :: obj
-        real(real32),        allocatable :: vals(:)
-        real(real32)                     :: lims(2, 2), cxy(3), cell(2), disk
-        real(real64)                     :: s0(2), u0(2), err, secs(3)
-        integer(int64)                   :: scans(2)
-        integer                          :: i, j, irot, irot0, irot_cell, nevals, niter, nacc, nalt
-        logical                          :: refined
-        character(len=16)                :: label
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad) :: obj
+        real(real32), allocatable :: vals(:)
+        real(real32)      :: lims(2, 2), cxy(3), cell(2), disk
+        real(real64)      :: s0(2), u0(2), err, secs(3)
+        integer(int64)    :: scans(2)
+        integer           :: i, j, irot, irot0, irot_cell, nevals, niter, nacc, nalt
+        logical           :: refined
+        character(len=16) :: label
         write(label,'(a,i0)') 'seed ', seed
         write(*,'(a)') 'test_cell '//trim(label)
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, seed)
@@ -1034,19 +1036,19 @@ contains
     ! answer bit for bit with one scan fewer, and a row's best above every score leaves the cell unrefined
     subroutine test_cell_forms( seed )
         integer, intent(in) :: seed
-        type(oracle_polar_cont)          :: prob
-        type(polar_cont_fixture)         :: fx
-        type(polarft_calc),      target  :: pftc
-        type(cartft_calc),       target  :: cftc
-        type(polarft_cont_calc), target  :: cont
-        type(pftc_shsrch_grad)           :: obj
-        real(real32),        allocatable :: vals(:)
-        real(real32)                     :: lims(2, 2), cxy(3), cxy_f(3), cell(2)
-        real(real64)                     :: s0(2), u0(2), secs(3)
-        integer(int64)                   :: scans(2), scans_f(2)
-        integer                          :: i, j, irot, irot0, irot_f
-        logical                          :: refined, refined_f
-        character(len=16)                :: label
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad) :: obj
+        real(real32), allocatable :: vals(:)
+        real(real32)      :: lims(2, 2), cxy(3), cxy_f(3), cell(2)
+        real(real64)      :: s0(2), u0(2), secs(3)
+        integer(int64)    :: scans(2), scans_f(2)
+        integer           :: i, j, irot, irot0, irot_f
+        logical           :: refined, refined_f
+        character(len=16) :: label
         write(label,'(a,i0)') 'seed ', seed
         write(*,'(a)') 'test_cell_forms '//trim(label)
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, seed)
@@ -1092,15 +1094,15 @@ contains
 
     ! the device backend refuses the cell's refinement, naming the host route, and returns no result
     subroutine test_device_cell_refusal
-        type(oracle_polar_cont)          :: prob
-        type(polar_cont_fixture)         :: fx
-        type(polarft_calc),      target  :: pftc
-        type(cartft_calc),       target  :: cftc
-        type(polarft_cont_calc), target  :: cont
-        type(pftc_shsrch_grad)           :: obj
-        real(real32)                     :: lims(2, 2), cxy(3)
-        integer                          :: irot
-        logical                          :: refined
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad) :: obj
+        real(real32)           :: lims(2, 2), cxy(3)
+        integer                :: irot
+        logical                :: refined
         write(*,'(a)') 'test_device_cell_refusal'
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, ELEM_SEED_CALIBRATION)
         call polar_cont_device_calcs(fx, pftc, cftc, cont)
@@ -1127,18 +1129,18 @@ contains
     ! same nine losses, its answer the host's scan at the returned shift, the planted shift found at its rotation; a
     ! fitted point outside the disk refused, the node standing; the host route refused
     subroutine test_device_cell_patch
-        type(oracle_polar_cont)          :: prob
-        type(polar_cont_fixture)         :: fx
-        type(polarft_calc),      target  :: pd, ph
-        type(cartft_calc),       target  :: cd, ch
-        type(polarft_cont_calc), target  :: contd, conth
-        type(pftc_shsrch_grad)           :: obj, objh
-        type(polar_cell_rows)            :: cr
-        type(polar_cell_batch)           :: cb, one
-        real(real32),        allocatable :: vals(:)
-        real(real32)                     :: lims(2, 2), xy(2), score
-        real(real64)                     :: gate, err, ferr, serr, perr, spacing, d(2), u(2), rn, rf
-        integer                          :: n, e, k, kb, irot, nrots, side, nbad(4), nkept, edisk, ia, ib
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pd, ph
+        type(cartft_calc),       target :: cd, ch
+        type(polarft_cont_calc), target :: contd, conth
+        type(pftc_shsrch_grad) :: obj, objh
+        type(polar_cell_rows)  :: cr
+        type(polar_cell_batch) :: cb, one
+        real(real32), allocatable :: vals(:)
+        real(real32) :: lims(2, 2), xy(2), score
+        real(real64) :: gate, err, ferr, serr, perr, spacing, d(2), u(2), rn, rf
+        integer      :: n, e, k, kb, irot, nrots, side, nbad(4), nkept, edisk, ia, ib
         write(*,'(a)') 'test_device_cell_patch'
         fx = polar_cont_small_fixture(prob, POLAR_CONT_SOLVES%shift, ELEM_SEED_CALIBRATION)
         call polar_cont_device_calcs(fx, pd, cd, contd)
@@ -1365,15 +1367,15 @@ contains
     ! (equal over invocations). The team is set before the calculators are made and restored after
     subroutine test_repeatability( solve )
         integer, intent(in) :: solve
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc),    target  :: cont
-        type(pftc_shsrch_grad)              :: obj
-        type(polar_cont_solve_batch)        :: alone, one, four, again
-        integer                             :: e, nthr0, nbad
-        integer(int64)                      :: digest
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: alone, one, four, again
+        integer                      :: e, nthr0, nbad
+        integer(int64)               :: digest
         write(*,'(a,a)') 'test_repeatability ', trim(SOLVE_NAMES(solve))
         nthr0 = 1
         !$ nthr0 = omp_get_max_threads()
@@ -1416,13 +1418,13 @@ contains
     ! the middle fixture of solve and seed: its sections (the view fixture), the solve's terms and its recovery
     subroutine test_middle( solve, seed )
         integer, intent(in) :: solve, seed
-        type(oracle_polar_cont)          :: prob
-        type(polar_cont_fixture)         :: fx
-        type(polarft_calc),      target  :: pftc
-        type(cartft_calc),       target  :: cftc
-        type(polarft_cont_calc), target  :: cont
-        real(real64)                     :: err(3)
-        integer                          :: q
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        real(real64) :: err(3)
+        integer      :: q
         write(*,'(a,a,a,i0)') 'test_middle ', trim(SOLVE_NAMES(solve)), ' seed ', seed
         fx = polar_cont_middle_fixture(prob, solve, seed)
         call polar_cont_host_calcs(fx, 1, pftc, cftc, cont)
@@ -1453,10 +1455,10 @@ contains
     subroutine plant_particles( fx, pftc )
         type(polar_cont_fixture), intent(in)    :: fx
         type(polarft_calc),       intent(inout) :: pftc
-        type(oracle_polar_pair)      :: pair
+        type(oracle_polar_pair) :: pair
         complex(real64), allocatable :: a(:,:)
-        real(real64)                 :: sh(2)
-        integer                      :: i, nbad
+        real(real64) :: sh(2)
+        integer      :: i, nbad
         nbad = 0
         do i = 1, fx%nptcls
             call pair%new(fx%box, fx%kfromto(1), cmplx(fx%rings(:, :, fx%iref(i)), kind=real64), &
@@ -1497,11 +1499,11 @@ contains
 
     ! the calculators of fx on the host backend with a team of nthr, or on the default device when nthr is zero
     subroutine make_calcs( fx, nthr, pftc, cftc, cont )
-        type(polar_cont_fixture),   intent(in)            :: fx
-        integer,                    intent(in)            :: nthr
-        type(polarft_calc),         target, intent(inout) :: pftc
-        type(cartft_calc),          target, intent(inout) :: cftc
-        type(polarft_cont_calc),    intent(inout)         :: cont
+        type(polar_cont_fixture),   intent(in)    :: fx
+        integer,                    intent(in)    :: nthr
+        type(polarft_calc), target, intent(inout) :: pftc
+        type(cartft_calc),  target, intent(inout) :: cftc
+        type(polarft_cont_calc),    intent(inout) :: cont
         if( nthr < 1 )then
             call polar_cont_device_calcs(fx, pftc, cftc, cont)
         else
@@ -1512,10 +1514,10 @@ contains
     ! the search object of fx's solve on the calculators: shifts within POLAR_CONT_TRS, the rotation's bound set by
     ! each solve from its seed, tilts within POLAR_CONT_TILT_BOUND
     subroutine new_search( fx, pftc, cont, obj )
-        type(polar_cont_fixture), intent(in)            :: fx
-        type(polarft_calc),       target, intent(in)    :: pftc
-        type(polarft_cont_calc),  target, intent(in)    :: cont
-        type(pftc_shsrch_grad),   intent(inout)         :: obj
+        type(polar_cont_fixture),        intent(in)    :: fx
+        type(polarft_calc),      target, intent(in)    :: pftc
+        type(polarft_cont_calc), target, intent(in)    :: cont
+        type(pftc_shsrch_grad),          intent(inout) :: obj
         real(real32) :: lims(5, 2)
         lims(1:2, 1) = -real(POLAR_CONT_TRS, real32)
         lims(1:2, 2) =  real(POLAR_CONT_TRS, real32)
@@ -1645,7 +1647,7 @@ contains
     pure function itoa( i ) result(str)
         integer, intent(in) :: i
         character(len=:), allocatable :: str
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         str = trim(b)
     end function itoa
@@ -1654,7 +1656,7 @@ contains
     pure function es( x ) result(str)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: str
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(es12.5)') x
         str = trim(adjustl(b))
     end function es

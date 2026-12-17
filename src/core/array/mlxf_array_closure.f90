@@ -11,9 +11,9 @@ contains
     ! the arrays of an mlx-c vector, each adopted as a new counted handle; a failure of mlx-c or of the
     ! registry returns a status and frees the handle it was taking, since the C trampoline must not stop
     module subroutine mlxf_vector_import( arrays, v, status )
-        type(mlx_array),         allocatable, intent(out) :: arrays(:)
-        type(mlxc_vector_array), intent(in)               :: v
-        integer,                 intent(out)              :: status
+        type(mlx_array), allocatable, intent(out) :: arrays(:)
+        type(mlxc_vector_array),      intent(in)  :: v
+        integer,                      intent(out) :: status
         type(mlxc_array) :: h
         integer          :: i, n, cleanup
         integer(c_int)   :: ierr
@@ -43,7 +43,7 @@ contains
         type(mlx_array),         intent(in)    :: arrays(:)
         integer,                 intent(out)   :: status
         type(mlxc_array), allocatable :: hs(:)
-        integer                       :: i
+        integer :: i
         allocate(hs(max(1, size(arrays))), stat=status)
         if( status /= 0 ) return
         do i = 1, size(arrays)

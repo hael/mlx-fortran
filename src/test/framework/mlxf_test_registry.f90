@@ -406,7 +406,7 @@ contains
     function guard_members( group ) result(names)
         character(len=*), intent(in) :: group
         character(len=32), allocatable :: names(:)
-        integer                        :: i
+        integer :: i
         allocate(names(0))
         do i = 1, size(GUARDS)
             if( trim(GUARDS(i)%group) == trim(group) ) names = [names, GUARDS(i)%name]
@@ -665,10 +665,10 @@ contains
 
     ! applying a declared, never-built custom kernel stops, with or without a status
     subroutine guard_kernel_empty
-        type(mlx_custom_kernel)      :: k
-        type(mlx_array)              :: none(0)
+        type(mlx_custom_kernel) :: k
+        type(mlx_array)         :: none(0)
         type(mlx_array), allocatable :: outputs(:)
-        integer                      :: st
+        integer :: st
         write(*,'(a)') 'guard_kernel_empty: applying an empty custom kernel'
         call k%apply(none, outputs, status=st)
     end subroutine guard_kernel_empty
@@ -862,9 +862,9 @@ contains
     ! whose allocator names no maximum, or that cannot reserve the array, returns: the guard then fails
     subroutine guard_from_over_maximum
         real(real32), allocatable :: big(:,:)
-        type(mlx_array)           :: a
-        integer(int64)            :: maxbuf
-        integer                   :: ierr
+        type(mlx_array) :: a
+        integer(int64)  :: maxbuf
+        integer         :: ierr
         write(*,'(a)') 'guard_from_over_maximum: mlx_from of an array beyond the maximum buffer'
         maxbuf = mlx_device_info_size(MLX_DEVICES%gpu, 'max_buffer_length')
         if( maxbuf <= 0_int64 ) return
@@ -875,9 +875,9 @@ contains
 
     ! the callback of the guards that need a function: its first input back
     subroutine guard_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(1))
         outputs(1) = inputs(1)
         status = 0
@@ -891,8 +891,8 @@ contains
 
     ! a copy made by allocate(source=) is used after its object was released: it stops as stale
     subroutine guard_stale_handle
-        real(real32)                 :: x(3)
-        type(mlx_array)              :: a, b
+        real(real32)    :: x(3)
+        type(mlx_array) :: a, b
         type(mlx_array), allocatable :: s
         x = 1.0_real32
         a = mlx_from(x)

@@ -4,11 +4,12 @@
 ! never shadows the family. The codes are mlx-c's, which this module imports and keeps private.
 module mlxf_defs
 use, intrinsic :: iso_c_binding, only: c_double, c_float, c_int64_t
-use mlxf_c_types, only: MLXC_FFT_NORM_BACKWARD, MLXC_FFT_NORM_ORTHO, MLXC_FFT_NORM_FORWARD, MLXC_CPU, MLXC_GPU, &
-                        MLXC_COMPILE_MODE_DISABLED, MLXC_COMPILE_MODE_NO_SIMPLIFY, MLXC_COMPILE_MODE_NO_FUSE, &
-                        MLXC_COMPILE_MODE_ENABLED, MLXC_BOOL, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
-                        MLXC_COMPLEX64, MLXC_INT8, MLXC_INT16, MLXC_UINT8, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64, &
-                        MLXC_FLOAT16, MLXC_BFLOAT16, mlxc_distributed_group
+use mlxf_c_types,                only: MLXC_FFT_NORM_BACKWARD, MLXC_FFT_NORM_ORTHO, MLXC_FFT_NORM_FORWARD, MLXC_CPU, &
+                                       MLXC_GPU, MLXC_COMPILE_MODE_DISABLED, MLXC_COMPILE_MODE_NO_SIMPLIFY, &
+                                       MLXC_COMPILE_MODE_NO_FUSE, MLXC_COMPILE_MODE_ENABLED, MLXC_BOOL, MLXC_INT32, &
+                                       MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, MLXC_COMPLEX64, MLXC_INT8, MLXC_INT16, &
+                                       MLXC_UINT8, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64, MLXC_FLOAT16, MLXC_BFLOAT16, &
+                                       mlxc_distributed_group
 implicit none
 
 private :: MLXC_FFT_NORM_BACKWARD, MLXC_FFT_NORM_ORTHO, MLXC_FFT_NORM_FORWARD
@@ -67,8 +68,8 @@ type(mlx_dtype_codes), parameter :: MLX_DTYPES = mlx_dtype_codes()
 
 type :: mlx_fft_norm_codes
     integer :: backward = int(MLXC_FFT_NORM_BACKWARD)
-    integer :: ortho = int(MLXC_FFT_NORM_ORTHO)
-    integer :: forward = int(MLXC_FFT_NORM_FORWARD)
+    integer :: ortho    = int(MLXC_FFT_NORM_ORTHO)
+    integer :: forward  = int(MLXC_FFT_NORM_FORWARD)
 end type mlx_fft_norm_codes
 type(mlx_fft_norm_codes), parameter :: MLX_FFT_NORMS = mlx_fft_norm_codes()
 
@@ -88,8 +89,8 @@ end type mlxf_slice_spec
 
 type :: mlxf_fft_spec
     integer :: dims(2) = [1, 2]
-    integer :: n(2) = [-1, -1]
-    integer :: norm = 0
+    integer :: n(2)    = [-1, -1]
+    integer :: norm    = 0
 end type mlxf_fft_spec
 
 ! a transform over several dimensions: the Fortran dimensions in the order MLX takes their axes (it halves a
@@ -128,7 +129,7 @@ type :: mlxf_reduce_spec
     integer              :: dim = 1
     integer, allocatable :: dims(:)
     logical              :: keepdims = .false.
-    integer              :: ddof = 0
+    integer              :: ddof     = 0
 end type mlxf_reduce_spec
 
 ! a scan's dimension, its direction (reverse: from the last element) and whether an element counts itself
@@ -142,7 +143,7 @@ end type mlxf_scan_spec
 type :: mlxf_pad_spec
     integer, allocatable :: low(:), high(:)
     integer              :: width = 0
-    character(len=16)    :: mode = 'constant'
+    character(len=16)    :: mode  = 'constant'
 end type mlxf_pad_spec
 
 ! a strided view: its Fortran shape, the stride of each dimension in elements, and the elements skipped first
@@ -156,15 +157,15 @@ end type mlxf_strided_spec
 type :: mlxf_count_spec
     integer, allocatable :: dims(:)
     logical              :: inverted = .false.
-    integer              :: dtype = int(MLXC_FLOAT32)
+    integer              :: dtype    = int(MLXC_FLOAT32)
 end type mlxf_count_spec
 
 ! num evenly spaced values from start to stop, stop included when endpoint holds
 type :: mlxf_linspace_spec
     real(c_double) :: start = 0, stop = 1
-    integer        :: num = 50
+    integer        :: num      = 50
     logical        :: endpoint = .true.
-    integer        :: dtype = int(MLXC_FLOAT32)
+    integer        :: dtype    = int(MLXC_FLOAT32)
 end type mlxf_linspace_spec
 
 ! the axes and the slice sizes of a gather or a dynamic slice, as MLX takes them
@@ -183,18 +184,18 @@ type :: mlx_conv_spec
     integer, allocatable :: stride(:), padding(:), dilation(:)
     integer, allocatable :: output_padding(:), padding_hi(:), input_dilation(:)
     integer              :: groups = 1
-    logical              :: flip = .false.
+    logical              :: flip   = .false.
 end type mlx_conv_spec
 
 ! what a norm takes besides its array: the order as a number or as the name of a matrix norm, the Fortran
 ! dimensions in the order MLX takes their axes, whether they stay with extent 1, and whether the norm is one
 ! MLX computes on the CPU only (those of the singular values)
 type :: mlxf_norm_spec
-    real(c_double)       :: ord = 2
+    real(c_double)       :: ord  = 2
     character(len=8)     :: name = ''
     integer, allocatable :: dims(:)
     logical              :: keepdims = .false.
-    logical              :: on_cpu = .false.
+    logical              :: on_cpu   = .false.
 end type mlxf_norm_spec
 
 ! what a sampler takes besides its arrays and its key: the Fortran shape of the sample, its dtype, a count (the
@@ -202,9 +203,9 @@ end type mlxf_norm_spec
 ! categories or of a permutation, a location and a scale, and whether MLX draws the sample on the CPU only
 type :: mlxf_random_spec
     integer, allocatable :: shape(:)
-    integer              :: dtype = int(MLXC_FLOAT32)
+    integer              :: dtype  = int(MLXC_FLOAT32)
     integer              :: number = 0
-    integer              :: dim = 1
+    integer              :: dim    = 1
     real(c_float)        :: loc = 0, scale = 1
     logical              :: on_cpu = .false.
 end type mlxf_random_spec
@@ -214,11 +215,11 @@ end type mlxf_random_spec
 ! element p + features/2; the base of the divisors of the angle, base**((p-1)/(features/2)) for pair p, used when
 ! none are given; the scale of the positions; and the number of positions before the first
 type :: mlx_rope_spec
-    integer       :: features = 0
+    integer       :: features    = 0
     logical       :: traditional = .false.
-    real(c_float) :: base = 10000._c_float
-    real(c_float) :: scale = 1._c_float
-    integer       :: offset = 0
+    real(c_float) :: base        = 10000._c_float
+    real(c_float) :: scale       = 1._c_float
+    integer       :: offset      = 0
 end type mlx_rope_spec
 
 ! the options of mlx_scaled_dot_product_attention: the factor of the scores (not set: one over the square root
@@ -226,7 +227,7 @@ end type mlx_rope_spec
 ! fused kernel is demanded (it then stops where it has none)
 type :: mlx_attention_spec
     real(c_float), allocatable :: scale
-    logical                    :: causal = .false.
+    logical                    :: causal      = .false.
     logical                    :: force_fused = .false.
 end type mlx_attention_spec
 
@@ -266,13 +267,13 @@ end type mlx_custom_kernel_spec
 ! is a symbolic link, a regular file or a directory, its permission bits (with set-id and sticky), its hard links
 ! and its owner
 type :: mlxf_file_info
-    logical :: exists  = .false.
-    logical :: link    = .false.
-    logical :: regular = .false.
+    logical :: exists    = .false.
+    logical :: link      = .false.
+    logical :: regular   = .false.
     logical :: directory = .false.
-    integer :: mode    = 0
-    integer :: nlink   = 0
-    integer :: uid     = -1
+    integer :: mode      = 0
+    integer :: nlink     = 0
+    integer :: uid       = -1
 end type mlxf_file_info
 
 ! a save in progress (mlxf_io's mlxf_save_begin and mlxf_save_end): the destination, its name settled once (MLX's

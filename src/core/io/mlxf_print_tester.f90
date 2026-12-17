@@ -2,9 +2,10 @@
 module mlxf_print_tester
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,            only: mlx_array, mlx_from, mlx_astype, mlx_print, reshape, transpose, mlx_set_default_device, &
-                           mlx_default_device, MLX_DEVICES, MLX_DTYPES, MLX_ERROR_CLASSES, mlx_last_error_class
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name
+use mlxf,                          only: mlx_array, mlx_from, mlx_astype, mlx_print, reshape, transpose, &
+                                         mlx_set_default_device, mlx_default_device, MLX_DEVICES, MLX_DTYPES, &
+                                         MLX_ERROR_CLASSES, mlx_last_error_class
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name
 implicit none
 private
 
@@ -25,7 +26,7 @@ contains
 
     subroutine run_all_print_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all print tests ****'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -49,10 +50,10 @@ contains
         character(len=9), parameter   :: NAMES(14) = [character(len=9) :: 'bool', 'int8', 'int16', 'int32', 'int64', &
             &'uint8', 'uint16', 'uint32', 'uint64', 'float16', 'bfloat16', 'float32', 'float64', 'complex64']
         integer,          allocatable :: shp(:)
-        type(mlx_array)               :: a
-        type(print_case)              :: c
-        integer                       :: k, r
-        logical                       :: same
+        type(mlx_array)  :: a
+        type(print_case) :: c
+        integer          :: k, r
+        logical          :: same
         write(*,'(a)') 'test_dtypes_and_ranks'
         do k = 1, size(NAMES)
             if( trim(NAMES(k)) == 'float64' .and. device /= MLX_DEVICES%cpu ) cycle
@@ -128,9 +129,9 @@ contains
 
     ! an empty or a stale array, a unit that is not open and a limit below 1 return a status and their class
     subroutine test_refusals
-        type(mlx_array)              :: a, never
+        type(mlx_array) :: a, never
         type(mlx_array), allocatable :: s
-        integer                      :: st, u, k
+        integer :: st, u, k
         write(*,'(a)') 'test_refusals'
         call mlx_print(never, status=st)
         k = mlx_last_error_class()
@@ -176,13 +177,13 @@ contains
         integer,          intent(in)    :: shp(:)
         type(mlx_array),  intent(inout) :: a
         type(print_case), intent(inout) :: c
-        type(mlx_array)              :: flat
+        type(mlx_array) :: flat
         integer(int64),  allocatable :: iv(:)
         real(real32),    allocatable :: rv(:)
         real(real64),    allocatable :: dv(:)
         complex(real32), allocatable :: cv(:)
         logical(c_bool), allocatable :: lv(:)
-        integer                      :: n, k
+        integer :: n, k
         n = product(shp)
         c%name  = 'x'
         c%dtype = dtype
@@ -274,8 +275,8 @@ contains
         type(mlx_array),  intent(in) :: a
         type(print_case), intent(in) :: c
         character(len=LINELEN), allocatable :: want(:)
-        character(len=LINELEN)              :: got(400)
-        integer                             :: n, i
+        character(len=LINELEN) :: got(400)
+        integer                :: n, i
         want = expected_lines(c)
         call print_lines(a, c%name, c%limit, got, n)
         prints_as = n == size(want)
@@ -317,9 +318,9 @@ contains
     function expected_lines( c ) result(lines)
         type(print_case), intent(in) :: c
         character(len=LINELEN), allocatable :: lines(:)
-        character(len=LINELEN)              :: buf(400), num
-        character(len=:),       allocatable :: indent, text, what
-        integer                             :: nrow, ncol, nmat, rows, cols, mats, w, n, i, j, m, d, rest, k
+        character(len=LINELEN) :: buf(400), num
+        character(len=:), allocatable :: indent, text, what
+        integer :: nrow, ncol, nmat, rows, cols, mats, w, n, i, j, m, d, rest, k
         text = c%name//': '//c%dtype//' ('
         do d = 1, size(c%shp)
             write(num, '(I0)') c%shp(d)

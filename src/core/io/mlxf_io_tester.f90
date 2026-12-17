@@ -7,16 +7,18 @@
 module mlxf_io_tester
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int16_t, c_null_char
-use mlxf_defs,       only: mlxf_file_info, mlxf_save_target
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_is_live, mlx_live_count, mlx_last_error, &
-                           mlx_active_memory, mlx_eval, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                           MLX_DTYPES, reshape, transpose, mlx_save, mlx_load, mlx_save_safetensors, &
-                           mlx_load_safetensors, mlx_save_gguf, mlx_load_gguf, mlx_print_graph, mlx_export_to_dot, &
-                           mlx_buffer_size, mlx_zeros, mlx_device_info_size, MLX_ERROR_CLASSES, mlx_last_error_class, &
-                           mlx_built_since_eval, mlx_runtime_version
-use mlxf_io,         only: mlxf_save_begin, mlxf_save_end
-use mlxf_libc,       only: c_file_info, c_chmod, c_getpid, c_symlink, c_link, c_mkdir, c_rmdir
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal, metal_check_runs
+use mlxf_defs,                     only: mlxf_file_info, mlxf_save_target
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_is_live, mlx_live_count, &
+                                         mlx_last_error, mlx_active_memory, mlx_eval, mlx_set_default_device, &
+                                         mlx_default_device, MLX_DEVICES, MLX_DTYPES, reshape, transpose, mlx_save, &
+                                         mlx_load, mlx_save_safetensors, mlx_load_safetensors, mlx_save_gguf, &
+                                         mlx_load_gguf, mlx_print_graph, mlx_export_to_dot, mlx_buffer_size, mlx_zeros, &
+                                         mlx_device_info_size, MLX_ERROR_CLASSES, mlx_last_error_class, &
+                                         mlx_built_since_eval, mlx_runtime_version
+use mlxf_io,                       only: mlxf_save_begin, mlxf_save_end
+use mlxf_libc,                     only: c_file_info, c_chmod, c_getpid, c_symlink, c_link, c_mkdir, c_rmdir
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, &
+                                         metal_check_runs
 implicit none
 private
 public :: run_all_io_tests, run_all_golden_tests, golden_prepare, write_golden_arrays, golden_versions, golden_dir
@@ -41,7 +43,7 @@ integer, parameter :: GOLDEN_FILE_MAX = 16384, GOLDEN_SET_MAX = 65536, HEX_LINE 
 type :: npy_expectation
     integer(int8), allocatable :: bytes(:)
     integer,       allocatable :: shape(:)
-    character(len=4)           :: descr = ''
+    character(len=4)           :: descr   = ''
     logical                    :: c_order = .true.
 end type npy_expectation
 
@@ -49,7 +51,7 @@ contains
 
     subroutine run_all_io_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, live0
+        integer :: i, original, live0
         write(*,'(a)') '**** running all io tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -77,16 +79,16 @@ contains
     ! written from it
     subroutine test_npy_round_trips( device )
         integer, intent(in) :: device
-        real(real32)        :: r32(NMAX)
-        real(real64)        :: r64(NMAX)
-        complex(real32)     :: c32(NMAX)
-        integer(int8)       :: i8(NMAX)
-        integer(int16)      :: i16(NMAX)
-        integer(int32)      :: i32(NMAX)
-        integer(int64)      :: i64(NMAX)
-        logical(c_bool)     :: flags(NMAX)
-        type(mlx_array)     :: flat
-        integer             :: rank, n, k
+        real(real32)    :: r32(NMAX)
+        real(real64)    :: r64(NMAX)
+        complex(real32) :: c32(NMAX)
+        integer(int8)   :: i8(NMAX)
+        integer(int16)  :: i16(NMAX)
+        integer(int32)  :: i32(NMAX)
+        integer(int64)  :: i64(NMAX)
+        logical(c_bool) :: flags(NMAX)
+        type(mlx_array) :: flat
+        integer         :: rank, n, k
         write(*,'(a)') 'test_npy_round_trips'
         do k = 1, NMAX
             r32(k) = real(k, real32)/7._real32-1.5_real32
@@ -134,12 +136,12 @@ contains
 
     ! a host matrix saved as it is: the file's data are the matrix's own bytes under its shape reversed
     subroutine test_host_matrix
-        type(mlx_array)             :: a
-        type(npy_expectation)       :: found
-        real(real32)                :: x(2, 3)
-        integer(int8)               :: one(1)
-        integer                     :: st
-        logical                     :: same
+        type(mlx_array)       :: a
+        type(npy_expectation) :: found
+        real(real32)          :: x(2, 3)
+        integer(int8)         :: one(1)
+        integer               :: st
+        logical               :: same
         character(len=*), parameter :: FILE = 'mlxf_io_matrix.npy'
         write(*,'(a)') 'test_host_matrix'
         x = reshape([1._real32, 2._real32, 3._real32, 4._real32, 5._real32, 6._real32], [2, 3])
@@ -159,11 +161,11 @@ contains
 
     ! a transposed view is written without a copy, in NumPy's Fortran order, and reads back as the transpose
     subroutine test_strided_view
-        type(mlx_array)             :: a, t, back
-        type(npy_expectation)       :: found
-        real(real32)                :: x(2, 3), got(3, 2)
-        integer(int64)              :: built, after
-        integer                     :: st
+        type(mlx_array)       :: a, t, back
+        type(npy_expectation) :: found
+        real(real32)          :: x(2, 3), got(3, 2)
+        integer(int64)        :: built, after
+        integer               :: st
         character(len=*), parameter :: FILE = 'mlxf_io_view.npy'
         write(*,'(a)') 'test_strided_view'
         x = reshape([1._real32, 2._real32, 3._real32, 4._real32, 5._real32, 6._real32], [2, 3])
@@ -192,13 +194,13 @@ contains
     subroutine round_trip( flat, want )
         type(mlx_array),       intent(in) :: flat
         type(npy_expectation), intent(in) :: want
-        type(mlx_array)               :: a, back
-        type(npy_expectation)         :: first, second
-        integer                       :: st
-        logical                       :: same
+        type(mlx_array)       :: a, back
+        type(npy_expectation) :: first, second
+        integer               :: st
+        logical               :: same
         character(len=:), allocatable :: what
-        character(len=32)             :: label
-        character(len=*), parameter   :: FIRST_FILE = 'mlxf_io_first.npy', SECOND_FILE = 'mlxf_io_second.npy'
+        character(len=32) :: label
+        character(len=*), parameter :: FIRST_FILE = 'mlxf_io_first.npy', SECOND_FILE = 'mlxf_io_second.npy'
         write(label,'(a,i0)') want%descr//' of rank ', size(want%shape)
         what = trim(label)
         a = reshape(flat, want%shape)
@@ -239,9 +241,9 @@ contains
         type(npy_expectation), intent(out) :: found
         integer,               intent(out) :: status
         character(len=:), allocatable :: header, list
-        character(len=10)             :: start
-        integer(int8)                 :: len2(2)
-        integer                       :: unit, hlen, total, i, j, n, io
+        character(len=10) :: start
+        integer(int8)     :: len2(2)
+        integer           :: unit, hlen, total, i, j, n, io
         status = 1
         open(newunit=unit, file=file, access='stream', form='unformatted', status='old', action='read', iostat=io)
         if( io /= 0 ) return
@@ -273,8 +275,8 @@ contains
     function numbers_of( list ) result(values)
         character(len=*), intent(in) :: list
         integer, allocatable :: values(:)
-        integer              :: i, value
-        logical              :: inside
+        integer :: i, value
+        logical :: inside
         allocate(values(0))
         value = 0
         inside = .false.
@@ -294,15 +296,15 @@ contains
     ! named arrays and metadata through a safetensors file: names sorted, kinds, shapes and values kept
     subroutine test_safetensors( device )
         integer, intent(in) :: device
-        type(mlx_array)               :: w, b, c, wide
+        type(mlx_array) :: w, b, c, wide
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:), meta(:, :)
-        character(len=12)             :: pairs(2, 2)
-        real(real32)                  :: weights(3, 2), got(3, 2)
-        integer(int32)                :: bias(4), gotb(4)
-        integer(int16)                :: count(1), gotc(1)
-        integer                       :: st
-        character(len=*), parameter   :: FILE = 'mlxf_io_test.safetensors'
+        character(len=12) :: pairs(2, 2)
+        real(real32)      :: weights(3, 2), got(3, 2)
+        integer(int32)    :: bias(4), gotb(4)
+        integer(int16)    :: count(1), gotc(1)
+        integer           :: st
+        character(len=*), parameter :: FILE = 'mlxf_io_test.safetensors'
         write(*,'(a)') 'test_safetensors'
         weights = reshape([0.5_real32, -1._real32, 2.25_real32, 4._real32, -8.5_real32, 16._real32], [3, 2])
         bias = [7, -3, 0, 11]
@@ -348,13 +350,13 @@ contains
 
     ! named arrays through a GGUF file, in the kinds GGUF has; a kind it lacks is a status
     subroutine test_gguf
-        type(mlx_array)               :: w, b, big
+        type(mlx_array) :: w, b, big
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:)
-        real(real32)                  :: weights(3, 2), got(3, 2)
-        integer(int32)                :: bias(4), gotb(4)
-        integer                       :: st
-        character(len=*), parameter   :: FILE = 'mlxf_io_test.gguf'
+        real(real32)   :: weights(3, 2), got(3, 2)
+        integer(int32) :: bias(4), gotb(4)
+        integer        :: st
+        character(len=*), parameter :: FILE = 'mlxf_io_test.gguf'
         write(*,'(a)') 'test_gguf'
         weights = reshape([0.5_real32, -1._real32, 2.25_real32, 4._real32, -8.5_real32, 16._real32], [3, 2])
         bias = [7, -3, 0, 11]
@@ -384,18 +386,18 @@ contains
 
     ! eight arrays saved under names in no order come back sorted by name, each name with its own array
     subroutine test_name_order
-        integer,          parameter   :: N = 8
-        character(len=5), parameter   :: GIVEN(N) = [character(len=5) :: 'mu', 'alpha', 'zeta', 'beta', 'nu', 'eta', 'omega', 'chi']
-        character(len=5), parameter   :: SORTED(N) = [character(len=5) :: 'alpha', 'beta', 'chi', 'eta', 'mu', 'nu', 'omega', &
+        integer,          parameter :: N        = 8
+        character(len=5), parameter :: GIVEN(N) = [character(len=5) :: 'mu', 'alpha', 'zeta', 'beta', 'nu', 'eta', 'omega', 'chi']
+        character(len=5), parameter :: SORTED(N) = [character(len=5) :: 'alpha', 'beta', 'chi', 'eta', 'mu', 'nu', 'omega', &
             &'zeta']
-        integer,          parameter   :: PLACE(N) = [5, 1, 8, 2, 6, 4, 7, 3]
-        type(mlx_array)               :: saved(N)
+        integer,          parameter :: PLACE(N) = [5, 1, 8, 2, 6, 4, 7, 3]
+        type(mlx_array) :: saved(N)
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:)
-        real(real32)                  :: value(1), got(N)
-        integer                       :: i, st, format
-        logical                       :: paired
-        character(len=*), parameter   :: FILES(2) = [character(len=25) :: 'mlxf_io_names.safetensors', 'mlxf_io_names.gguf']
+        real(real32) :: value(1), got(N)
+        integer      :: i, st, format
+        logical      :: paired
+        character(len=*), parameter :: FILES(2) = [character(len=25) :: 'mlxf_io_names.safetensors', 'mlxf_io_names.gguf']
         write(*,'(a)') 'test_name_order'
         do i = 1, N
             value = real(i, real32)
@@ -430,15 +432,15 @@ contains
     ! the old file's permission bits; a symbolic link, a hard-linked file and a directory are refused as destinations
     subroutine test_replacement( device )
         integer, intent(in) :: device
-        type(mlx_array)               :: a, b, wide, big, beyond
-        type(mlxf_save_target)        :: t
-        type(mlxf_file_info)          :: info
+        type(mlx_array)        :: a, b, wide, big, beyond
+        type(mlxf_save_target) :: t
+        type(mlxf_file_info)   :: info
         character(len=:), allocatable :: old, oldg, made
-        character(len=4)              :: triple(3, 1)
-        integer                       :: st, k, unit, mode0
-        integer(int64)                :: maxbuf
-        logical                       :: there, facts(3)
-        character(len=*), parameter   :: CKPT = 'mlxf_io_ckpt.safetensors', GG = 'mlxf_io_ckpt.gguf'
+        character(len=4) :: triple(3, 1)
+        integer          :: st, k, unit, mode0
+        integer(int64)   :: maxbuf
+        logical          :: there, facts(3)
+        character(len=*), parameter :: CKPT = 'mlxf_io_ckpt.safetensors', GG = 'mlxf_io_ckpt.gguf'
         write(*,'(a)') 'test_replacement'
         triple = 'none'
         a = mlx_from([1._real32, 2._real32, 3._real32])
@@ -626,7 +628,7 @@ contains
         character(len=*), intent(in) :: dest, suffix
         integer,          intent(in) :: k
         character(len=:), allocatable :: name
-        character(len=16)             :: pid, attempt
+        character(len=16) :: pid, attempt
         write(pid, '(i0)') c_getpid()
         write(attempt, '(i0)') k
         name = '.'//dest//'.mlxf'//trim(pid)//'-'//trim(attempt)//'.tmp'//suffix
@@ -655,13 +657,13 @@ contains
 
     ! round trips repeated through the three formats leave the memory MLX holds for arrays where it was
     subroutine test_no_growth
-        integer, parameter            :: NTRIPS = 20
-        type(mlx_array)               :: a, back
+        integer, parameter :: NTRIPS = 20
+        type(mlx_array) :: a, back
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:)
-        real(real32)                  :: x(64, 32)
-        integer(int64)                :: before, after
-        integer                       :: trip, st, failures
+        real(real32)   :: x(64, 32)
+        integer(int64) :: before, after
+        integer        :: trip, st, failures
         write(*,'(a)') 'test_no_growth'
         x = 0.5_real32
         a = mlx_from(x)
@@ -693,13 +695,13 @@ contains
 
     ! what a file cannot give is a status, with MLX usable afterwards
     subroutine test_failures
-        type(mlx_array)               :: a, r, empty
+        type(mlx_array) :: a, r, empty
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:)
-        real(real32)                  :: x(3)
-        integer                       :: st, live0
-        logical                       :: there
-        character(len=4)              :: triple(3, 1)
+        real(real32)     :: x(3)
+        integer          :: st, live0
+        logical          :: there
+        character(len=4) :: triple(3, 1)
         write(*,'(a)') 'test_failures'
         triple = 'none'
         call remove('mlxf_io_bad.safetensors')
@@ -775,9 +777,9 @@ contains
 
     ! the text of a graph names its operations, and the dot form is a digraph
     subroutine test_graph_text
-        type(mlx_array)               :: a, b, c
-        real(real32)                  :: x(3)
-        integer                       :: st
+        type(mlx_array) :: a, b, c
+        real(real32)    :: x(3)
+        integer         :: st
         character(len=:), allocatable :: text
         character(len=*), parameter   :: TEXT_FILE = 'mlxf_io_graph.txt', DOT_FILE = 'mlxf_io_graph.dot'
         write(*,'(a)') 'test_graph_text'
@@ -806,7 +808,7 @@ contains
     function contents( file ) result(text)
         character(len=*), intent(in) :: file
         character(len=:), allocatable :: text
-        integer                       :: unit, n, io
+        integer :: unit, n, io
         text = ''
         open(newunit=unit, file=file, access='stream', form='unformatted', status='old', action='read', iostat=io)
         if( io /= 0 ) return
@@ -833,7 +835,7 @@ contains
     subroutine run_all_golden_tests
         character(len=32), allocatable :: versions(:)
         integer,           allocatable :: devs(:)
-        integer                        :: i, j, k, original, live0
+        integer :: i, j, k, original, live0
         write(*,'(a)') '**** running all golden tests ****'
         versions = golden_versions()
         call assert_true(size(versions) > 0, 'the golden set has at least one directory')
@@ -865,7 +867,7 @@ contains
     ! the versions of MLX with a directory of golden files, from the blank-separated list the build globbed
     function golden_versions() result(versions)
         character(len=32), allocatable :: versions(:)
-        integer                        :: i, j, n
+        integer :: i, j, n
         allocate(versions(0))
         i = 1
         do while( i <= len(GOLDEN_LIST) )
@@ -892,7 +894,7 @@ contains
     subroutine test_golden_bounds( versions )
         character(len=*), intent(in) :: versions(:)
         integer(int8), allocatable :: bytes(:)
-        integer                    :: j, k, total, st
+        integer :: j, k, total, st
         write(*,'(a)') 'test_golden_bounds'
         do j = 1, size(versions)
             total = 0
@@ -912,7 +914,7 @@ contains
     ! one golden array file read back: its arrays' Fortran shapes, dtypes and every value, as each was defined
     subroutine read_golden_array( version, name )
         character(len=*), intent(in) :: version, name
-        integer                       :: st
+        integer :: st
         character(len=:), allocatable :: what, file
         what = 'MLX '//version//' '//name
         file = 'mlxf_golden_'//name
@@ -925,14 +927,14 @@ contains
     ! the exact named contents of a committed or newly written golden array file
     subroutine check_golden_array( file, name, what )
         character(len=*), intent(in) :: file, name, what
-        type(mlx_array)               :: a
+        type(mlx_array) :: a
         type(mlx_array),  allocatable :: arrays(:)
         character(len=:), allocatable :: names(:), meta(:, :)
-        real(real32)                  :: f32(2, 3, 4)
-        complex(real32)               :: c64(3)
-        integer(int64)                :: i64(2, 3)
-        logical(c_bool)               :: flags(5)
-        integer                       :: st
+        real(real32)    :: f32(2, 3, 4)
+        complex(real32) :: c64(3)
+        integer(int64)  :: i64(2, 3)
+        logical(c_bool) :: flags(5)
+        integer         :: st
         select case( name )
             case('f32_rank3.npy', 'c64_rank1.npy', 'i64_rank2.npy', 'bool_rank1.npy')
                 a = mlx_load(file, status=st)
@@ -1002,7 +1004,7 @@ contains
     subroutine rewrite_golden_array( version, name )
         character(len=*), intent(in) :: version, name
         integer(int8), allocatable :: want(:), got(:)
-        integer                    :: st
+        integer :: st
         if( name == 'two_arrays.safetensors' )then
             call save_golden_array(name, 'mlxf_golden_new_'//name, st)
             call assert_int(0, st, 'MLX '//version//' '//name//' is written again')
@@ -1122,8 +1124,8 @@ contains
         integer,          intent(out) :: status
         character(len=*), parameter   :: DIGITS = '0123456789abcdef'
         integer(int8),    allocatable :: bytes(:)
-        character(len=2*HEX_LINE)     :: line
-        integer                       :: unit, i, j, v
+        character(len=2*HEX_LINE) :: line
+        integer                   :: unit, i, j, v
         call read_bytes(file, bytes, status)
         if( status /= 0 ) return
         open(newunit=unit, file=file//'.hex', status='replace', action='write', iostat=status)
@@ -1146,7 +1148,7 @@ contains
         character(len=*), intent(in)  :: hex, file
         integer,          intent(out) :: status
         integer(int8), allocatable :: bytes(:)
-        integer                    :: unit
+        integer :: unit
         call read_hex(hex, bytes, status)
         if( status /= 0 ) return
         open(newunit=unit, file=file, access='stream', form='unformatted', status='replace', action='write', iostat=status)
@@ -1162,10 +1164,10 @@ contains
         integer(int8), allocatable, intent(out) :: bytes(:)
         integer,                    intent(out) :: status
         character(len=*), parameter :: DIGITS = '0123456789abcdef'
-        character(len=256)          :: line
-        integer(int8)               :: chunk(HEX_LINE)
-        integer                     :: unit, io, n, j, hi, lo
-        logical                     :: short
+        character(len=256) :: line
+        integer(int8)      :: chunk(HEX_LINE)
+        integer            :: unit, io, n, j, hi, lo
+        logical            :: short
         allocate(bytes(0))
         status = 1
         open(newunit=unit, file=hex, status='old', action='read', iostat=io)

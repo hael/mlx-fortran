@@ -4,10 +4,10 @@
 submodule(mlxf_fast) mlxf_fast_calls
 #include "mlxf_c_features.inc"
 use, intrinsic :: iso_c_binding, only: c_float_kind => c_float
-use mlxf_c_array, only: mlxc_array_new, mlxc_array_free
-use mlxf_c_types, only: mlxc_array, mlxc_optional_float
-use mlxf_calls,   only: mlxf_optional_handle
-use mlxf_array,   only: mlxf_adopt, mlxf_handle
+use mlxf_c_array,                only: mlxc_array_new, mlxc_array_free
+use mlxf_c_types,                only: mlxc_array, mlxc_optional_float
+use mlxf_calls,                  only: mlxf_optional_handle
+use mlxf_array,                  only: mlxf_adopt, mlxf_handle
 implicit none
 
 contains
@@ -113,11 +113,11 @@ contains
         type(mlx_array),          intent(in)    :: a(4)
         type(mlx_attention_spec), intent(in)    :: option
         character(len=*),         intent(in)    :: proc
-        type(mlxc_array)              :: res, hq, hk, hv, hm, none
-        type(mlxc_stream)             :: s
+        type(mlxc_array)  :: res, hq, hk, hv, hm, none
+        type(mlxc_stream) :: s
         character(len=:), allocatable :: mode
-        real(c_float_kind)            :: scale
-        integer(c_int)                :: ierr
+        real(c_float_kind) :: scale
+        integer(c_int)     :: ierr
         call mlxf_require_device(proc)
         hq = mlxf_handle(a(1), proc)
         hk = mlxf_handle(a(2), proc)

@@ -7,12 +7,12 @@
 module mlxf_bench_blas
 use, intrinsic :: iso_c_binding,   only: c_int, c_float, c_float_complex
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_eval, matmul, conjg, transpose, mlx_set_default_device, &
-                            MLX_DEVICES
-use mlxf_test_defs,   only: BLAS_POLAR_NB, BLAS_POLAR_NR, BLAS_POLAR_N2K, BLAS_POLAR_N1
-use mlxf_test_utils,  only: test_devices, device_name
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_reduce, only: nan_maxval
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, matmul, conjg, transpose, &
+                                         mlx_set_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: BLAS_POLAR_NB, BLAS_POLAR_NR, BLAS_POLAR_N2K, BLAS_POLAR_N1
+use mlxf_test_utils,               only: test_devices, device_name
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 
@@ -24,15 +24,15 @@ public :: run_bench_blas
 interface
     subroutine cblas_sgemm( order, transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc ) bind(c, name='cblas_sgemm')
         import :: c_int, c_float
-        integer(c_int), value         :: order, transa, transb, m, n, k, lda, ldb, ldc
-        real(c_float),  value         :: alpha, beta
-        real(c_float),  intent(in)    :: a(*), b(*)
-        real(c_float),  intent(inout) :: c(*)
+        integer(c_int), value :: order, transa, transb, m, n, k, lda, ldb, ldc
+        real(c_float),  value :: alpha, beta
+        real(c_float), intent(in)    :: a(*), b(*)
+        real(c_float), intent(inout) :: c(*)
     end subroutine cblas_sgemm
 
     subroutine cblas_cgemm( order, transa, transb, m, n, k, alpha, a, lda, b, ldb, beta, c, ldc ) bind(c, name='cblas_cgemm')
         import :: c_int, c_float_complex
-        integer(c_int),           value         :: order, transa, transb, m, n, k, lda, ldb, ldc
+        integer(c_int), value :: order, transa, transb, m, n, k, lda, ldb, ldc
         complex(c_float_complex), intent(in)    :: alpha, beta
         complex(c_float_complex), intent(in)    :: a(*), b(*)
         complex(c_float_complex), intent(inout) :: c(*)
@@ -70,11 +70,11 @@ contains
     subroutine run_bench_blas( mode, found )
         character(len=*), intent(in)  :: mode
         logical,          intent(out) :: found
-        integer,          allocatable :: devs(:)
-        real(real64),     allocatable :: secs(:,:,:)
-        type(blas_case)               :: bc
-        character(len=512)            :: arg
-        integer                       :: i, nmax, nsize, ik, is, u
+        integer,      allocatable :: devs(:)
+        real(real64), allocatable :: secs(:,:,:)
+        type(blas_case)    :: bc
+        character(len=512) :: arg
+        integer            :: i, nmax, nsize, ik, is, u
         found = trim(mode) == 'crossover'
         if( .not. found ) return
         nmax = 4096

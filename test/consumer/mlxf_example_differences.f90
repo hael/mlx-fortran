@@ -6,21 +6,22 @@ program mlxf_example_differences
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_positive_inf
-use mlxf, only: mlx_array, mlx_from, mlx_to_alloc, mlx_astype, mlx_floor_divide, mlx_mean, mlx_round, mlx_take, &
-                mlx_set_default_device, mlx_default_device, mlx_device_count, mlx_metal_is_available, &
-                mlx_cuda_is_available, MLX_DEVICES, MLX_DTYPES, matmul, transpose, real, cmplx, sum, count, all, &
-                maxloc, modulo, exp, mlx_random_key, mlx_random_uniform, mlx_random_seed, reshape
+use mlxf,                          only: mlx_array, mlx_from, mlx_to_alloc, mlx_astype, mlx_floor_divide, mlx_mean, &
+                                         mlx_round, mlx_take, mlx_set_default_device, mlx_default_device, &
+                                         mlx_device_count, mlx_metal_is_available, mlx_cuda_is_available, MLX_DEVICES, &
+                                         MLX_DTYPES, matmul, transpose, real, cmplx, sum, count, all, maxloc, modulo, &
+                                         exp, mlx_random_key, mlx_random_uniform, mlx_random_seed, reshape
 implicit none
-type(mlx_array)              :: a, b, c, f, z, key
+type(mlx_array) :: a, b, c, f, z, key
 integer(int32),  allocatable :: i1(:)
 real(real32),    allocatable :: r1(:), r2(:,:), r3(:,:,:), u1(:), u2(:), u3(:), s2(:,:)
 real(real64),    allocatable :: d1(:)
 complex(real32), allocatable :: z1(:)
 logical(c_bool), allocatable :: l1(:)
-real(real32)                 :: x3(2, 2, 2), y3(2, 2, 2), want3(2, 2, 2)
-character(len=32)            :: arg
-integer                      :: k, device, nfailed
-logical                      :: gpu_backend, ok
+real(real32)      :: x3(2, 2, 2), y3(2, 2, 2), want3(2, 2, 2)
+character(len=32) :: arg
+integer           :: k, device, nfailed
+logical           :: gpu_backend, ok
 nfailed = 0
 call get_command_argument(1, arg)
 gpu_backend = mlx_metal_is_available()

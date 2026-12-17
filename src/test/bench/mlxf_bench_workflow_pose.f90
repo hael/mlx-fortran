@@ -103,8 +103,8 @@ contains
         type(workflow_cfg), intent(in)    :: cfg
         type(cartft_calc),  intent(inout) :: maker
         complex(real32), allocatable :: pred(:,:)
-        real(real64)                 :: u(4), q(4), axis(3), ang, pw, sigma
-        integer                      :: i, h, k, b2, n, npool
+        real(real64) :: u(4), q(4), axis(3), ang, pw, sigma
+        integer      :: i, h, k, b2, n, npool
         b2    = cfg%ws%box / 2
         npool = CARTFT_BENCH_POOL
         call set_fixed_seed(WORKFLOW_POSE_SEED + 7)
@@ -393,7 +393,7 @@ contains
     pure function itoa_p( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_p

@@ -8,29 +8,32 @@
 module mlxf_ops_index
 use, intrinsic :: iso_c_binding,   only: c_null_char, c_null_ptr, c_bool, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_array,         only: mlxc_array_new, mlxc_array_free, mlxc_array_dtype
-use mlxf_c_ops,           only: mlxc_clip, mlxc_gather, mlxc_gather_single, mlxc_masked_scatter, mlxc_put_along_axis, &
-                                mlxc_scatter, mlxc_scatter_add, mlxc_scatter_add_axis, mlxc_scatter_add_single, &
-                                mlxc_scatter_max, mlxc_scatter_max_single, mlxc_scatter_min, mlxc_scatter_min_single, &
-                                mlxc_scatter_prod, mlxc_scatter_prod_single, mlxc_scatter_single, mlxc_searchsorted, &
-                                mlxc_slice_update, mlxc_slice_update_add, mlxc_slice_update_dynamic, &
-                                mlxc_slice_update_max, mlxc_slice_update_min, mlxc_slice_update_prod, mlxc_unique
-use mlxf_c_signatures,    only: mlxc_gather_op, mlxc_gather_single_op, mlxc_put_op, mlxc_scatter_op, &
-                                mlxc_slice_update_op, mlxc_ternary_vector_op, mlxc_text_op, mlxc_unique_op
-use mlxf_c_stream,        only: mlxc_stream_free
-use mlxf_c_types,         only: mlxc_array, mlxc_stream, mlxc_vector_array
-use mlxf_c_vector,        only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_defs,            only: mlxf_slice_spec, mlxf_index_spec, MLX_DTYPES, MLX_ERROR_CLASSES
-use mlxf_error,           only: mlxf_fail, mlxf_check, mlxf_report
-use mlxf_device,          only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,           only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of, mlx_eval
-use mlxf_transfer,        only: mlx_item, mlx_from
-use mlxf_ops_elementwise, only: mlx_astype
-use mlxf_ops_logic,       only: mlx_right_shift
-use mlxf_ops_reduce,      only: maxval, minval, all
-use mlxf_ops_shape,       only: axis_of, axes_of
-use mlxf_calls,           only: mlxf_slice_bounds, mlxf_one_based, mlxf_ternary_op, mlxf_zero_based, &
-                                mlxf_integer_scalar
+use mlxf_c_array,                  only: mlxc_array_new, mlxc_array_free, mlxc_array_dtype
+use mlxf_c_ops,                    only: mlxc_clip, mlxc_gather, mlxc_gather_single, mlxc_masked_scatter, &
+                                         mlxc_put_along_axis, mlxc_scatter, mlxc_scatter_add, mlxc_scatter_add_axis, &
+                                         mlxc_scatter_add_single, mlxc_scatter_max, mlxc_scatter_max_single, &
+                                         mlxc_scatter_min, mlxc_scatter_min_single, mlxc_scatter_prod, &
+                                         mlxc_scatter_prod_single, mlxc_scatter_single, mlxc_searchsorted, &
+                                         mlxc_slice_update, mlxc_slice_update_add, mlxc_slice_update_dynamic, &
+                                         mlxc_slice_update_max, mlxc_slice_update_min, mlxc_slice_update_prod, &
+                                         mlxc_unique
+use mlxf_c_signatures,             only: mlxc_gather_op, mlxc_gather_single_op, mlxc_put_op, mlxc_scatter_op, &
+                                         mlxc_slice_update_op, mlxc_ternary_vector_op, mlxc_text_op, mlxc_unique_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream, mlxc_vector_array
+use mlxf_c_vector,                 only: mlxc_vector_array_free, mlxc_vector_array_new
+use mlxf_defs,                     only: mlxf_slice_spec, mlxf_index_spec, MLX_DTYPES, MLX_ERROR_CLASSES
+use mlxf_error,                    only: mlxf_fail, mlxf_check, mlxf_report
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of, &
+                                         mlx_eval
+use mlxf_transfer,                 only: mlx_item, mlx_from
+use mlxf_ops_elementwise,          only: mlx_astype
+use mlxf_ops_logic,                only: mlx_right_shift
+use mlxf_ops_reduce,               only: maxval, minval, all
+use mlxf_ops_shape,                only: axis_of, axes_of
+use mlxf_calls,                    only: mlxf_slice_bounds, mlxf_one_based, mlxf_ternary_op, mlxf_zero_based, &
+                                         mlxf_integer_scalar
 implicit none
 
 public :: mlx_gather, mlx_scatter, mlx_scatter_add, mlx_scatter_max, mlx_scatter_min, mlx_scatter_prod, &
@@ -78,10 +81,10 @@ contains
     function gather_list( a, indices, dims, slice_sizes ) result(r)
         type(mlx_array), intent(in) :: a, indices(:)
         integer,         intent(in) :: dims(:), slice_sizes(:)
-        type(mlx_array)              :: r
+        type(mlx_array) :: r
         type(mlx_array), allocatable :: ops(:)
-        type(mlxf_index_spec)        :: spec
-        integer                      :: i
+        type(mlxf_index_spec) :: spec
+        integer               :: i
         call mlxf_enter('mlx_gather')
         if( size(indices) /= size(dims) ) call mlxf_fail('mlx_gather', 'one index array per dimension')
         allocate(ops(size(indices)+1))
@@ -223,7 +226,7 @@ contains
     ! where each value would be inserted into the ascending rank-1 array sorted to keep it sorted: 1-based int32
     ! positions from 1 to size + 1; side 'left' (the default) is before equal elements, 'right' after them
     function mlx_searchsorted( sorted, values, side ) result(r)
-        type(mlx_array),  intent(in)           :: sorted, values
+        type(mlx_array),            intent(in) :: sorted, values
         character(len=*), optional, intent(in) :: side
         type(mlx_array) :: r
         type(mlx_array) :: idx
@@ -240,10 +243,10 @@ contains
     ! then the 1-based position in array element order of each first occurrence, the 1-based slot of every
     ! element (a's shape) and the count of each value (zero in an unused slot)
     subroutine mlx_unique( a, size, results, fill )
-        type(mlx_array), intent(in)               :: a
-        integer,         intent(in)               :: size
+        type(mlx_array),              intent(in)  :: a
+        integer,                      intent(in)  :: size
         type(mlx_array), allocatable, intent(out) :: results(:)
-        type(mlx_array), optional, intent(in)     :: fill
+        type(mlx_array), optional,    intent(in)  :: fill
         type(mlx_array), allocatable :: raw(:)
         call mlxf_enter('mlx_unique')
         if( present(fill) )then
@@ -261,9 +264,9 @@ contains
 
     ! a with its section lower:upper:stride (as mlx_slice takes them) replaced by update, broadcast to the section
     function slice_update_static( a, update, lower, upper, stride ) result(r)
-        type(mlx_array), intent(in)           :: a, update
-        integer,         intent(in)           :: lower(:), upper(:)
-        integer,         optional, intent(in) :: stride(:)
+        type(mlx_array),   intent(in) :: a, update
+        integer,           intent(in) :: lower(:), upper(:)
+        integer, optional, intent(in) :: stride(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_slice_update')
         call mlxf_slice_update_op(r, mlxc_slice_update, [a, update], section(lower, upper, stride), 'mlx_slice_update')
@@ -274,9 +277,9 @@ contains
     function slice_update_dim( a, update, dim, lower, upper ) result(r)
         type(mlx_array), intent(in) :: a, update
         integer,         intent(in) :: dim, lower, upper
-        type(mlx_array)      :: r
+        type(mlx_array) :: r
         integer, allocatable :: lo(:), hi(:)
-        integer              :: axis
+        integer :: axis
         call mlxf_enter('mlx_slice_update')
         axis = axis_of(a%ndim(), dim, 'mlx_slice_update')
         hi = a%shape()
@@ -301,9 +304,9 @@ contains
 
     ! a with update added to its section lower:upper:stride
     function mlx_slice_update_add( a, update, lower, upper, stride ) result(r)
-        type(mlx_array), intent(in)           :: a, update
-        integer,         intent(in)           :: lower(:), upper(:)
-        integer,         optional, intent(in) :: stride(:)
+        type(mlx_array),   intent(in) :: a, update
+        integer,           intent(in) :: lower(:), upper(:)
+        integer, optional, intent(in) :: stride(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_slice_update_add')
         call mlxf_slice_update_op(r, mlxc_slice_update_add, [a, update], section(lower, upper, stride), 'mlx_slice_update_add')
@@ -311,9 +314,9 @@ contains
 
     ! a with its section lower:upper:stride replaced by the larger of it and update
     function mlx_slice_update_max( a, update, lower, upper, stride ) result(r)
-        type(mlx_array), intent(in)           :: a, update
-        integer,         intent(in)           :: lower(:), upper(:)
-        integer,         optional, intent(in) :: stride(:)
+        type(mlx_array),   intent(in) :: a, update
+        integer,           intent(in) :: lower(:), upper(:)
+        integer, optional, intent(in) :: stride(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_slice_update_max')
         call mlxf_slice_update_op(r, mlxc_slice_update_max, [a, update], section(lower, upper, stride), 'mlx_slice_update_max')
@@ -321,9 +324,9 @@ contains
 
     ! a with its section lower:upper:stride replaced by the smaller of it and update
     function mlx_slice_update_min( a, update, lower, upper, stride ) result(r)
-        type(mlx_array), intent(in)           :: a, update
-        integer,         intent(in)           :: lower(:), upper(:)
-        integer,         optional, intent(in) :: stride(:)
+        type(mlx_array),   intent(in) :: a, update
+        integer,           intent(in) :: lower(:), upper(:)
+        integer, optional, intent(in) :: stride(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_slice_update_min')
         call mlxf_slice_update_op(r, mlxc_slice_update_min, [a, update], section(lower, upper, stride), 'mlx_slice_update_min')
@@ -331,9 +334,9 @@ contains
 
     ! a with its section lower:upper:stride multiplied by update
     function mlx_slice_update_prod( a, update, lower, upper, stride ) result(r)
-        type(mlx_array), intent(in)           :: a, update
-        integer,         intent(in)           :: lower(:), upper(:)
-        integer,         optional, intent(in) :: stride(:)
+        type(mlx_array),   intent(in) :: a, update
+        integer,           intent(in) :: lower(:), upper(:)
+        integer, optional, intent(in) :: stride(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_slice_update_prod')
         call mlxf_slice_update_op(r, mlxc_slice_update_prod, [a, update], section(lower, upper, stride), 'mlx_slice_update_prod')
@@ -347,7 +350,7 @@ contains
         integer,          intent(in)    :: dims(:)
         character(len=*), intent(in)    :: proc
         type(mlx_array), allocatable :: shifted(:)
-        integer                      :: i
+        integer :: i
         if( size(ops) /= size(dims)+2 ) call mlxf_fail(proc, 'one index array per dimension')
         allocate(shifted(size(ops)))
         shifted(1) = ops(1)
@@ -411,14 +414,14 @@ contains
     ! A non-integer array, an extent below 1, a size below 1 or above the extent, and an empty or stale array stop,
     ! as an operator does. Both results are intent(out): indices may not be passed as clamped
     subroutine mlx_clamp_indices( indices, extent, clamped, in_range, size )
-        type(mlx_array), intent(in)           :: indices
-        integer,         intent(in)           :: extent
-        type(mlx_array), intent(out)          :: clamped, in_range
-        integer,         optional, intent(in) :: size
+        type(mlx_array),   intent(in)  :: indices
+        integer,           intent(in)  :: extent
+        type(mlx_array),   intent(out) :: clamped, in_range
+        integer, optional, intent(in)  :: size
         character(len=*), parameter :: PROC = 'mlx_clamp_indices'
-        type(mlx_array)             :: lo, hi, same
-        integer(int64)              :: upper
-        integer                     :: k, slab
+        type(mlx_array) :: lo, hi, same
+        integer(int64)  :: upper
+        integer         :: k, slab
         call mlxf_require_device(PROC)
         slab = 1
         if( present(size) ) slab = size
@@ -457,7 +460,7 @@ contains
         integer,         intent(in)  :: extents(:)
         integer,         intent(out) :: status
         character(len=:), allocatable :: why
-        integer                       :: i
+        integer :: i
         call mlxf_enter('mlx_check_indices')
         status = 0
         if( size(extents) /= size(indices) )then
@@ -482,7 +485,7 @@ contains
         integer,         intent(in)  :: extents(:), sizes(:)
         integer,         intent(out) :: status
         character(len=:), allocatable :: why
-        integer                       :: i
+        integer :: i
         call mlxf_enter('mlx_check_indices')
         status = 0
         if( size(extents) /= size(indices) .or. size(sizes) /= size(indices) )then
@@ -516,9 +519,9 @@ contains
         integer,                       intent(in)  :: extent, size
         character(len=:), allocatable, intent(out) :: why
         integer,                       intent(out) :: status
-        type(mlx_array)               :: lo, hi, big
-        integer(int64)                :: vlo, vhi, vbig, upper
-        integer                       :: k
+        type(mlx_array) :: lo, hi, big
+        integer(int64)  :: vlo, vhi, vbig, upper
+        integer         :: k
         character(len=:), allocatable :: what
         status = 0
         why = ''
@@ -568,14 +571,14 @@ contains
     function text( n ) result(s)
         integer(int64), intent(in) :: n
         character(len=:), allocatable :: s
-        character(len=24)             :: buf
+        character(len=24) :: buf
         write(buf, '(i0)') n
         s = trim(buf)
     end function text
 
     ! the bounds record of a section, stride 1 by default
     function section( lower, upper, stride ) result(spec)
-        integer, intent(in)           :: lower(:), upper(:)
+        integer,           intent(in) :: lower(:), upper(:)
         integer, optional, intent(in) :: stride(:)
         type(mlxf_slice_spec) :: spec
         spec%lower = lower
@@ -757,12 +760,12 @@ contains
         type(mlx_array),       intent(in)    :: a(:)
         type(mlxf_slice_spec), intent(in)    :: option
         character(len=*),      intent(in)    :: proc
-        type(mlxc_array)            :: ha, hb
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha, hb
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: b(:,:)
-        integer(c_size_t)           :: n
+        integer(c_size_t) :: n
         call mlxf_require_device(proc)
         if( size(a) /= 2 ) call mlxf_fail(proc, 'two arrays are needed')
         ha = mlxf_handle(a(1), proc)
@@ -782,11 +785,11 @@ contains
     ! MLX's order and 0-based, padded with a(2) when it is given, for every int f(mlx_vector_array* res, const mlx_array
     ! a, int size, bool return_index, bool return_inverse, bool return_counts, const mlx_array fill_value, const mlx_stream s)
     subroutine mlxf_unique_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_unique_op)                  :: f
-        type(mlx_array),  intent(in)               :: a(:)
-        integer,          intent(in)               :: option
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_unique_op)                 :: f
+        type(mlx_array),              intent(in)  :: a(:)
+        integer,                      intent(in)  :: option
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha, hb
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s

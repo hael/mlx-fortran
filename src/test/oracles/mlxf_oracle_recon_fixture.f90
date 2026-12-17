@@ -6,11 +6,11 @@
 ! packed half h = 0 .. m/2 is kept. Plain Fortran in double precision; the variates come from the caller.
 module mlxf_oracle_recon_fixture
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_test_defs,         only: recon_fixture_plane
-use mlxf_oracle_projection, only: oracle_proj_stencil
-use mlxf_oracle_gridding,   only: oracle_grid_plane
-use mlxf_oracle_recon_pcg,  only: oracle_recon_lattice
-use mlxf_test_reduce,       only: nan_maxval, nan_max
+use mlxf_test_defs,                only: recon_fixture_plane
+use mlxf_oracle_projection,        only: oracle_proj_stencil
+use mlxf_oracle_gridding,          only: oracle_grid_plane
+use mlxf_oracle_recon_pcg,         only: oracle_recon_lattice
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_recon_fixture_accum, oracle_recon_fixture_nplanes, oracle_recon_fixture_check
@@ -37,9 +37,9 @@ real(real64), parameter :: PLANE_WEIGHTS(NFORM) = [1._real64, 0.75_real64, 1.25_
 real(real64), parameter :: BLOB_CENTRES(3, 2) = reshape([-1._real64, 0._real64, 1._real64, 1._real64, 1._real64, &
                                                            -1._real64], [3, 2])
 
-real(real64),    parameter :: BLOB_SIGMAS(2) = [1._real64, 0.7_real64]
-real(real64),    parameter :: BLOB_AMPS(2)   = [1._real64, 0.7_real64]
-real(real64),    parameter :: BLOB_UNIT      = 6._real64
+real(real64), parameter :: BLOB_SIGMAS(2) = [1._real64, 0.7_real64]
+real(real64), parameter :: BLOB_AMPS(2)   = [1._real64, 0.7_real64]
+real(real64), parameter :: BLOB_UNIT      = 6._real64
 
 contains
 
@@ -101,12 +101,12 @@ contains
         integer,      intent(in)  :: n
         real(real64), intent(in)  :: u(:)
         real(real64), intent(out) :: err
-        type(oracle_grid_plane)      :: plane
-        type(oracle_recon_lattice)   :: lat
-        type(recon_fixture_plane)    :: pl
+        type(oracle_grid_plane)    :: plane
+        type(oracle_recon_lattice) :: lat
+        type(recon_fixture_plane)  :: pl
         complex(real64), allocatable :: b(:,:,:)
         real(real64),    allocatable :: d(:,:,:), s2(:,:)
-        integer                      :: j
+        integer :: j
         allocate(b(n+1, 2*n, 2*n), d(n+1, 2*n, 2*n), s2(n+1, n+1), pl%y(-n/2:n/2, -n/2:n/2), pl%t(-n/2:n/2, -n/2:n/2))
         call oracle_recon_fixture_accum(n, u, b, d)
         s2 = 1._real64

@@ -3,8 +3,8 @@
 ! limit, and the count of checks to the oracle's, before the Cartesian calculator is judged against it. Host only.
 module mlxf_oracle_pose_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_pose, only: oracle_pose_selfcheck
-use mlxf_test_utils,  only: assert_true, assert_int
+use mlxf_oracle_pose,              only: oracle_pose_selfcheck
+use mlxf_test_utils,               only: assert_true, assert_int
 implicit none
 private
 public :: run_all_oracle_pose_tests
@@ -17,8 +17,8 @@ contains
     subroutine run_all_oracle_pose_tests
         character(len=:), allocatable :: labels(:)
         real(real64),     allocatable :: errors(:), limits(:)
-        character(len=160)            :: line
-        integer                       :: i
+        character(len=160) :: line
+        integer            :: i
         write(*,'(a)') '**** running all oracle_pose tests ****'
         call oracle_pose_selfcheck(labels, errors, limits)
         call assert_int(NCHECK, size(labels), 'oracle_pose self-check reports its 32 checks')

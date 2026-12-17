@@ -4,20 +4,20 @@
 module mlxf_ops_logic
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int
 use, intrinsic :: iso_fortran_env, only: real64, int32
-use mlxf_c_array,         only: mlxc_array_new, mlxc_array_free
-use mlxf_c_ops,           only: mlxc_allclose, mlxc_array_equal, mlxc_bitwise_and, mlxc_bitwise_invert, &
-                                mlxc_bitwise_or, mlxc_bitwise_xor, mlxc_isclose, mlxc_isfinite, mlxc_isinf, mlxc_isnan, &
-                                mlxc_isneginf, mlxc_isposinf, mlxc_left_shift, mlxc_right_shift
-use mlxf_c_signatures,    only: mlxc_close_op, mlxc_compare_op
-use mlxf_c_stream,        only: mlxc_stream_free
-use mlxf_c_types,         only: mlxc_array, mlxc_stream
-use mlxf_defs,            only: mlxf_close_spec
-use mlxf_error,           only: mlxf_check
-use mlxf_device,          only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,           only: mlx_array, mlxf_handle, mlxf_adopt
-use mlxf_ops_elementwise, only: mlx_astype
-use mlxf_calls,           only: mlxf_binary, mlxf_unary
-use mlxf_transfer,        only: mlx_from
+use mlxf_c_array,                  only: mlxc_array_new, mlxc_array_free
+use mlxf_c_ops,                    only: mlxc_allclose, mlxc_array_equal, mlxc_bitwise_and, mlxc_bitwise_invert, &
+                                         mlxc_bitwise_or, mlxc_bitwise_xor, mlxc_isclose, mlxc_isfinite, mlxc_isinf, &
+                                         mlxc_isnan, mlxc_isneginf, mlxc_isposinf, mlxc_left_shift, mlxc_right_shift
+use mlxf_c_signatures,             only: mlxc_close_op, mlxc_compare_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream
+use mlxf_defs,                     only: mlxf_close_spec
+use mlxf_error,                    only: mlxf_check
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
+use mlxf_array,                    only: mlx_array, mlxf_handle, mlxf_adopt
+use mlxf_ops_elementwise,          only: mlx_astype
+use mlxf_calls,                    only: mlxf_binary, mlxf_unary
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 public :: mlx_isnan, mlx_isinf, mlx_isfinite, mlx_isposinf, mlx_isneginf, mlx_isclose, mlx_allclose, mlx_array_equal, &
@@ -88,9 +88,9 @@ contains
     ! |a - b| <= atol + rtol |b| elementwise (defaults rtol = 1e-5, atol = 1e-8); NaNs are
     ! unequal unless equal_nan
     function mlx_isclose( a, b, rtol, atol, equal_nan ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        real(real64),    optional, intent(in) :: rtol, atol
-        logical,         optional, intent(in) :: equal_nan
+        type(mlx_array),        intent(in) :: a, b
+        real(real64), optional, intent(in) :: rtol, atol
+        logical,      optional, intent(in) :: equal_nan
         type(mlx_array)       :: r
         type(mlxf_close_spec) :: spec
         call mlxf_enter('mlx_isclose')
@@ -102,9 +102,9 @@ contains
 
     ! whether mlx_isclose holds everywhere: a rank-0 boolean array
     function mlx_allclose( a, b, rtol, atol, equal_nan ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        real(real64),    optional, intent(in) :: rtol, atol
-        logical,         optional, intent(in) :: equal_nan
+        type(mlx_array),        intent(in) :: a, b
+        real(real64), optional, intent(in) :: rtol, atol
+        logical,      optional, intent(in) :: equal_nan
         type(mlx_array)       :: r
         type(mlxf_close_spec) :: spec
         call mlxf_enter('mlx_allclose')
@@ -116,8 +116,8 @@ contains
 
     ! whether a and b have the same shape and values (of any dtypes): a rank-0 boolean array
     function mlx_array_equal( a, b, equal_nan ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        logical,         optional, intent(in) :: equal_nan
+        type(mlx_array),   intent(in) :: a, b
+        logical, optional, intent(in) :: equal_nan
         type(mlx_array) :: r
         logical         :: nan_equal
         call mlxf_enter('mlx_array_equal')

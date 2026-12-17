@@ -9,8 +9,8 @@ module mlxf_test_fftw
 use, intrinsic :: iso_c_binding,   only: c_ptr, c_int, c_size_t, c_float, c_float_complex, c_null_ptr, c_associated, &
                                          c_loc, c_f_pointer
 use, intrinsic :: iso_fortran_env, only: real32
-!$ use omp_lib,     only: omp_in_parallel
-use mlxf_test_defs, only: FFTW_MISSING, fftw_rows_spec
+!$ use omp_lib,                    only: omp_in_parallel
+use mlxf_test_defs,                only: FFTW_MISSING, fftw_rows_spec
 implicit none
 private
 
@@ -34,25 +34,25 @@ interface
     type(c_ptr) function fftwf_plan_many_dft_c2r( rank, n, howmany, in, inembed, istride, idist, out, onembed, &
         &ostride, odist, flags ) bind(c, name='fftwf_plan_many_dft_c2r')
         import :: c_ptr, c_int
-        integer(c_int), value      :: rank, howmany, istride, idist, ostride, odist, flags
+        integer(c_int), value :: rank, howmany, istride, idist, ostride, odist, flags
         integer(c_int), intent(in) :: n(*)
-        type(c_ptr),    value      :: in, inembed, out, onembed
+        type(c_ptr), value :: in, inembed, out, onembed
     end function fftwf_plan_many_dft_c2r
 
     type(c_ptr) function fftwf_plan_many_dft( rank, n, howmany, in, inembed, istride, idist, out, onembed, ostride, &
         &odist, sign, flags ) bind(c, name='fftwf_plan_many_dft')
         import :: c_ptr, c_int
-        integer(c_int), value      :: rank, howmany, istride, idist, ostride, odist, sign, flags
+        integer(c_int), value :: rank, howmany, istride, idist, ostride, odist, sign, flags
         integer(c_int), intent(in) :: n(*)
-        type(c_ptr),    value      :: in, inembed, out, onembed
+        type(c_ptr), value :: in, inembed, out, onembed
     end function fftwf_plan_many_dft
 
     type(c_ptr) function fftwf_plan_many_dft_r2c( rank, n, howmany, in, inembed, istride, idist, out, onembed, &
         &ostride, odist, flags ) bind(c, name='fftwf_plan_many_dft_r2c')
         import :: c_ptr, c_int
-        integer(c_int), value      :: rank, howmany, istride, idist, ostride, odist, flags
+        integer(c_int), value :: rank, howmany, istride, idist, ostride, odist, flags
         integer(c_int), intent(in) :: n(*)
-        type(c_ptr),    value      :: in, inembed, out, onembed
+        type(c_ptr), value :: in, inembed, out, onembed
     end function fftwf_plan_many_dft_r2c
 
     subroutine fftwf_execute_dft( p, in, out ) bind(c, name='fftwf_execute_dft')
@@ -144,11 +144,11 @@ integer, parameter :: STATUS_ALIGN = 3
 ! release the plan twice)
 type :: fftw_plan
     private
-    type(c_ptr)          :: p     = c_null_ptr
-    integer              :: kind  = KIND_NONE
+    type(c_ptr)          :: p    = c_null_ptr
+    integer              :: kind = KIND_NONE
     type(fftw_rows_spec) :: spec
-    integer              :: n(3)  = 0
-    integer              :: align(2) = 0
+    integer              :: n(3)      = 0
+    integer              :: align(2)  = 0
     logical              :: l_measure = .false.
 
 contains
@@ -225,16 +225,16 @@ contains
     ! and rout (a team's first thread's, FFTW's allocation) or, without them, on buffers of its own; executable from
     ! any thread on arrays of the layout aligned as those; msg is empty on success
     subroutine new_rows( self, spec, msg, cin, rout )
-        class(fftw_plan),                                  intent(inout) :: self
-        type(fftw_rows_spec),                              intent(in)    :: spec
-        character(len=:), allocatable,                     intent(out)   :: msg
-        complex(real32), optional, contiguous, target,     intent(inout) :: cin(:,:)
-        real(real32),    optional, contiguous, target,     intent(inout) :: rout(:,:)
+        class(fftw_plan),                               intent(inout) :: self
+        type(fftw_rows_spec),                           intent(in)    :: spec
+        character(len=:), allocatable,                  intent(out)   :: msg
+        complex(real32),  optional, contiguous, target, intent(inout) :: cin(:,:)
+        real(real32),     optional, contiguous, target, intent(inout) :: rout(:,:)
 #ifdef MLXF_HAVE_FFTW
         complex(real32), pointer, contiguous :: c(:,:)
         real(real32),    pointer, contiguous :: r(:,:)
-        integer(c_int)                       :: n(1)
-        integer                              :: st(2), ni, no
+        integer(c_int) :: n(1)
+        integer        :: st(2), ni, no
 #endif
         call self%kill()
         msg = planner_refusal()
@@ -300,15 +300,15 @@ contains
     ! without it, on a buffer of its own; executable from any thread on an array aligned as that; msg is empty on
     ! success
     subroutine new_fwd_c2c( self, nh, msg, c )
-        class(fftw_plan),                              intent(inout) :: self
-        integer,                                       intent(in)    :: nh(2)
-        character(len=:), allocatable,                 intent(out)   :: msg
-        complex(real32), optional, contiguous, target, intent(inout) :: c(:,:)
+        class(fftw_plan),                               intent(inout) :: self
+        integer,                                        intent(in)    :: nh(2)
+        character(len=:), allocatable,                  intent(out)   :: msg
+        complex(real32),  optional, contiguous, target, intent(inout) :: c(:,:)
         integer :: n, howmany
 #ifdef MLXF_HAVE_FFTW
         complex(real32), pointer, contiguous :: cb(:,:)
-        integer(c_int)                       :: nn(1)
-        integer                              :: st
+        integer(c_int) :: nn(1)
+        integer        :: st
 #endif
         call self%kill()
         n       = nh(1)
@@ -358,17 +358,17 @@ contains
     ! array into the bins 0 .. n/2 of an (n/2+1, howmany) complex one, unscaled, the input kept; made on the buffers
     ! rin and cout or, without them, on buffers of its own; as new_fwd_c2c
     subroutine new_fwd_r2c( self, nh, msg, rin, cout )
-        class(fftw_plan),                              intent(inout) :: self
-        integer,                                       intent(in)    :: nh(2)
-        character(len=:), allocatable,                 intent(out)   :: msg
-        real(real32),    optional, contiguous, target, intent(inout) :: rin(:,:)
-        complex(real32), optional, contiguous, target, intent(inout) :: cout(:,:)
+        class(fftw_plan),                               intent(inout) :: self
+        integer,                                        intent(in)    :: nh(2)
+        character(len=:), allocatable,                  intent(out)   :: msg
+        real(real32),     optional, contiguous, target, intent(inout) :: rin(:,:)
+        complex(real32),  optional, contiguous, target, intent(inout) :: cout(:,:)
         integer :: n, howmany
 #ifdef MLXF_HAVE_FFTW
         complex(real32), pointer, contiguous :: c(:,:)
         real(real32),    pointer, contiguous :: r(:,:)
-        integer(c_int)                       :: nn(1)
-        integer                              :: st(2)
+        integer(c_int) :: nn(1)
+        integer        :: st(2)
 #endif
         call self%kill()
         n       = nh(1)
@@ -430,16 +430,16 @@ contains
     ! overwritten; made on the buffers cin and rout (a team's first thread's, FFTW's allocation) or on buffers of its
     ! own; executable from any thread on arrays aligned as those; msg is empty on success
     subroutine new_c2r_2d( self, nh, msg, cin, rout )
-        class(fftw_plan),                              intent(inout) :: self
-        integer,                                       intent(in)    :: nh(3)
-        character(len=:), allocatable,                 intent(out)   :: msg
-        complex(real32), optional, contiguous, target, intent(inout) :: cin(:,:)
-        real(real32),    optional, contiguous, target, intent(inout) :: rout(:,:)
+        class(fftw_plan),                               intent(inout) :: self
+        integer,                                        intent(in)    :: nh(3)
+        character(len=:), allocatable,                  intent(out)   :: msg
+        complex(real32),  optional, contiguous, target, intent(inout) :: cin(:,:)
+        real(real32),     optional, contiguous, target, intent(inout) :: rout(:,:)
 #ifdef MLXF_HAVE_FFTW
         complex(real32), pointer, contiguous :: c(:,:)
         real(real32),    pointer, contiguous :: r(:,:)
-        integer(c_int)                       :: nn(2)
-        integer                              :: st(2)
+        integer(c_int) :: nn(2)
+        integer        :: st(2)
 #endif
         call self%kill()
         msg = planner_refusal()
@@ -503,7 +503,7 @@ contains
         class(fftw_plan),              intent(inout) :: self
         integer,                       intent(in)    :: n(3), nthr
         character(len=:), allocatable, intent(out)   :: msg
-        logical,             optional, intent(in)    :: measure
+        logical,          optional,    intent(in)    :: measure
         self%l_measure = .false.
         if( present(measure) ) self%l_measure = measure
         call new_cube(self, KIND_R2C3, n, nthr, msg)
@@ -515,7 +515,7 @@ contains
         class(fftw_plan),              intent(inout) :: self
         integer,                       intent(in)    :: n(3), nthr
         character(len=:), allocatable, intent(out)   :: msg
-        logical,             optional, intent(in)    :: measure
+        logical,          optional,    intent(in)    :: measure
         self%l_measure = .false.
         if( present(measure) ) self%l_measure = measure
         call new_cube(self, KIND_C2R3, n, nthr, msg)
@@ -531,7 +531,7 @@ contains
 #ifdef MLXF_HAVE_FFTW
         real(c_float),            allocatable, target :: r(:,:,:)
         complex(c_float_complex), allocatable, target :: c(:,:,:)
-        integer(c_int)                                :: flags
+        integer(c_int) :: flags
 #endif
         call self%kill()
         msg = planner_refusal()

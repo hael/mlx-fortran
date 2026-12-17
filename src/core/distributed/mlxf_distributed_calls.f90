@@ -4,11 +4,11 @@
 ! whatever the default device.
 submodule(mlxf_distributed) mlxf_distributed_calls
 use, intrinsic :: iso_c_binding, only: c_size_t
-use mlxf_c_array,  only: mlxc_array_new, mlxc_array_free
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: mlxc_array, mlxc_stream
-use mlxf_calls,    only: mlxf_check_dtype, mlxf_cpu_stream
-use mlxf_array,    only: mlxf_adopt, mlxf_handle
+use mlxf_c_array,                only: mlxc_array_new, mlxc_array_free
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_array, mlxc_stream
+use mlxf_calls,                  only: mlxf_check_dtype, mlxf_cpu_stream
+use mlxf_array,                  only: mlxf_adopt, mlxf_handle
 implicit none
 
 contains

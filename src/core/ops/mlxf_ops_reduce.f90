@@ -4,34 +4,37 @@
 module mlxf_ops_reduce
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
-use mlxf_c_array,         only: mlxc_array_new, mlxc_array_free, mlxc_array_dtype
-use mlxf_c_ops,           only: mlxc_add, mlxc_floor_divide, mlxc_remainder, mlxc_stack, mlxc_argmax, mlxc_argmax_axis, &
-                                mlxc_argmin, mlxc_argmin_axis, mlxc_softmax, mlxc_softmax_axes, mlxc_softmax_axis, &
-                                mlxc_all, mlxc_all_axes, mlxc_all_axis, mlxc_any, mlxc_any_axes, mlxc_any_axis, &
-                                mlxc_count_nonzero, mlxc_count_nonzero_axes, mlxc_count_nonzero_axis, mlxc_cummax, &
-                                mlxc_cummax_axis, mlxc_cummin, mlxc_cummin_axis, mlxc_cumprod, mlxc_cumprod_axis, &
-                                mlxc_cumsum, mlxc_cumsum_axis, mlxc_logcumsumexp, mlxc_logcumsumexp_axis, &
-                                mlxc_logsumexp, mlxc_logsumexp_axes, mlxc_logsumexp_axis, mlxc_max, mlxc_max_axes, &
-                                mlxc_max_axis, mlxc_mean, mlxc_mean_axes, mlxc_mean_axis, mlxc_median, &
-                                mlxc_median_axes, mlxc_median_axis, mlxc_min, mlxc_min_axes, mlxc_min_axis, mlxc_prod, &
-                                mlxc_prod_axes, mlxc_prod_axis, mlxc_std, mlxc_std_axes, mlxc_std_axis, mlxc_sum, &
-                                mlxc_sum_axes, mlxc_sum_axis, mlxc_var, mlxc_var_axes, mlxc_var_axis
-use mlxf_c_signatures,    only: mlxc_reduce_op, mlxc_scan_all_op, mlxc_scan_op, mlxc_scan_plain_all_op, &
-                                mlxc_scan_plain_op, mlxc_var_all_op, mlxc_var_dims_op, mlxc_var_op
-use mlxf_c_stream,        only: mlxc_stream_free
-use mlxf_c_types,         only: mlxc_array, mlxc_stream, mlxc_optional_dtype
-use mlxf_defs,            only: MLX_DTYPES, mlxf_reduce_spec, mlxf_scan_spec
-use mlxf_error,           only: mlxf_fail, mlxf_check
-use mlxf_device,          only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,           only: mlx_array, mlxf_handle, mlxf_adopt
-use mlxf_ops_elementwise, only: mlx_astype, merge, real, aimag, max, mlxf_widened, mlxf_narrowed
-use mlxf_ops_math,        only: abs, mlx_stop_gradient
-use mlxf_ops_logic,       only: mlx_isfinite
-use mlxf_ops_create,      only: mlx_full, mlx_ones_like
-use mlxf_ops_shape,       only: mlx_zeros, mlx_squeeze
-use mlxf_calls,           only: mlxf_check_dim, mlxf_axes_of, mlxf_binary, mlxf_list_op, mlxf_one_based, &
-                                mlxf_reduce_all_op, mlxf_reduce_dims_op, mlxf_reduced_dims, mlxf_empty_reduction
-use mlxf_transfer,        only: mlx_from
+use mlxf_c_array,                  only: mlxc_array_new, mlxc_array_free, mlxc_array_dtype
+use mlxf_c_ops,                    only: mlxc_add, mlxc_floor_divide, mlxc_remainder, mlxc_stack, mlxc_argmax, &
+                                         mlxc_argmax_axis, mlxc_argmin, mlxc_argmin_axis, mlxc_softmax, &
+                                         mlxc_softmax_axes, mlxc_softmax_axis, mlxc_all, mlxc_all_axes, mlxc_all_axis, &
+                                         mlxc_any, mlxc_any_axes, mlxc_any_axis, mlxc_count_nonzero, &
+                                         mlxc_count_nonzero_axes, mlxc_count_nonzero_axis, mlxc_cummax, &
+                                         mlxc_cummax_axis, mlxc_cummin, mlxc_cummin_axis, mlxc_cumprod, &
+                                         mlxc_cumprod_axis, mlxc_cumsum, mlxc_cumsum_axis, mlxc_logcumsumexp, &
+                                         mlxc_logcumsumexp_axis, mlxc_logsumexp, mlxc_logsumexp_axes, &
+                                         mlxc_logsumexp_axis, mlxc_max, mlxc_max_axes, mlxc_max_axis, mlxc_mean, &
+                                         mlxc_mean_axes, mlxc_mean_axis, mlxc_median, mlxc_median_axes, &
+                                         mlxc_median_axis, mlxc_min, mlxc_min_axes, mlxc_min_axis, mlxc_prod, &
+                                         mlxc_prod_axes, mlxc_prod_axis, mlxc_std, mlxc_std_axes, mlxc_std_axis, &
+                                         mlxc_sum, mlxc_sum_axes, mlxc_sum_axis, mlxc_var, mlxc_var_axes, mlxc_var_axis
+use mlxf_c_signatures,             only: mlxc_reduce_op, mlxc_scan_all_op, mlxc_scan_op, mlxc_scan_plain_all_op, &
+                                         mlxc_scan_plain_op, mlxc_var_all_op, mlxc_var_dims_op, mlxc_var_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream, mlxc_optional_dtype
+use mlxf_defs,                     only: MLX_DTYPES, mlxf_reduce_spec, mlxf_scan_spec
+use mlxf_error,                    only: mlxf_fail, mlxf_check
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
+use mlxf_array,                    only: mlx_array, mlxf_handle, mlxf_adopt
+use mlxf_ops_elementwise,          only: mlx_astype, merge, real, aimag, max, mlxf_widened, mlxf_narrowed
+use mlxf_ops_math,                 only: abs, mlx_stop_gradient
+use mlxf_ops_logic,                only: mlx_isfinite
+use mlxf_ops_create,               only: mlx_full, mlx_ones_like
+use mlxf_ops_shape,                only: mlx_zeros, mlx_squeeze
+use mlxf_calls,                    only: mlxf_check_dim, mlxf_axes_of, mlxf_binary, mlxf_list_op, mlxf_one_based, &
+                                         mlxf_reduce_all_op, mlxf_reduce_dims_op, mlxf_reduced_dims, &
+                                         mlxf_empty_reduction
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 public :: sum, minval, mlx_logsumexp, mlx_cumsum, minloc, product, maxval, all, any, count, maxloc, mlx_mean, &
@@ -103,9 +106,9 @@ contains
 
     ! Fortran's sum: along dim, or over every dimension without it
     function sum_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('sum')
         if( present(dim) )then
@@ -117,9 +120,9 @@ contains
 
     ! sum over the dimensions dims
     function sum_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('sum')
         call mlxf_reduce_dims_op(r, mlxc_sum_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'sum')
@@ -127,9 +130,9 @@ contains
 
     ! Fortran's product: along dim, or over every dimension without it
     function product_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('product')
         if( present(dim) )then
@@ -141,9 +144,9 @@ contains
 
     ! product over the dimensions dims
     function product_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('product')
         call mlxf_reduce_dims_op(r, mlxc_prod_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'product')
@@ -151,9 +154,9 @@ contains
 
     ! Fortran's maxval: along dim, or over every dimension without it
     function maxval_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('maxval')
         if( mlxf_empty_reduction(a, mlxf_reduced_dims(a, dim=dim)) )then
@@ -169,9 +172,9 @@ contains
 
     ! maxval over the dimensions dims
     function maxval_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('maxval')
         if( mlxf_empty_reduction(a, dims) )then
@@ -183,9 +186,9 @@ contains
 
     ! Fortran's minval: along dim, or over every dimension without it
     function minval_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('minval')
         if( mlxf_empty_reduction(a, mlxf_reduced_dims(a, dim=dim)) )then
@@ -201,9 +204,9 @@ contains
 
     ! minval over the dimensions dims
     function minval_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('minval')
         if( mlxf_empty_reduction(a, dims) )then
@@ -215,9 +218,9 @@ contains
 
     ! Fortran's all, a nonzero element counting as true: along dim, or over every dimension without it
     function all_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('all')
         if( present(dim) )then
@@ -229,9 +232,9 @@ contains
 
     ! all over the dimensions dims
     function all_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('all')
         call mlxf_reduce_dims_op(r, mlxc_all_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'all')
@@ -239,9 +242,9 @@ contains
 
     ! Fortran's any, a nonzero element counting as true: along dim, or over every dimension without it
     function any_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('any')
         if( present(dim) )then
@@ -253,9 +256,9 @@ contains
 
     ! any over the dimensions dims
     function any_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('any')
         call mlxf_reduce_dims_op(r, mlxc_any_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'any')
@@ -263,9 +266,9 @@ contains
 
     ! Fortran's count of the true (nonzero) elements, int32: along dim, or over every dimension without it
     function count_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('count')
         if( present(dim) )then
@@ -277,9 +280,9 @@ contains
 
     ! count over the dimensions dims
     function count_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('count')
         call mlxf_reduce_dims_op(r, mlxc_count_nonzero_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'count')
@@ -287,9 +290,9 @@ contains
 
     ! the arithmetic mean: along dim, or over every dimension without it
     function mean_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_mean')
@@ -306,9 +309,9 @@ contains
 
     ! mlx_mean over the dimensions dims
     function mean_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_mean')
@@ -323,9 +326,9 @@ contains
 
     ! the median, the mean of the two middle elements of an even count: along dim, or over every dimension without it
     function median_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('mlx_median')
         if( present(dim) )then
@@ -337,9 +340,9 @@ contains
 
     ! mlx_median over the dimensions dims
     function median_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('mlx_median')
         call mlxf_reduce_dims_op(r, mlxc_median_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'mlx_median')
@@ -347,9 +350,9 @@ contains
 
     ! log(sum(exp(a))), computed stably by MLX: along dim, or over every dimension without it
     function logsumexp_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('mlx_logsumexp')
         if( present(dim) )then
@@ -361,9 +364,9 @@ contains
 
     ! mlx_logsumexp over the dimensions dims
     function logsumexp_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('mlx_logsumexp')
         call mlxf_reduce_dims_op(r, mlxc_logsumexp_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'mlx_logsumexp')
@@ -371,10 +374,10 @@ contains
 
     ! the variance, its divisor the count less ddof (0 by default): along dim, or over every dimension without it
     function var_array( a, dim, keepdims, ddof ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
-        integer,         optional, intent(in) :: ddof
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
+        integer, optional, intent(in) :: ddof
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_var')
@@ -389,10 +392,10 @@ contains
 
     ! mlx_var over the dimensions dims
     function var_dims( a, dims, keepdims, ddof ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
-        integer,         optional, intent(in) :: ddof
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
+        integer, optional, intent(in) :: ddof
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_var')
@@ -403,10 +406,10 @@ contains
 
     ! the standard deviation, the square root of mlx_var: along dim, or over every dimension without it
     function std_array( a, dim, keepdims, ddof ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
-        integer,         optional, intent(in) :: ddof
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
+        integer, optional, intent(in) :: ddof
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_std')
@@ -421,10 +424,10 @@ contains
 
     ! mlx_std over the dimensions dims
     function std_dims( a, dims, keepdims, ddof ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
-        integer,         optional, intent(in) :: ddof
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
+        integer, optional, intent(in) :: ddof
         type(mlx_array) :: r
         type(mlx_array) :: x
         call mlxf_enter('mlx_std')
@@ -490,9 +493,9 @@ contains
         integer,           intent(in) :: rd(:)
         logical, optional, intent(in) :: keepdims
         logical,           intent(in) :: low
-        type(mlx_array)      :: r, v
+        type(mlx_array) :: r, v
         integer, allocatable :: sh(:)
-        integer              :: k
+        integer :: k
         logical, allocatable :: kept(:)
         k = a%kind()
         select case( k )
@@ -561,9 +564,9 @@ contains
     ! the running sum along dim; without dim, of the elements in array element order, rank 1.
     ! reverse scans from the last element; an exclusive scan leaves each element out of its own result
     function mlx_cumsum( a, dim, reverse, inclusive ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: reverse, inclusive
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: reverse, inclusive
         type(mlx_array) :: r
         call mlxf_enter('mlx_cumsum')
         if( present(dim) )then
@@ -576,9 +579,9 @@ contains
     ! the running product along dim; without dim, of the elements in array element order, rank 1.
     ! reverse scans from the last element; an exclusive scan leaves each element out of its own result
     function mlx_cumprod( a, dim, reverse, inclusive ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: reverse, inclusive
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: reverse, inclusive
         type(mlx_array) :: r
         call mlxf_enter('mlx_cumprod')
         if( present(dim) )then
@@ -591,9 +594,9 @@ contains
     ! the running maximum along dim; without dim, of the elements in array element order, rank 1.
     ! reverse scans from the last element; an exclusive scan leaves each element out of its own result
     function mlx_cummax( a, dim, reverse, inclusive ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: reverse, inclusive
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: reverse, inclusive
         type(mlx_array) :: r
         call mlxf_enter('mlx_cummax')
         if( present(dim) )then
@@ -606,9 +609,9 @@ contains
     ! the running minimum along dim; without dim, of the elements in array element order, rank 1.
     ! reverse scans from the last element; an exclusive scan leaves each element out of its own result
     function mlx_cummin( a, dim, reverse, inclusive ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: reverse, inclusive
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: reverse, inclusive
         type(mlx_array) :: r
         call mlxf_enter('mlx_cummin')
         if( present(dim) )then
@@ -621,9 +624,9 @@ contains
     ! the running log(sum(exp(a))) (MLX's stable form) along dim; without dim, of the elements in array element order, rank 1.
     ! reverse scans from the last element; an exclusive scan leaves each element out of its own result
     function mlx_logcumsumexp( a, dim, reverse, inclusive ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: reverse, inclusive
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: reverse, inclusive
         type(mlx_array) :: r
         call mlxf_enter('mlx_logcumsumexp')
         if( present(dim) )then
@@ -635,9 +638,9 @@ contains
 
     ! the softmax along dim, dimension 1 when it is absent; precise computes it in a more stable, slower form
     function softmax_array( a, dim, precise ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: precise
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: precise
         type(mlx_array) :: r
         call mlxf_enter('mlx_softmax')
         if( present(dim) )then
@@ -651,9 +654,9 @@ contains
 
     ! the softmax over the dimensions dims jointly
     function softmax_dims( a, dims, precise ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: precise
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: precise
         type(mlx_array) :: r
         call mlxf_enter('mlx_softmax')
         call mlxf_reduce_dims_op(r, mlxc_softmax_axes, a, reduce_spec(dims=dims, keepdims=precise), 'mlx_softmax')
@@ -661,9 +664,9 @@ contains
 
     ! Fortran's maxloc(a, dim): 1-based int32 positions, the first on ties
     function maxloc_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('maxloc')
         call loc_along(r, mlxc_argmax_axis, a, reduce_spec(dim=dim, keepdims=keepdims), 'maxloc')
@@ -679,9 +682,9 @@ contains
 
     ! Fortran's minloc(a, dim): 1-based int32 positions, the first on ties
     function minloc_array( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('minloc')
         call loc_along(r, mlxc_argmin_axis, a, reduce_spec(dim=dim, keepdims=keepdims), 'minloc')
@@ -703,9 +706,9 @@ contains
         type(mlx_array),        intent(in)    :: a
         type(mlxf_reduce_spec), intent(in)    :: option
         character(len=*),       intent(in)    :: proc
-        type(mlx_array)      :: idx
+        type(mlx_array) :: idx
         integer, allocatable :: s(:)
-        integer              :: i
+        integer :: i
         if( a%size() == 0 )then
             s = a%shape()
             if( option%dim < 1 .or. option%dim > size(s) ) call mlxf_fail(proc, 'dimension outside array rank')
@@ -729,10 +732,10 @@ contains
         type(mlx_array),  intent(in)    :: a
         character(len=*), intent(in)    :: proc
         type(mlx_array), allocatable :: subs(:)
-        type(mlx_array)              :: idx, pos, step, extent, quotient, rest, one, stacked
-        integer,         allocatable :: s(:)
-        integer(int64)               :: stride
-        integer                      :: d, nd
+        type(mlx_array) :: idx, pos, step, extent, quotient, rest, one, stacked
+        integer, allocatable :: s(:)
+        integer(int64) :: stride
+        integer        :: d, nd
         s = a%shape()
         nd = size(s)
         if( nd == 0 ) call mlxf_fail(proc, 'rank must be at least one')
@@ -886,10 +889,10 @@ contains
         type(mlx_array),        intent(in)    :: a
         type(mlxf_reduce_spec), intent(in)    :: option
         character(len=*),       intent(in)    :: proc
-        type(mlxc_array)            :: ha
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:)
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)

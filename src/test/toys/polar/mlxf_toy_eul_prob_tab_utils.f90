@@ -6,7 +6,7 @@
 module mlxf_toy_eul_prob_tab_utils
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs, only: SCREEN_QUANTILE, PROB_SCORE_TINY, OBJFUN_CC, OBJFUN_EUCLID
+use mlxf_test_defs,                only: SCREEN_QUANTILE, PROB_SCORE_TINY, OBJFUN_CC, OBJFUN_EUCLID
 implicit none
 
 public :: cone_view_dist, screen_pool_size, shift_needs_disk, disk_radius_px, insert_pose_loss, update_screen_best, &

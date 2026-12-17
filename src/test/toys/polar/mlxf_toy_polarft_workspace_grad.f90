@@ -7,10 +7,10 @@
 ! round, the last entry repeated as padding, so that an entry's bits do not depend on the round it is in.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_grad
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_take, mlx_take_along_dim, mlx_slice, &
-                          mlx_concatenate, mlx_stack, mlx_permute, mlx_broadcast_to, mlx_astype, reshape, conjg, real, &
-                          aimag, cmplx, sum, cos, sin, floor, min, MLX_DTYPES
-use mlxf_test_defs, only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_take, mlx_take_along_dim, mlx_slice, &
+                                         mlx_concatenate, mlx_stack, mlx_permute, mlx_broadcast_to, mlx_astype, &
+                                         reshape, conjg, real, aimag, cmplx, sum, cos, sin, floor, min, MLX_DTYPES
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED
 implicit none
 
 ! the per-entry arrays of a tile: the particles, reference slots and halves (int32, tile), the shifts and the rotation
@@ -32,11 +32,11 @@ contains
         class(polarft_workspace),  intent(inout) :: self
         type(polar_cont_resident), intent(in)    :: res
         integer,                   intent(out)   :: status
-        type(mlx_array)              :: a, b
+        type(mlx_array) :: a, b
         real(real32),    allocatable :: ax(:,:), ay(:,:)
         complex(real32), allocatable :: fq(:,:,:)
-        real(real64)                 :: w2pi, freq
-        integer                      :: np, nk, nr, nrefs, m
+        real(real64) :: w2pi, freq
+        integer      :: np, nk, nr, nrefs, m
         status   = 1
         self%msg = ''
         np       = res%pftsz
@@ -136,11 +136,11 @@ contains
         type(polar_cont_round),   intent(inout) :: rnd
         integer,                  intent(in)    :: t0
         integer,                  intent(out)   :: status
-        type(mlx_array)           :: ip, irs, ih, sx, sy, rp, sg, rr, axr, ayr, ptcl, ctf, wk, arg, cr, crr, cri, dr, di, cgr, cgi
-        type(mlx_array)           :: fk, gx, gy, amp2, sums(6), r
+        type(mlx_array) :: ip, irs, ih, sx, sy, rp, sg, rr, axr, ayr, ptcl, ctf, wk, arg, cr, crr, cri, dr, di, cgr, cgi
+        type(mlx_array) :: fk, gx, gy, amp2, sums(6), r
         real(real32), allocatable :: tmp(:,:)
-        type(round_arrays)        :: ra
-        integer                   :: np, nk, ns, tn, nn
+        type(round_arrays) :: ra
+        integer            :: np, nk, ns, tn, nn
         np = self%cont%np
         nk = self%cont%nk
         tn = POLAR_CONT_TILE_GRAPH(POLAR_CONT_SOLVES%shift)
@@ -203,12 +203,12 @@ contains
         type(polar_cont_round),   intent(inout) :: rnd
         integer,                  intent(in)    :: t0
         integer,                  intent(out)   :: status
-        type(mlx_array)              :: ip, irs, ih, sx, sy, tau, s, sh, c0, cx, cy, wk, f, c(3), pc, rsum, ser(3), r, i2
-        type(mlx_array)              :: du, ctf2, phi, sm(6), ur, ui, dr, di, t0a, t1a, t2a, ph, e0, all3, mx, my
+        type(mlx_array) :: ip, irs, ih, sx, sy, tau, s, sh, c0, cx, cy, wk, f, c(3), pc, rsum, ser(3), r, i2
+        type(mlx_array) :: du, ctf2, phi, sm(6), ur, ui, dr, di, t0a, t1a, t2a, ph, e0, all3, mx, my
         complex(real32), allocatable :: ctmp(:,:,:)
         real(real32),    allocatable :: tmp(:,:)
-        type(round_arrays)           :: ra
-        integer                      :: np, nk, nr, tn, nn
+        type(round_arrays) :: ra
+        integer            :: np, nk, nr, tn, nn
         np = self%cont%np
         nk = self%cont%nk
         nr = self%cont%nr
@@ -287,8 +287,8 @@ contains
         integer,                  intent(in)    :: t0
         type(mlx_array),          intent(in)    :: gv(4)
         integer,                  intent(out)   :: status
-        type(mlx_array)              :: rows, q1, q2, gs(3), ds(2), fa(3, 3), vs(3, 2), t1, t2, sd(3)
-        integer                      :: np, nk, tn, ns, a, b, k
+        type(mlx_array) :: rows, q1, q2, gs(3), ds(2), fa(3, 3), vs(3, 2), t1, t2, sd(3)
+        integer         :: np, nk, tn, ns, a, b, k
         np = self%cont%np
         nk = self%cont%nk
         ns = np * nk
@@ -326,14 +326,14 @@ contains
         integer,                  intent(in)    :: t0
         type(mlx_array),          intent(in)    :: sd(3)
         integer,                  intent(out)   :: status
-        type(mlx_array)              :: ip, irs, ih, sx, sy, tau, s, d1, d2, sh, c0, cx, cy, cc, ff, rc, wk, pc, c2, i2, r
-        type(mlx_array)              :: e0, ex, ey, e1, e2, pw, p1, p2, rr, ser(5), du, ctf2, phi, ur, ui, dr, di, sm(15)
-        type(mlx_array)              :: ja(2, 5), tmp, sk(3)
+        type(mlx_array) :: ip, irs, ih, sx, sy, tau, s, d1, d2, sh, c0, cx, cy, cc, ff, rc, wk, pc, c2, i2, r
+        type(mlx_array) :: e0, ex, ey, e1, e2, pw, p1, p2, rr, ser(5), du, ctf2, phi, ur, ui, dr, di, sm(15)
+        type(mlx_array) :: ja(2, 5), tmp, sk(3)
         complex(real32), allocatable :: ctmp(:,:,:)
         real(real32),    allocatable :: htmp(:,:)
-        type(round_arrays)           :: ra
-        integer                      :: np, nk, nr, tn, a, b, i, nn
-        integer,         allocatable :: shp(:)
+        type(round_arrays) :: ra
+        integer            :: np, nk, nr, tn, a, b, i, nn
+        integer, allocatable :: shp(:)
         np = self%cont%np
         nk = self%cont%nk
         nr = self%cont%nr
@@ -550,8 +550,8 @@ contains
         class(polarft_workspace), intent(in)  :: self
         type(mlx_array),          intent(in)  :: s
         type(mlx_array),          intent(out) :: du
-        type(mlx_array)      :: e, g, h
-        integer              :: np, nk
+        type(mlx_array) :: e, g, h
+        integer         :: np, nk
         integer, allocatable :: shp(:)
         np  = self%cont%np
         nk  = self%cont%nk
@@ -569,10 +569,10 @@ contains
         class(polarft_workspace), intent(in) :: self
         type(mlx_array),          intent(in) :: ip, tau
         integer,                  intent(in) :: tn
-        type(mlx_array)           :: ct, tab, x0, i0, fr, p1, p2, c1, c2
+        type(mlx_array) :: ct, tab, x0, i0, fr, p1, p2, c1, c2
         real(real32), allocatable :: r(:,:,:)
-        real(real32)              :: fnp
-        integer                   :: np, nk, i
+        real(real32) :: fnp
+        integer      :: np, nk, i
         np  = self%cont%np
         nk  = self%cont%nk
         fnp = real(np, real32)

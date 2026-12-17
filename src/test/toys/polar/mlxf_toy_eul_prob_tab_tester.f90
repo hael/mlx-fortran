@@ -6,23 +6,23 @@
 ! evaluated on the grid SIMPLE's rule gives, in real64, with no Bessel table and no transform.
 module mlxf_toy_eul_prob_tab_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,             only: POLAR_MAP_CAP_L2, POLARFT_MAP_FORMS, JUDGED_NSEEDS, JUDGED_SCREEN_WINDOW, &
-                                      JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
-                                      POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
-                                      polarft_host_fixture, prob_dense_entry, prob_refined_entry, prob_screen, &
-                                      polar_cell_batch
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
-use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad
-use mlxf_polarft_host_fixture,  only: make_polarft_host_fixture, polarft_host_calc
-use mlxf_toy_polarft_workspace, only: tail_kernel_builds
-use mlxf_polar_judged_fixture,  only: judged_screen
-use mlxf_oracle_polar,          only: polar_full_ring, polar_keyed_u
-use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
-                                      family_seeds, gpu_present
-use mlxf_test_fftw,             only: fftw_available
-use mlxf_test_reduce,           only: nan_max
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,                only: POLAR_MAP_CAP_L2, POLARFT_MAP_FORMS, JUDGED_NSEEDS, JUDGED_SCREEN_WINDOW, &
+                                         JUDGED_SCREEN_DISK, judged_screen_counts, SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, &
+                                         POLARFT_TAILS, PH_PFTSZ, PH_NREFS, PH_NPTCLS, POLAR_CONT_MAXITS, parameters, &
+                                         polarft_host_fixture, prob_dense_entry, prob_refined_entry, prob_screen, &
+                                         polar_cell_batch
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_polarft_host_fixture,     only: make_polarft_host_fixture, polarft_host_calc
+use mlxf_toy_polarft_workspace,    only: tail_kernel_builds
+use mlxf_polar_judged_fixture,     only: judged_screen
+use mlxf_oracle_polar,             only: polar_full_ring, polar_keyed_u
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices, tests_run, &
+                                         family_seeds, gpu_present
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_test_reduce,              only: nan_max
 implicit none
 private
 public :: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_map_path_seeds_tests, run_all_eul_prob_tab_screen_judged_tests
@@ -67,7 +67,7 @@ contains
 
     subroutine run_all_eul_prob_tab_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all eul_prob_tab tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -94,7 +94,7 @@ contains
     ! on every device on the first seed; these repeat the same paths on other data)
     subroutine run_all_eul_prob_tab_map_path_seeds_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all eul_prob_tab_map_path_seeds tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -131,10 +131,10 @@ contains
     ! grids, on the GPU). Per seed and grid the counts are printed; pooled over the seeds, a grid's form is admitted
     ! when, for the pairs and for the particles, worse less better is at most twice the root of their sum plus one
     subroutine run_all_eul_prob_tab_screen_judged_tests
-        type(judged_screen_counts)    :: c, tot
+        type(judged_screen_counts) :: c, tot
         character(len=:), allocatable :: msg, gname
-        integer                       :: grid, seed, original
-        logical                       :: l_pairs, l_ptcls
+        integer :: grid, seed, original
+        logical :: l_pairs, l_ptcls
         write(*,'(a)') '**** running all eul_prob_tab_screen_judged tests ****'
         l_pairs = fftw_available()
         l_ptcls = gpu_present()
@@ -220,29 +220,29 @@ contains
     ! references besides, a block's searches a batch: each search alone in a batch gives the block's answer
     subroutine test_map_path( dev, seed, layout )
         integer, intent(in) :: dev, seed, layout
-        type(polarft_host_fixture)     :: hf
-        type(polarft_calc), target     :: pdev, phost
-        type(polarft_calc), pointer    :: pf, pm
-        type(parameters)               :: params_f
-        type(eul_prob_tab)             :: tab, tab0
-        type(pftc_shsrch_grad)         :: srch(2)
-        type(prob_screen)              :: scr
-        type(polar_cell_batch)         :: one
-        type(prob_dense_entry)         :: row(PH_NREFS), row0(PH_NREFS), rowe(PH_NREFS)
-        type(prob_refined_entry)       :: refd(MP_PROJS_NS), expd(MP_PROJS_NS)
-        type(parameters)               :: params, params_h
-        character(len=:), allocatable  :: msg, label
-        real(real64)                   :: w(PH_NREFS), tot, acc, prior_w, prior_w_map, temp_i, temp_s, step(2)
-        real(real32)                   :: shsig(PH_NPTCLS), pdist(PH_NREFS), eloss(PH_NREFS), best(MP_PROJS_NS)
-        real(real32)                   :: loss1(1), sd1(1), cxy(3), dist, radius, lims(2, 2), tphys, xy(2)
-        integer                        :: order(PH_NREFS), ebest(MP_PROJS_NS), eirot(PH_NREFS), irot1(1), irho1(1)
-        integer                        :: ialpha1(1), i, k, r, m, ri, npool, nbest, im, kscreen, irot, n0, nref, nexp
-        integer                        :: nbad(6), nchanged, nrefined, nflag
-        real(real64)                   :: derr
-        real(real64),     allocatable  :: xy1(:,:)
-        real(real32),     allocatable  :: hd(:,:)
-        integer,          allocatable  :: hi(:,:), ho(:)
-        logical                        :: used(PH_NREFS), l_disk, l_ref
+        type(polarft_host_fixture) :: hf
+        type(polarft_calc), target  :: pdev, phost
+        type(polarft_calc), pointer :: pf, pm
+        type(parameters)         :: params_f
+        type(eul_prob_tab)       :: tab, tab0
+        type(pftc_shsrch_grad)   :: srch(2)
+        type(prob_screen)        :: scr
+        type(polar_cell_batch)   :: one
+        type(prob_dense_entry)   :: row(PH_NREFS), row0(PH_NREFS), rowe(PH_NREFS)
+        type(prob_refined_entry) :: refd(MP_PROJS_NS), expd(MP_PROJS_NS)
+        type(parameters)         :: params, params_h
+        character(len=:), allocatable :: msg, label
+        real(real64) :: w(PH_NREFS), tot, acc, prior_w, prior_w_map, temp_i, temp_s, step(2)
+        real(real32) :: shsig(PH_NPTCLS), pdist(PH_NREFS), eloss(PH_NREFS), best(MP_PROJS_NS)
+        real(real32) :: loss1(1), sd1(1), cxy(3), dist, radius, lims(2, 2), tphys, xy(2)
+        integer      :: order(PH_NREFS), ebest(MP_PROJS_NS), eirot(PH_NREFS), irot1(1), irho1(1)
+        integer      :: ialpha1(1), i, k, r, m, ri, npool, nbest, im, kscreen, irot, n0, nref, nexp
+        integer      :: nbad(6), nchanged, nrefined, nflag
+        real(real64) :: derr
+        real(real64), allocatable :: xy1(:,:)
+        real(real32), allocatable :: hd(:,:)
+        integer,      allocatable :: hi(:,:), ho(:)
+        logical :: used(PH_NREFS), l_disk, l_ref
         label = 'map path L'//itoa(layout)//' '//device_name(dev)//' seed '//itoa(seed)
         write(*,'(a)') 'test_map_path '//label
         hf     = make_polarft_host_fixture(seed)
@@ -580,7 +580,7 @@ contains
     function itoa( n ) result(s)
         integer, intent(in) :: n
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') n
         s = trim(b)
     end function itoa
@@ -744,14 +744,14 @@ contains
     ! block with the oracle module's keyed variates, bit for bit; an entry's distance is its row's at its rotation
     subroutine test_fill_order_and_draws( dev , form )
         integer, intent(in) :: dev, form
-        type(tab_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(eul_prob_tab)        :: tab
+        type(tab_fixture)  :: fx
+        type(polarft_calc) :: pftc
+        type(eul_prob_tab) :: tab
         real(real32), allocatable :: dists(:,:), rows(:,:,:), u(:,:), dref(:,:)
         integer,      allocatable :: irots(:,:), order(:), iref(:,:)
-        real(real32)              :: temps(3)
-        integer                   :: nbad, n, j, r, h, live0, nknown, nrow
-        logical                   :: same
+        real(real32) :: temps(3)
+        integer      :: nbad, n, j, r, h, live0, nknown, nrow
+        logical      :: same
         write(*,'(a)') 'test_fill_order_and_draws'
         fx = make_fixture()
         fx%tail = form
@@ -816,13 +816,13 @@ contains
     ! block per half, bit for bit: a particle keeps its place in its tile, which is what its entry depends on
     subroutine test_blocks_slots_range( dev , form )
         integer, intent(in) :: dev, form
-        type(tab_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(eul_prob_tab)        :: tab
+        type(tab_fixture)  :: fx
+        type(polarft_calc) :: pftc
+        type(eul_prob_tab) :: tab
         real(real32), allocatable :: d0(:,:), d1(:,:)
         integer,      allocatable :: i0(:,:), i1(:,:), o0(:), o1(:)
-        integer                   :: nbad, n, j, j0
-        logical                   :: same
+        integer :: nbad, n, j, j0
+        logical :: same
         write(*,'(a)') 'test_blocks_slots_range'
         fx = make_fixture()
         fx%tail = form

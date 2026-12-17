@@ -324,7 +324,7 @@ contains
     pure function itoa_s( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_s

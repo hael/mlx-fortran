@@ -7,10 +7,10 @@
 module mlxf_toy_polarft_cont_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
-!$ use omp_lib,            only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs,        only: POLAR_CONT_SOLVES, polar_cont_round
-use mlxf_toy_polarft_calc, only: polarft_calc
-use mlxf_toy_cartft_calc,  only: cartft_calc
+!$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, polar_cont_round
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_cartft_calc,          only: cartft_calc
 implicit none
 
 public :: polarft_cont_calc
@@ -53,7 +53,7 @@ type :: polarft_cont_calc
     integer                            :: kfromto(2) = 0
     real(real32),          allocatable :: q(:,:,:)
     type(cont_sect_cache), allocatable :: cache(:)
-    logical                            :: exists     = .false.
+    logical                            :: exists = .false.
     character(len=:),      allocatable :: msg
   contains
     procedure          :: new
@@ -75,11 +75,11 @@ contains
     ! cache per thread of the team at new. Both must outlive this object; a previous one is killed. Refused when a
     ! calculator does not exist or a searched shell lies beyond the Cartesian references' Nyquist shell
     subroutine new( self, pftc, cftc )
-        class(polarft_cont_calc), intent(inout)         :: self
-        class(polarft_calc),      target, intent(inout) :: pftc
-        class(cartft_calc),       target, intent(inout) :: cftc
+        class(polarft_cont_calc),    intent(inout) :: self
+        class(polarft_calc), target, intent(inout) :: pftc
+        class(cartft_calc),  target, intent(inout) :: cftc
         real(real32), allocatable :: tmp(:,:)
-        integer                   :: nthr, ithr, k, kfromto(2)
+        integer :: nthr, ithr, k, kfromto(2)
         call self%kill()
         self%msg = ''
         if( pftc%get_pftsz() < 1 .or. cftc%get_box() < 2 )then
@@ -147,11 +147,11 @@ contains
     ! raw Euclidean loss f, its gradient and, when curv is present, its Gauss-Newton matrix in the same order; a
     ! section is cut only when the tilts differ from the cached ones. NaN when refused
     subroutine eval( self, iptcl, x, f, grad, curv )
-        class(polarft_cont_calc), intent(inout)         :: self
-        integer,                  intent(in)            :: iptcl
-        real(real64),             intent(in)            :: x(5)
-        real(real64),             intent(out)           :: f, grad(5)
-        real(real64),             optional, intent(out) :: curv(5, 5)
+        class(polarft_cont_calc), intent(inout) :: self
+        integer,                  intent(in)    :: iptcl
+        real(real64),             intent(in)    :: x(5)
+        real(real64),             intent(out)   :: f, grad(5)
+        real(real64), optional,   intent(out)   :: curv(5, 5)
         integer :: ithr
         f    = ieee_value(f, ieee_quiet_nan)
         grad = f
@@ -245,7 +245,7 @@ contains
     function message( self ) result(msg)
         class(polarft_cont_calc), intent(in) :: self
         character(len=:), allocatable :: msg
-        integer                       :: ithr
+        integer :: ithr
         msg = ''
         if( allocated(self%msg) ) msg = self%msg
         if( len(msg) > 0 .or. .not. self%exists ) return

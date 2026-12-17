@@ -7,9 +7,10 @@
 ! resident tiles; the inverse transform and the tail (either form) follow on the listed rows.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_lists
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf,           only: mlx_from, mlx_gather, reshape, mlx_slice, mlx_concatenate, mlx_irfft, mlx_async_eval, cmplx, &
-                          real, aimag, mlx_default_device, mlx_last_error, MLX_DEVICES, MLX_DTYPES
-use mlxf_test_defs, only: polarft_tile_spec, POLARFT_TAILS
+use mlxf,                          only: mlx_from, mlx_gather, reshape, mlx_slice, mlx_concatenate, mlx_irfft, &
+                                         mlx_async_eval, cmplx, real, aimag, mlx_default_device, mlx_last_error, &
+                                         MLX_DEVICES, MLX_DTYPES
+use mlxf_test_defs,                only: polarft_tile_spec, POLARFT_TAILS
 implicit none
 
 character(len=1), parameter :: NL            = achar(10)
@@ -62,8 +63,8 @@ contains
         integer,                  intent(in)  :: imap, irefs(:,:)
         type(mlx_array),          intent(out) :: g(2)
         integer, allocatable :: icol(:,:,:,:), itile(:,:,:,:), ihalf(:,:,:,:), ibin(:,:,:,:)
-        type(mlx_array)      :: idx(4)
-        integer              :: nl, pt, n1, gk, rtm, c, b, p
+        type(mlx_array) :: idx(4)
+        integer         :: nl, pt, n1, gk, rtm, c, b, p
         nl  = size(irefs, 1)
         pt  = size(irefs, 2)
         n1  = self%maps(imap)%pftsz + 1
@@ -94,8 +95,8 @@ contains
         integer,                  intent(in)    :: irefs(:)
         integer,                  intent(out)   :: status
         integer, allocatable :: icol(:,:,:,:), itile(:,:,:,:), ihalf(:,:,:,:), ibin(:,:,:,:)
-        type(mlx_array)      :: view, idx(4), g
-        integer              :: nr, nlt, n1, gk, c, t, r, p
+        type(mlx_array) :: view, idx(4), g
+        integer         :: nr, nlt, n1, gk, c, t, r, p
         status = 0
         if( allocated(self%list_refs) )then
             if( size(self%list_refs) == size(irefs) )then
@@ -292,7 +293,7 @@ contains
         type(polarft_block_spec), intent(in) :: blk
         integer,                  intent(in) :: shpt(3)
         character(len=:), allocatable :: msg
-        integer                       :: nb, np
+        integer :: nb, np
         msg = ''
         if( blk%slot < 1 .or. blk%slot > POLARFT_NSLOTS )then
             msg = 'polarft_workspace%submit: no such slot'

@@ -1,8 +1,8 @@
 !@descr: tests of the test library's random numbers (mlxf_test_random): the numbers after a seed are the known ones bit for bit, an array is drawn in array element order, and a seed repeats its sequence
 module mlxf_test_random_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_utils,  only: assert_true, assert_int
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_utils,               only: assert_true, assert_int
 implicit none
 private
 public :: run_all_test_random_tests

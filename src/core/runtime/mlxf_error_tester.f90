@@ -1,11 +1,13 @@
 !@descr: tests of mlxf_error: recorded messages, checked statuses, recovery after a failed evaluation, checked uploads
 module mlxf_error_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, mlx_clear_cache, mlx_active_memory, &
-                           mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
-                           mlx_device_info_size, MLX_DEVICES, MLX_ERROR_CLASSES, mlx_last_error_class, &
-                           mlx_cuda_is_available, mlx_zeros, mlx_from_checked, mlx_is_live, mlx_built_since_eval
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, metal_check_runs, bits_equal
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, mlx_clear_cache, &
+                                         mlx_active_memory, mlx_live_count, mlx_last_error, mlx_set_default_device, &
+                                         mlx_default_device, mlx_device_info_size, MLX_DEVICES, MLX_ERROR_CLASSES, &
+                                         mlx_last_error_class, mlx_cuda_is_available, mlx_zeros, mlx_from_checked, &
+                                         mlx_is_live, mlx_built_since_eval
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, metal_check_runs, &
+                                         bits_equal
 implicit none
 private
 
@@ -42,12 +44,12 @@ contains
 
     ! without a failure, on every device: status 0, mlx_from's bytes, the host array untouched, no error recorded
     subroutine test_checked_upload
-        integer,          allocatable :: devs(:)
-        real(real32),     allocatable :: x(:,:), x0(:,:), yt(:,:), yc(:,:)
-        type(mlx_array)               :: t, c
+        integer,      allocatable :: devs(:)
+        real(real32), allocatable :: x(:,:), x0(:,:), yt(:,:), yc(:,:)
+        type(mlx_array) :: t, c
         character(len=:), allocatable :: msg0, msg1
-        integer                       :: i, k, st, s1, s2, original, class0
-        logical                       :: same
+        integer :: i, k, st, s1, s2, original, class0
+        logical :: same
         write(*,'(A)') 'test_checked_upload'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -104,10 +106,10 @@ contains
         complex(real32),  allocatable :: bigc(:,:)
         integer,          allocatable :: bigi(:,:)
         character(len=:), allocatable :: msg
-        type(mlx_array)               :: fresh, held, c
-        integer(int64)                :: maxbuf, built0
-        integer                       :: i, k, n, st, s1, ierr, live0, original
-        logical                       :: live
+        type(mlx_array) :: fresh, held, c
+        integer(int64)  :: maxbuf, built0
+        integer         :: i, k, n, st, s1, ierr, live0, original
+        logical         :: live
         write(*,'(A)') 'test_checked_upload_refused'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -195,9 +197,9 @@ contains
     subroutine test_initial_thread_in_region
         !$ use omp_lib, only: omp_get_thread_num, omp_get_num_threads
         integer, allocatable :: devs(:)
-        real(real32)         :: x(64), y0(64), y1(64), y2(64), host(2)
-        type(mlx_array)      :: a, b
-        integer              :: i, k, ithr, nteam, live0, st(3), original
+        real(real32)    :: x(64), y0(64), y1(64), y2(64), host(2)
+        type(mlx_array) :: a, b
+        integer         :: i, k, ithr, nteam, live0, st(3), original
         write(*,'(A)') 'test_initial_thread_in_region'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -244,10 +246,10 @@ contains
 
     ! a checked procedure reports a failure through its status and records the message
     subroutine test_checked_status
-        integer, allocatable      :: devs(:)
+        integer,      allocatable :: devs(:)
         real(real32), allocatable :: x(:), y(:)
-        type(mlx_array)           :: a
-        integer                   :: st, k
+        type(mlx_array) :: a
+        integer         :: st, k
         write(*,'(A)') 'test_checked_status'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -271,9 +273,9 @@ contains
     ! runtime's message and the class memory, and the device stays usable; Metal's limit is the recovery gate's
     subroutine test_cuda_out_of_memory
         integer, allocatable :: devs(:)
-        type(mlx_array)      :: big
-        real(real32)         :: probe(2)
-        integer              :: st, original
+        type(mlx_array) :: big
+        real(real32)    :: probe(2)
+        integer         :: st, original
         write(*,'(A)') 'test_cuda_out_of_memory'
         call test_devices(devs)
         if( .not. mlx_cuda_is_available() .or. .not. any(devs == MLX_DEVICES%gpu) ) return
@@ -311,13 +313,13 @@ contains
     ! both devices: a CPU-only MLX allocates on the heap, so the gate is a GPU-only check there
     subroutine recovery_gate( half_batch )
         logical, intent(in) :: half_batch
-        integer, allocatable          :: devs(:)
-        real(real32), allocatable     :: x(:,:), xb(:,:), probe(:)
+        integer,          allocatable :: devs(:)
+        real(real32),     allocatable :: x(:,:), xb(:,:), probe(:)
         character(len=:), allocatable :: msg
-        character(len=64)             :: fits
-        type(mlx_array)               :: a, b, c
-        integer(int64)                :: maxbuf, mem0
-        integer                       :: i, nfull, nok, live0, st, original
+        character(len=64) :: fits
+        type(mlx_array)   :: a, b, c
+        integer(int64)    :: maxbuf, mem0
+        integer           :: i, nfull, nok, live0, st, original
         call test_devices(devs)
         if( size(devs) == 0 ) return
         if( .not. metal_check_runs('the recovery gate (the maximum buffer of the Metal allocator)') ) return
@@ -383,11 +385,11 @@ contains
 
     ! the examples of the reference for the class of an error, each followed by the assertions that hold it
     subroutine test_examples
-        integer, allocatable          :: devs(:)
-        type(mlx_array)               :: a
-        real(real32)                  :: y(5)
+        integer, allocatable :: devs(:)
+        type(mlx_array) :: a
+        real(real32)    :: y(5)
         character(len=:), allocatable :: what
-        integer                       :: st, k
+        integer :: st, k
         write(*,'(A)') 'test_examples'
         call test_devices(devs)
         if( size(devs) == 0 ) return

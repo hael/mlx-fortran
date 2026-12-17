@@ -77,9 +77,9 @@ contains
     end subroutine new_lattice
 
     module subroutine prep_particles( self, orientations, weights )
-        class(reconstructor), intent(inout)        :: self
-        type(ori),            intent(in)           :: orientations(:)
-        real(real32),         optional, intent(in) :: weights(:)
+        class(reconstructor),   intent(inout) :: self
+        type(ori),              intent(in)    :: orientations(:)
+        real(real32), optional, intent(in)    :: weights(:)
         integer :: i
         if( .not. self%exists )then
             self%msg = 'reconstructor%prep_particles: refused: no reconstructor (new first)'
@@ -158,10 +158,10 @@ contains
     end subroutine begin_accum
 
     module subroutine accumulate_batch( self, y_batch, nb, ifrom, ranges_used, index_used )
-        class(reconstructor), intent(inout)         :: self
-        type(fplane_type),    intent(in)            :: y_batch(:)
-        integer,              intent(in)            :: nb, ifrom
-        integer,              optional, intent(out) :: ranges_used, index_used
+        class(reconstructor), intent(inout) :: self
+        type(fplane_type),    intent(in)    :: y_batch(:)
+        integer,              intent(in)    :: nb, ifrom
+        integer, optional,    intent(out)   :: ranges_used, index_used
         integer :: nr_used, idx_used
         nr_used  = 0
         idx_used = 0
@@ -175,17 +175,17 @@ contains
 
     module subroutine accumulate_walk( self, y_batch, nb, ifrom, nranges, idx_force, bounds_force, chunk_max, nr_used, &
         &idx_used )
-        class(reconstructor), intent(inout)         :: self
-        type(fplane_type),    intent(in)            :: y_batch(:)
-        integer,              intent(in)            :: nb, ifrom
-        integer,              optional, intent(in)  :: nranges, idx_force, bounds_force(:), chunk_max
-        integer,              optional, intent(out) :: nr_used, idx_used
+        class(reconstructor), intent(inout) :: self
+        type(fplane_type),    intent(in)    :: y_batch(:)
+        integer,              intent(in)    :: nb, ifrom
+        integer, optional,    intent(in)    :: nranges, idx_force, bounds_force(:), chunk_max
+        integer, optional,    intent(out)   :: nr_used, idx_used
         character(len=*), parameter :: PROC = 'reconstructor%accumulate_walk: '
-        type(raw_accum)             :: acc
-        type(walk_chunk)            :: ch
-        integer,        allocatable :: bounds(:)
-        integer(int64)              :: n2
-        integer                     :: nthr, ncmax, c0, nr, idx, ir, rng(3)
+        type(raw_accum)  :: acc
+        type(walk_chunk) :: ch
+        integer, allocatable :: bounds(:)
+        integer(int64) :: n2
+        integer        :: nthr, ncmax, c0, nr, idx, ir, rng(3)
         if( present(nr_used) ) nr_used = 0
         if( present(idx_used) ) idx_used = 0
         if( batch_refused(self, PROC, y_batch, nb, ifrom) ) return
@@ -254,9 +254,9 @@ contains
     end subroutine accumulate_walk
 
     module subroutine get_raw_accum( self, b, d )
-        class(reconstructor), intent(inout)            :: self
-        complex(real32),      allocatable, intent(out) :: b(:,:,:)
-        real(real32),         allocatable, intent(out) :: d(:,:,:)
+        class(reconstructor),         intent(inout) :: self
+        complex(real32), allocatable, intent(out)   :: b(:,:,:)
+        real(real32),    allocatable, intent(out)   :: d(:,:,:)
         integer :: hm
         if( .not. allocated(self%acc%b) )then
             self%msg = 'reconstructor%get_raw_accum: refused: no accumulators are open (begin_accum)'
@@ -352,11 +352,11 @@ contains
     ! a particle's records on the plane's disc, zero outside it: the prepared plane (k <= 0 as stored, k > 0 the
     ! conjugate mate's) times the particle's weight, the value's real and imaginary parts and the squared transfer
     subroutine plane_values( self, iptcl, y_plane, pv )
-        class(reconstructor), intent(in) :: self
-        integer,              intent(in) :: iptcl
-        type(fplane_type),    intent(in) :: y_plane
-        real(real32),             intent(out) :: pv(3, self%lims2(2, 1):self%lims2(2, 2), &
-                                                       &self%lims2(1, 1):self%lims2(1, 2))
+        class(reconstructor), intent(in)  :: self
+        integer,              intent(in)  :: iptcl
+        type(fplane_type),    intent(in)  :: y_plane
+        real(real32),         intent(out) :: pv(3, self%lims2(2, 1):self%lims2(2, 2), &
+                                                   &self%lims2(1, 1):self%lims2(1, 2))
         complex(real32) :: c, wv
         real(real32)    :: q
         integer         :: h, k
@@ -385,16 +385,16 @@ contains
     ! heaviest range (the third on a tie); the estimate is the samples per layer by their window's centre from every
     ! third row and column, a range costing the samples whose window reaches it and a third of its window layers
     subroutine range_layout( self, ch, nr, idx, bounds )
-        class(reconstructor), intent(in)               :: self
-        type(walk_chunk),     intent(in)               :: ch
-        integer,              intent(in)               :: nr
-        integer,              intent(out)              :: idx
-        integer,              allocatable, intent(out) :: bounds(:)
+        class(reconstructor), intent(in)  :: self
+        type(walk_chunk),     intent(in)  :: ch
+        integer,              intent(in)  :: nr
+        integer,              intent(out) :: idx
+        integer, allocatable, intent(out) :: bounds(:)
         integer(int64), allocatable :: hist(:,:,:), ph(:), pc(:)
         integer,        allocatable :: first(:), lo_try(:,:)
-        integer(int64)              :: blo, bhi, bmid, heavy(2)
-        integer                     :: n, nthr, ithr, ib, i, g, h, k, i0(3), a, c, l, ns(2), ireach
-        real(real32)                :: loc(3), rot(3, 3)
+        integer(int64) :: blo, bhi, bmid, heavy(2)
+        integer        :: n, nthr, ithr, ib, i, g, h, k, i0(3), a, c, l, ns(2), ireach
+        real(real32)   :: loc(3), rot(3, 3)
         n = self%wlims(2) - self%wlims(1) + 1
         if( nr <= 1 )then
             idx    = 3

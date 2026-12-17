@@ -8,9 +8,9 @@
 ! picked: its pick is reference 0. What crosses to the host is a few entries per particle.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_reduce
 use, intrinsic :: iso_fortran_env, only: int32, real64
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_concatenate, mlx_arange, reshape, merge, maxloc, minloc, &
-                          minval, max, mlx_take_along_dim, mlx_full, MLX_DTYPES
-use mlxf_test_defs, only: POLAR_SCORE_INVALID, STRATEGY3D_REDUCE
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_concatenate, mlx_arange, reshape, merge, &
+                                         maxloc, minloc, minval, max, mlx_take_along_dim, mlx_full, MLX_DTYPES
+use mlxf_test_defs,                only: POLAR_SCORE_INVALID, STRATEGY3D_REDUCE
 implicit none
 
 ! a rank above every reference's
@@ -24,9 +24,9 @@ contains
         type(classic_peaks),      intent(out) :: pk
         integer,                  intent(out) :: status
         type(mlx_array), allocatable :: rcol(:), icol(:), ccol(:)
-        type(mlx_array)              :: s, ramp, inv, pick, sc, ir, ok, izero
-        integer, allocatable         :: shp(:)
-        integer                      :: k, rpad, bpad, npk
+        type(mlx_array) :: s, ramp, inv, pick, sc, ir, ok, izero
+        integer, allocatable :: shp(:)
+        integer :: k, rpad, bpad, npk
         status = 1
         shp  = tab%scores%shape()
         rpad = shp(1)
@@ -77,9 +77,9 @@ contains
         integer,                  intent(in)  :: rpad, bpad
         type(classic_peaks),      intent(out) :: pk
         integer(int32), allocatable :: rk(:,:), pv(:)
-        type(mlx_array)             :: ranks, prev, prevc, rkm, least, rpick, anyi, gpick, gsc, gir, pick, sc, ir, ok
-        type(mlx_array)             :: izero
-        integer                     :: nr, nb
+        type(mlx_array) :: ranks, prev, prevc, rkm, least, rpick, anyi, gpick, gsc, gir, pick, sc, ir, ok
+        type(mlx_array) :: izero
+        integer         :: nr, nb
         nr = size(blk%ranks, 1)
         nb = size(blk%ranks, 2)
         ! the ranks padded with a rank above every one, the padded particles' previous reference the first
@@ -144,7 +144,7 @@ contains
         integer,                 intent(out)   :: status
         integer,      allocatable :: ri(:,:), ii(:,:), ne(:,:), ti(:,:), shp(:)
         real(real32), allocatable :: cc(:,:), ts(:,:)
-        integer                   :: nr, nb, rpad, bpad, npk
+        integer :: nr, nb, rpad, bpad, npk
         shp  = pk%refs%shape()
         npk  = shp(1)
         shp  = tab%scores%shape()
@@ -179,10 +179,10 @@ contains
         real(real32),             intent(in)    :: scores(:,:)
         integer,                  intent(in)    :: irots(:,:)
         type(polar_block_peaks),  intent(inout) :: peaks
-        type(classic_table)           :: tab
-        type(classic_peaks)           :: pk
+        type(classic_table) :: tab
+        type(classic_peaks) :: pk
         character(len=:), allocatable :: msg
-        integer                       :: st
+        integer :: st
         self%msg = ''
         if( any(shape(irots) /= shape(scores)) .or. size(scores) < 1 )then
             self%msg = 'polarft_workspace%reduce_table: refused: the scores and rotations are not one table'

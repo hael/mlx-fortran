@@ -1,12 +1,13 @@
 !@descr: custom kernels against exact Fortran references: buffer layout, several buffers, templates, atomics, compiled use, refusals, backend sources
 module mlxf_fast_tester
 use, intrinsic :: iso_fortran_env, only: real32, int32
-use mlxf,            only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_function, mlx_compile, mlx_from, &
-                           mlx_to, mlx_item, mlx_eval, mlx_live_count, mlx_last_error, mlx_set_default_device, &
-                           MLX_ERROR_CLASSES, mlx_last_error_class, mlx_default_device, mlx_cuda_is_available, &
-                           MLX_DEVICES, MLX_DTYPES, transpose
-use mlxf_test_utils, only: test_devices, device_name, assert_true, assert_int, bits_equal, cpu_only_mlx, &
-                           metal_check_runs
+use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_function, &
+                                         mlx_compile, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_live_count, &
+                                         mlx_last_error, mlx_set_default_device, MLX_ERROR_CLASSES, &
+                                         mlx_last_error_class, mlx_default_device, mlx_cuda_is_available, MLX_DEVICES, &
+                                         MLX_DTYPES, transpose
+use mlxf_test_utils,               only: test_devices, device_name, assert_true, assert_int, bits_equal, cpu_only_mlx, &
+                                         metal_check_runs
 implicit none
 private
 public :: run_all_fast_tests, run_all_kernel_sources_tests
@@ -19,7 +20,7 @@ contains
 
     subroutine run_all_fast_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, live0
+        integer :: i, original, live0
         write(*,'(a)') '**** running all fast tests ****'
         call test_empty_kernels_parallel
         call test_devices(devs)
@@ -130,11 +131,11 @@ contains
     ! x(i, j) + j for a (5, 3) array: element (i, j) of a Fortran array is buffer position (j-1)*n1 + (i-1) in the
     ! source, and the shape the source sees is the Fortran shape reversed
     subroutine test_column_index
-        type(mlx_custom_kernel)      :: k
-        type(mlx_array)              :: a
+        type(mlx_custom_kernel) :: k
+        type(mlx_array)         :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(5, 3), y(5, 3), by_column(5, 3), by_row(5, 3)
-        integer                      :: i, j, st
+        real(real32) :: x(5, 3), y(5, 3), by_column(5, 3), by_row(5, 3)
+        integer      :: i, j, st
         write(*,'(a)') 'test_column_index'
         do j = 1, 3
             do i = 1, 5
@@ -167,8 +168,8 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_array)              :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(6, 4), y(6, 4), expected(6, 4)
-        integer                      :: i, j, st
+        real(real32) :: x(6, 4), y(6, 4), expected(6, 4)
+        integer      :: i, j, st
         write(*,'(a)') 'test_grid_2d'
         do j = 1, 4
             do i = 1, 6
@@ -217,9 +218,9 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_array)              :: a, w
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(4, 3), weights(3), y(4, 3), expected(4, 3)
-        integer(int32)               :: positions(12)
-        integer                      :: i, j, st
+        real(real32)   :: x(4, 3), weights(3), y(4, 3), expected(4, 3)
+        integer(int32) :: positions(12)
+        integer        :: i, j, st
         write(*,'(a)') 'test_two_inputs_two_outputs'
         weights = [0.5_real32, -2._real32, 8._real32]
         do j = 1, 3
@@ -277,8 +278,8 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_array)              :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(9), plain(9), flipped(3)
-        integer                      :: i, st
+        real(real32) :: x(9), plain(9), flipped(3)
+        integer      :: i, st
         write(*,'(a)') 'test_template_and_header'
         x = [(real(i-4, real32)/16, i=1, 9)]
         spec = template_spec()
@@ -348,8 +349,8 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_array)              :: a, t
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(3, 5), y(5, 3), logical_order(5, 3), storage_order(5, 3)
-        integer                      :: i, j, st
+        real(real32) :: x(3, 5), y(5, 3), logical_order(5, 3), storage_order(5, 3)
+        integer      :: i, j, st
         write(*,'(a)') 'test_strided_input'
         do j = 1, 5
             do i = 1, 3
@@ -396,8 +397,8 @@ contains
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_array)              :: abins, aweights
         type(mlx_array), allocatable :: outputs(:)
-        integer(int32)               :: bins(NUPDATES), weights(NUPDATES), hist(NBINS), expected(NBINS), total
-        integer                      :: i, st
+        integer(int32) :: bins(NUPDATES), weights(NUPDATES), hist(NBINS), expected(NBINS), total
+        integer        :: i, st
         write(*,'(a)') 'test_atomic_outputs'
         expected = 0
         do i = 1, NUPDATES
@@ -459,10 +460,10 @@ contains
         type(mlx_custom_kernel_spec) :: spec, iota
         type(mlx_array)              :: z, s, none(0)
         type(mlx_array), allocatable :: outputs(:)
-        complex(real32)              :: c(8)
-        real(real32)                 :: power(8), expected(8)
-        integer(int32)               :: counted(8)
-        integer                      :: i, st
+        complex(real32) :: c(8)
+        real(real32)    :: power(8), expected(8)
+        integer(int32)  :: counted(8)
+        integer         :: i, st
         write(*,'(a)') 'test_complex_and_scalar_inputs'
         do i = 1, 8
             c(i) = cmplx(real(i, real32)/2, real(3-i, real32)/4, real32)
@@ -524,11 +525,11 @@ contains
     ! a kernel applied inside a callback: its result feeds an operation of the graph, the compiled function
     ! traces once for two arrays of one shape and gives the uncompiled results
     subroutine test_compiled_function
-        type(mlx_function)           :: f, g
-        type(mlx_array)              :: a
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: a
         type(mlx_array), allocatable :: plain(:), fused(:)
-        real(real32)                 :: x(5, 3), p(5, 3), q(5, 3), expected(5, 3)
-        integer                      :: i, j, pass, st, before, traces
+        real(real32) :: x(5, 3), p(5, 3), q(5, 3), expected(5, 3)
+        integer      :: i, j, pass, st, before, traces
         write(*,'(a)') 'test_compiled_function'
         f = mlx_function(kernel_callback)
         g = mlx_compile(f)
@@ -562,10 +563,10 @@ contains
 
     ! builds the column kernel for its input's shape, applies it and doubles the result
     subroutine kernel_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
-        type(mlx_custom_kernel)      :: k
+        integer,                      intent(out) :: status
+        type(mlx_custom_kernel) :: k
         type(mlx_array), allocatable :: columns(:)
         k = mlx_custom_kernel(column_spec(inputs(1)%shape()))
         call k%apply(inputs, columns, status=status)
@@ -578,12 +579,12 @@ contains
     ! wrong number of inputs, an empty input, a float64 output, and at the evaluation a source that does not
     ! compile and a threadgroup above the device's limit
     subroutine test_refused_applications
-        type(mlx_custom_kernel)       :: k
-        type(mlx_custom_kernel_spec)  :: spec
-        type(mlx_array)               :: a, never
-        type(mlx_array),  allocatable :: outputs(:)
-        real(real32)                  :: x(5, 3), y(5, 3)
-        integer                       :: st
+        type(mlx_custom_kernel)      :: k
+        type(mlx_custom_kernel_spec) :: spec
+        type(mlx_array)              :: a, never
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32) :: x(5, 3), y(5, 3)
+        integer      :: st
         character(len=:), allocatable :: message
         write(*,'(a)') 'test_refused_applications'
         x = 1._real32
@@ -651,11 +652,11 @@ contains
     ! on the CPU device a kernel is built but not applied: the refusal is a status and a message, no output, and
     ! the CPU device stays usable
     subroutine test_cpu_refusal
-        type(mlx_custom_kernel)       :: k
-        type(mlx_array)               :: a, b
-        type(mlx_array),  allocatable :: outputs(:)
-        real(real32)                  :: x(5, 3), y(5, 3)
-        integer                       :: st
+        type(mlx_custom_kernel) :: k
+        type(mlx_array)         :: a, b
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32) :: x(5, 3), y(5, 3)
+        integer      :: st
         character(len=:), allocatable :: message
         write(*,'(a)') 'test_cpu_refusal'
         x = 0.25_real32
@@ -685,7 +686,7 @@ contains
         use mlxf_toy_polarft_workspace,      only: tail_spec, pair_spec
         use mlxf_toy_projector_workspace,    only: gather_spec
         use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec
-        integer, parameter           :: F32 = MLX_DTYPES%float32, C64 = MLX_DTYPES%complex64, I32 = MLX_DTYPES%int32
+        integer, parameter :: F32 = MLX_DTYPES%float32, C64 = MLX_DTYPES%complex64, I32 = MLX_DTYPES%int32
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_custom_kernel)      :: k
         type(polarft_tile_spec)      :: tile
@@ -750,8 +751,8 @@ contains
         character(len=*),             intent(in)    :: dir
         integer,                      intent(inout) :: n
         character(len=:), allocatable :: header, path
-        character(len=16)             :: num
-        integer                       :: u, ios, i
+        character(len=16) :: num
+        integer           :: u, ios, i
         n = n+1
         call assert_true(allocated(spec%cuda_source), 'the kernel '//trim(spec%name)//' carries a CUDA source')
         if( len_trim(dir) == 0 .or. .not. allocated(spec%cuda_source) ) return

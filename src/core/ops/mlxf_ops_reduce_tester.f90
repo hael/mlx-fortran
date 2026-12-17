@@ -7,15 +7,16 @@
 module mlxf_ops_reduce_tester
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan, ieee_is_finite, ieee_positive_inf
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, mlx_astype, mlx_zeros, reshape, sum, product, maxval, minval, all, any, count, &
-                            mlx_mean, mlx_median, mlx_var, mlx_std, mlx_logsumexp, maxloc, minloc, mlx_cumsum, abs, &
-                            mlx_cumprod, mlx_cummax, mlx_cummin, mlx_logcumsumexp, mlx_softmax, cmplx
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, REDUCE_TOLERANCES, REDUCE_NBATCH, &
-                            elem_tolerance
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, mlx_astype, mlx_zeros, reshape, sum, product, maxval, &
+                                         minval, all, any, count, mlx_mean, mlx_median, mlx_var, mlx_std, &
+                                         mlx_logsumexp, maxloc, minloc, mlx_cumsum, abs, mlx_cumprod, mlx_cummax, &
+                                         mlx_cummin, mlx_logcumsumexp, mlx_softmax, cmplx
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, REDUCE_TOLERANCES, &
+                                         REDUCE_NBATCH, elem_tolerance
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_ops_reduce_tests
@@ -28,9 +29,9 @@ integer, parameter :: FORM_ALL = 0, FORM_DIM = 1, FORM_DIMS = 2
 ! how a wrapper is called: the dimensions it takes (n of dims), keepdims, a scan's direction and inclusion, and
 ! whether the function maps every element (a scan, a softmax) instead of reducing them to one
 type :: reduce_form
-    integer :: mode = FORM_ALL
-    integer :: dims(3) = 0
-    integer :: n = 0
+    integer :: mode     = FORM_ALL
+    integer :: dims(3)  = 0
+    integer :: n        = 0
     logical :: keepdims = .false.
     logical :: reverse = .false., inclusive = .true.
     logical :: maps = .false.
@@ -55,7 +56,7 @@ end interface
 ! a reduction or a scan, its oracle and its input domain [lo, hi] (whole numbers when integral); exact results
 ! are equal to the oracle's
 type :: reduce_case
-    character(len=24)                        :: name = ''
+    character(len=24)                        :: name   = ''
     procedure(array_reduce), pointer, nopass :: f      => null()
     procedure(block_oracle), pointer, nopass :: oracle => null()
     real(real64)                             :: lo = 0._real64, hi = 0._real64
@@ -72,7 +73,7 @@ contains
 
     subroutine run_all_ops_reduce_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_reduce tests ****'
         call assert_true(all(REDUCE_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a reduction is within the ceiling of 64 float32 epsilons')
@@ -157,13 +158,13 @@ contains
     ! value per block in the order of the kept dimensions, or (a map) one per element. A reversed scan runs on the
     ! reversed block; an exclusive one gives each element its predecessor's value and none, NaN, to the first
     subroutine reference( x, form, oracle, ref )
-        real(real64),      intent(in)               :: x(:,:,:)
-        type(reduce_form), intent(in)               :: form
-        procedure(block_oracle)                     :: oracle
-        real(real64),      allocatable, intent(out) :: ref(:)
+        real(real64),              intent(in)  :: x(:,:,:)
+        type(reduce_form),         intent(in)  :: form
+        procedure(block_oracle)                :: oracle
+        real(real64), allocatable, intent(out) :: ref(:)
         real(real64), allocatable :: full(:,:,:), block(:), out(:)
-        logical                   :: mask(3)
-        integer                   :: n(3), lo(3), hi(3), e(3), i1, i2, i3, m
+        logical :: mask(3)
+        integer :: n(3), lo(3), hi(3), e(3), i1, i2, i3, m
         mask = taken(form)
         n = shape(x)
         e = merge(1, n, mask)
@@ -204,12 +205,12 @@ contains
     ! the reference of a form with dimensions on the batch: every fixture's, following each other along the
     ! batch dimension
     subroutine batch_reference( x, form, oracle, ref )
-        real(real64),      intent(in)               :: x(:,:,:,:)
-        type(reduce_form), intent(in)               :: form
-        procedure(block_oracle)                     :: oracle
-        real(real64),      allocatable, intent(out) :: ref(:)
+        real(real64),              intent(in)  :: x(:,:,:,:)
+        type(reduce_form),         intent(in)  :: form
+        procedure(block_oracle)                :: oracle
+        real(real64), allocatable, intent(out) :: ref(:)
         real(real64), allocatable :: one(:)
-        integer                   :: b, m
+        integer :: b, m
         do b = 1, size(x, 4)
             call reference(x(:, :, :, b), form, oracle, one)
             m = size(one)
@@ -220,8 +221,8 @@ contains
 
     ! the arrays a wrapper runs on, in one kind: the batch, then each fixture alone for the whole-array form
     subroutine operands( x, as_float64, arrays )
-        real(real64),    intent(in)               :: x(:,:,:,:)
-        logical,         intent(in)               :: as_float64
+        real(real64),                 intent(in)  :: x(:,:,:,:)
+        logical,                      intent(in)  :: as_float64
         type(mlx_array), allocatable, intent(out) :: arrays(:)
         integer :: b
         allocate(arrays(size(x, 4)+1))
@@ -241,11 +242,11 @@ contains
 
     ! the values of r in array element order as real64, whatever its kind
     subroutine values_of( r, y )
-        type(mlx_array), intent(in)               :: r
-        real(real64),    allocatable, intent(out) :: y(:)
-        type(mlx_array)           :: flat, f32
+        type(mlx_array),           intent(in)  :: r
+        real(real64), allocatable, intent(out) :: y(:)
+        type(mlx_array) :: flat, f32
         real(real32), allocatable :: y32(:)
-        integer                   :: n
+        integer :: n
         n = int(r%size())
         allocate(y(n))
         flat = reshape(r, [n])
@@ -263,7 +264,7 @@ contains
     function rel_error( r, ref ) result(err)
         type(mlx_array), intent(in) :: r
         real(real64),    intent(in) :: ref(:)
-        real(real64)              :: err
+        real(real64) :: err
         real(real64), allocatable :: y(:)
         logical,      allocatable :: judged(:)
         call values_of(r, y)
@@ -279,7 +280,7 @@ contains
     function expected_shape( form ) result(s)
         type(reduce_form), intent(in) :: form
         integer, allocatable :: s(:)
-        logical              :: mask(3)
+        logical :: mask(3)
         mask = taken(form)
         if( form%maps )then
             s = [N1, N2, N3]
@@ -323,9 +324,9 @@ contains
         type(mlx_array),   intent(in)    :: a(:)
         type(reduce_form), intent(in)    :: form
         type(form_result), intent(inout) :: res
-        type(mlx_array)           :: r
+        type(mlx_array) :: r
         real(real64), allocatable :: ref(:)
-        integer                   :: b
+        integer :: b
         if( form%mode /= FORM_ALL )then
             call batch_reference(x, form, c%oracle, ref)
             r = c%f(a(1), form)
@@ -349,9 +350,9 @@ contains
         type(reduce_form), intent(in) :: forms(:)
         integer,           intent(in) :: seed
         type(mlx_array), allocatable :: a(:)
-        type(elem_tolerance)         :: tol
-        type(form_result)            :: res
-        integer                      :: k
+        type(elem_tolerance) :: tol
+        type(form_result)    :: res
+        integer              :: k
         tol = tolerance_of(c%name)
         if( c%exact ) tol = elem_tolerance(c%name, 0._real64, 0._real64)
         call operands(x, as_float64, a)
@@ -368,11 +369,11 @@ contains
 
     ! every reduction against its oracle on each seed, over all forms: float32, and float64 on the CPU
     subroutine test_reduce_family
-        type(reduce_case)              :: cases(12)
+        type(reduce_case) :: cases(12)
         type(reduce_form), allocatable :: forms(:)
         integer,           allocatable :: seeds(:)
-        real(real64)                   :: x(N1, N2, N3, NB)
-        integer                        :: c, k
+        real(real64) :: x(N1, N2, N3, NB)
+        integer      :: c, k
         write(*,'(a)') 'test_reduce_family'
         cases(1) = reduce_case('sum', r_sum, o_sum, -2._real64, 2._real64, .false., .false.)
         cases(2) = reduce_case('product', r_product, o_product, 0.5_real64, 1.5_real64, .false., .false.)
@@ -402,20 +403,20 @@ contains
     ! one float32 epsilon of max(1, |answer|), every integer kind; general integer fixtures in [-2e9, 2e9] judged by the
     ! frozen tolerances of the float32 family on the same data scaled by 1e-9 (the family's domain [-2, 2])
     subroutine test_integer_statistics
-        integer,           parameter   :: KINDS(9) = [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, &
+        integer,      parameter :: KINDS(9) = [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, &
             &MLX_DTYPES%int64, MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%bool]
-        real(real64),      parameter   :: SCALE = 1.e9_real64
-        type(mlx_array)                :: a, p, r
-        type(mlx_array),   allocatable :: ops(:)
-        type(reduce_case)              :: cases(3)
+        real(real64), parameter :: SCALE = 1.e9_real64
+        type(mlx_array) :: a, p, r
+        type(mlx_array), allocatable :: ops(:)
+        type(reduce_case) :: cases(3)
         type(reduce_form), allocatable :: forms(:)
-        type(form_result)              :: res
-        type(elem_tolerance)           :: tol
-        integer(int32),    allocatable :: img(:,:)
-        integer,           allocatable :: seeds(:)
-        real(real64),      allocatable :: ref(:), y(:)
-        real(real64)                   :: x(N1, N2, N3, NB), value
-        integer                        :: k, c, j, b, w
+        type(form_result)    :: res
+        type(elem_tolerance) :: tol
+        integer(int32), allocatable :: img(:,:)
+        integer,        allocatable :: seeds(:)
+        real(real64),   allocatable :: ref(:), y(:)
+        real(real64) :: x(N1, N2, N3, NB), value
+        integer      :: k, c, j, b, w
         write(*,'(a)') 'test_integer_statistics'
         allocate(img(1024, 1024), source=4096_int32)
         a = mlx_from(img)
@@ -542,12 +543,12 @@ contains
     ! fixture of mixed magnitudes and signs within (n+2) epsilons of the mean of the magnitudes; complex parts near
     ! the top of the range; zeros, NaN and infinities as IEEE arithmetic gives them; an empty mean NaN, not refused
     subroutine test_mean_range
-        integer,      parameter   :: NMIX = 1024
-        type(mlx_array)           :: a, r
+        integer, parameter :: NMIX = 1024
+        type(mlx_array) :: a, r
         real(real64), allocatable :: y(:)
-        real(real32)              :: x(NMIX), u(NMIX), big(4, 3)
-        complex(real32)           :: z(1)
-        real(real64)              :: want, eps
+        real(real32)    :: x(NMIX), u(NMIX), big(4, 3)
+        complex(real32) :: z(1)
+        real(real64)    :: want, eps
         write(*,'(a)') 'test_mean_range'
         eps = real(epsilon(1._real32), real64)
         a = mlx_from([2.e38_real32, 2.e38_real32])
@@ -614,12 +615,12 @@ contains
     ! and 3 (2, 1, 1), every answer exact, over every element, along dimension 1 of a (65536, 1) array, over the list
     ! [1, 2] of a (32768, 2) array, and kept; the result in the operand's kind
     subroutine test_half_statistics
-        integer, parameter        :: NH = 65536
-        real(real32)              :: x(NH)
-        type(mlx_array)           :: a, a1, a2
-        integer                   :: i, k, j, dt
-        character(len=8)          :: label
-        character(len=5)          :: what
+        integer, parameter :: NH = 65536
+        real(real32)     :: x(NH)
+        type(mlx_array)  :: a, a1, a2
+        integer          :: i, k, j, dt
+        character(len=8) :: label
+        character(len=5) :: what
         write(*,'(a)') 'test_half_statistics'
         do k = 1, 2
             dt    = merge(MLX_DTYPES%float16, MLX_DTYPES%bfloat16, k == 1)
@@ -669,14 +670,14 @@ contains
     ! kinds, the largest finite half values, false and true), in every form; a reduction over nonzero extents of
     ! an empty array keeps MLX's (empty) result
     subroutine test_empty_extrema
-        integer,      parameter   :: KINDS(13) = [MLX_DTYPES%float32, MLX_DTYPES%float64, MLX_DTYPES%float16, &
+        integer, parameter :: KINDS(13) = [MLX_DTYPES%float32, MLX_DTYPES%float64, MLX_DTYPES%float16, &
             &MLX_DTYPES%bfloat16, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%uint8, &
             &MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%bool]
-        type(mlx_array)           :: a, r
+        type(mlx_array) :: a, r
         real(real64), allocatable :: y(:)
-        real(real64)              :: lo, hi
-        integer                   :: k
-        logical                   :: shaped, exact
+        real(real64) :: lo, hi
+        integer      :: k
+        logical      :: shaped, exact
         write(*,'(a)') 'test_empty_extrema'
         do k = 1, size(KINDS)
             if( mlx_default_device() /= MLX_DEVICES%cpu .and. KINDS(k) == MLX_DTYPES%float64 ) cycle
@@ -762,8 +763,8 @@ contains
             integer,         intent(in) :: kind
             logical,         intent(in) :: low
             integer(int64), allocatable :: iv(:)
-            integer(int64)              :: wi
-            integer                     :: n
+            integer(int64) :: wi
+            integer        :: n
             n = int(res%size())
             holds = n > 0
             if( .not. holds ) return
@@ -832,11 +833,11 @@ contains
 
     ! every scan against its oracle on each seed: float32, and float64 on the CPU
     subroutine test_scan_family
-        type(reduce_case)              :: cases(5)
+        type(reduce_case) :: cases(5)
         type(reduce_form), allocatable :: forms(:)
         integer,           allocatable :: seeds(:)
-        real(real64)                   :: x(N1, N2, N3, NB)
-        integer                        :: c, k
+        real(real64) :: x(N1, N2, N3, NB)
+        integer      :: c, k
         write(*,'(a)') 'test_scan_family'
         cases(1) = reduce_case('mlx_cumsum', s_cumsum, o_cumsum, -2._real64, 2._real64, .false., .false.)
         cases(2) = reduce_case('mlx_cumprod', s_cumprod, o_cumprod, 0.5_real64, 1.5_real64, .false., .false.)
@@ -856,14 +857,14 @@ contains
 
     ! the softmax along each dimension, over lists and by default (dimension 1), plain and precise
     subroutine test_softmax
-        type(reduce_form)            :: forms(6)
-        type(elem_tolerance)         :: tol
+        type(reduce_form)    :: forms(6)
+        type(elem_tolerance) :: tol
         type(mlx_array), allocatable :: both(:)
-        type(mlx_array)              :: a, r
-        integer,         allocatable :: seeds(:)
-        real(real64),    allocatable :: ref(:)
-        real(real64)                 :: x(N1, N2, N3, NB), err(2)
-        integer                      :: k, j, p, passes
+        type(mlx_array) :: a, r
+        integer,      allocatable :: seeds(:)
+        real(real64), allocatable :: ref(:)
+        real(real64) :: x(N1, N2, N3, NB), err(2)
+        integer      :: k, j, p, passes
         write(*,'(a)') 'test_softmax'
         forms(1) = reduce_form(FORM_DIM, [1, 0, 0], 1, maps=.true.)
         forms(2) = reduce_form(FORM_DIM, [2, 0, 0], 1, maps=.true.)
@@ -910,12 +911,12 @@ contains
     ! maxloc and minloc along each dimension (1-based int32, the first on ties) and of the whole array (its
     ! subscripts), on whole numbers so that ties occur
     subroutine test_positions
-        type(reduce_form)         :: form
-        type(mlx_array)           :: a, r, total
+        type(reduce_form) :: form
+        type(mlx_array)   :: a, r, total
         real(real64), allocatable :: ref(:), y(:)
-        real(real64)              :: x(N1, N2, N3), x4(N1, N2, N3, 1)
-        integer(int32)            :: sub(3)
-        integer                   :: d, kept(3)
+        real(real64)   :: x(N1, N2, N3), x4(N1, N2, N3, 1)
+        integer(int32) :: sub(3)
+        integer        :: d, kept(3)
         write(*,'(a)') 'test_positions'
         call draw(x4, 0._real64, 3._real64, 77, .true.)
         x = x4(:, :, :, 1)
@@ -957,9 +958,9 @@ contains
 
     ! the conventions by name: kinds, ddof, the scan's exclusive start and rank-0 results
     subroutine test_reduce_conventions
-        type(mlx_array)           :: a, r, i, mask, forward, gap
+        type(mlx_array) :: a, r, i, mask, forward, gap
         real(real64), allocatable :: y(:)
-        real(real64)              :: x(N1, N2, N3), x4(N1, N2, N3, 1), v, m
+        real(real64) :: x(N1, N2, N3), x4(N1, N2, N3, 1), v, m
         write(*,'(a)') 'test_reduce_conventions'
         call draw(x4, -2._real64, 2._real64, 78, .false.)
         x = x4(:, :, :, 1)

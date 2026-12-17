@@ -7,19 +7,21 @@
 module mlxf_device
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_null_char, c_ptr, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,   only: mlxc_device, mlxc_device_info, mlxc_stream, mlxc_string, MLXC_CPU, MLXC_GPU
-use mlxf_c_device,  only: mlxc_device_new, mlxc_device_new_type, mlxc_device_free, mlxc_get_default_device, &
-                          mlxc_set_default_device, mlxc_device_get_type, mlxc_device_count, mlxc_device_info_new, &
-                          mlxc_device_info_get, mlxc_device_info_free, mlxc_device_info_get_size, &
-                          mlxc_device_info_get_string, mlxc_device_info_has_key, mlxc_device_is_available
-use mlxf_c_metal,   only: mlxc_metal_is_available, mlxc_metal_start_capture, mlxc_metal_stop_capture
-use mlxf_c_cuda,    only: mlxc_cuda_is_available
-use mlxf_c_stream,  only: mlxc_stream_new, mlxc_get_default_stream, mlxc_stream_free, mlxc_synchronize
-use mlxf_c_string,  only: mlxc_string_new, mlxc_string_data, mlxc_string_free
-use mlxf_c_version, only: mlxc_version
-use mlxf_defs,      only: MLX_ERROR_CLASSES
-use mlxf_libc,      only: c_string_copy
-use mlxf_error,     only: mlxf_check, mlxf_fail, mlxf_report, mlxf_install_error_handler, mlxf_guard_thread
+use mlxf_c_types,                  only: mlxc_device, mlxc_device_info, mlxc_stream, mlxc_string, MLXC_CPU, MLXC_GPU
+use mlxf_c_device,                 only: mlxc_device_new, mlxc_device_new_type, mlxc_device_free, &
+                                         mlxc_get_default_device, mlxc_set_default_device, mlxc_device_get_type, &
+                                         mlxc_device_count, mlxc_device_info_new, mlxc_device_info_get, &
+                                         mlxc_device_info_free, mlxc_device_info_get_size, mlxc_device_info_get_string, &
+                                         mlxc_device_info_has_key, mlxc_device_is_available
+use mlxf_c_metal,                  only: mlxc_metal_is_available, mlxc_metal_start_capture, mlxc_metal_stop_capture
+use mlxf_c_cuda,                   only: mlxc_cuda_is_available
+use mlxf_c_stream,                 only: mlxc_stream_new, mlxc_get_default_stream, mlxc_stream_free, mlxc_synchronize
+use mlxf_c_string,                 only: mlxc_string_new, mlxc_string_data, mlxc_string_free
+use mlxf_c_version,                only: mlxc_version
+use mlxf_defs,                     only: MLX_ERROR_CLASSES
+use mlxf_libc,                     only: c_string_copy
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_install_error_handler, &
+                                         mlxf_guard_thread
 implicit none
 
 public :: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_default_device, mlx_set_default_device
@@ -70,7 +72,7 @@ contains
     function mlxf_mlx_version( proc ) result(v)
         character(len=*), intent(in) :: proc
         character(len=:), allocatable :: v
-        type(mlxc_string)             :: str
+        type(mlxc_string) :: str
         str = mlxc_string_new()
         call mlxf_check(mlxc_version(str), proc)
         v = c_string_copy(mlxc_string_data(str))
@@ -231,10 +233,10 @@ contains
         character(len=*),  intent(in)  :: key
         integer, optional, intent(out) :: status
         character(len=:), allocatable :: s
-        type(mlxc_device_info)        :: info
-        type(c_ptr)                   :: p
-        integer(c_int)                :: ierr
-        logical                       :: has
+        type(mlxc_device_info) :: info
+        type(c_ptr)            :: p
+        integer(c_int)         :: ierr
+        logical                :: has
         call mlxf_enter('mlx_device_info_string')
         s = ''
         if( .not. known_device(device_type, 'mlx_device_info_string', status) ) return

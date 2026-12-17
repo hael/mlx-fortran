@@ -7,9 +7,9 @@
 module mlxf_toy_lm_solver
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs, only: LM_ACCEPTED, LM_NO_IMPROVEMENT, LM_NO_RELIABLE_UPDATE, LM_BOUND_REJECTED, &
-                          LM_INVALID_NUMERICS, LM_ITERATION_LIMIT, LM_REQUEST_NONE, LM_REQUEST_TRIAL, &
-                          LM_REQUEST_CURRENT, lm_options, lm_outcome
+use mlxf_test_defs,                only: LM_ACCEPTED, LM_NO_IMPROVEMENT, LM_NO_RELIABLE_UPDATE, LM_BOUND_REJECTED, &
+                                         LM_INVALID_NUMERICS, LM_ITERATION_LIMIT, LM_REQUEST_NONE, LM_REQUEST_TRIAL, &
+                                         LM_REQUEST_CURRENT, lm_options, lm_outcome
 implicit none
 
 public :: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, lm_scale_system, spd_solve_rel
@@ -50,13 +50,13 @@ end type lm_problem
 type :: lm_state
     private
     type(lm_options)              :: options
-    real(real64), allocatable     :: g(:), curv(:,:), total_g(:), total_curv(:,:), step(:)
+    real(real64),     allocatable :: g(:), curv(:,:), total_g(:), total_curv(:,:), step(:)
     real(real64)                  :: f = 0._real64, total_f = 0._real64, mu = 0._real64, rejection_multiplier = 0._real64
     real(real64)                  :: predicted = 0._real64, relative_reduction = 0._real64
     integer                       :: consecutive_rejections = 0
-    integer                       :: iteration = 0
-    integer                       :: phase = PHASE_ENDED
-    logical                       :: bounded_trial = .false.
+    integer                       :: iteration              = 0
+    integer                       :: phase                  = PHASE_ENDED
+    logical                       :: bounded_trial          = .false.
     type(lm_outcome), public      :: outcome
 end type lm_state
 

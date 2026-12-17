@@ -6,8 +6,8 @@
 ! atomic: the result is repeatable. The kernel has a Metal and a CUDA source.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_fused
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_default_device, MLX_DTYPES, MLX_DEVICES
-use mlxf_test_defs, only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_FUSED
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_default_device, MLX_DTYPES, MLX_DEVICES
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_FUSED
 implicit none
 
 character(len=1), parameter :: NL       = achar(10)
@@ -190,7 +190,7 @@ contains
         type(mlx_array), allocatable :: outs(:)
         real(real32),    allocatable :: tmp(:,:)
         integer,         allocatable :: idx(:)
-        integer                      :: np, nk, tn, ns, nn, ik, j, conf(3)
+        integer :: np, nk, tn, ns, nn, ik, j, conf(3)
         status = 1
         if( mlx_default_device() /= MLX_DEVICES%gpu )then
             self%msg = 'polarft_calc: refused: the fused shift evaluation runs on the GPU only'

@@ -12,11 +12,12 @@
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_score
 use, intrinsic :: iso_fortran_env, only: int32, int64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_async_eval, mlx_slice, mlx_permute, mlx_concatenate, reshape, &
-                          matmul, mlx_irfft, merge, minval, minloc, maxloc, sum, max, exp, sqrt, real, aimag, cmplx, &
-                          mlx_cumsum, mlx_take_along_dim, mlx_isnan, mlx_compile
-use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, POLAR_DRAW_FLOOR, &
-                          POLARFT_TAILS, POLAR_SCORE_INVALID, OBJFUN_CC
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_async_eval, mlx_slice, mlx_permute, &
+                                         mlx_concatenate, reshape, matmul, mlx_irfft, merge, minval, minloc, maxloc, &
+                                         sum, max, exp, sqrt, real, aimag, cmplx, mlx_cumsum, mlx_take_along_dim, &
+                                         mlx_isnan, mlx_compile
+use mlxf_test_defs,                only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
+                                         POLAR_DRAW_FLOOR, POLARFT_TAILS, POLAR_SCORE_INVALID, OBJFUN_CC
 implicit none
 
 ! the inputs of one tile's sums: particle terms (bt, 2nk, pftsz+1) complex, or packed (bt, 4nk, pftsz+1) real;
@@ -36,12 +37,12 @@ contains
         complex(real32), allocatable :: terms(:,:,:)
         real(real32),    allocatable :: iw(:), temps(:), u(:,:)
         type(mlx_array), allocatable :: dcol(:), icol(:), rcol(:), drow(:), irow(:), rrow(:)
-        type(mlx_array)              :: pt, ptj, iwa, ta, ua, dd, ii, rr, prod, tiles
-        type(tile_inputs)            :: inp
-        type(tail_inputs)            :: tin
-        type(tail_outputs)           :: tout
-        real(real64)                 :: t0
-        integer                      :: nb, n1, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, gk, gr, slot, nr, ntl
+        type(mlx_array)    :: pt, ptj, iwa, ta, ua, dd, ii, rr, prod, tiles
+        type(tile_inputs)  :: inp
+        type(tail_inputs)  :: tin
+        type(tail_outputs) :: tout
+        real(real64)       :: t0
+        integer            :: nb, n1, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, gk, gr, slot, nr, ntl
         status = 1
         if( blk%objfun /= self%objfun .and. self%prepared )then
             self%msg = 'polarft_workspace%submit: refused: the block''s objective is not the one its tiles were made '// &
@@ -367,12 +368,12 @@ contains
         complex(real32), allocatable :: tm(:,:,:)
         real(real32),    allocatable :: pw(:), rmask(:)
         type(mlx_array), allocatable :: scol(:), icol(:), srow(:), irow(:), outs(:)
-        type(mlx_array)              :: pt, ptj, pwa, rma, pwj, rmt, p1, p2, g1, g2, rp, cr
-        type(classic_table)          :: tab
-        type(classic_peaks)          :: pk
-        type(mlx_function)           :: f
-        real(real32)                 :: nan
-        integer                      :: nb, n1, nk, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, slot, nr, ntl, gk, gr
+        type(mlx_array)     :: pt, ptj, pwa, rma, pwj, rmt, p1, p2, g1, g2, rp, cr
+        type(classic_table) :: tab
+        type(classic_peaks) :: pk
+        type(mlx_function)  :: f
+        real(real32)        :: nan
+        integer             :: nb, n1, nk, nbt, bpad, rpad, j, t, b, b0, b1, r0, ierr, slot, nr, ntl, gk, gr
         status = 1
         call check_classic(self, blk, shape(terms), self%msg)
         if( len(self%msg) > 0 ) return
@@ -564,7 +565,7 @@ contains
         integer,                  intent(out)   :: status
         real(real32), allocatable :: dd(:,:), rr(:,:,:)
         integer,      allocatable :: ii(:,:)
-        integer                   :: nr, nb
+        integer :: nr, nb
         status = 1
         if( slot < 1 .or. slot > POLARFT_NSLOTS )then
             self%msg = 'polarft_workspace%collect: no such slot'

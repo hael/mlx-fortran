@@ -4,13 +4,13 @@
 ! the windows are judged against real64 formulas by the frozen tolerances of mlxf_test_defs.
 module mlxf_ops_create_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, mlx_astype, mlx_ones, mlx_full, mlx_zeros_like, mlx_ones_like, mlx_full_like, &
-                            mlx_identity, mlx_eye, mlx_tri, mlx_linspace, mlx_meshgrid, mlx_bartlett, mlx_blackman, &
-                            mlx_hamming, mlx_hanning
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal
-use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, REDUCE_TOLERANCES, elem_tolerance
-use mlxf_test_reduce, only: nan_maxval
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, mlx_astype, mlx_ones, mlx_full, mlx_zeros_like, &
+                                         mlx_ones_like, mlx_full_like, mlx_identity, mlx_eye, mlx_tri, mlx_linspace, &
+                                         mlx_meshgrid, mlx_bartlett, mlx_blackman, mlx_hamming, mlx_hanning
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal
+use mlxf_test_defs,                only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, REDUCE_TOLERANCES, elem_tolerance
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 public :: run_all_ops_create_tests
@@ -35,7 +35,7 @@ contains
 
     subroutine run_all_ops_create_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_create tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -124,8 +124,8 @@ contains
         type(mlx_array), intent(in) :: r
         integer,         intent(in) :: wshape(:)
         real(real32),    intent(in) :: want(:)
-        type(mlx_array)      :: f
-        real(real32)         :: y(size(want))
+        type(mlx_array) :: f
+        real(real32)    :: y(size(want))
         integer, allocatable :: got(:)
         got = r%shape()
         holds = size(got) == size(wshape)
@@ -180,11 +180,11 @@ contains
 
     ! matrix indexing in the Fortran view: grid i has shape (n1, ..., nk) and varies along dimension i
     subroutine test_meshgrid
-        type(mlx_array)              :: u, v, w
+        type(mlx_array) :: u, v, w
         type(mlx_array), allocatable :: grids(:)
-        real(real32)                 :: x(2), y(3), z(4), g(2, 3, 4)
-        integer                      :: i, j, k
-        logical                      :: ok
+        real(real32) :: x(2), y(3), z(4), g(2, 3, 4)
+        integer      :: i, j, k
+        logical      :: ok
         write(*,'(a)') 'test_meshgrid'
         x = [1._real32, 2._real32]
         y = [10._real32, 20._real32, 30._real32]
@@ -243,8 +243,8 @@ contains
         character(len=*), intent(in) :: label
         real(real32), allocatable :: y32(:)
         real(real64), allocatable :: y(:)
-        real(real64)              :: err
-        character(len=160)        :: line
+        real(real64)       :: err
+        character(len=160) :: line
         err = huge(1._real64)
         if( r%size() == size(ref) )then
             allocate(y(size(ref)))
@@ -266,13 +266,13 @@ contains
     ! linspace and the windows against real64 formulas; the seed sets the number of points and the interval, so
     ! that the judged seeds run sizes the calibration did not
     subroutine test_spaced_values
-        type(elem_tolerance)      :: tol
-        type(mlx_array)           :: r
+        type(elem_tolerance) :: tol
+        type(mlx_array)      :: r
         real(real64), allocatable :: ref(:), c(:)
         real(real64), parameter   :: PI = 3.14159265358979323846_real64
-        integer                   :: seeds(3), k, i, m
-        real(real64)              :: lo, hi
-        character(len=24)         :: tag
+        integer           :: seeds(3), k, i, m
+        real(real64)      :: lo, hi
+        character(len=24) :: tag
         write(*,'(a)') 'test_spaced_values'
         seeds = [ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED]
         do k = 1, size(seeds)
@@ -419,9 +419,9 @@ contains
     ! the example of the reference for mlx_meshgrid, followed by the assertions that hold it
     subroutine test_examples
         type(mlx_array), allocatable :: grids(:)
-        type(mlx_array)              :: ua, va
-        real(real32)                 :: g1(3, 2), g2(3, 2), u(3), v(2)
-        integer                      :: i, j
+        type(mlx_array) :: ua, va
+        real(real32)    :: g1(3, 2), g2(3, 2), u(3), v(2)
+        integer         :: i, j
         write(*,'(a)') 'test_examples'
         u = [1._real32, 2._real32, 3._real32]
         v = [10._real32, 20._real32]

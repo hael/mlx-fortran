@@ -9,12 +9,12 @@
 ! scores the blocks from inside a parallel region; on the MLX backend one thread queues them, one or two in
 ! flight. The driver holds no MLX state and imports no MLX name.
 module mlxf_toy_eul_prob_tab_neigh
-!$ use omp_lib,                  only: omp_get_thread_num
+!$ use omp_lib,                    only: omp_get_thread_num
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,              only: PFTC_BLOCK_NB, NEIGH_ORDERS, parameters, polar_list_entries
-use mlxf_toy_polarft_calc,       only: polarft_calc, keyed_variate
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
+use mlxf_test_defs,                only: PFTC_BLOCK_NB, NEIGH_ORDERS, parameters, polar_list_entries
+use mlxf_toy_polarft_calc,         only: polarft_calc, keyed_variate
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_utils,   only: cone_view_dist
 implicit none
 
 public :: eul_prob_tab_neigh
@@ -47,17 +47,17 @@ end type neigh_jobs
 ! of members). With the dense cover every block is scored against every reference and the lists are selected from
 ! those entries: the baseline a list route is judged against.
 type, extends(eul_prob_tab) :: eul_prob_tab_neigh
-    integer                       :: nspace     = 0
-    integer                       :: nstates    = 0
-    integer                       :: ncells     = 0
+    integer                       :: nspace  = 0
+    integer                       :: nstates = 0
+    integer                       :: ncells  = 0
     real(real64),     allocatable :: dirs(:,:)
     real(real64),     allocatable :: prev(:,:)
     integer,          allocatable :: full2sub(:)
     integer,          allocatable :: sub2full(:)
     character(len=:), allocatable :: mode
-    real(real64)                  :: cone       = 0._real64
-    integer                       :: npeaks     = 0
-    integer                       :: border     = NEIGH_ORDERS%simple
+    real(real64)                  :: cone   = 0._real64
+    integer                       :: npeaks = 0
+    integer                       :: border = NEIGH_ORDERS%simple
     type(polar_list_entries)      :: lst
     integer,          allocatable :: pool_ptr(:)
     integer,          allocatable :: pool_cells(:)
@@ -220,7 +220,7 @@ contains
         type(neigh_jobs), intent(inout) :: jb
         integer,          intent(in)    :: cols(:), refs(:)
         integer, allocatable :: tmp(:)
-        integer              :: nc, nr
+        integer :: nc, nr
         if( .not. allocated(jb%cptr) )then
             allocate(jb%cptr(64), jb%rptr(64), jb%cols(1024), jb%refs(4096))
             jb%cptr(1) = 1
@@ -302,11 +302,11 @@ contains
     ! those kept, so the earlier cell wins); the state's peaks when they hold the previous cell, else its best
     ! npeaks - 1 and the previous cell; the union over the states in that order, without repeats
     pure function pool_of( d, ncells, npeaks, prevcell ) result(pool)
-        real(real32), intent(in)  :: d(:)
-        integer,      intent(in)  :: ncells, npeaks, prevcell
+        real(real32), intent(in) :: d(:)
+        integer,      intent(in) :: ncells, npeaks, prevcell
         integer, allocatable :: pool(:)
-        real(real32)         :: pd(ncells)
-        integer              :: pk(ncells), k, nk, s, c, q, add(ncells), nadd, npool
+        real(real32) :: pd(ncells)
+        integer      :: pk(ncells), k, nk, s, c, q, add(ncells), nadd, npool
         allocate(pool(ncells))
         k     = min(npeaks, ncells)
         npool = 0
@@ -354,11 +354,11 @@ contains
     subroutine fill_tab_neigh_range( self, i_first, i_last )
         class(eul_prob_tab_neigh), intent(inout) :: self
         integer,                   intent(in)    :: i_first, i_last
-        type(neigh_jobs)          :: jobs
+        type(neigh_jobs) :: jobs
         integer,      allocatable :: blocks(:,:), prevcell(:), cptr(:), crefs(:), mptr(:), mrefs(:), fi(:,:)
         real(real32), allocatable :: fd(:,:)
-        integer                   :: n, nblocks, j, bt_rt(2)
-        logical                   :: l_mlx
+        integer :: n, nblocks, j, bt_rt(2)
+        logical :: l_mlx
         if( .not. self%existence )then
             self%msg = 'eul_prob_tab_neigh%fill_tab_range: refused: no driver (new_neigh_pipeline)'
             return
@@ -446,7 +446,7 @@ contains
         ! the cell of the previous direction (a stable sort), cut into blocks of at most block_nb
         subroutine cut_blocks
             integer, allocatable :: idx(:), key(:)
-            integer              :: i, half, j0, nh, a, b, tmp
+            integer :: i, half, j0, nh, a, b, tmp
             if( allocated(self%porder) ) deallocate(self%porder)
             allocate(self%porder(n), blocks(2, n), prevcell(n), idx(n), key(n))
             j       = 0
@@ -498,7 +498,7 @@ contains
         subroutine cone_lists( ptr, refs )
             integer, allocatable, intent(out) :: ptr(:), refs(:)
             logical, allocatable :: inside(:,:)
-            integer              :: jj, i, s, k
+            integer :: jj, i, s, k
             allocate(ptr(n + 1), inside(self%nspace, n))
             ! the directions within each column's cone, by the host team
             !$omp parallel do num_threads(self%params%nthr) default(shared) private(jj, i) schedule(static) &
@@ -614,7 +614,7 @@ contains
         ! the pooled cells per column and the poolers per cell of a half that has one
         subroutine pools
             integer, allocatable :: pool(:)
-            integer              :: npool, jj, c, half, npairs, ncells_used
+            integer :: npool, jj, c, half, npairs, ncells_used
             allocate(self%pool_ptr(n + 1), self%pool_cells(n * self%ncells))
             self%pool_ptr(1) = 1
             do jj = 1, n
@@ -701,7 +701,7 @@ contains
         subroutine member_jobs( jb )
             type(neigh_jobs), intent(out) :: jb
             integer, allocatable :: cols(:)
-            integer              :: half, c, kb, jj, k
+            integer :: half, c, kb, jj, k
             if( l_mlx )then
                 do half = 1, 2
                     do c = 1, self%ncells
@@ -782,7 +782,7 @@ contains
             integer,          intent(in) :: k, slot
             real(real32), allocatable :: u(:,:), temps_b(:)
             integer,      allocatable :: iptcls_b(:), refs(:)
-            integer                   :: b, r, nb, nr
+            integer :: b, r, nb, nr
             nb       = jb%cptr(k + 1) - jb%cptr(k)
             nr       = jb%rptr(k + 1) - jb%rptr(k)
             refs     = jb%refs(jb%rptr(k):jb%rptr(k + 1) - 1)
@@ -814,7 +814,7 @@ contains
             real(real32), allocatable :: u(:,:), temps_b(:)
             integer,      allocatable :: iptcls_b(:)
             integer,      allocatable :: ptrl(:)
-            integer                   :: b, q, nb, c0
+            integer :: b, q, nb, c0
             iptcls_b = self%pinds(self%porder(jb%cols(jb%cptr(k):jb%cptr(k + 1) - 1)))
             temps_b  = self%temps(self%porder(jb%cols(jb%cptr(k):jb%cptr(k + 1) - 1)))
             nb   = size(iptcls_b)
@@ -841,7 +841,7 @@ contains
             logical,          intent(in) :: rep
             real(real32), allocatable :: d(:,:)
             integer,      allocatable :: ir(:,:)
-            integer                   :: nb, nr, q0
+            integer :: nb, nr, q0
             nb = jb%cptr(k + 1) - jb%cptr(k)
             nr = jb%rptr(k + 1) - jb%rptr(k)
             if( self%l_pairs )then
@@ -869,7 +869,7 @@ contains
             logical,          intent(in) :: rep
             real(real32), allocatable :: bd(:,:)
             integer,      allocatable :: bi(:,:)
-            integer                   :: k, ithr, mx, kk
+            integer :: k, ithr, mx, kk
             mx = 1
             do kk = 1, jb%n
                 mx = max(mx, (jb%cptr(kk + 1) - jb%cptr(kk)) * (jb%rptr(kk + 1) - jb%rptr(kk)))

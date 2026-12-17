@@ -6,12 +6,13 @@
 ! bit for bit to the host's real64 evaluation of 2 x + 1 and x x, which is exact on those inputs.
 module mlxf_export_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,            only: mlx_array, mlx_function, mlx_compile, mlx_export_function, mlx_function_exporter, &
-                           mlx_imported_function, mlx_enable_compile, mlx_disable_compile, mlx_set_compile_mode, &
-                           MLX_COMPILE_MODES, mlx_from, mlx_to, mlx_live_count, mlx_last_error, mlx_set_default_device, &
-                           mlx_default_device, reshape
-use mlxf_io_tester,  only: golden_versions, golden_dir, golden_to_hex, golden_from_hex
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
+use mlxf,                          only: mlx_array, mlx_function, mlx_compile, mlx_export_function, &
+                                         mlx_function_exporter, mlx_imported_function, mlx_enable_compile, &
+                                         mlx_disable_compile, mlx_set_compile_mode, MLX_COMPILE_MODES, mlx_from, &
+                                         mlx_to, mlx_live_count, mlx_last_error, mlx_set_default_device, &
+                                         mlx_default_device, reshape
+use mlxf_io_tester,                only: golden_versions, golden_dir, golden_to_hex, golden_from_hex
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_export_tests, run_all_golden_function_tests, write_golden_functions
@@ -20,7 +21,7 @@ contains
 
     subroutine run_all_export_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, live0
+        integer :: i, original, live0
         write(*,'(a)') '**** running all export tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -39,13 +40,13 @@ contains
 
     ! a function exported on one example and read back gives the callback's values on other values of that shape
     subroutine test_export_import
-        type(mlx_function)            :: f
-        type(mlx_imported_function)   :: g, copy
-        type(mlx_array)               :: a, b, c
-        type(mlx_array),  allocatable :: outputs(:)
-        real(real32)                  :: x(3, 2), y(3, 2), z(2, 5), got(3, 2), wide(2, 5)
-        integer                       :: st, live0
-        character(len=*), parameter   :: FIXED = 'mlxf_export_fixed.mlxfn', LOOSE = 'mlxf_export_shapeless.mlxfn'
+        type(mlx_function)          :: f
+        type(mlx_imported_function) :: g, copy
+        type(mlx_array)             :: a, b, c
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32) :: x(3, 2), y(3, 2), z(2, 5), got(3, 2), wide(2, 5)
+        integer      :: st, live0
+        character(len=*), parameter :: FIXED = 'mlxf_export_fixed.mlxfn', LOOSE = 'mlxf_export_shapeless.mlxfn'
         write(*,'(a)') 'test_export_import'
         x = reshape([1._real32, 2._real32, 3._real32, 4._real32, 5._real32, 6._real32], [3, 2])
         y = reshape([0.5_real32, -1._real32, 8._real32, 2.25_real32, -3._real32, 7._real32], [3, 2])
@@ -95,14 +96,14 @@ contains
 
     ! an exporter writes one trace per application: the file then serves each of the traced signatures
     subroutine test_exporter_traces
-        type(mlx_function)            :: f
-        type(mlx_function_exporter)   :: e, copy
-        type(mlx_imported_function)   :: g
-        type(mlx_array)               :: a, b
-        type(mlx_array),  allocatable :: outputs(:)
-        real(real32)                  :: x(3), y(2, 2), got(3), square(2, 2)
-        integer                       :: st, live0
-        character(len=*), parameter   :: TRACES = 'mlxf_export_traces.mlxfn'
+        type(mlx_function)          :: f
+        type(mlx_function_exporter) :: e, copy
+        type(mlx_imported_function) :: g
+        type(mlx_array)             :: a, b
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32) :: x(3), y(2, 2), got(3), square(2, 2)
+        integer      :: st, live0
+        character(len=*), parameter :: TRACES = 'mlxf_export_traces.mlxfn'
         write(*,'(a)') 'test_exporter_traces'
         x = [1._real32, 2._real32, 3._real32]
         y = reshape([1._real32, -2._real32, 4._real32, 0.5_real32], [2, 2])
@@ -190,11 +191,11 @@ contains
 
     ! with compilation disabled a compiled function runs its callback at every call; enabled, once per signature
     subroutine test_compile_controls
-        type(mlx_function)           :: f, g
-        type(mlx_array)              :: a
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(3), got(3)
-        integer                      :: before, modes(3), k
+        real(real32) :: x(3), got(3)
+        integer      :: before, modes(3), k
         write(*,'(a)') 'test_compile_controls'
         x = [1._real32, 2._real32, 3._real32]
         a = mlx_from(x)
@@ -246,9 +247,9 @@ contains
 
     ! outputs 2 x + 1 and x x of the first input: arithmetic that is exact on the fixtures
     subroutine affine( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(2))
@@ -259,9 +260,9 @@ contains
 
     ! a callback that fails through its status
     subroutine failing( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(0))
         status = 7+0*size(inputs)
     end subroutine failing
@@ -271,7 +272,7 @@ contains
     subroutine run_all_golden_function_tests
         character(len=32), allocatable :: versions(:)
         integer,           allocatable :: devs(:)
-        integer                        :: i, j, original, live0
+        integer :: i, j, original, live0
         write(*,'(a)') '**** running all golden function tests ****'
         versions = golden_versions()
         call test_devices(devs)
@@ -294,15 +295,15 @@ contains
 
     ! one golden function file read and applied to the literal input of shape extents (rank 1 or 2)
     subroutine read_golden_function( version, name, extents )
-        character(len=*), intent(in)  :: version, name
-        integer,          intent(in)  :: extents(:)
-        type(mlx_imported_function)   :: g
-        type(mlx_array)               :: input
+        character(len=*), intent(in) :: version, name
+        integer,          intent(in) :: extents(:)
+        type(mlx_imported_function) :: g
+        type(mlx_array)             :: input
         type(mlx_array),  allocatable :: outputs(:)
         real(real64),     allocatable :: x(:), want1(:), want2(:)
         real(real32),     allocatable :: got(:)
         character(len=:), allocatable :: what, file
-        integer                       :: st, n
+        integer :: st, n
         n = product(extents)
         allocate(x(n), want1(n), want2(n), got(n))
         x = golden_input(n)

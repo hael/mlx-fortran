@@ -7,26 +7,26 @@
 module mlxf_oracle_polar_shiftmap
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan
-use mlxf_oracle_dft,          only: oracle_finite_or_inf
-use mlxf_oracle_polar_objfun, only: oracle_polar_pair, oracle_polar_fixture, oracle_polar_frame
-use mlxf_test_reduce,         only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_finite_or_inf
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair, oracle_polar_fixture, oracle_polar_frame
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_shiftmap, oracle_shiftmap_kscreen, oracle_shiftmap_temps, oracle_shiftmap_selfcheck
 private
 
-real(real64),             parameter :: PI               = acos(-1._real64)
-real(real64),             parameter :: TWOPI            = 2._real64 * PI
+real(real64), parameter :: PI               = acos(-1._real64)
+real(real64), parameter :: TWOPI            = 2._real64 * PI
 ! rings per unit of box / kstop
-real(real64),             parameter :: STEP_DIVISOR     = 4._real64
+real(real64), parameter :: STEP_DIVISOR     = 4._real64
 ! Bessel orders are kept while the function at the band's last shell is at least this
-real(real64),             parameter :: BESSEL_FLOOR     = 1.e-8_real64
+real(real64), parameter :: BESSEL_FLOOR     = 1.e-8_real64
 ! cells whose log weight relative to the largest is at most this are left out of the width
-real(real64),             parameter :: LOG_WEIGHT_FLOOR = -40._real64
+real(real64), parameter :: LOG_WEIGHT_FLOOR = -40._real64
 ! the factor of production's temperature
-real(real64),             parameter :: PROB_BETA        = 0.3_real64
+real(real64), parameter :: PROB_BETA        = 0.3_real64
 ! the self-check's maps: fixture size, kstop, then the hand-worked nrho and nalpha; radius and hand-worked step
-integer,                  parameter :: NCASE            = 7
+integer,      parameter :: NCASE            = 7
 
 integer, parameter :: CASE_INT(4, NCASE) = reshape([1, 4, 3, 12, 1, 4, 4, 14, 1, 4, 2, 7, 2, 3, 3, 12, 2, 3, 5, 18, &
                                                         1, 5, 4, 14, 3, 4, 3, 12], [4, NCASE])
@@ -42,17 +42,17 @@ integer, parameter :: NHARM_HAND(MAXRING, NCASE) = reshape([0, 10, 13, -1, -1, 0
 
 ! the map of the hand-made tables and of the retyped Bessel sum, its largest order, and the map with a quarter
 ! turn among its directions
-integer,                  parameter :: CASE_TABLES  = 2
-integer,                  parameter :: NHARM_MAX    = 16
-integer,                  parameter :: CASE_QUARTER = 1
+integer,      parameter :: CASE_TABLES  = 2
+integer,      parameter :: NHARM_MAX    = 16
+integer,      parameter :: CASE_QUARTER = 1
 ! points of the trapezoid rule for the Bessel integral
-integer,                  parameter :: NTRAP        = 128
+integer,      parameter :: NTRAP        = 128
 ! the self-check's limits: identities and closed forms, and the truncated form against the direct cell; exact
 ! checks have limit 0
-real(real64),             parameter :: TOL_ROUTE    = 1.e-12_real64
-real(real64),             parameter :: TOL_BESSEL   = 1.e-6_real64
-integer,                  parameter :: NCHECK       = 21
-integer,                  parameter :: LABEL_LEN    = 24
+real(real64), parameter :: TOL_ROUTE    = 1.e-12_real64
+real(real64), parameter :: TOL_BESSEL   = 1.e-6_real64
+integer,      parameter :: NCHECK       = 21
+integer,      parameter :: LABEL_LEN    = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'kscreen', 'smooth sizes', 'grid counts', 'grid values', 'areas per ring', 'areas sum', 'bessel vs integral', &
@@ -385,7 +385,7 @@ contains
     ! the smallest integer at least lo whose prime factors are all among 2, 3, 5 and 7
     pure function smooth_size( lo ) result(m)
         integer, intent(in) :: lo
-        integer            :: m, r, j
+        integer :: m, r, j
         integer, parameter :: PRIMES(4) = [2, 3, 5, 7]
         m = max(1, lo)
         do
@@ -447,10 +447,10 @@ contains
         class(oracle_shiftmap), intent(in) :: self
         integer,                intent(in) :: cell(3)
         logical,                intent(in) :: euclid, truncated
-        real(real64)              :: cross, s, z, phi
+        real(real64) :: cross, s, z, phi
         real(real64), allocatable :: jm(:)
-        complex(real64)           :: phase, a
-        integer                   :: i, p, q, nh, nrots
+        complex(real64) :: phase, a
+        integer         :: i, p, q, nh, nrots
         nrots = 2 * self%pftsz
         nh    = 0
         if( truncated ) nh = self%nharm(cell(3))
@@ -634,11 +634,11 @@ contains
     subroutine check_cells( icase, err )
         integer,      intent(in)    :: icase
         real(real64), intent(inout) :: err(5)
-        type(oracle_polar_pair)   :: pair, band
-        type(oracle_shiftmap)     :: map
+        type(oracle_polar_pair) :: pair, band
+        type(oracle_shiftmap)   :: map
         real(real64), allocatable :: tab(:,:,:), tabb(:,:,:)
-        real(real64)              :: shift(2), alpha, l, cc, lmax, ccmax, dl, dcc, direct
-        integer                   :: ip, ialpha, irot, irho, g(4), d(3)
+        real(real64) :: shift(2), alpha, l, cc, lmax, ccmax, dl, dcc, direct
+        integer      :: ip, ialpha, irot, irho, g(4), d(3)
         do ip = 1, 2
             call oracle_polar_fixture(CASE_INT(1, icase), ip, ip, pair)
             call pair%band(CASE_INT(2, icase), band)
@@ -691,10 +691,10 @@ contains
     ! particle are single samples: there every order weighs alike, so one order too many or too few shows
     subroutine check_retyped( err )
         real(real64), intent(inout) :: err
-        type(oracle_polar_pair)      :: pair, spike
+        type(oracle_polar_pair) :: pair, spike
         complex(real64), allocatable :: ref(:,:), ptcl(:,:)
         real(real64),    allocatable :: ctf(:,:), sigma2(:)
-        integer                      :: g(4)
+        integer :: g(4)
         call oracle_polar_fixture(CASE_INT(1, CASE_TABLES), 1, 1, pair)
         call retyped_error(pair, err)
         call pair%arrays(ref, ptcl, ctf, sigma2)
@@ -717,12 +717,12 @@ contains
     subroutine retyped_error( pair, err )
         type(oracle_polar_pair), intent(in)    :: pair
         real(real64),            intent(inout) :: err
-        type(oracle_shiftmap)        :: map
+        type(oracle_shiftmap) :: map
         complex(real64), allocatable :: ref(:,:), ptcl(:,:)
         real(real64),    allocatable :: ctf(:,:), sigma2(:), jt(:,:)
-        complex(real64)              :: phase, a
-        real(real64)                 :: w, pw, rp, cross, s, phi, alpha, lref, dl, lmax
-        integer                      :: g(4), nb, np, nh, i, p, q, m, ialpha, irot, irho
+        complex(real64) :: phase, a
+        real(real64)    :: w, pw, rp, cross, s, phi, alpha, lref, dl, lmax
+        integer         :: g(4), nb, np, nh, i, p, q, m, ialpha, irot, irho
         call map%new(pair, CASE_INT(2, CASE_TABLES), CASE_REAL(1, CASE_TABLES))
         call pair%arrays(ref, ptcl, ctf, sigma2)
         g  = pair%geometry()
@@ -788,11 +788,11 @@ contains
     ! each decide the ring
     subroutine check_mode( err )
         real(real64), intent(inout) :: err(2)
-        type(oracle_polar_pair)   :: pair
-        type(oracle_shiftmap)     :: map
+        type(oracle_polar_pair) :: pair
+        type(oracle_shiftmap)   :: map
         real(real64), allocatable :: lmap(:,:,:)
-        real(real64)              :: loss
-        integer                   :: d(3), best(3), nbad
+        real(real64) :: loss
+        integer      :: d(3), best(3), nbad
         call oracle_polar_fixture(CASE_INT(1, CASE_TABLES), 1, 1, pair)
         call map%new(pair, CASE_INT(2, CASE_TABLES), CASE_REAL(1, CASE_TABLES))
         d = map%dims()
@@ -843,11 +843,11 @@ contains
     ! weighed by the prior and the area; the weight floor; the cutoff
     subroutine check_width( err )
         real(real64), intent(inout) :: err(3)
-        type(oracle_polar_pair)   :: pair
-        type(oracle_shiftmap)     :: map
+        type(oracle_polar_pair) :: pair
+        type(oracle_shiftmap)   :: map
         real(real64), allocatable :: lmap(:,:,:)
-        real(real64)              :: sdev, wa, w
-        integer                   :: d(3), nbad
+        real(real64) :: sdev, wa, w
+        integer      :: d(3), nbad
         ! twelve directions and 32 rotations: direction 10 and rotation 25 are three quarter turns; rings at 0, 2, 4
         call oracle_polar_fixture(CASE_INT(1, CASE_QUARTER), 1, 1, pair)
         call map%new(pair, CASE_INT(2, CASE_QUARTER), CASE_REAL(1, CASE_QUARTER))
@@ -918,12 +918,12 @@ contains
     ! a zero particle has no defined cell: NaN, counted when it is not; NaN cells in the mode and the width
     subroutine check_guard( err )
         real(real64), intent(inout) :: err
-        type(oracle_polar_pair)      :: pair, empty
-        type(oracle_shiftmap)        :: map
+        type(oracle_polar_pair) :: pair, empty
+        type(oracle_shiftmap)   :: map
         complex(real64), allocatable :: ref(:,:), ptcl(:,:)
         real(real64),    allocatable :: ctf(:,:), sigma2(:), lmap(:,:,:)
-        real(real64)                 :: loss
-        integer                      :: g(4), d(3), best(3), nbad
+        real(real64) :: loss
+        integer      :: g(4), d(3), best(3), nbad
         call oracle_polar_fixture(1, 1, 1, pair)
         call pair%arrays(ref, ptcl, ctf, sigma2)
         g    = pair%geometry()

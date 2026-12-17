@@ -5,8 +5,8 @@
 module mlxf_registry
 use, intrinsic :: iso_c_binding,   only: c_int
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_defs,  only: MLX_ERROR_CLASSES
-use mlxf_error, only: mlxf_report, mlxf_guard_thread, mlxf_check, mlxf_fail
+use mlxf_defs,                     only: MLX_ERROR_CLASSES
+use mlxf_error,                    only: mlxf_report, mlxf_guard_thread, mlxf_check, mlxf_fail
 implicit none
 
 public :: mlx_live_count, registry_add, registry_retain, registry_release, registry_is_live, registry_stale_releases
@@ -22,8 +22,8 @@ type :: handle_table
     integer                     :: nlive = 0, nused = 0, nstale = 0
     integer(int64)              :: last_serial = 0_int64
     ! the arrays adopted since the last evaluation that succeeded, and the limit on them (0: none)
-    integer(int64)              :: built = 0_int64
-    integer(int64)              :: limit = 0_int64
+    integer(int64)              :: built       = 0_int64
+    integer(int64)              :: limit       = 0_int64
 end type handle_table
 
 ! the live MLX objects of the process: the one table the library keeps, like MLX's own allocator state
@@ -209,7 +209,7 @@ contains
         integer, intent(in) :: capacity
         integer(int64), allocatable :: keys(:), serials(:), new_keys(:), new_serials(:)
         integer,        allocatable :: counts(:), new_counts(:)
-        integer                     :: i, slot, st
+        integer :: i, slot, st
         allocate(new_keys(capacity), new_serials(capacity), new_counts(capacity), stat=st)
         ok = st == 0
         if( .not. ok ) return

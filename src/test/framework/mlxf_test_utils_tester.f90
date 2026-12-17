@@ -2,11 +2,11 @@
 module mlxf_test_utils_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
-use mlxf,            only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_custom_kernel, mlx_custom_kernel_spec, &
-                           mlx_default_device, mlx_set_default_device
-use mlxf_test_defs,  only: expected_failure
-use mlxf_test_utils, only: assert_int, assert_true, expected_question, checked_error, comparison_report, shaped_error, &
-                           test_devices, gpu_check_runs
+use mlxf,                          only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_custom_kernel, &
+                                         mlx_custom_kernel_spec, mlx_default_device, mlx_set_default_device
+use mlxf_test_defs,                only: expected_failure
+use mlxf_test_utils,               only: assert_int, assert_true, expected_question, checked_error, comparison_report, &
+                                         shaped_error, test_devices, gpu_check_runs
 implicit none
 private
 public :: run_all_test_utils_tests
@@ -43,11 +43,11 @@ contains
     ! a comparison refused for its rank, its shape, its dtype, a non-finite reference or a non-finite bound is huge
     ! and names its cause with the values that decide it (shaped_error prints the same line)
     subroutine test_refused_comparisons
-        integer, allocatable          :: devs(:)
+        integer,          allocatable :: devs(:)
         character(len=:), allocatable :: cause
-        type(mlx_array)               :: a, k
-        real(real64)                  :: x(2, 3), ref(2, 3), bound(2, 3), err
-        integer                       :: original
+        type(mlx_array) :: a, k
+        real(real64)    :: x(2, 3), ref(2, 3), bound(2, 3), err
+        integer         :: original
         write(*,'(a)') 'test_refused_comparisons'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -94,13 +94,13 @@ contains
     ! a result whose evaluation fails (a custom kernel whose source does not compile, on the GPU) is huge, and the
     ! cause carries the transfer's status and MLX's message
     subroutine test_failed_read
-        type(mlx_custom_kernel_spec)  :: spec
-        type(mlx_custom_kernel)       :: kernel
-        type(mlx_array)               :: a
+        type(mlx_custom_kernel_spec) :: spec
+        type(mlx_custom_kernel)      :: kernel
+        type(mlx_array)              :: a
         type(mlx_array),  allocatable :: outputs(:)
         character(len=:), allocatable :: cause
-        real(real64)                  :: x(2, 3), err
-        integer                       :: original, st
+        real(real64) :: x(2, 3), err
+        integer      :: original, st
         write(*,'(a)') 'test_failed_read'
         if( .not. gpu_check_runs('a custom kernel that fails to compile') ) return
         original = mlx_default_device()
@@ -134,12 +134,12 @@ contains
     ! value, reference and bound, with its neighbours along dimension 1; a smaller error keeps it, a larger one
     ! replaces it, a NaN is the worst, and the next assertion clears the record
     subroutine test_worst_element
-        integer, allocatable          :: devs(:)
+        integer,          allocatable :: devs(:)
         character(len=:), allocatable :: text, smaller, larger, nan_text, after
-        type(mlx_array)               :: a
-        real(real64)                  :: x(4, 5, 3), ref(4, 5, 3), bound(4, 5, 3), err, err_small
-        character(len=128)            :: row
-        integer                       :: i, j, l, original
+        type(mlx_array)    :: a
+        real(real64)       :: x(4, 5, 3), ref(4, 5, 3), bound(4, 5, 3), err, err_small
+        character(len=128) :: row
+        integer            :: i, j, l, original
         write(*,'(a)') 'test_worst_element'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -195,7 +195,7 @@ contains
     function number( x ) result(text)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: text
-        character(len=32)             :: buf
+        character(len=32) :: buf
         write(buf,'(ES16.9)') x
         text = trim(adjustl(buf))
     end function number

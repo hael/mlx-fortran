@@ -6,11 +6,12 @@
 ! and the floors from the inputs' kind (mlxf_test_defs).
 module mlxf_test_grad
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,             only: mlx_array, mlx_function, mlx_jvp, mlx_vjp, mlx_to, mlx_astype, reshape, MLX_DTYPES
-use mlxf_test_defs,   only: GRAD_STEP64, GRAD_FORWARD64, GRAD_REVERSE64, GRAD_STEP32, GRAD_FORWARD32, GRAD_REVERSE32, &
-                            GRAD_TANGENT_SEED, GRAD_COTANGENT_SEED, GRAD_MODES
-use mlxf_test_reduce, only: nan_max, nan_maxval
-use mlxf_test_utils,  only: assert_true, seeded_uniform, seeded_array
+use mlxf,                          only: mlx_array, mlx_function, mlx_jvp, mlx_vjp, mlx_to, mlx_astype, reshape, &
+                                         MLX_DTYPES
+use mlxf_test_defs,                only: GRAD_STEP64, GRAD_FORWARD64, GRAD_REVERSE64, GRAD_STEP32, GRAD_FORWARD32, &
+                                         GRAD_REVERSE32, GRAD_TANGENT_SEED, GRAD_COTANGENT_SEED, GRAD_MODES
+use mlxf_test_reduce,              only: nan_max, nan_maxval
+use mlxf_test_utils,               only: assert_true, seeded_uniform, seeded_array
 implicit none
 private
 public :: grad_forward_error, grad_reverse_error, check_grad
@@ -50,10 +51,10 @@ contains
     function grad_forward_error( f, primals ) result(err)
         type(mlx_function), intent(in) :: f
         type(mlx_array),    intent(in) :: primals(:)
-        real(real64)                 :: err
+        real(real64) :: err
         type(mlx_array), allocatable :: tangents(:), outputs(:), jvps(:), plus(:), minus(:)
         real(real64),    allocatable :: jt(:), d(:)
-        integer                      :: j
+        integer :: j
         err = huge(1._real64)
         call draw_direction(primals, GRAD_TANGENT_SEED, tangents)
         call mlx_jvp(f, primals, tangents, outputs, jvps)
@@ -78,11 +79,11 @@ contains
         type(mlx_function), intent(in) :: f
         type(mlx_array),    intent(in) :: primals(:)
         logical,            intent(in) :: with_jvp
-        real(real64)                 :: err
+        real(real64) :: err
         type(mlx_array), allocatable :: tangents(:), cotangents(:), outputs(:), jvps(:), minus(:), values(:), vjps(:)
         real(real64),    allocatable :: c(:), jt(:), t(:), v(:)
-        real(real64)                 :: forward, backward, forward_mag, backward_mag
-        integer                      :: i, j
+        real(real64) :: forward, backward, forward_mag, backward_mag
+        integer      :: i, j
         err = huge(1._real64)
         call draw_direction(primals, GRAD_TANGENT_SEED, tangents)
         if( with_jvp )then
@@ -148,7 +149,7 @@ contains
         type(mlx_array),              intent(in)  :: primals(:), tangents(:)
         type(mlx_array), allocatable, intent(out) :: plus(:), minus(:)
         type(mlx_array), allocatable :: up(:), down(:)
-        integer                      :: i, st
+        integer :: i, st
         allocate(up(size(primals)), down(size(primals)))
         do i = 1, size(primals)
             up(i) = primals(i)+tangents(i)*step(primals(i))
@@ -174,8 +175,8 @@ contains
     function flat64( a ) result(v)
         type(mlx_array), intent(in) :: a
         real(real64), allocatable :: v(:)
-        type(mlx_array)           :: b
-        integer                   :: n, st
+        type(mlx_array) :: b
+        integer         :: n, st
         n = int(a%size())
         allocate(v(n))
         b = reshape(mlx_astype(a, MLX_DTYPES%float64), [n])

@@ -8,12 +8,13 @@
 module mlxf_toy_cartft_pose_opt
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs,       only: CARTFT_DEFAULT_MAXITS, CARTFT_DEFAULT_ROTATION_SCALE, CARTFT_DEFAULT_SHIFT_STEP_NATIVE, &
-                                CARTFT_NOT_ATTEMPTED, CARTFT_INVALID_PREPARATION, CARTFT_ACCEPTED, &
-                                CARTFT_NO_IMPROVEMENT, CARTFT_INVALID_NUMERICS, LM_REQUEST_NONE, LM_REQUEST_CURRENT, &
-                                CARTFT_LM_RELATIVE_TOL, lm_options, cartft_pose_batch, cartft_pose_terms
-use mlxf_toy_lm_solver,   only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
-use mlxf_toy_cartft_calc, only: cartft_calc
+use mlxf_test_defs,                only: CARTFT_DEFAULT_MAXITS, CARTFT_DEFAULT_ROTATION_SCALE, &
+                                         CARTFT_DEFAULT_SHIFT_STEP_NATIVE, CARTFT_NOT_ATTEMPTED, &
+                                         CARTFT_INVALID_PREPARATION, CARTFT_ACCEPTED, CARTFT_NO_IMPROVEMENT, &
+                                         CARTFT_INVALID_NUMERICS, LM_REQUEST_NONE, LM_REQUEST_CURRENT, &
+                                         CARTFT_LM_RELATIVE_TOL, lm_options, cartft_pose_batch, cartft_pose_terms
+use mlxf_toy_lm_solver,            only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
+use mlxf_toy_cartft_calc,          only: cartft_calc
 implicit none
 
 public :: cartft_pose_opt, cartft_pose_problem, right_increment_rotation
@@ -42,7 +43,7 @@ type :: cartft_pose_opt
     real(real64)                  :: objective_after    = -1._real64
     integer                       :: npasses            = 0
     real(real64),     allocatable :: shell_residual(:)
-    logical                       :: exists             = .false.
+    logical                       :: exists = .false.
     character(len=:), allocatable :: msg
   contains
     procedure :: new
@@ -84,11 +85,11 @@ contains
     ! geometry (box of the shifts, box_crop of the calculator) and bounds (trs the total shift in native pixels, 0
     ! freezes the shifts; rotation_bound the total rotation in degrees); a refusal (message) leaves no optimizer
     subroutine new( self, box, box_crop, trs, rotation_bound, maxits, rotation_scale, shift_step_bound )
-        class(cartft_pose_opt),           intent(inout) :: self
-        integer,                          intent(in)    :: box, box_crop
-        real(real32),                     intent(in)    :: trs, rotation_bound
-        integer,                optional, intent(in)    :: maxits
-        real(real64),           optional, intent(in)    :: rotation_scale, shift_step_bound
+        class(cartft_pose_opt), intent(inout) :: self
+        integer,                intent(in)    :: box, box_crop
+        real(real32),           intent(in)    :: trs, rotation_bound
+        integer,      optional, intent(in)    :: maxits
+        real(real64), optional, intent(in)    :: rotation_scale, shift_step_bound
         real(real64) :: crop_scale
         call self%kill()
         if( box < 2 .or. box_crop < 2 .or. mod(box, 2) /= 0 .or. mod(box_crop, 2) /= 0 .or. .not. ieee_is_finite(trs) &
@@ -175,11 +176,11 @@ contains
         type(cartft_pose_batch), intent(inout) :: batch
         type(cartft_pose_problem), allocatable :: prob(:)
         type(lm_state),            allocatable :: st(:)
-        type(cartft_pose_terms)                :: terms
-        type(lm_options)                       :: options
-        integer,                   allocatable :: act(:), req(:), asked(:)
-        logical,                   allocatable :: begun(:)
-        integer                                :: n, i, k, na, nask
+        type(cartft_pose_terms) :: terms
+        type(lm_options)        :: options
+        integer, allocatable :: act(:), req(:), asked(:)
+        logical, allocatable :: begun(:)
+        integer :: n, i, k, na, nask
         n = size(batch%iptcl)
         if( allocated(batch%status) ) deallocate(batch%status, batch%objective0, batch%objective, batch%passes)
         allocate(batch%status(n), batch%passes(n), source=0)
@@ -381,8 +382,8 @@ contains
         character(len=:), allocatable, intent(inout) :: msg
         type(cartft_pose_batch) :: sub
         type(cartft_pose_terms) :: terms
-        integer, allocatable    :: idx(:)
-        integer                 :: k
+        integer, allocatable :: idx(:)
+        integer :: k
         idx = pack([(k, k = 1, size(batch%iptcl))], batch%passes > 0)
         if( size(idx) == 0 ) return
         sub%iptcl  = batch%iptcl(idx)

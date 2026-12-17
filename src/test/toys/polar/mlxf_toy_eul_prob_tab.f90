@@ -6,14 +6,14 @@
 ! every device call goes through the calculator.
 module mlxf_toy_eul_prob_tab
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,                  only: omp_get_thread_num
-use mlxf_test_defs,              only: SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, NSHIFTMAPS, PFTC_BLOCK_NB, POLAR_CONT_MAXITS, &
-                                       POLARFT_MAP_FORMS, POLAR_ROWS_SCREEN_NB, parameters, prob_dense_entry, &
-                                       prob_refined_entry, prob_screen, polar_cell_batch
-use mlxf_toy_polarft_calc,       only: polarft_calc, keyed_variate
-use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
-use mlxf_toy_eul_prob_tab_utils, only: screen_pool_size, shift_needs_disk, disk_radius_px, insert_pose_loss, &
-                                       update_screen_best, eulprob_dist_switch, posterior_temperature
+!$ use omp_lib,                    only: omp_get_thread_num
+use mlxf_test_defs,                only: SHIFTMAP_WINDOW, SHIFTMAP_SCREEN, NSHIFTMAPS, PFTC_BLOCK_NB, &
+                                         POLAR_CONT_MAXITS, POLARFT_MAP_FORMS, POLAR_ROWS_SCREEN_NB, parameters, &
+                                         prob_dense_entry, prob_refined_entry, prob_screen, polar_cell_batch
+use mlxf_toy_polarft_calc,         only: polarft_calc, keyed_variate
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_toy_eul_prob_tab_utils,   only: screen_pool_size, shift_needs_disk, disk_radius_px, insert_pose_loss, &
+                                         update_screen_best, eulprob_dist_switch, posterior_temperature
 implicit none
 
 public :: eul_prob_tab
@@ -31,51 +31,51 @@ private
 ! are refined by the patch of shifted references on the fill's calculator, a block's searches a call, by srch_cells,
 ! the window's and the disk's search), the fill's seconds, the last refusal. The components are open to the extensions; the fill's callers use the bindings.
 type :: eul_prob_tab
-    type(polarft_calc),       pointer :: pftc => null()
-    type(parameters) :: params
+    type(polarft_calc),       pointer     :: pftc => null()
+    type(parameters)                      :: params
     integer,                  allocatable :: pinds(:)
     real(real32),             allocatable :: temps(:)
-    integer          :: nptcls     = 0
-    integer          :: nrefs      = 0
+    integer                               :: nptcls = 0
+    integer                               :: nrefs  = 0
     real(real32),             allocatable :: batch_dists(:,:)
     integer,                  allocatable :: batch_irots(:,:)
     real(real32),             allocatable :: batch_rows(:,:,:)
-    integer          :: rnd_seed   = 0
+    integer                               :: rnd_seed = 0
     integer,                  allocatable :: ref_full(:)
-    integer          :: block_nb   = PFTC_BLOCK_NB
-    integer          :: nslots     = 1
-    logical          :: l_rows     = .false.
-    logical          :: l_profile  = .false.
-    logical          :: l_keys     = .false.
+    integer                               :: block_nb  = PFTC_BLOCK_NB
+    integer                               :: nslots    = 1
+    logical                               :: l_rows    = .false.
+    logical                               :: l_profile = .false.
+    logical                               :: l_keys    = .false.
     integer,                  allocatable :: porder(:)
-    real(real64)     :: fill_s(4)  = 0._real64
-    integer          :: projs_ns_model     = 0
-    real(real32)     :: sigma2_prior_model = 0._real32
-    logical          :: l_model_set        = .false.
+    real(real64)                          :: fill_s(4)          = 0._real64
+    integer                               :: projs_ns_model     = 0
+    real(real32)                          :: sigma2_prior_model = 0._real32
+    logical                               :: l_model_set        = .false.
     type(prob_refined_entry), allocatable :: batch_refined(:,:)
     integer,                  allocatable :: batch_nrefined(:)
-    logical          :: l_map      = .false.
+    logical                               :: l_map = .false.
     real(real32),             allocatable :: shsig(:)
-    type(polarft_calc),       pointer :: pftc_srch  => null()
-    type(polarft_calc),       pointer :: pftc_maps  => null()
-    logical          :: l_map_deferred = .false.
-    logical          :: l_map_open     = .false.
-    logical          :: rows_window    = .false.
-    logical          :: rows_disk      = .false.
-    logical          :: cells_window   = .false.
-    logical          :: cells_disk     = .false.
+    type(polarft_calc),       pointer     :: pftc_srch      => null()
+    type(polarft_calc),       pointer     :: pftc_maps      => null()
+    logical                               :: l_map_deferred = .false.
+    logical                               :: l_map_open     = .false.
+    logical                               :: rows_window    = .false.
+    logical                               :: rows_disk      = .false.
+    logical                               :: cells_window   = .false.
+    logical                               :: cells_disk     = .false.
     type(pftc_shsrch_grad),   allocatable :: srch_win(:), srch_disk(:), srch_cells(:)
-    real(real32)     :: step_map(NSHIFTMAPS) = 0._real32
-    real(real32)     :: radius_disk  = 0._real32
-    real(real64)     :: path_prior_w = 0._real64
-    integer          :: path_kscreen = 0
+    real(real32)                          :: step_map(NSHIFTMAPS) = 0._real32
+    real(real32)                          :: radius_disk          = 0._real32
+    real(real64)                          :: path_prior_w         = 0._real64
+    integer                               :: path_kscreen         = 0
     type(prob_screen),        allocatable :: batch_screens(:)
-    integer(int64)   :: map_scans(2) = 0_int64
-    real(real64)     :: map_secs(3)  = 0._real64
-    integer(int64)   :: map_counts(2) = 0_int64
+    integer(int64)                        :: map_scans(2)  = 0_int64
+    real(real64)                          :: map_secs(3)   = 0._real64
+    integer(int64)                        :: map_counts(2) = 0_int64
     real(real32),             allocatable :: batch_dmin(:,:)
     character(len=:),         allocatable :: msg
-    logical          :: existence  = .false.
+    logical                               :: existence = .false.
   contains
     procedure :: new_pipeline
     procedure :: fill_tab_range
@@ -253,10 +253,10 @@ contains
     ! only). SIMPLE's maps are read on pftc_srch. With deferred the fill scores the rows only, and screen_batch and
     ! refine_batch run the rest
     subroutine set_map_path( self, shsig, pftc_srch, deferred )
-        class(eul_prob_tab),        intent(inout) :: self
-        real(real32),               intent(in)    :: shsig(:)
-        type(polarft_calc), target, intent(inout) :: pftc_srch
-        logical, optional,          intent(in)    :: deferred
+        class(eul_prob_tab),          intent(inout) :: self
+        real(real32),                 intent(in)    :: shsig(:)
+        type(polarft_calc), target,   intent(inout) :: pftc_srch
+        logical,            optional, intent(in)    :: deferred
         if( .not. self%existence .or. size(shsig) /= self%nptcls )then
             self%msg = 'eul_prob_tab%set_map_path: refused: one prior width per particle of an existing driver'
             return
@@ -675,8 +675,8 @@ contains
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j0, j1
         integer, allocatable :: cols(:)
-        integer              :: j, half, kind, n
-        logical              :: l_disk, l_prior
+        integer :: j, half, kind, n
+        logical :: l_disk, l_prior
         if( .not. (self%rows_window .or. self%rows_disk) )then
             do j = j0, j1
                 call map_screen(self, j)
@@ -719,7 +719,7 @@ contains
         integer, allocatable, intent(out)   :: order(:)
         integer,              intent(out)   :: npool
         real(real32), allocatable :: pdist(:)
-        integer                   :: i
+        integer :: i
         i = self%porder(j)
         self%batch_screens(j)%l_disk = shift_needs_disk(self%shsig(i), self%params%trs)
         allocate(order(self%nrefs), pdist(self%nrefs))
@@ -749,7 +749,7 @@ contains
         type(prob_screen),   intent(in)    :: md
         real(real32), allocatable :: width_best(:)
         integer,      allocatable :: by_loss(:)
-        integer                   :: k, ri, npool, nbest
+        integer :: k, ri, npool, nbest
         npool = size(order)
         associate( scr => self%batch_screens(j) )
             scr%npool = npool
@@ -787,9 +787,9 @@ contains
         integer,             intent(in)    :: j
         real(real64), allocatable :: temp(:), temp_phys(:)
         integer,      allocatable :: order(:), irho(:), ialpha(:), iptcl(:)
-        type(prob_screen)         :: md
-        real(real64)              :: temp_s, prior_w_map
-        integer                   :: i, k, npool, im
+        type(prob_screen) :: md
+        real(real64)      :: temp_s, prior_w_map
+        integer           :: i, k, npool, im
         i = self%porder(j)
         call screen_pool(self, j, order, npool)
         temp_s      = screen_temperature(self, self%pftc_maps, i)
@@ -827,9 +827,9 @@ contains
         real(real32), allocatable :: loss(:), sdev(:)
         integer,      allocatable :: order(:), orders(:,:), npool(:), by_pool(:), iref(:), iptcl(:), irot(:), irho(:)
         integer,      allocatable :: ialpha(:)
-        type(prob_screen)         :: md
-        real(real64)              :: temp_s, prior_w_map
-        integer                   :: n, nb, b, i, j, ncand, p0, np, im, c0, q
+        type(prob_screen) :: md
+        real(real64)      :: temp_s, prior_w_map
+        integer           :: n, nb, b, i, j, ncand, p0, np, im, c0, q
         n = size(cols)
         allocate(orders(self%nrefs, n), npool(n))
         do b = 1, n
@@ -887,9 +887,9 @@ contains
     subroutine map_refine( self, j )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j
-        real(real32)       :: cxy(3), dist, disk, step, temp_phys, origin_corr
-        integer            :: i, jb, ri, irot, it, nref
-        logical            :: l_refined
+        real(real32) :: cxy(3), dist, disk, step, temp_phys, origin_corr
+        integer      :: i, jb, ri, irot, it, nref
+        logical      :: l_refined
         it = 1
         !$ it = omp_get_thread_num() + 1
         i         = self%porder(j)
@@ -959,7 +959,7 @@ contains
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: i_first, i_last
         integer, allocatable :: blocks(:,:)
-        integer              :: nblocks, ib, n
+        integer :: nblocks, ib, n
         if( .not. self%existence )then
             self%msg = 'eul_prob_tab%fill_tab_range: refused: no driver (new_pipeline)'
             return
@@ -1046,8 +1046,8 @@ contains
         ! reference, so the thread and the block a pair meets change nothing
         subroutine fill_host
             integer, allocatable :: irefs_tab(:)
-            real(real64)         :: t0
-            integer              :: r, kb
+            real(real64) :: t0
+            integer      :: r, kb
             if( self%block_nb > PFTC_BLOCK_NB )then
                 self%msg = 'eul_prob_tab%fill_tab_range: refused: on the host backend a block holds at most '// &
                     &'PFTC_BLOCK_NB particles (set_fill_options)'
@@ -1102,8 +1102,8 @@ contains
             integer, intent(in) :: j0, j1, slot
             real(real32), allocatable :: u(:,:), temps_b(:)
             integer,      allocatable :: iptcls_b(:)
-            real(real64)              :: t0
-            integer                   :: b, r, nb
+            real(real64) :: t0
+            integer      :: b, r, nb
             nb       = j1 - j0 + 1
             iptcls_b = self%pinds(self%porder(j0:j1))
             temps_b  = self%temps(self%porder(j0:j1))
@@ -1128,8 +1128,8 @@ contains
         subroutine finish_block( kb )
             integer, intent(in) :: kb
             real(real32), allocatable :: rows(:,:,:)
-            real(real64)              :: t0
-            integer                   :: j0, j1
+            real(real64) :: t0
+            integer      :: j0, j1
             j0 = blocks(1, kb)
             j1 = blocks(2, kb)
             t0 = clock_s()

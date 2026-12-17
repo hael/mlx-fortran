@@ -3,9 +3,9 @@
 ! own limit, before any toy is judged against them. Host only: no device is involved.
 module mlxf_oracle_projection_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_dft,        only: oracle_dft_selfcheck
-use mlxf_oracle_projection, only: oracle_proj_selfcheck
-use mlxf_test_utils,        only: assert_true
+use mlxf_oracle_dft,               only: oracle_dft_selfcheck
+use mlxf_oracle_projection,        only: oracle_proj_selfcheck
+use mlxf_test_utils,               only: assert_true
 implicit none
 private
 public :: run_all_oracle_projection_tests

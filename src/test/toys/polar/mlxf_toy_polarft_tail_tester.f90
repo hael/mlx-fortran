@@ -5,14 +5,14 @@
 ! dense fixture is the calculator's suite, which runs its GPU checks with both forms.
 module mlxf_toy_polarft_tail_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,             only: POLARFT_TAILS, POLARFT_TAIL_ROT_FIX, parameters, polar_table_entries
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_eul_prob_tab,      only: eul_prob_tab
-use mlxf_toy_polarft_workspace, only: tail_kernel_builds
-use mlxf_oracle_polar,          only: polar_keyed_u, polar_draws_off
-use mlxf_test_utils,            only: assert_true, assert_int, device_name, bits_equal, test_devices
-use mlxf_test_random,           only: set_fixed_seed, seeded_random
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,                only: POLARFT_TAILS, POLARFT_TAIL_ROT_FIX, parameters, polar_table_entries
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_polarft_workspace,    only: tail_kernel_builds
+use mlxf_oracle_polar,             only: polar_keyed_u, polar_draws_off
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_polarft_tail_tests
@@ -56,8 +56,8 @@ contains
 
     subroutine run_all_polarft_tail_tests
         integer, allocatable :: devs(:)
-        type(tail_data)      :: dat
-        integer              :: i, original
+        type(tail_data) :: dat
+        integer         :: i, original
         write(*,'(a)') '**** running all polarft_tail tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -90,7 +90,7 @@ contains
     function half_ptcls( half ) result(pids)
         integer, intent(in) :: half
         integer, allocatable :: pids(:)
-        integer              :: i
+        integer :: i
         pids = [(i, i = half, NPTCL, 2)]
     end function half_ptcls
 
@@ -177,13 +177,13 @@ contains
     ! the particles pids of one half scored synchronously against every reference with the keyed variates, or
     ! with every variate u0 when it is present; the rows when the calculator keeps them
     subroutine score( pftc, dat, pids, ent, u0 )
-        type(polarft_calc),           intent(inout) :: pftc
-        type(tail_data),              intent(in)    :: dat
-        integer,                      intent(in)    :: pids(:)
-        type(polar_table_entries),    intent(out)   :: ent
-        real(real32),       optional, intent(in)    :: u0
+        type(polarft_calc),        intent(inout) :: pftc
+        type(tail_data),           intent(in)    :: dat
+        integer,                   intent(in)    :: pids(:)
+        type(polar_table_entries), intent(out)   :: ent
+        real(real32), optional,    intent(in)    :: u0
         real(real32), allocatable :: u(:,:)
-        integer                   :: r, b
+        integer :: r, b
         allocate(u(NREF, size(pids)), ent%dists(NREF, size(pids)), ent%irots(NREF, size(pids)))
         do b = 1, size(pids)
             do r = 1, NREF
@@ -345,13 +345,13 @@ contains
     ! count
     subroutine test_small_plans( dat )
         type(tail_data), intent(in) :: dat
-        integer,      parameter   :: RTS(2) = [1, 3], BTS(4) = [1, 4, 7, 8]
+        integer, parameter :: RTS(2) = [1, 3], BTS(4) = [1, 4, 7, 8]
         type(polarft_calc)        :: pf, pg
         type(polar_table_entries) :: ef, eg
         real(real32), allocatable :: u(:,:)
-        integer                   :: ir, ib, nbad, ndiff, ndraw, r, b
-        integer,      allocatable :: pids(:)
-        character(len=32)         :: plan
+        integer :: ir, ib, nbad, ndiff, ndraw, r, b
+        integer, allocatable :: pids(:)
+        character(len=32) :: plan
         write(*,'(a)') 'test_small_plans'
         pids = half_ptcls(1)
         do ir = 1, size(RTS)

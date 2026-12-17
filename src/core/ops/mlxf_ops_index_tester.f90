@@ -6,14 +6,16 @@
 module mlxf_ops_index_tester
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DTYPES, &
-                           mlx_astype, reshape, mlx_take, mlx_take_along_dim, mlx_gather, mlx_scatter, mlx_scatter_add, &
-                           mlx_scatter_max, mlx_scatter_min, mlx_scatter_prod, mlx_put_along_dim, mlx_masked_scatter, &
-                           mlx_searchsorted, mlx_unique, mlx_slice, mlx_slice_update, mlx_slice_update_add, &
-                           mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, mlx_check_indices, &
-                           mlx_last_error, mlx_zeros, mlx_clamp_indices, mlx_clip, mlx_item, mlx_eval, mlx_live_count, &
-                           mlx_built_since_eval, mlx_function, mlx_compile, all
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DTYPES, mlx_astype, reshape, mlx_take, mlx_take_along_dim, mlx_gather, &
+                                         mlx_scatter, mlx_scatter_add, mlx_scatter_max, mlx_scatter_min, &
+                                         mlx_scatter_prod, mlx_put_along_dim, mlx_masked_scatter, mlx_searchsorted, &
+                                         mlx_unique, mlx_slice, mlx_slice_update, mlx_slice_update_add, &
+                                         mlx_slice_update_max, mlx_slice_update_min, mlx_slice_update_prod, &
+                                         mlx_check_indices, mlx_last_error, mlx_zeros, mlx_clamp_indices, mlx_clip, &
+                                         mlx_item, mlx_eval, mlx_live_count, mlx_built_since_eval, mlx_function, &
+                                         mlx_compile, all
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_ops_index_tests
@@ -24,7 +26,7 @@ contains
 
     subroutine run_all_ops_index_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_index tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -50,9 +52,9 @@ contains
     ! lists and extents, duplicates, dimension lists, refused kinds, overflow-prone values; the message names the
     ! problem; a refused index never reaches the operation, and the unchecked operations stay unchecked and lazy
     subroutine test_index_check
-        type(mlx_array)               :: x, idx, r, lists(2), slabs(2)
-        real(real32)                  :: y(2)
-        integer                       :: st
+        type(mlx_array) :: x, idx, r, lists(2), slabs(2)
+        real(real32)    :: y(2)
+        integer         :: st
         character(len=:), allocatable :: msg
         write(*,'(a)') 'test_index_check'
         x = mlx_from([10._real32, 20._real32, 30._real32, 40._real32, 50._real32])
@@ -185,10 +187,10 @@ contains
         integer,          intent(in) :: wshape(:)
         real(real32),     intent(in) :: wflat(:)
         character(len=*), intent(in) :: label
-        type(mlx_array)      :: flat, f32
-        real(real32)         :: y(size(wflat))
+        type(mlx_array) :: flat, f32
+        real(real32)    :: y(size(wflat))
         integer, allocatable :: got(:)
-        logical              :: same
+        logical :: same
         got = r%shape()
         same = size(got) == size(wshape)
         if( same ) same = all(got == wshape)
@@ -426,10 +428,10 @@ contains
 
     ! mlx_searchsorted (positions 1 to n + 1, both sides) and mlx_unique (values, first positions, slots, counts)
     subroutine test_search_and_unique
-        type(mlx_array)              :: s, v, r, a, fill
+        type(mlx_array) :: s, v, r, a, fill
         type(mlx_array), allocatable :: res(:)
-        real(real32)                 :: x(2, 4)
-        logical                      :: ok
+        real(real32) :: x(2, 4)
+        logical      :: ok
         write(*,'(a)') 'test_search_and_unique'
         s = mlx_from([1._real32, 2._real32, 2._real32, 3._real32])
         v = mlx_from([0._real32, 2._real32, 4._real32, 2.5_real32])
@@ -470,13 +472,13 @@ contains
     ! the one-dimension form of mlx_slice_update against the full form, bit for bit: ranks 1 to 4, every dimension,
     ! the bounds at both ends
     subroutine test_slice_update_one_dim
-        integer,      parameter   :: EXT(4) = [5, 4, 3, 2]
-        type(mlx_array)           :: a, u, r1, r2
+        integer, parameter :: EXT(4) = [5, 4, 3, 2]
+        type(mlx_array) :: a, u, r1, r2
         real(real32), allocatable :: x(:), w(:), y1(:), y2(:)
         integer,      allocatable :: lo(:), hi(:), us(:)
-        integer                   :: rk, d, e, c, k
-        integer                   :: cl(4), ch(4)
-        logical                   :: same
+        integer :: rk, d, e, c, k
+        integer :: cl(4), ch(4)
+        logical :: same
         write(*,'(a)') 'test_slice_update_one_dim'
         do rk = 1, 4
             x = [(real(k, real32) * 0.5_real32, k = 1, product(EXT(1:rk)))]
@@ -568,11 +570,11 @@ contains
         character(len=6), parameter   :: NAMES(8) = [character(len=6) :: 'int8', 'int16', 'int32', 'int64', 'uint8', &
             &'uint16', 'uint32', 'uint64']
         integer(int64),   allocatable :: pool(:)
-        integer(int64)                :: h(8)
-        integer                       :: kk, sz, rank, upper, n, which
-        type(mlx_array)               :: idx, clamped, in_range, recipe
-        integer(int64)                :: got(8)
-        logical(c_bool)               :: flag, low_ok, high_ok
+        integer(int64)  :: h(8)
+        integer         :: kk, sz, rank, upper, n, which
+        type(mlx_array) :: idx, clamped, in_range, recipe
+        integer(int64)  :: got(8)
+        logical(c_bool) :: flag, low_ok, high_ok
         write(*,'(a)') 'test_clamp_indices'
         do kk = 1, size(KINDS)
             do sz = 1, 3, 2
@@ -645,13 +647,13 @@ contains
         integer(int64),   intent(in) :: h(:)
         integer,          intent(in) :: shp(:)
         character(len=*), intent(in) :: label
-        type(mlx_array)      :: idx, clamped, in_range, wide
-        integer(int64)       :: got(size(h)), want(size(h))
-        integer              :: kind_got, rank_got, ndim_flag
+        type(mlx_array) :: idx, clamped, in_range, wide
+        integer(int64)  :: got(size(h)), want(size(h))
+        integer         :: kind_got, rank_got, ndim_flag
         integer, allocatable :: shape_got(:)
-        logical(c_bool)      :: flag
-        logical              :: ok
-        integer(int64)       :: upper
+        logical(c_bool) :: flag
+        logical         :: ok
+        integer(int64)  :: upper
         upper = int(bounds(1)-bounds(2)+1, int64)
         if( dtype == MLX_DTYPES%int8 ) upper = min(upper, int(huge(1_int8), int64))
         if( dtype == MLX_DTYPES%int16 ) upper = min(upper, int(huge(1_int16), int64))
@@ -699,12 +701,12 @@ contains
     ! inside a compiled function, a take of clamped indices far outside the array reads the edge elements, and the
     ! verdict, an output of the function, is false; for indices inside it is true and the take is plain
     subroutine test_clamp_compiled
-        type(mlx_function)           :: f, g
-        type(mlx_array)              :: xa, ia
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: xa, ia
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(5), t(4)
-        logical(c_bool)              :: flag
-        integer                      :: st
+        real(real32)    :: x(5), t(4)
+        logical(c_bool) :: flag
+        integer         :: st
         write(*,'(a)') 'test_clamp_compiled'
         x = [10._real32, 20._real32, 30._real32, 40._real32, 50._real32]
         xa = mlx_from(x)
@@ -731,9 +733,9 @@ contains
 
     ! x(k) for indices k clamped to x's extent, and the verdict
     subroutine clamped_take( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: k, ok
         status = 1
         if( size(inputs) /= 2 ) return

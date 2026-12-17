@@ -7,12 +7,13 @@ use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, ieee_class, ieee_value, ieee_quiet_nan, &
                                          ieee_positive_inf, ieee_negative_inf, operator(==)
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, mlx_astype, mlx_isnan, mlx_isinf, mlx_isfinite, mlx_isposinf, mlx_isneginf, &
-                            mlx_isclose, mlx_allclose, mlx_array_equal, iand, ior, ieor, not, shiftl, mlx_right_shift
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, mlx_astype, mlx_isnan, mlx_isinf, mlx_isfinite, &
+                                         mlx_isposinf, mlx_isneginf, mlx_isclose, mlx_allclose, mlx_array_equal, iand, &
+                                         ior, ieor, not, shiftl, mlx_right_shift
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED
 implicit none
 private
 public :: run_all_ops_logic_tests
@@ -45,7 +46,7 @@ end interface
 
 ! a predicate and its oracle
 type :: predicate_case
-    character(len=24)                          :: label = ''
+    character(len=24)                          :: label  = ''
     procedure(array_unary),    pointer, nopass :: f      => null()
     procedure(real_predicate), pointer, nopass :: oracle => null()
 end type predicate_case
@@ -53,7 +54,7 @@ end type predicate_case
 ! an integer function of two operands (the second ignored by a unary one), its oracle and the operands'
 ! ranges [lo, hi]
 type :: integer_case
-    character(len=24)                          :: label = ''
+    character(len=24)                          :: label  = ''
     procedure(array_binary),   pointer, nopass :: f      => null()
     procedure(integer_binary), pointer, nopass :: oracle => null()
     integer(int64)                             :: lo(2) = 0_int64, hi(2) = 0_int64
@@ -63,7 +64,7 @@ contains
 
     subroutine run_all_ops_logic_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_logic tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -222,12 +223,12 @@ contains
 
     ! every integer function against Fortran's intrinsic on seeded int32 and int64 operands
     subroutine test_integer_family
-        type(integer_case)   :: cases(6)
-        type(mlx_array)      :: a, b, r
+        type(integer_case) :: cases(6)
+        type(mlx_array)    :: a, b, r
         integer, allocatable :: seeds(:)
-        integer(int64)       :: x(ELEM_NPOINTS), y(ELEM_NPOINTS), want(ELEM_NPOINTS), got(ELEM_NPOINTS)
-        integer(int32)       :: got32(ELEM_NPOINTS)
-        integer              :: c, k, j
+        integer(int64) :: x(ELEM_NPOINTS), y(ELEM_NPOINTS), want(ELEM_NPOINTS), got(ELEM_NPOINTS)
+        integer(int32) :: got32(ELEM_NPOINTS)
+        integer        :: c, k, j
         write(*,'(a)') 'test_integer_family'
         cases(1) = integer_case('iand', w_iand, o_iand, [-2_int64**30, -2_int64**30], [2_int64**30, 2_int64**30])
         cases(2) = integer_case('ior', w_ior, o_ior, [-2_int64**30, -2_int64**30], [2_int64**30, 2_int64**30])

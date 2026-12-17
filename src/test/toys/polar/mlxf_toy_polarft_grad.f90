@@ -7,9 +7,10 @@
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_grad
 use, intrinsic :: iso_fortran_env, only: int32
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
-!$ use omp_lib,     only: omp_get_thread_num
-use mlxf_test_defs, only: POLAR_CONT_SOLVES
-use mlxf_test_fftw, only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+!$ use omp_lib,                    only: omp_get_thread_num
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES
+use mlxf_test_fftw,                only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, &
+                                         fftw_free_rbuf
 implicit none
 
 ! the plans the team shares: 3 nk complex columns, nk complex columns, nk real columns
@@ -24,9 +25,9 @@ contains
     module subroutine new_grad_work( self )
         class(polarft_calc), intent(inout) :: self
         character(len=:), allocatable :: msg
-        real(real32)                  :: dang, ang
-        real(real64)                  :: a(2)
-        integer                       :: ithr, irot, k, st(4)
+        real(real32) :: dang, ang
+        real(real64) :: a(2)
+        integer      :: ithr, irot, k, st(4)
         if( .not. self%existence )then
             self%msg = 'polarft_calc%new_grad_work: refused: no calculator (new)'
             return
@@ -121,13 +122,13 @@ contains
     end subroutine kill_grad_work
 
     module subroutine gen_sect_euclid_grad_at_angle( self, iptcl, sect, dsect, shvec, rotind_frac, f, grad, curv )
-        class(polarft_calc),    target, intent(inout) :: self
-        integer,                intent(in)            :: iptcl
-        complex(real32),        intent(in)            :: sect(self%pftsz, self%kfromto(1):self%kfromto(2))
-        complex(real32),        intent(in)            :: dsect(self%pftsz, self%kfromto(1):self%kfromto(2), 2)
-        real(real64),           intent(in)            :: shvec(2), rotind_frac
-        real(real64),           intent(out)           :: f, grad(5)
-        real(real64), optional, intent(out)           :: curv(5, 5)
+        class(polarft_calc), target,   intent(inout) :: self
+        integer,                       intent(in)    :: iptcl
+        complex(real32),               intent(in)    :: sect(self%pftsz, self%kfromto(1):self%kfromto(2))
+        complex(real32),               intent(in)    :: dsect(self%pftsz, self%kfromto(1):self%kfromto(2), 2)
+        real(real64),                  intent(in)    :: shvec(2), rotind_frac
+        real(real64),                  intent(out)   :: f, grad(5)
+        real(real64),        optional, intent(out)   :: curv(5, 5)
         complex(real32) :: cross_term, ref2_term
         complex(real64) :: u, du, jv(5)
         real(real32)    :: a_sp, shift(2), wk
@@ -288,9 +289,9 @@ contains
 
     module subroutine gen_raw_euclid_grad_at_angle( self, iref, iptcl, shvec, rotind_frac, f, grad )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
-        real(real64),        intent(in)            :: shvec(2), rotind_frac
-        real(real64),        intent(out)           :: f, grad(3)
+        integer,                     intent(in)    :: iref, iptcl
+        real(real64),                intent(in)    :: shvec(2), rotind_frac
+        real(real64),                intent(out)   :: f, grad(3)
         complex(real32) :: cross_term, ref2_sums(self%pftsz+1)
         real(real32)    :: a_sp, shift(2), wk
         real(real64)    :: wsq_now
@@ -401,7 +402,7 @@ contains
 
     module subroutine load_ref_joint_curv_8( self, iref, iptcl )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
+        integer,                     intent(in)    :: iref, iptcl
         complex(real64) :: u, du
         real(real64)    :: w2pi, freq
         integer         :: ithr, i, ieo, k, kk, k0, m, r, st(2)
@@ -449,9 +450,9 @@ contains
 
     module subroutine gen_joint_curv_at_angle( self, iref, iptcl, shvec, rotind_frac, curv )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
-        real(real64),        intent(in)            :: shvec(2), rotind_frac
-        real(real64),        intent(out)           :: curv(3, 3)
+        integer,                     intent(in)    :: iref, iptcl
+        real(real64),                intent(in)    :: shvec(2), rotind_frac
+        real(real64),                intent(out)   :: curv(3, 3)
         real(real64) :: tau, w2pi, rx, ry, x0, fr, ctf2, ax, ay, phi, t0, t1, t2, ph, wk, gk(6), g(6)
         integer      :: i, ithr, k, ieo, ih, r, i0, p1, p2, a, b
         curv = ieee_value(1._real64, ieee_quiet_nan)
@@ -527,12 +528,12 @@ contains
     end subroutine load_ref_aln_8
 
     module subroutine gen_shift_curv_for_rot_8_aln( self, iref, iptcl, shvec, irot, f, grad, curv )
-        class(polarft_calc),    target, intent(inout) :: self
-        integer,                intent(in)            :: iref, iptcl
-        real(real64),           intent(in)            :: shvec(2)
-        integer,                intent(in)            :: irot
-        real(real64),           intent(out)           :: f, grad(2)
-        real(real64), optional, intent(out)           :: curv(2, 2)
+        class(polarft_calc), target,   intent(inout) :: self
+        integer,                       intent(in)    :: iref, iptcl
+        real(real64),                  intent(in)    :: shvec(2)
+        integer,                       intent(in)    :: irot
+        real(real64),                  intent(out)   :: f, grad(2)
+        real(real64),        optional, intent(out)   :: curv(2, 2)
         real(real64) :: ax, ay, amp2, gk(3), g(3), wk, ctf8, fg(3)
         integer      :: ithr, i, ih, k, p, rp
         f    = ieee_value(1._real64, ieee_quiet_nan)

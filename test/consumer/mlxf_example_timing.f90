@@ -4,20 +4,21 @@
 ! cannot allocate (a failure under require-gpu).
 program mlxf_example_timing
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf, only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, matmul, exp, mlx_peak_memory, &
-                mlx_reset_peak_memory, mlxf_runtime_description, mlx_metal_is_available, mlx_cuda_is_available, &
-                mlx_device_count, mlx_set_default_device, MLX_DEVICES, mlx_function, mlx_compile
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, matmul, exp, &
+                                         mlx_peak_memory, mlx_reset_peak_memory, mlxf_runtime_description, &
+                                         mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, &
+                                         mlx_set_default_device, MLX_DEVICES, mlx_function, mlx_compile
 implicit none
-integer,         parameter   :: N = 512, SAMPLES = 10, MAX_REPS = 65536
-real(real64),    parameter   :: MIN_SAMPLE = 0.05_real64
-type(mlx_array)              :: a, c
+integer,      parameter :: N = 512, SAMPLES = 10, MAX_REPS = 65536
+real(real64), parameter :: MIN_SAMPLE = 0.05_real64
+type(mlx_array) :: a, c
 type(mlx_array), allocatable :: outputs(:)
-type(mlx_function)           :: f
-real(real32),    allocatable :: x(:,:), y(:,:)
-real(real64)                 :: t(SAMPLES), copies(SAMPLES), t0, t_build, t_compiled
-integer(int64)               :: peak
-integer                      :: i, k, reps, traces_before, traces_after
-character(len=32)            :: arg
+type(mlx_function) :: f
+real(real32), allocatable :: x(:,:), y(:,:)
+real(real64)      :: t(SAMPLES), copies(SAMPLES), t0, t_build, t_compiled
+integer(int64)    :: peak
+integer           :: i, k, reps, traces_before, traces_after
+character(len=32) :: arg
 call get_command_argument(1, arg)
 if( mlx_device_count(MLX_DEVICES%gpu) > 0 )then
     call mlx_set_default_device(MLX_DEVICES%gpu)
@@ -96,9 +97,9 @@ contains
 
     ! the function the compiled form traces: exp(matmul(x, x)) of its one input
     subroutine exp_product( inputs, results, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: results(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(results(1))

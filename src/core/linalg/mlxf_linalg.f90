@@ -7,21 +7,21 @@
 module mlxf_linalg
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_null_char, c_size_t, c_float_kind => c_float
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf_c_array,      only: mlxc_array_free, mlxc_array_new
-use mlxf_c_linalg,     only: mlxc_linalg_cross
-use mlxf_c_ops,        only: mlxc_matmul, mlxc_gather_mm, mlxc_block_masked_mm, mlxc_segmented_mm, mlxc_addmm, &
-                             mlxc_einsum, mlxc_hadamard_transform, mlxc_inner, mlxc_kron, mlxc_outer, mlxc_tensordot, &
-                             mlxc_tensordot_axis, mlxc_vecdot
-use mlxf_c_signatures, only: mlxc_addmm_op, mlxc_einsum_op, mlxc_gather_mm_op, mlxc_masked_mm_op, &
-                             mlxc_optional_float_op, mlxc_take_op, mlxc_tensordot_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_array, mlxc_optional_float, mlxc_stream, mlxc_vector_array
-use mlxf_c_vector,     only: mlxc_vector_array_free
-use mlxf_defs,         only: MLX_DTYPES
-use mlxf_array,        only: mlx_array, mlx_is_live, mlxf_handle, mlxf_is_empty, mlxf_vector_of, mlxf_adopt
-use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
-use mlxf_error,        only: mlxf_fail, mlxf_check
-use mlxf_calls,        only: mlxf_axes_of, mlxf_binary, mlxf_ternary_op, mlxf_zero_based
+use mlxf_c_array,                  only: mlxc_array_free, mlxc_array_new
+use mlxf_c_linalg,                 only: mlxc_linalg_cross
+use mlxf_c_ops,                    only: mlxc_matmul, mlxc_gather_mm, mlxc_block_masked_mm, mlxc_segmented_mm, &
+                                         mlxc_addmm, mlxc_einsum, mlxc_hadamard_transform, mlxc_inner, mlxc_kron, &
+                                         mlxc_outer, mlxc_tensordot, mlxc_tensordot_axis, mlxc_vecdot
+use mlxf_c_signatures,             only: mlxc_addmm_op, mlxc_einsum_op, mlxc_gather_mm_op, mlxc_masked_mm_op, &
+                                         mlxc_optional_float_op, mlxc_take_op, mlxc_tensordot_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_optional_float, mlxc_stream, mlxc_vector_array
+use mlxf_c_vector,                 only: mlxc_vector_array_free
+use mlxf_defs,                     only: MLX_DTYPES
+use mlxf_array,                    only: mlx_array, mlx_is_live, mlxf_handle, mlxf_is_empty, mlxf_vector_of, mlxf_adopt
+use mlxf_device,                   only: mlxf_enter, mlxf_default_stream, mlxf_require_device
+use mlxf_error,                    only: mlxf_fail, mlxf_check
+use mlxf_calls,                    only: mlxf_axes_of, mlxf_binary, mlxf_ternary_op, mlxf_zero_based
 implicit none
 
 public :: matmul, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm, mlx_addmm, mlx_inner, mlx_outer, mlx_kron
@@ -50,7 +50,7 @@ contains
     ! arrays broadcast together and their shape following dimensions 1 and 2. An index is the 1-based number of a
     ! matrix in array element order over dimensions 3 and up; absent indices take every matrix of the operand
     function mlx_gather_mm( a, b, lhs_indices, rhs_indices, sorted_indices ) result(r)
-        type(mlx_array), intent(in)           :: a, b
+        type(mlx_array),           intent(in) :: a, b
         type(mlx_array), optional, intent(in) :: lhs_indices, rhs_indices
         logical,         optional, intent(in) :: sorted_indices
         type(mlx_array) :: r, ops(4)
@@ -69,7 +69,7 @@ contains
     ! or zeroes block (i, j) of the result, operand_masks(1) the blocks of a and operand_masks(2) those of b before
     ! the product. A mask is boolean (false zeroes), or real and multiplies its block
     function mlx_block_masked_mm( a, b, block_size, mask_out, operand_masks ) result(r)
-        type(mlx_array), intent(in)           :: a, b
+        type(mlx_array),           intent(in) :: a, b
         integer,         optional, intent(in) :: block_size
         type(mlx_array), optional, intent(in) :: mask_out, operand_masks(2)
         type(mlx_array) :: r, ops(5)
@@ -97,7 +97,7 @@ contains
     ! segments' dimensions 2 and up follow dimensions 1 and 2 of the result
     function mlx_segmented_mm( a, b, segments ) result(r)
         type(mlx_array), intent(in) :: a, b, segments
-        type(mlx_array)      :: r, bounds
+        type(mlx_array) :: r, bounds
         integer, allocatable :: sa(:), sb(:), ss(:)
         call mlxf_enter('mlx_segmented_mm')
         sa = a%shape()
@@ -114,8 +114,8 @@ contains
     ! alpha*matmul(a, b) + beta*c in one node, c broadcast to the product; alpha and beta are 1 when absent. A
     ! rank-1 a is a row and a rank-1 b a column, as for Fortran's matmul
     function mlx_addmm( c, a, b, alpha, beta ) result(r)
-        type(mlx_array), intent(in)           :: c, a, b
-        real(real32),    optional, intent(in) :: alpha, beta
+        type(mlx_array),        intent(in) :: c, a, b
+        real(real32), optional, intent(in) :: alpha, beta
         type(mlx_array) :: r
         real(real32)    :: scale(2)
         call mlxf_enter('mlx_addmm')
@@ -151,8 +151,8 @@ contains
     ! the dot products of the vectors along dimension dim (1 when absent) of two arrays of one rank, the first
     ! conjugated as Fortran's dot_product does; the other dimensions broadcast
     function mlx_vecdot( a, b, dim ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a, b
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         call mlxf_enter('mlx_vecdot')
         call mlxf_binary_axis_op(r, mlxc_vecdot, [a, b], -shared_dim(a, b, 'mlx_vecdot', dim), 'mlx_vecdot')
@@ -161,8 +161,8 @@ contains
     ! the cross products of the vectors of 3 (or 2, the third component zero) elements along dimension dim (1 when
     ! absent); the other dimensions broadcast
     function mlx_cross( a, b, dim ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a, b
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         call mlxf_enter('mlx_cross')
         call mlxf_binary_axis_op(r, mlxc_linalg_cross, [a, b], -shared_dim(a, b, 'mlx_cross', dim), 'mlx_cross')
@@ -171,9 +171,9 @@ contains
     ! a dimension both arrays have (1 when absent). MLX takes it negated: its axis -d is Fortran dimension d of an
     ! array of any rank
     integer function shared_dim( a, b, proc, dim )
-        type(mlx_array),  intent(in)           :: a, b
-        character(len=*), intent(in)           :: proc
-        integer,          optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a, b
+        character(len=*),  intent(in) :: proc
+        integer, optional, intent(in) :: dim
         integer :: nd
         shared_dim = 1
         if( present(dim) ) shared_dim = dim
@@ -184,8 +184,8 @@ contains
     ! the contraction of the last n dimensions of a with the first n of b, in order (n = 2 when absent; 1 is matmul
     ! for matrices, 0 the outer product): the remaining dimensions of a, then those of b
     function tensordot_count( a, b, n ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        integer,         optional, intent(in) :: n
+        type(mlx_array),   intent(in) :: a, b
+        integer, optional, intent(in) :: n
         type(mlx_array) :: r
         integer         :: paired
         call mlxf_enter('mlx_tensordot')
@@ -199,7 +199,7 @@ contains
     function tensordot_dims( a, b, dims_a, dims_b ) result(r)
         type(mlx_array), intent(in) :: a, b
         integer,         intent(in) :: dims_a(:), dims_b(:)
-        type(mlx_array)      :: r
+        type(mlx_array) :: r
         integer, allocatable :: axes(:,:)
         call mlxf_enter('mlx_tensordot')
         if( size(dims_a) /= size(dims_b) ) call mlxf_fail('mlx_tensordot', 'as many dimensions of a as of b are needed')
@@ -226,7 +226,7 @@ contains
     function row_major_subscripts( subscripts ) result(text)
         character(len=*), intent(in) :: subscripts
         character(len=:), allocatable :: text, s, inputs, out
-        integer                       :: arrow, i, first, code
+        integer :: arrow, i, first, code
         s = ''
         do i = 1, len(subscripts)
             if( subscripts(i:i) /= ' ' ) s = s//subscripts(i:i)
@@ -297,8 +297,8 @@ contains
     ! the Walsh-Hadamard transform along dimension 1, whose extent n is a power of two, times scale (1/sqrt(n) when
     ! absent, which makes the transform its own inverse)
     function mlx_hadamard_transform( a, scale ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(real32),    optional, intent(in) :: scale
+        type(mlx_array),        intent(in) :: a
+        real(real32), optional, intent(in) :: scale
         type(mlx_array) :: r
         call mlxf_enter('mlx_hadamard_transform')
         if( a%kind() == MLX_DTYPES%float64 ) &
@@ -387,11 +387,11 @@ contains
     ! r = f(a, option), an absent option being MLX's default, for every int f(mlx_array* res, const mlx_array a,
     ! mlx_optional_float scale, const mlx_stream s)
     subroutine mlxf_optional_float_op( r, f, a, proc, option )
-        type(mlx_array),  intent(inout)        :: r
-        procedure(mlxc_optional_float_op)      :: f
-        type(mlx_array),  intent(in)           :: a
-        character(len=*), intent(in)           :: proc
-        real(real32),     optional, intent(in) :: option
+        type(mlx_array),        intent(inout) :: r
+        procedure(mlxc_optional_float_op)     :: f
+        type(mlx_array),        intent(in)    :: a
+        character(len=*),       intent(in)    :: proc
+        real(real32), optional, intent(in)    :: option
         type(mlxc_array)          :: ha
         type(mlxc_optional_float) :: scale
         type(mlxc_array)          :: res
@@ -471,12 +471,12 @@ contains
         type(mlx_array),  intent(in)    :: a(2)
         integer,          intent(in)    :: option(:,:)
         character(len=*), intent(in)    :: proc
-        type(mlxc_array)            :: h(2)
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: h(2)
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:,:)
-        integer(c_size_t)           :: n
+        integer(c_size_t) :: n
         call mlxf_require_device(proc)
         if( size(option, 2) /= 2 ) call mlxf_fail(proc, 'two lists of axes are needed')
         h(1) = mlxf_handle(a(1), proc)

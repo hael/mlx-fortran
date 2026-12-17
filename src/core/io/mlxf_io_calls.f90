@@ -3,14 +3,14 @@
 ! device. Names come back sorted, since MLX keeps them in a hash table whose order means nothing.
 submodule(mlxf_io) mlxf_io_calls
 use, intrinsic :: iso_c_binding, only: c_size_t
-use mlxf_c_array,    only: mlxc_array_new, mlxc_array_free
-use mlxf_c_io_types, only: mlxc_io_gguf_get_keys, mlxc_io_gguf_get_array
-use mlxf_c_map,      only: mlxc_map_string_to_array_iterator_new, mlxc_map_string_to_array_iterator_next, &
-                           mlxc_map_string_to_array_iterator_free
-use mlxf_c_types,    only: mlxc_map_string_to_array_iterator, mlxc_vector_string, mlxc_array
-use mlxf_c_vector,   only: mlxc_vector_string_new, mlxc_vector_string_free, mlxc_vector_string_size, &
-                           mlxc_vector_string_get
-use mlxf_array,      only: mlxf_adopt
+use mlxf_c_array,                only: mlxc_array_new, mlxc_array_free
+use mlxf_c_io_types,             only: mlxc_io_gguf_get_keys, mlxc_io_gguf_get_array
+use mlxf_c_map,                  only: mlxc_map_string_to_array_iterator_new, mlxc_map_string_to_array_iterator_next, &
+                                       mlxc_map_string_to_array_iterator_free
+use mlxf_c_types,                only: mlxc_map_string_to_array_iterator, mlxc_vector_string, mlxc_array
+use mlxf_c_vector,               only: mlxc_vector_string_new, mlxc_vector_string_free, mlxc_vector_string_size, &
+                                       mlxc_vector_string_get
+use mlxf_array,                  only: mlxf_adopt
 implicit none
 
 contains
@@ -44,17 +44,17 @@ contains
     ! the arrays of an mlx-c map and their names, sorted by name; a failure returns a status and leaves both
     ! unallocated
     module subroutine mlxf_map_arrays( names, arrays, m, status )
-        character(len=:),               allocatable, intent(out) :: names(:)
-        type(mlx_array),                allocatable, intent(out) :: arrays(:)
-        type(mlxc_map_string_to_array), intent(in)               :: m
-        integer,                        intent(out)              :: status
+        character(len=:), allocatable,  intent(out) :: names(:)
+        type(mlx_array),  allocatable,  intent(out) :: arrays(:)
+        type(mlxc_map_string_to_array), intent(in)  :: m
+        integer,                        intent(out) :: status
         type(mlxc_map_string_to_array_iterator) :: it
-        type(mlx_array), allocatable            :: found(:)
-        character(len=:), allocatable           :: keys(:), key
-        type(mlxc_array)                        :: h
-        type(c_ptr)                             :: p
-        integer                                 :: n, width, pass, cleanup
-        integer(c_int)                          :: rc
+        type(mlx_array),  allocatable :: found(:)
+        character(len=:), allocatable :: keys(:), key
+        type(mlxc_array) :: h
+        type(c_ptr)      :: p
+        integer          :: n, width, pass, cleanup
+        integer(c_int)   :: rc
         status = 0
         n = 0
         width = 1
@@ -95,16 +95,16 @@ contains
 
     ! the arrays of a GGUF file and their names, sorted by name; a failure returns a status
     module subroutine mlxf_gguf_arrays( names, arrays, g, status )
-        character(len=:),   allocatable, intent(out) :: names(:)
-        type(mlx_array),    allocatable, intent(out) :: arrays(:)
-        type(mlxc_io_gguf), intent(in)               :: g
-        integer,            intent(out)              :: status
-        type(mlxc_vector_string)      :: v
-        type(mlx_array), allocatable  :: found(:)
+        character(len=:), allocatable, intent(out) :: names(:)
+        type(mlx_array),  allocatable, intent(out) :: arrays(:)
+        type(mlxc_io_gguf),            intent(in)  :: g
+        integer,                       intent(out) :: status
+        type(mlxc_vector_string) :: v
+        type(mlx_array),  allocatable :: found(:)
         character(len=:), allocatable :: keys(:), key
-        type(mlxc_array)              :: h
-        type(c_ptr)                   :: p
-        integer                       :: n, i, width, pass, cleanup
+        type(mlxc_array) :: h
+        type(c_ptr)      :: p
+        integer          :: n, i, width, pass, cleanup
         v = mlxc_vector_string_new()
         call mlxf_check(mlxc_io_gguf_get_keys(v, g), 'gguf import', status=status)
         n = 0
@@ -144,11 +144,11 @@ contains
     subroutine sorted_by_name( names, arrays, keys, found, status )
         character(len=:), allocatable, intent(out) :: names(:)
         type(mlx_array),  allocatable, intent(out) :: arrays(:)
-        character(len=*), intent(in)               :: keys(:)
-        type(mlx_array),  intent(in)               :: found(:)
-        integer,          intent(out)              :: status
+        character(len=*),              intent(in)  :: keys(:)
+        type(mlx_array),               intent(in)  :: found(:)
+        integer,                       intent(out) :: status
         integer, allocatable :: order(:)
-        integer              :: i, j, k, n
+        integer :: i, j, k, n
         n = size(keys)
         allocate(order(n), stat=status)
         if( status == 0 ) allocate(arrays(n), stat=status)

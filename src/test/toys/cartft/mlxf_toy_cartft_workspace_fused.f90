@@ -7,8 +7,9 @@
 ! repeatable. Inputs and outputs are MLX arrays. The kernel has a Metal and a CUDA source.
 module mlxf_toy_cartft_workspace_fused
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf,           only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_eval, mlx_to, MLX_DTYPES
-use mlxf_test_defs, only: cartft_fused_launch
+use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_eval, mlx_to, &
+                                         MLX_DTYPES
+use mlxf_test_defs,                only: cartft_fused_launch
 implicit none
 
 public :: cartft_fused_spec, cartft_fused_evaluate, polar_cut_spec

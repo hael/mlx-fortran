@@ -91,8 +91,8 @@ type :: polar_table_block
     real(real64),    allocatable :: wsq(:)
     real(real32),    allocatable :: temps(:)
     real(real32),    allocatable :: u(:,:)
-    logical                      :: rows       = .false.
-    logical                      :: profile    = .false.
+    logical                      :: rows    = .false.
+    logical                      :: profile = .false.
 end type polar_table_block
 
 ! a block's entries by (reference in prepared order, particle in block order): the drawn rotation's distance
@@ -171,10 +171,10 @@ character(len=*),      parameter :: CELL_FORM_NAMES(3) = [character(len=7) :: 'c
 ! a cell's refinement asked of the search object: the cell (rotation, shift in the reference's axes at it, the
 ! map's step, the disk's radius or 0)
 type :: cell_inputs
-    integer      :: irot        = 0
-    real(real32) :: xy_cell(2)  = 0._real32
-    real(real32) :: step        = 0._real32
-    real(real32) :: disk        = 0._real32
+    integer      :: irot       = 0
+    real(real32) :: xy_cell(2) = 0._real32
+    real(real32) :: step       = 0._real32
+    real(real32) :: disk       = 0._real32
 end type cell_inputs
 
 ! the cell's refinement by a patch of shifted references on the device: the nodes each side of the cell (a square of
@@ -249,14 +249,14 @@ integer, parameter :: POLARFT_STAGE_N = 64
 
 ! SIMPLE's block of the dense scorer: at most PFTC_BLOCK_NB particles of one half, against tiles of PFTC_BLOCK_NR
 ! references
-integer,      parameter :: PFTC_BLOCK_NB = 16
-integer,      parameter :: PFTC_BLOCK_NR = 32
+integer, parameter :: PFTC_BLOCK_NB = 16
+integer, parameter :: PFTC_BLOCK_NR = 32
 
 ! the shift maps a polar calculator holds, SIMPLE's: the full band's, the screen's over the disk, the window's
-integer,      parameter :: SHIFTMAP_FULL   = 1
-integer,      parameter :: SHIFTMAP_SCREEN = 2
-integer,      parameter :: SHIFTMAP_WINDOW = 3
-integer,      parameter :: NSHIFTMAPS      = 3
+integer, parameter :: SHIFTMAP_FULL   = 1
+integer, parameter :: SHIFTMAP_SCREEN = 2
+integer, parameter :: SHIFTMAP_WINDOW = 3
+integer, parameter :: NSHIFTMAPS      = 3
 
 ! SIMPLE's objectives (simple_type_defs' OBJFUN_CC and OBJFUN_EUCLID) under SIMPLE's names; the values are the
 ! test tree's own, 0 meaning a slot without an objective
@@ -280,21 +280,21 @@ real(real32), parameter :: SHERRSQ             = 1.e-5_real32
 ! backend plans its padded cubes' transforms by FFTW's measurement when true, by its estimate when false (the
 ! default: one algorithm in every process, which the identity tests need)
 type :: parameters
-    integer      :: pftsz       = 0
-    integer      :: box         = 0
-    integer      :: nthr        = 1
-    real(real64) :: prob_beta   = POLAR_PROB_BETA
-    real(real32) :: shift_sigma = 0._real32
-    real(real32) :: smpd        = 1._real32
-    real(real32) :: trs         = 0._real32
-    integer      :: nspace      = 0
-    integer      :: nstates     = 1
-    integer      :: box_crop    = 0
-    integer      :: cc_objfun   = OBJFUN_EUCLID
-    integer      :: npeaks      = NPEAKS_DEFAULT
-    integer      :: npeaks_inpl = NPEAKS_INPL_DEFAULT
-    logical      :: l_mlx       = .true.
-    logical      :: l_fft       = .false.
+    integer      :: pftsz          = 0
+    integer      :: box            = 0
+    integer      :: nthr           = 1
+    real(real64) :: prob_beta      = POLAR_PROB_BETA
+    real(real32) :: shift_sigma    = 0._real32
+    real(real32) :: smpd           = 1._real32
+    real(real32) :: trs            = 0._real32
+    integer      :: nspace         = 0
+    integer      :: nstates        = 1
+    integer      :: box_crop       = 0
+    integer      :: cc_objfun      = OBJFUN_EUCLID
+    integer      :: npeaks         = NPEAKS_DEFAULT
+    integer      :: npeaks_inpl    = NPEAKS_INPL_DEFAULT
+    logical      :: l_mlx          = .true.
+    logical      :: l_fft          = .false.
     logical      :: l_fftw_measure = .false.
 end type parameters
 
@@ -309,10 +309,10 @@ integer,      parameter :: MAXIMGBATCHSZ = 500
 ! SIMPLE's polar block product (simple_polarft_block: cgemm('C', 'N', PFTC_BLOCK_NB, PFTC_BLOCK_NR, 2 nk)) at the
 ! M5 cases' geometry (pftsz 182, k 2 to 62): the block of 16 particles' bins, the tile of 32 references, the 2 nk
 ! rows and the pftsz + 1 rotations it is repeated over, restated for the BLAS crossover bench
-integer,      parameter :: BLAS_POLAR_NB  = 16
-integer,      parameter :: BLAS_POLAR_NR  = 32
-integer,      parameter :: BLAS_POLAR_N2K = 122
-integer,      parameter :: BLAS_POLAR_N1  = 183
+integer, parameter :: BLAS_POLAR_NB  = 16
+integer, parameter :: BLAS_POLAR_NR  = 32
+integer, parameter :: BLAS_POLAR_N2K = 122
+integer, parameter :: BLAS_POLAR_N1  = 183
 
 ! the forms of the polar projection's gather: the graph of library operations, the reference, the CPU path and the
 ! default; and the fused Metal kernel, GPU only
@@ -417,12 +417,12 @@ end type polarft_map_spec
 ! for the widths at the physical temperature, maps for every map (nalpha, nrots, nrho) as well, evidence for the
 ! log evidence
 type :: polarft_map_block
-    integer                   :: imap      = 0
-    logical                   :: widths    = .false.
-    logical                   :: maps      = .false.
-    logical                   :: evidence  = .false.
-    logical                   :: profile   = .false.
-    real(real64)              :: prior_w   = 0._real64
+    integer                   :: imap     = 0
+    logical                   :: widths   = .false.
+    logical                   :: maps     = .false.
+    logical                   :: evidence = .false.
+    logical                   :: profile  = .false.
+    real(real64)              :: prior_w  = 0._real64
     integer,      allocatable :: islots(:)
     integer,      allocatable :: cands(:,:)
     real(real64), allocatable :: ptclpow(:)
@@ -454,23 +454,23 @@ real(real64),             parameter :: FORMS_REDUCE_TOL     = 4.7556730237612776
 ! the fixture of the polar host route (sub-suite polarft_host and the off-state program): shells kfrom .. kfrom +
 ! nk - 1 on a half ring of pftsz samples, nrefs references per half (more than one tile of PFTC_BLOCK_NR, the
 ! last one partial), nptcls particles (more than one block of PFTC_BLOCK_NB per half, the last one partial)
-integer,                  parameter :: PH_PFTSZ     = 16
-integer,                  parameter :: PH_KFROM     = 2
-integer,                  parameter :: PH_NK        = 6
-integer,                  parameter :: PH_NREFS     = 40
-integer,                  parameter :: PH_NPTCLS    = 44
+integer,      parameter :: PH_PFTSZ     = 16
+integer,      parameter :: PH_KFROM     = 2
+integer,      parameter :: PH_NK        = 6
+integer,      parameter :: PH_NREFS     = 40
+integer,      parameter :: PH_NPTCLS    = 44
 ! the fixture's rotations, twice its half ring
-integer,                  parameter :: PH_NROTS     = 2 * PH_PFTSZ
+integer,      parameter :: PH_NROTS     = 2 * PH_PFTSZ
 ! the fixture's references read as states of directions (reference (state - 1) nspace + i has direction i), and
 ! the largest angle of a particle's previous orientation from its direction (degrees), so that no cone is empty
-integer,                  parameter :: PH_NSPACE    = 20
-real(real64),             parameter :: PH_PREV_SPAN = 10._real64
+integer,      parameter :: PH_NSPACE    = 20
+real(real64), parameter :: PH_PREV_SPAN = 10._real64
 
 ! the neighbourhood fill on the fixture: its cones (degrees), its cells (centres on a spiral of their own), the
 ! peaks per state of the state fill
-real(real64),             parameter :: PH_CONES(2) = [30._real64, 60._real64]
-integer,                  parameter :: PH_NCELLS   = 4
-integer,                  parameter :: PH_NPEAKS   = 2
+real(real64), parameter :: PH_CONES(2) = [30._real64, 60._real64]
+integer,      parameter :: PH_NCELLS   = 4
+integer,      parameter :: PH_NPEAKS   = 2
 
 ! the block orders of the neighbourhood fill: the batch's, or SIMPLE's (by half, then by the cell of the
 ! particle's previous direction)
@@ -512,7 +512,7 @@ type :: polarft_neigh_table
     type(polar_list_entries)      :: lst
     integer,          allocatable :: pool_ptr(:)
     integer,          allocatable :: pool_cells(:)
-    real(real64)                  :: occ(10)  = 0._real64
+    real(real64)                  :: occ(10) = 0._real64
     character(len=:), allocatable :: msg
 end type polarft_neigh_table
 
@@ -597,9 +597,9 @@ integer,      parameter :: POLAR_SHC_NEAR_DEV  = 0
 ! the fixture of the classic strategies on the polar host fixture's sizes: the second of two references a copy of the
 ! first in both halves, one particle of zero power, and every STRATEGY3D_FALLBACK_EVERY-th particle a copy of its
 ! source reference without noise whose previous reference is that source (no other reference beats it)
-integer,      parameter :: STRATEGY3D_DUP_REFS(2)    = [1, 2]
-integer,      parameter :: STRATEGY3D_ZERO_PTCL      = 9
-integer,      parameter :: STRATEGY3D_FALLBACK_EVERY = 4
+integer, parameter :: STRATEGY3D_DUP_REFS(2)    = [1, 2]
+integer, parameter :: STRATEGY3D_ZERO_PTCL      = 9
+integer, parameter :: STRATEGY3D_FALLBACK_EVERY = 4
 
 ! the fixture of the classic strategies: the polar host fixture with each particle's previous reference
 type, extends(polarft_host_fixture) :: strategy3D_fixture
@@ -658,9 +658,9 @@ type :: polarft_block_spec
     real(real32),    allocatable :: u(:,:)
     complex(real32), allocatable :: banks(:,:,:)
     logical,         allocatable :: l_bank(:)
-    integer                      :: objfun  = OBJFUN_EUCLID
-    integer                      :: reduce  = 0
-    integer                      :: npeaks  = 0
+    integer                      :: objfun = OBJFUN_EUCLID
+    integer                      :: reduce = 0
+    integer                      :: npeaks = 0
     real(real64),    allocatable :: sqsum(:)
     integer,         allocatable :: ranks(:,:)
     integer,         allocatable :: prev_refs(:)
@@ -961,29 +961,29 @@ end type grad_mode_kinds
 type(grad_mode_kinds), parameter :: GRAD_MODES = grad_mode_kinds()
 
 ! the reconstruction's PCG benchmark: its native boxes n, each solved on the padded lattice of m = 2 n
-integer,              parameter :: RECON_PCG_BENCH_N(2)      = [160, 256]
+integer,      parameter :: RECON_PCG_BENCH_N(2)      = [160, 256]
 ! the reconstruction's PCG fixtures: the boxes of the fast suite and of the named-only one, the mask radius
 ! (pixels) of each and of the benchmark's boxes, the planes per unit of n, and the relative ridge of system R
-integer,              parameter :: RECON_PCG_N_SMALL         = 8
-integer,              parameter :: RECON_PCG_N_NAMED         = 32
-real(real64),         parameter :: RECON_PCG_MSKRAD_SMALL    = 2.5_real64
-real(real64),         parameter :: RECON_PCG_MSKRAD_NAMED    = 8._real64
-real(real64),         parameter :: RECON_PCG_BENCH_MSKRAD(2) = [56._real64, 90._real64]
-integer,              parameter :: RECON_PCG_PLANES_PER_N    = 4
-real(real32),         parameter :: RECON_PCG_LAMBDA_REL      = 0.05_real32
+integer,      parameter :: RECON_PCG_N_SMALL         = 8
+integer,      parameter :: RECON_PCG_N_NAMED         = 32
+real(real64), parameter :: RECON_PCG_MSKRAD_SMALL    = 2.5_real64
+real(real64), parameter :: RECON_PCG_MSKRAD_NAMED    = 8._real64
+real(real64), parameter :: RECON_PCG_BENCH_MSKRAD(2) = [56._real64, 90._real64]
+integer,      parameter :: RECON_PCG_PLANES_PER_N    = 4
+real(real32), parameter :: RECON_PCG_LAMBDA_REL      = 0.05_real32
 
 ! SIMPLE's PCG constants, restated (simple_pcg_solver, simple_reconstructor): the step test's tolerance, the
 ! interval of the residual's recomputation, the preconditioner's floor and threshold as shares of a shell's mean
 ! density, the least window a start is divided by, the absolute ridge of production, the reason of an indefinite
 ! stop; and the floor under which an envelope or the kernel's deposition envelope counts as zero
-real(real32),         parameter :: PCG_XTOL             = 1.5e-2_real32
-integer,              parameter :: PCG_RESID_REPLACE    = 25
-real(real32),         parameter :: PCG_RHO_FLOOR_FRAC   = 1.e-2_real32
-real(real32),         parameter :: PCG_RHO_SAMPLED_FRAC = 0.1_real32
-real(real32),         parameter :: PCG_SUPPORT_DIV_MIN  = 0.1_real32
-real(real32),         parameter :: PCG_LAMBDA           = 1.e-3_real32
-character(len=*),     parameter :: PCG_STOP_INDEFINITE  = 'indefinite'
-real(real64),         parameter :: PCG_ENVELOPE_FLOOR   = 1.e-8_real64
+real(real32),     parameter :: PCG_XTOL             = 1.5e-2_real32
+integer,          parameter :: PCG_RESID_REPLACE    = 25
+real(real32),     parameter :: PCG_RHO_FLOOR_FRAC   = 1.e-2_real32
+real(real32),     parameter :: PCG_RHO_SAMPLED_FRAC = 0.1_real32
+real(real32),     parameter :: PCG_SUPPORT_DIV_MIN  = 0.1_real32
+real(real32),     parameter :: PCG_LAMBDA           = 1.e-3_real32
+character(len=*), parameter :: PCG_STOP_INDEFINITE  = 'indefinite'
+real(real64),     parameter :: PCG_ENVELOPE_FLOOR   = 1.e-8_real64
 
 ! SIMPLE's accumulation of the PCG reconstruction, restated (simple_reconstructor, simple_kbinterpol): the most
 ! bytes of prepared plane values a chunk of the batch walk holds, and the coefficients of the window's polynomial
@@ -1746,18 +1746,18 @@ integer, parameter :: JUDGED_SCREEN_DRAWS  = 500
 ! particles whose pool is the same, the maps and the searches of each fill, and over the pairs with a width under
 ! both the summed absolute difference of the widths and the maps' summed width (pixels)
 type :: judged_screen_counts
-    integer        :: nptcls      = 0
-    integer        :: npairs      = 0
-    integer        :: worse       = 0
-    integer        :: better      = 0
-    integer        :: lower       = 0
-    integer        :: higher      = 0
-    integer        :: same_pool   = 0
-    integer(int64) :: nmaps(2)    = 0_int64
-    integer(int64) :: nsrch(2)    = 0_int64
-    integer        :: nwidths     = 0
-    real(real64)   :: width_diff  = 0._real64
-    real(real64)   :: width_maps  = 0._real64
+    integer        :: nptcls     = 0
+    integer        :: npairs     = 0
+    integer        :: worse      = 0
+    integer        :: better     = 0
+    integer        :: lower      = 0
+    integer        :: higher     = 0
+    integer        :: same_pool  = 0
+    integer(int64) :: nmaps(2)   = 0_int64
+    integer(int64) :: nsrch(2)   = 0_int64
+    integer        :: nwidths    = 0
+    real(real64)   :: width_diff = 0._real64
+    real(real64)   :: width_maps = 0._real64
 end type judged_screen_counts
 
 ! one search of the judged set: its case, particle, reference, the cell (rotation, shift in the reference's axes,
@@ -1767,28 +1767,28 @@ end type judged_screen_counts
 ! at the origin, and what its values give for l_cont_refined and the update); valid when every form and the oracle
 ! answered
 type :: judged_search
-    integer      :: icase                    = 0
-    integer      :: pid                      = 0
-    integer      :: iref                     = 0
-    integer      :: irot_cell                = 0
-    real(real32) :: cell(2)                  = 0._real32
-    real(real32) :: step                     = 0._real32
-    real(real64) :: temp                     = 0._real64
-    real(real32) :: stored                   = 0._real32
-    real(real32) :: origin_best              = -1._real32
-    integer      :: irot_s(JUDGED_NFORMS)    = 0
-    real(real32) :: score_s(JUDGED_NFORMS)   = 0._real32
-    real(real64) :: u_s(2, JUDGED_NFORMS)    = 0._real64
-    real(real64) :: d_s(JUDGED_NFORMS)       = 0._real64
-    logical      :: l_s(JUDGED_NFORMS)       = .false.
-    logical      :: upd_s(JUDGED_NFORMS)     = .false.
-    integer      :: irot_o                   = 0
-    real(real64) :: d_o                      = 0._real64
-    real(real64) :: u_o(2)                   = 0._real64
-    real(real64) :: d_origin                 = 0._real64
-    logical      :: l_o                      = .false.
-    logical      :: upd_o                    = .false.
-    logical      :: valid                    = .false.
+    integer      :: icase                  = 0
+    integer      :: pid                    = 0
+    integer      :: iref                   = 0
+    integer      :: irot_cell              = 0
+    real(real32) :: cell(2)                = 0._real32
+    real(real32) :: step                   = 0._real32
+    real(real64) :: temp                   = 0._real64
+    real(real32) :: stored                 = 0._real32
+    real(real32) :: origin_best            = -1._real32
+    integer      :: irot_s(JUDGED_NFORMS)  = 0
+    real(real32) :: score_s(JUDGED_NFORMS) = 0._real32
+    real(real64) :: u_s(2, JUDGED_NFORMS)  = 0._real64
+    real(real64) :: d_s(JUDGED_NFORMS)     = 0._real64
+    logical      :: l_s(JUDGED_NFORMS)     = .false.
+    logical      :: upd_s(JUDGED_NFORMS)   = .false.
+    integer      :: irot_o                 = 0
+    real(real64) :: d_o                    = 0._real64
+    real(real64) :: u_o(2)                 = 0._real64
+    real(real64) :: d_origin               = 0._real64
+    logical      :: l_o                    = .false.
+    logical      :: upd_o                  = .false.
+    logical      :: valid                  = .false.
 end type judged_search
 
 ! the judged set's cost by form: the thread-seconds and the scans (all, the solver's)
@@ -1802,13 +1802,13 @@ end type judged_profile
 ! distance (pixels) and the next search's distance above it, S3 the searches of another rotation, S4 those whose
 ! l_cont_refined or row update differ from the oracle's; as counts and shares of n, the largest log-probability above
 type :: judged_measures
-    integer      :: n         = 0
-    integer      :: s1        = 0
-    real(real64) :: s2        = 0._real64
-    real(real64) :: s2_next   = 0._real64
-    integer      :: s3        = 0
-    integer      :: s4        = 0
-    real(real64) :: s1_max    = 0._real64
+    integer      :: n       = 0
+    integer      :: s1      = 0
+    real(real64) :: s2      = 0._real64
+    real(real64) :: s2_next = 0._real64
+    integer      :: s3      = 0
+    integer      :: s4      = 0
+    real(real64) :: s1_max  = 0._real64
 end type judged_measures
 
 ! a batch of solves of the polar continuous solve: per entry the particle, its reference (the shift and joint
@@ -1842,18 +1842,18 @@ end type polar_cont_solve_batch
 ! references' power memos (2nk, pftsz+1, nrefs, 2), SIMPLE's argument transfer constants (nrots, nk), the shell
 ! weights (nk, 2), and the half box of the transform's frequencies (ldim)
 type :: polar_cont_resident
-    integer                              :: pftsz = 0
-    integer                              :: nk    = 0
-    integer                              :: ldim(2) = 0
-    complex(real32), pointer, contiguous :: refs(:,:,:,:)  => null()
-    complex(real32), pointer, contiguous :: ptcl(:,:,:)    => null()
-    real(real32),    pointer, contiguous :: ctf(:,:,:)     => null()
-    complex(real32), pointer, contiguous :: ft_pc(:,:,:)   => null()
-    complex(real32), pointer, contiguous :: ft_c2(:,:,:)   => null()
-    complex(real32), pointer, contiguous :: wterms(:,:,:)  => null()
+    integer                              :: pftsz              = 0
+    integer                              :: nk                 = 0
+    integer                              :: ldim(2)            = 0
+    complex(real32), pointer, contiguous :: refs(:,:,:,:)      => null()
+    complex(real32), pointer, contiguous :: ptcl(:,:,:)        => null()
+    real(real32),    pointer, contiguous :: ctf(:,:,:)         => null()
+    complex(real32), pointer, contiguous :: ft_pc(:,:,:)       => null()
+    complex(real32), pointer, contiguous :: ft_c2(:,:,:)       => null()
+    complex(real32), pointer, contiguous :: wterms(:,:,:)      => null()
     complex(real32), pointer, contiguous :: ref_terms(:,:,:,:) => null()
-    real(real64),    pointer, contiguous :: argtransf(:,:) => null()
-    real(real32),    pointer, contiguous :: wk(:,:)        => null()
+    real(real64),    pointer, contiguous :: argtransf(:,:)     => null()
+    real(real32),    pointer, contiguous :: wk(:,:)            => null()
 end type polar_cont_resident
 
 ! a round of the polar continuous solves' trial points, the batch the device evaluates in one call: per entry the
@@ -1968,17 +1968,17 @@ end type hybrid_fixture
 ! pose's batches one particle a thread), the same-backend reference of the chain's outputs; the matching's map path
 ! (refine: none, or map with the maps on the host route)
 type :: hybrid_cycle_spec
-    logical           :: l_gpu      = .false.
-    logical           :: l_measure  = .false.
-    logical           :: l_plain    = .false.
-    integer           :: nthr       = 1
-    integer           :: pcg_iters  = 2
-    integer           :: batch      = WORKFLOW_POSE_BATCHTHRSZ
-    integer           :: proj_form  = PROJ_FORMS%graph
-    integer           :: proj_tile  = PROJ_TILE_DEFAULT
-    integer           :: match_nb   = PFTC_BLOCK_NB
-    integer           :: pose_form  = CARTFT_FORMS%graph
-    character(len=10) :: refine = 'none'
+    logical           :: l_gpu     = .false.
+    logical           :: l_measure = .false.
+    logical           :: l_plain   = .false.
+    integer           :: nthr      = 1
+    integer           :: pcg_iters = 2
+    integer           :: batch     = WORKFLOW_POSE_BATCHTHRSZ
+    integer           :: proj_form = PROJ_FORMS%graph
+    integer           :: proj_tile = PROJ_TILE_DEFAULT
+    integer           :: match_nb  = PFTC_BLOCK_NB
+    integer           :: pose_form = CARTFT_FORMS%graph
+    character(len=10) :: refine    = 'none'
 end type hybrid_cycle_spec
 
 ! what an iteration of the chain handed from stage to stage, per particle (in the fixture's order): the matching's

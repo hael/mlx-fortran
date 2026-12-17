@@ -9,25 +9,25 @@
 module mlxf_toy_cartft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
-use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
-                                     CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_POSE_FLOOR_FACTOR, &
-                                     CARTFT_PRED_ERR, CARTFT_OBJ_ERR, CARTFT_GRAD_ERR, CARTFT_MAT_ERR, &
-                                     CARTFT_SCALE_ERR, CARTFT_N64_ERR, CARTFT_PRED_GLOBAL_ERR, CARTFT_N64_GLOBAL_ERR, &
-                                     CARTFT_CEIL_SMALL, CARTFT_CEIL_SIZES, CARTFT_PARTIALS_GRID, CARTFT_TILE_DEFAULT, &
-                                     CARTFT_PARTIALS, POLAR_ROW_FACTOR, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, &
-                                     parameters, cartft_fixture, cartft_term_errors, cartft_pose_batch, &
-                                     cartft_pose_terms, FFTW_MISSING
-use mlxf_test_fftw,            only: fftw_available
-use mlxf_toy_cartft_calc,      only: cartft_calc
-use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
-use mlxf_cartft_fixture,       only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
-                                     cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_measure_terms, &
-                                     cartft_measure_shift_terms, cartft_measure_predict, cartft_batch_of
-use mlxf_oracle_pose,          only: oracle_pose_problem, oracle_pose_euler
-use mlxf_test_reduce,          only: nan_max, nan_maxval
-use mlxf_test_utils,           only: assert_true, device_name, test_devices, bits_equal, digest_bits
+use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count, MLX_DEVICES
+use mlxf_test_defs,                only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
+                                         CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_POSE_FLOOR_FACTOR, &
+                                         CARTFT_PRED_ERR, CARTFT_OBJ_ERR, CARTFT_GRAD_ERR, CARTFT_MAT_ERR, &
+                                         CARTFT_SCALE_ERR, CARTFT_N64_ERR, CARTFT_PRED_GLOBAL_ERR, &
+                                         CARTFT_N64_GLOBAL_ERR, CARTFT_CEIL_SMALL, CARTFT_CEIL_SIZES, &
+                                         CARTFT_PARTIALS_GRID, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, POLAR_ROW_FACTOR, &
+                                         ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, parameters, cartft_fixture, &
+                                         cartft_term_errors, cartft_pose_batch, cartft_pose_terms, FFTW_MISSING
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_cartft_fixture,           only: cartft_terms_fixture, cartft_middle_fixture, cartft_oracle_particle, &
+                                         cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_measure_terms, &
+                                         cartft_measure_shift_terms, cartft_measure_predict, cartft_batch_of
+use mlxf_oracle_pose,              only: oracle_pose_problem, oracle_pose_euler
+use mlxf_test_reduce,              only: nan_max, nan_maxval
+use mlxf_test_utils,               only: assert_true, device_name, test_devices, bits_equal, digest_bits
 implicit none
 private
 public :: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
@@ -47,8 +47,8 @@ contains
 
     subroutine run_all_cartft_calc_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, j
-        logical              :: l_fused
+        integer :: i, original, j
+        logical :: l_fused
         write(*,'(a)') '**** running all cartft_calc tests ****'
         call test_host_lifecycle()
         if( fftw_available() )then
@@ -110,16 +110,16 @@ contains
     ! A matching image has zero residual, and no rotation can change its score.
     subroutine test_fused_flat_reference()
         use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-        use mlxf_test_defs,            only: cartft_eval_entries
-        use mlxf_toy_cartft_workspace, only: cartft_workspace
-        integer,      parameter   :: BOX = 16, NPIX = 64
-        real(real32), parameter   :: LEVELS(4) = [1._real32, 8192._real32, 0._real32, 8192._real32]
+        use mlxf_test_defs,                only: cartft_eval_entries
+        use mlxf_toy_cartft_workspace,     only: cartft_workspace
+        integer,      parameter :: BOX = 16, NPIX = 64
+        real(real32), parameter :: LEVELS(4) = [1._real32, 8192._real32, 0._real32, 8192._real32]
         type(cartft_workspace)    :: work
         type(cartft_eval_entries) :: entries
         real(real32)              :: padded(2*BOX, 2*BOX, 2*BOX), table(4, NPIX), transfer(NPIX, 1)
         complex(real32)           :: observed(NPIX, 1)
         real(real32), allocatable :: partials(:,:,:), curvature(:,:)
-        integer                   :: i, j, status
+        integer :: i, j, status
         entries%slot = [1]
         entries%ref  = [1]
         ! Padded first two rows of the 60-degree rotation about (1,1,1).
@@ -171,8 +171,8 @@ contains
     ! objective, the gradient and the matrix for each partials-per-sum count of the grid, on seed 1
     subroutine run_all_cartft_calc_n64_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, j, k, form
-        logical              :: l_fused
+        integer :: i, original, j, k, form
+        logical :: l_fused
         write(*,'(a)') '**** running all cartft_calc_n64 tests ****'
         if( fftw_available() )then
             write(*,'(a)') '  on the host backend'
@@ -502,8 +502,8 @@ contains
         type(cartft_fixture)      :: fx
         type(oracle_pose_problem) :: prob
         real(real64), allocatable :: sr(:), want(:)
-        real(real64)              :: f, g(5), h(5, 5), worst, tol, f0
-        integer                   :: i, p
+        real(real64) :: f, g(5), h(5, 5), worst, tol, f0
+        integer      :: i, p
         write(*,'(a)') 'test_shell_residual'
         fx = cartft_terms_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
         call new_calc(fx, form, calc)

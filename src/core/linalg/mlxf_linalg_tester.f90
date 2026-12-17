@@ -1,9 +1,9 @@
 !@descr: independent two-device checks of linalg values and Fortran conventions
 module mlxf_linalg_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, real, &
-                           cmplx, reshape, sum, matmul
-use mlxf_test_utils, only: assert_true, test_devices, device_name
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, real, cmplx, reshape, sum, matmul
+use mlxf_test_utils,               only: assert_true, test_devices, device_name
 implicit none
 private
 public :: run_all_linalg_tests
@@ -12,7 +12,7 @@ contains
 
     subroutine run_all_linalg_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all linalg tests ****'
         call test_devices(devs)
         original = mlx_default_device()

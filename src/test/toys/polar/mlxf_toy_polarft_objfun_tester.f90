@@ -10,23 +10,23 @@
 module mlxf_toy_polarft_objfun_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf,                      only: mlx_set_default_device, mlx_default_device
-use mlxf_test_defs,            only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, PH_KFROM, PH_NK, PFTC_BLOCK_NB, &
-                                     OBJFUN_CC, OBJFUN_EUCLID, POLAR_CC_TOL, POLAR_SCORE_TOL, POLAR_CC_TOL_DEV, &
-                                     POLAR_SCORE_TOL_DEV, POLAR_ROW_FACTOR, POLAR_DIST_VALID, STRATEGY3D_DUP_REFS, &
-                                     STRATEGY3D_ZERO_PTCL, STRATEGY3D_REDUCE, POLAR_FIXTURE_ERR_CPU, &
-                                     POLAR_FIXTURE_ROT_CPU, POLAR_FIXTURE_ROT_Q, FFTW_MISSING, parameters, &
-                                     strategy3D_fixture, polar_block_peaks, polarft_host_table, polar_table_entries, &
-                                     polar_row_check
-use mlxf_toy_polarft_calc,     only: polarft_calc
-use mlxf_polarft_host_fixture, only: make_strategy3D_fixture, polarft_host_half, polarft_host_calc, &
-                                     fill_polarft_host_table
-use mlxf_oracle_polar,         only: polar_compare_rows, polar_draws_off, polar_keyed_u
-use mlxf_strategy3D_tables,    only: route_rows, oracle_rows, table_of_rows
-use mlxf_oracle_polar_objfun,  only: oracle_polar_pair, oracle_polar_score
-use mlxf_test_reduce,          only: nan_max
-use mlxf_test_fftw,            only: fftw_available
-use mlxf_test_utils,           only: assert_true, assert_int, bits_equal, test_devices, device_name
+use mlxf,                          only: mlx_set_default_device, mlx_default_device
+use mlxf_test_defs,                only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, PH_KFROM, PH_NK, PFTC_BLOCK_NB, &
+                                         OBJFUN_CC, OBJFUN_EUCLID, POLAR_CC_TOL, POLAR_SCORE_TOL, POLAR_CC_TOL_DEV, &
+                                         POLAR_SCORE_TOL_DEV, POLAR_ROW_FACTOR, POLAR_DIST_VALID, STRATEGY3D_DUP_REFS, &
+                                         STRATEGY3D_ZERO_PTCL, STRATEGY3D_REDUCE, POLAR_FIXTURE_ERR_CPU, &
+                                         POLAR_FIXTURE_ROT_CPU, POLAR_FIXTURE_ROT_Q, FFTW_MISSING, parameters, &
+                                         strategy3D_fixture, polar_block_peaks, polarft_host_table, &
+                                         polar_table_entries, polar_row_check
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_polarft_host_fixture,     only: make_strategy3D_fixture, polarft_host_half, polarft_host_calc, &
+                                         fill_polarft_host_table
+use mlxf_oracle_polar,             only: polar_compare_rows, polar_draws_off, polar_keyed_u
+use mlxf_strategy3D_tables,        only: route_rows, oracle_rows, table_of_rows
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair, oracle_polar_score
+use mlxf_test_reduce,              only: nan_max
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, test_devices, device_name
 implicit none
 private
 public :: run_all_polarft_objfun_tests
@@ -80,13 +80,13 @@ contains
         real(real64),     allocatable :: orow(:,:,:), rs(:,:), os(:,:)
         integer,          allocatable :: ri(:,:), oi(:,:)
         character(len=:), allocatable :: msg
-        character(len=24)             :: label
-        real(real64)                  :: tol, err, row_err
-        integer                       :: i, r, m, nkind, nnan, nrot, ndup, id, original
-        integer,          allocatable :: devs(:)
-        real(real32)                  :: ds(PH_NREFS, PH_NPTCLS)
-        integer                       :: di(PH_NREFS, PH_NPTCLS)
-        character(len=48)             :: dlabel
+        character(len=24) :: label
+        real(real64)      :: tol, err, row_err
+        integer           :: i, r, m, nkind, nnan, nrot, ndup, id, original
+        integer, allocatable :: devs(:)
+        real(real32)      :: ds(PH_NREFS, PH_NPTCLS)
+        integer           :: di(PH_NREFS, PH_NPTCLS)
+        character(len=48) :: dlabel
         write(label,'(a,a,i0,a)') trim(merge('cc     ', 'euclid ', objfun == OBJFUN_CC)), ' seed=', fx%seed, &
             &trim(merge(' fft', '    ', l_fft))
         write(*,'(a)') 'test_gate_s '//trim(label)
@@ -163,15 +163,15 @@ contains
     subroutine test_shifted_scan( fx, objfun )
         type(strategy3D_fixture), intent(in) :: fx
         integer,                  intent(in) :: objfun
-        type(polarft_calc)            :: pftc
-        type(oracle_polar_pair)       :: pair
+        type(polarft_calc)      :: pftc
+        type(oracle_polar_pair) :: pair
         character(len=:), allocatable :: msg
-        character(len=24)             :: label
-        real(real32),     allocatable :: rr(:,:,:)
-        real(real64),     allocatable :: orow(:,:,:), rs(:,:), os(:,:)
-        integer,          allocatable :: ri(:,:), oi(:,:)
-        real(real64)                  :: tol, err, row_err, sigma2(PH_NK), sh(2)
-        integer                       :: is, i, r, m, h, k, nkind, nnan, nrot
+        character(len=24) :: label
+        real(real32), allocatable :: rr(:,:,:)
+        real(real64), allocatable :: orow(:,:,:), rs(:,:), os(:,:)
+        integer,      allocatable :: ri(:,:), oi(:,:)
+        real(real64) :: tol, err, row_err, sigma2(PH_NK), sh(2)
+        integer      :: is, i, r, m, h, k, nkind, nnan, nrot
         write(label,'(a,a,i0)') trim(merge('cc     ', 'euclid ', objfun == OBJFUN_CC)), ' seed=', fx%seed
         write(*,'(a)') 'test_shifted_scan '//trim(label)
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
@@ -261,9 +261,9 @@ contains
         type(polar_row_check)     :: chk
         real(real64), allocatable :: orow(:,:,:), dor(:,:,:)
         real(real32), allocatable :: u(:,:)
-        character(len=24)         :: label
-        integer                   :: j, r
-        logical                   :: same
+        character(len=24) :: label
+        integer           :: j, r
+        logical           :: same
         write(label,'(a,i0)') 'block fft seed=', fx%seed
         write(*,'(a)') 'test_block_fft '//trim(label)
         one%l_mlx  = .false.
@@ -322,11 +322,11 @@ contains
         real(real32),                  intent(out) :: ds(PH_NREFS, PH_NPTCLS)
         integer,                       intent(out) :: di(PH_NREFS, PH_NPTCLS)
         character(len=:), allocatable, intent(out) :: msg
-        type(polarft_calc)        :: pftc
-        type(polar_block_peaks)   :: peaks
+        type(polarft_calc)      :: pftc
+        type(polar_block_peaks) :: peaks
         real(real32), allocatable :: temps(:)
         integer,      allocatable :: iptcls(:)
-        integer                   :: h, b
+        integer :: h, b
         ds = 0._real32
         di = 0
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
@@ -406,12 +406,12 @@ contains
     ! posterior refuses the correlation
     subroutine test_block_rows( fx )
         type(strategy3D_fixture), intent(in) :: fx
-        type(polarft_calc)            :: pftc
+        type(polarft_calc) :: pftc
         character(len=:), allocatable :: msg
         real(real32),     allocatable :: rows(:,:,:), dists(:,:)
-        real(real32)                  :: vals(PH_NROTS), expect(PH_NROTS)
-        integer,          allocatable :: irots(:,:), iptcls(:)
-        integer                       :: b, r, m, nbad
+        real(real32) :: vals(PH_NROTS), expect(PH_NROTS)
+        integer, allocatable :: irots(:,:), iptcls(:)
+        integer :: b, r, m, nbad
         write(*,'(a)') 'test_block_rows'
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
             &l_mlx=.false.), pftc, msg)
@@ -460,9 +460,9 @@ contains
     ! unknown objective at new and a calculator not ready; a refusal leaves NaN
     subroutine test_refusals( fx )
         type(strategy3D_fixture), intent(in) :: fx
-        type(polarft_calc)            :: pftc
+        type(polarft_calc) :: pftc
         character(len=:), allocatable :: msg
-        real(real32)                  :: vals(PH_NROTS), short(PH_NROTS - 1)
+        real(real32) :: vals(PH_NROTS), short(PH_NROTS - 1)
         write(*,'(a)') 'test_refusals'
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
             &l_mlx=.false., cc_objfun=OBJFUN_CC), pftc, msg)

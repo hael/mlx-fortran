@@ -4,7 +4,7 @@
 ! map's specification and of a block of pairs, the area of a cell, the release of a map, and the maps' clock.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_shiftmap
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_test_defs, only: POLARFT_MAP_FORMS, polar_map_results
+use mlxf_test_defs,                only: POLARFT_MAP_FORMS, polar_map_results
 implicit none
 
 contains

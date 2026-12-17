@@ -2,14 +2,14 @@
 submodule(mlxf_calls) mlxf_calls_checks
 use, intrinsic :: iso_c_binding,   only: c_null_ptr
 use, intrinsic :: iso_fortran_env, only: int16, int32, int64, int8
-use mlxf_c_device, only: mlxc_device_free, mlxc_device_new_type
-use mlxf_c_ops,    only: mlxc_add, mlxc_astype, mlxc_subtract
-use mlxf_c_stream, only: mlxc_get_default_stream, mlxc_stream_new
-use mlxf_c_types,  only: MLXC_CPU, mlxc_device
-use mlxf_defs,     only: MLX_DTYPES
-use mlxf_array,    only: mlxf_handle, mlxf_is_empty
-use mlxf_error,    only: mlxf_check, mlxf_fail
-use mlxf_transfer, only: mlx_from
+use mlxf_c_device,                 only: mlxc_device_free, mlxc_device_new_type
+use mlxf_c_ops,                    only: mlxc_add, mlxc_astype, mlxc_subtract
+use mlxf_c_stream,                 only: mlxc_get_default_stream, mlxc_stream_new
+use mlxf_c_types,                  only: MLXC_CPU, mlxc_device
+use mlxf_defs,                     only: MLX_DTYPES
+use mlxf_array,                    only: mlxf_handle, mlxf_is_empty
+use mlxf_error,                    only: mlxf_check, mlxf_fail
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 contains
@@ -30,7 +30,7 @@ contains
         integer,          intent(in) :: dims(:)
         character(len=*), intent(in) :: proc
         integer(c_int), allocatable :: axes(:)
-        integer                     :: i, nd
+        integer :: i, nd
         nd = a%ndim()
         allocate(axes(size(dims)))
         do i = 1, size(dims)
@@ -43,10 +43,10 @@ contains
     ! dimension 1; a non-integer array stops. uint64 goes through int64 first, since MLX promotes uint64 with a
     ! signed integer to a float
     module subroutine mlxf_zero_based( r, indices, proc, less )
-        type(mlx_array),  intent(inout)        :: r
-        type(mlx_array),  intent(in)           :: indices
-        character(len=*), intent(in)           :: proc
-        integer,          optional, intent(in) :: less(:)
+        type(mlx_array),   intent(inout) :: r
+        type(mlx_array),   intent(in)    :: indices
+        character(len=*),  intent(in)    :: proc
+        integer, optional, intent(in)    :: less(:)
         type(mlx_array) :: offset, signed
         integer         :: dtype
         dtype = indices%kind()
@@ -90,12 +90,12 @@ contains
     ! bounds reversed, 0-based and stop excluded; with a negative stride the stop is upper - 2, moved below
     ! -extent when negative so that MLX's negative-index rule leaves it before the first element
     module subroutine mlxf_slice_bounds( a, option, b, proc )
-        type(mlx_array),       intent(in)               :: a
-        type(mlxf_slice_spec), intent(in)               :: option
-        integer(c_int),        allocatable, intent(out) :: b(:,:)
-        character(len=*),      intent(in)               :: proc
+        type(mlx_array),             intent(in)  :: a
+        type(mlxf_slice_spec),       intent(in)  :: option
+        integer(c_int), allocatable, intent(out) :: b(:,:)
+        character(len=*),            intent(in)  :: proc
         integer, allocatable :: sh(:)
-        integer              :: n, j, k
+        integer :: n, j, k
         n = a%ndim()
         sh = a%shape()
         if( size(option%lower) /= n .or. size(option%upper) /= n .or. size(option%stride) /= n ) &
@@ -142,7 +142,7 @@ contains
         type(mlx_array),   intent(in) :: a
         integer, optional, intent(in) :: dim, dims(:)
         integer, allocatable :: rd(:)
-        integer              :: i
+        integer :: i
         if( present(dim) )then
             rd = [dim]
         else if( present(dims) )then

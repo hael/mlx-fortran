@@ -11,55 +11,56 @@
 module mlxf_bench_cartft
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
-use omp_lib,                   only: omp_set_num_threads
-use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
-                                     mlx_reset_peak_memory, mlx_synchronize, mlx_active_memory, mlx_cache_memory, &
-                                     MLX_DEVICES
-use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                     CARTFT_PIX_QUANTUM, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
-                                     CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_FUSED_TG_GRID, &
-                                     CARTFT_FUSED_QUANTA, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_ACCEPTED, &
-                                     CARTFT_BENCH_ERR, CARTFT_BENCH_GLOBAL_ERR, CARTFT_CEIL_SIZES, CARTFT_BENCH_POOL, &
-                                     CARTFT_BENCH_NOISE, CARTFT_BENCH_START_DEG, CARTFT_BENCH_START_PX, &
-                                     CARTFT_BENCH_NBATCH, CARTFT_BUDGET_B, CARTFT_SWEEP_TILES, CARTFT_PARTIALS_GRID, &
-                                     POLAR_ROW_FACTOR, cartft_fixture, cartft_pose_batch, cartft_term_errors
-use mlxf_toy_cartft_calc,      only: cartft_calc
-use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
-use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
-use mlxf_cartft_fixture,       only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
-                                     cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
-use mlxf_oracle_pose,          only: oracle_pose_problem
-use mlxf_test_utils,           only: assert_true, digest_bits, wait_for_go_file
-use mlxf_test_random,          only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,          only: nan_maxval
+use omp_lib,                       only: omp_set_num_threads
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
+                                         mlx_reset_peak_memory, mlx_synchronize, mlx_active_memory, mlx_cache_memory, &
+                                         MLX_DEVICES
+use mlxf_test_defs,                only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
+                                         CARTFT_PIX_QUANTUM, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, &
+                                         CARTFT_FUSED_COMPENSATED, CARTFT_PARTIALS_FUSED, CARTFT_FUSED_TG_GRID, &
+                                         CARTFT_FUSED_QUANTA, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_ACCEPTED, &
+                                         CARTFT_BENCH_ERR, CARTFT_BENCH_GLOBAL_ERR, CARTFT_CEIL_SIZES, &
+                                         CARTFT_BENCH_POOL, CARTFT_BENCH_NOISE, CARTFT_BENCH_START_DEG, &
+                                         CARTFT_BENCH_START_PX, CARTFT_BENCH_NBATCH, CARTFT_BUDGET_B, &
+                                         CARTFT_SWEEP_TILES, CARTFT_PARTIALS_GRID, POLAR_ROW_FACTOR, cartft_fixture, &
+                                         cartft_pose_batch, cartft_term_errors
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt, right_increment_rotation
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_cartft_fixture,           only: cartft_bench_fixture, cartft_fixture_load, cartft_measure_terms, &
+                                         cartft_measure_shift_terms, cartft_measure_predict, cartft_judge
+use mlxf_oracle_pose,              only: oracle_pose_problem
+use mlxf_test_utils,               only: assert_true, digest_bits, wait_for_go_file
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 
 public :: run_bench_cartft
 
 ! the case: the cropped box, its padding, the band, the sampling of the CTF's argument
-integer,          parameter :: BOX_CROP         = 160
-integer,          parameter :: BOX_PD           = 2 * BOX_CROP
-integer,          parameter :: KFROM            = 2
-integer,          parameter :: KTO              = 62
+integer,        parameter :: BOX_CROP         = 160
+integer,        parameter :: BOX_PD           = 2 * BOX_CROP
+integer,        parameter :: KFROM            = 2
+integer,        parameter :: KTO              = 62
 ! the half plane's pixels on shells 2 to 62 of box 160 (6,136), padded to a multiple of the pixel quantum
-integer,          parameter :: NPIX_TABLE       = 6144
+integer,        parameter :: NPIX_TABLE       = 6144
 ! the volume: blobs inside this radius (voxels), their number, widths and amplitudes
-real(real64),     parameter :: BLOB_RADIUS      = 58._real64
-integer,          parameter :: NBLOBS           = 48
-real(real64),     parameter :: BLOB_SIG(2)      = [1._real64, 4._real64]
-real(real64),     parameter :: BLOB_AMP(2)      = [0.3_real64, 1._real64]
+real(real64),   parameter :: BLOB_RADIUS      = 58._real64
+integer,        parameter :: NBLOBS           = 48
+real(real64),   parameter :: BLOB_SIG(2)      = [1._real64, 4._real64]
+real(real64),   parameter :: BLOB_AMP(2)      = [0.3_real64, 1._real64]
 ! the planted shifts lie in [-PLANT_SHIFT, PLANT_SHIFT] pixels per axis
-real(real64),     parameter :: PLANT_SHIFT      = 3._real64
+real(real64),   parameter :: PLANT_SHIFT      = 3._real64
 ! the particles per batch of one thread (SIMPLE's BATCHTHRSZ)
-integer,          parameter :: BATCHTHRSZ       = 50
-real(real64),     parameter :: PI               = acos(-1._real64)
+integer,        parameter :: BATCHTHRSZ       = 50
+real(real64),   parameter :: PI               = acos(-1._real64)
 ! a graph tile's live bytes per entry and pixel (27 gathered values, weights, slopes, positions; the products), and
 ! the transform's working memory while a reference is prepared, guessed
-real(real64),     parameter :: TILE_B_PER_PIXEL = 1000._real64
-real(real64),     parameter :: FFT_WORK_B       = 2.e9_real64
+real(real64),   parameter :: TILE_B_PER_PIXEL = 1000._real64
+real(real64),   parameter :: FFT_WORK_B       = 2.e9_real64
 ! the digest's starting state
-integer(int64),   parameter :: DIGEST_START     = 88172645463325252_int64
+integer(int64), parameter :: DIGEST_START     = 88172645463325252_int64
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
 character(len=*), parameter :: SUITE_KEYS(4) = [character(len=112) :: &
@@ -73,19 +74,19 @@ character(len=*), parameter :: SUITE_KEYS(4) = [character(len=112) :: &
 ! pass, the objective, the host team, the seed, the timed passes, the derived device bytes and the seconds of
 ! set_ref (outside the window)
 type :: bench_config
-    integer      :: form   = CARTFT_FORMS%graph
-    integer      :: tile   = CARTFT_TILE_DEFAULT
-    integer      :: blocks = CARTFT_PARTIALS
-    integer      :: tg     = CARTFT_FUSED_TG
-    integer      :: quantum = CARTFT_FUSED_QUANTUM
-    logical      :: comp   = CARTFT_FUSED_COMPENSATED
-    integer      :: batch  = 0
-    integer      :: nbatch = CARTFT_BENCH_NBATCH
-    integer      :: objfun = OBJFUN_EUCLID
-    integer      :: nthr   = 1
-    integer      :: seed   = 1
-    integer      :: passes = 5
-    real(real64) :: est    = 0._real64
+    integer      :: form      = CARTFT_FORMS%graph
+    integer      :: tile      = CARTFT_TILE_DEFAULT
+    integer      :: blocks    = CARTFT_PARTIALS
+    integer      :: tg        = CARTFT_FUSED_TG
+    integer      :: quantum   = CARTFT_FUSED_QUANTUM
+    logical      :: comp      = CARTFT_FUSED_COMPENSATED
+    integer      :: batch     = 0
+    integer      :: nbatch    = CARTFT_BENCH_NBATCH
+    integer      :: objfun    = OBJFUN_EUCLID
+    integer      :: nthr      = 1
+    integer      :: seed      = 1
+    integer      :: passes    = 5
+    real(real64) :: est       = 0._real64
     real(real64) :: set_ref_s = 0._real64
 end type bench_config
 
@@ -156,8 +157,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -203,7 +204,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: s
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         if( .not. arg_given(key) ) return
         s   = arg_str(key, '')
@@ -267,8 +268,8 @@ contains
         integer, intent(in) :: seed
         real(real32), allocatable :: v(:,:,:)
         real(real64), allocatable :: w(:,:,:)
-        real(real64)              :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3)
-        integer                   :: b, i, j, k, lo(3), hi(3)
+        real(real64) :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3)
+        integer      :: b, i, j, k, lo(3), hi(3)
         call set_fixed_seed(6271 * seed)
         do b = 1, NBLOBS
             do
@@ -305,8 +306,8 @@ contains
         type(bench_data),   intent(inout) :: dat
         complex(real32), allocatable :: pred(:,:)
         real(real32),    allocatable :: vol(:,:,:)
-        real(real64)                 :: u(4), q(4), axis(3), ang, pw, sigma, t0
-        integer                      :: i, h, k, b2, n
+        real(real64) :: u(4), q(4), axis(3), ang, pw, sigma, t0
+        integer      :: i, h, k, b2, n
         b2  = BOX_CROP / 2
         vol = make_volume(cfg%seed)
         t0  = clock_s()
@@ -532,13 +533,13 @@ contains
 
     ! suite=time: the canonical driver; a warm-up pass, then the timed passes; digests after the last pass; one row
     subroutine bench_time
-        type(bench_config)                   :: cfg
-        type(bench_case)                     :: bc
+        type(bench_config) :: cfg
+        type(bench_case)   :: bc
         type(pass_result),       allocatable :: res(:)
         type(cartft_pose_batch), allocatable :: keep(:)
-        integer(int64)                       :: dig
-        real(real64)                         :: t0, tdig
-        integer                              :: ip, ibest
+        integer(int64) :: dig
+        real(real64)   :: t0, tdig
+        integer        :: ip, ibest
         write(*,'(a)') '**** bench_cartft suite=time ****'
         cfg = arg_config()
         if( .not. prepare(bc, cfg, 'time') ) error stop 3
@@ -566,12 +567,12 @@ contains
     ! per partials count of CARTFT_PARTIALS_GRID at the fastest tile; with form=fused one batch per threadgroup of
     ! CARTFT_FUSED_TG_GRID and quantum of CARTFT_FUSED_QUANTA; a warm-up and the timed passes each; one row each
     subroutine bench_sweep
-        type(bench_config)                   :: cfg, c1
-        type(bench_case)                     :: bc
+        type(bench_config) :: cfg, c1
+        type(bench_case)   :: bc
         type(pass_result),       allocatable :: res(:)
         type(cartft_pose_batch), allocatable :: keep(:)
-        real(real64)                         :: best, med
-        integer                              :: it, iq, tbest, tile_prev
+        real(real64) :: best, med
+        integer      :: it, iq, tbest, tile_prev
         write(*,'(a)') '**** bench_cartft suite=sweep ****'
         cfg        = arg_config()
         cfg%nbatch = 1
@@ -652,11 +653,11 @@ contains
 
     ! suite=stages: one warm-up pass and one pass split into staging, upload, evaluation, copy and host solve
     subroutine bench_stages
-        type(bench_config)                   :: cfg
-        type(bench_case)                     :: bc
-        type(pass_result)                    :: res(0:1)
+        type(bench_config) :: cfg
+        type(bench_case)   :: bc
+        type(pass_result)  :: res(0:1)
         type(cartft_pose_batch), allocatable :: keep(:)
-        real(real64)                         :: host
+        real(real64) :: host
         write(*,'(a)') '**** bench_cartft suite=stages ****'
         cfg        = arg_config()
         cfg%passes = 1
@@ -689,11 +690,11 @@ contains
         type(bench_config), intent(in) :: cfg
         type(pass_result),  intent(in) :: res(0:)
         integer,            intent(in) :: ibest(2)
-        character(len=*), parameter   :: TSV = 'bench_cartft.tsv'
-        character(len=1), parameter   :: T = achar(9)
-        real(real64)                  :: wbest, wmed, rep(3), evals, rate, tps, pps, nspe, commit, waste
-        integer                       :: u, np, i, ip
-        logical                       :: l_new
+        character(len=*), parameter :: TSV = 'bench_cartft.tsv'
+        character(len=1), parameter :: T   = achar(9)
+        real(real64) :: wbest, wmed, rep(3), evals, rate, tps, pps, nspe, commit, waste
+        integer      :: u, np, i, ip
+        logical      :: l_new
         np    = ubound(res, 1)
         ip    = max(0, min(ibest(1), np))
         rep   = -1._real64
@@ -745,13 +746,13 @@ contains
     ! the calculator against the oracle at box 160 on device= for seed=, both objectives (or objfun=): the terms,
     ! the shift terms and the prediction's local measure folded into one number, and the prediction's global measure
     subroutine bench_accuracy
-        type(cartft_calc)             :: calc
-        type(cartft_fixture)          :: fx
-        type(oracle_pose_problem)     :: prob
-        type(cartft_term_errors)      :: err
+        type(cartft_calc)         :: calc
+        type(cartft_fixture)      :: fx
+        type(oracle_pose_problem) :: prob
+        type(cartft_term_errors)  :: err
         character(len=:), allocatable :: which
-        character(len=8)              :: label
-        integer                       :: seed, io, objfun
+        character(len=8) :: label
+        integer          :: seed, io, objfun
         write(*,'(a)') '**** bench_cartft suite=accuracy ****'
         seed  = arg_int('seed', 1)
         which = arg_str('objfun', 'both')
@@ -837,8 +838,8 @@ contains
 
     function precision_mode() result(mode)
         character(len=:), allocatable :: mode
-        character(len=32)             :: v
-        integer                       :: n, st
+        character(len=32) :: v
+        integer           :: n, st
         call get_environment_variable('MLX_ENABLE_TF32', v, n, st)
         mode = 'full'
         if( st == 0 .and. n > 0 .and. trim(v) /= '0' ) mode = 'tf32'

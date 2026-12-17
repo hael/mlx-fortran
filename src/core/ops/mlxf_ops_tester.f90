@@ -2,11 +2,12 @@
 module mlxf_ops_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64, int32, int64
 use, intrinsic :: iso_c_binding,   only: c_bool
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                           MLX_DTYPES, exp, sqrt, real, aimag, conjg, cmplx, merge, max, reshape, transpose, sum, &
-                           minval, minloc, mlx_astype, mlx_permute, mlx_slice, mlx_concatenate, mlx_take_along_dim, &
-                           mlx_logsumexp, mlx_cumsum, mlx_zeros, mlx_arange, mlx_take, mlx_bitcast
-use mlxf_test_utils, only: assert_true, assert_int, bits_equal, test_devices, device_name
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, exp, sqrt, real, aimag, conjg, cmplx, merge, max, &
+                                         reshape, transpose, sum, minval, minloc, mlx_astype, mlx_permute, mlx_slice, &
+                                         mlx_concatenate, mlx_take_along_dim, mlx_logsumexp, mlx_cumsum, mlx_zeros, &
+                                         mlx_arange, mlx_take, mlx_bitcast
+use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, test_devices, device_name
 implicit none
 private
 public :: run_all_ops_tests
@@ -15,7 +16,7 @@ contains
 
     subroutine run_all_ops_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -405,9 +406,9 @@ contains
     ! minloc's first tie on a 4097-element axis, contiguous and strided, where the GPU reduces in parallel
     subroutine test_long_minloc
         integer, parameter :: N = 4097
-        real(real32)       :: x(N, 3)
-        integer(int32)     :: loc(3)
-        type(mlx_array)    :: a, r
+        real(real32)    :: x(N, 3)
+        integer(int32)  :: loc(3)
+        type(mlx_array) :: a, r
         write(*,'(a)') 'test_long_minloc'
         x = 1._real32
         x(2, 1) = -3._real32
@@ -487,11 +488,11 @@ contains
     ! mlx_take gathers whole slices at 1-based indices and puts the indices' shape in place of the dimension;
     ! mlx_bitcast reads the bytes as another dtype, scaling the first Fortran dimension by the item sizes
     subroutine test_take_and_bitcast
-        type(mlx_array)    :: a, r, idx
-        real(real32)       :: x(3, 4, 2), y(3, 2, 2, 2), got(3, 2, 2, 2), z(4, 3), w(6)
-        complex(real32)    :: zc(2, 3), zg(3)
-        integer(int32)     :: ind(2, 2), bits(4), back(4)
-        integer            :: i, j, k, l
+        type(mlx_array) :: a, r, idx
+        real(real32)    :: x(3, 4, 2), y(3, 2, 2, 2), got(3, 2, 2, 2), z(4, 3), w(6)
+        complex(real32) :: zc(2, 3), zg(3)
+        integer(int32)  :: ind(2, 2), bits(4), back(4)
+        integer         :: i, j, k, l
         write(*,'(a)') 'test_take_and_bitcast'
         x = reshape([(real(i, real32)/4, i=1, 24)], shape(x))
         a = mlx_from(x)

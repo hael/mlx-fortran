@@ -8,14 +8,14 @@
 ! blocks of one half, queues each with its reduction (one or two in flight), and hands each particle's reduced
 ! result to a strategy object, which assigns it as on the host. It holds no MLX state and imports no MLX name.
 module mlxf_toy_strategy3D_matcher
-!$ use omp_lib,                 only: omp_get_thread_num
+!$ use omp_lib,                    only: omp_get_thread_num
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf_test_defs,             only: STRATEGY3D_REDUCE, PFTC_BLOCK_NB, parameters, strategy3D_spec, oris, &
-                                      polar_block_peaks
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_strategy3D_greedy, only: strategy3D_greedy
-use mlxf_toy_strategy3D_shc,    only: strategy3D_shc
-use mlxf_toy_strategy3D_utils,  only: extract_peak_oris
+use mlxf_test_defs,                only: STRATEGY3D_REDUCE, PFTC_BLOCK_NB, parameters, strategy3D_spec, oris, &
+                                         polar_block_peaks
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_strategy3D_greedy,    only: strategy3D_greedy
+use mlxf_toy_strategy3D_shc,       only: strategy3D_shc
+use mlxf_toy_strategy3D_utils,     only: extract_peak_oris
 implicit none
 
 public :: strategy3D_batch
@@ -26,21 +26,21 @@ private
 ! blocks in flight, whether the tables are kept), the tables of the last search under l_rows (references,
 ! particles by index: score and rotation), the last refusal
 type :: strategy3D_batch
-    type(polarft_calc), pointer   :: pftc      => null()
-    type(parameters)              :: params
-    integer,          allocatable :: pinds(:)
-    integer                       :: reduce    = STRATEGY3D_REDUCE%greedy
-    integer                       :: nrefs     = 0
-    integer                       :: rnd_seed  = 0
-    integer,          allocatable :: ref_full(:)
-    logical                       :: l_keys    = .false.
-    integer                       :: block_nb  = PFTC_BLOCK_NB
-    integer                       :: nslots    = 1
-    logical                       :: l_rows    = .false.
-    real(real32),     allocatable :: tab_scores(:,:)
-    integer,          allocatable :: tab_irots(:,:)
-    character(len=:), allocatable :: msg
-    logical                       :: existence = .false.
+    type(polarft_calc), pointer     :: pftc => null()
+    type(parameters)                :: params
+    integer,            allocatable :: pinds(:)
+    integer                         :: reduce   = STRATEGY3D_REDUCE%greedy
+    integer                         :: nrefs    = 0
+    integer                         :: rnd_seed = 0
+    integer,            allocatable :: ref_full(:)
+    logical                         :: l_keys   = .false.
+    integer                         :: block_nb = PFTC_BLOCK_NB
+    integer                         :: nslots   = 1
+    logical                         :: l_rows   = .false.
+    real(real32),       allocatable :: tab_scores(:,:)
+    integer,            allocatable :: tab_irots(:,:)
+    character(len=:),   allocatable :: msg
+    logical                         :: existence = .false.
   contains
     procedure :: new
     procedure :: kill
@@ -137,9 +137,9 @@ contains
         type(oris),              intent(inout) :: os
         type(strategy3D_greedy), allocatable :: gs(:)
         type(strategy3D_shc),    allocatable :: hs(:)
-        type(strategy3D_spec)                :: spec
-        real(real32),            allocatable :: probe(:)
-        integer                              :: n, i, ithr, nthr, iptcl, np
+        type(strategy3D_spec) :: spec
+        real(real32), allocatable :: probe(:)
+        integer :: n, i, ithr, nthr, iptcl, np
         self%msg = ''
         if( .not. self%existence )then
             self%msg = 'strategy3D_batch%srch_batch: refused: no batch (new)'
@@ -239,8 +239,8 @@ contains
         type(strategy3D_shc)    :: h
         type(strategy3D_spec)   :: spec
         type(polar_block_peaks) :: peaks
-        integer, allocatable    :: porder(:), blocks(:,:)
-        integer                 :: n, np, nblocks, ib
+        integer, allocatable :: porder(:), blocks(:,:)
+        integer :: n, np, nblocks, ib
         np = self%params%npeaks
         call self%pftc%set_block_reduction(self%reduce, np)
         self%msg = self%pftc%message()
@@ -310,7 +310,7 @@ contains
             integer, intent(in) :: kb
             integer,      allocatable :: iptcls(:), prev(:), ranks(:,:)
             real(real32), allocatable :: temps(:)
-            integer                   :: b, j, nb
+            integer :: b, j, nb
             iptcls = porder(blocks(1, kb):blocks(2, kb))
             nb     = size(iptcls)
             allocate(temps(nb))

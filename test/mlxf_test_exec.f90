@@ -102,7 +102,7 @@ contains
     subroutine write_golden( root )
         character(len=*), intent(in) :: root
         character(len=:), allocatable :: dir
-        integer                       :: st
+        integer :: st
         call golden_prepare(root, dir, st)
         if( st /= 0 )then
             write(*,'(A)') 'mlxf_test_exec: cannot make '//dir//' (it exists, or '//root//' does not): a set is written once'
@@ -121,7 +121,7 @@ contains
     subroutine expect_aborts( group )
         character(len=*), intent(in) :: group
         character(len=32), allocatable :: members(:)
-        integer                        :: k, nbad, nrun
+        integer :: k, nbad, nrun
         members = guard_members(group)
         if( size(members) == 0 )then
             write(*,'(A)') 'mlxf_test_exec: no guard group '//trim(group)

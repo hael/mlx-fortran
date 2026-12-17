@@ -4,17 +4,18 @@
 ! MLX can allocate, prints SKIP and exits 0 where it cannot (a failure under require-gpu).
 program mlxf_example_errors
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf, only: mlx_array, mlx_from, mlx_to, mlx_view, mlx_last_error, mlx_metal_is_available, mlx_cuda_is_available, &
-                mlx_device_count, mlx_set_default_device, MLX_DEVICES, exp, mlx_default_device, mlx_from_checked, &
-                mlx_custom_kernel, mlx_custom_kernel_spec, matmul
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_view, mlx_last_error, mlx_metal_is_available, &
+                                         mlx_cuda_is_available, mlx_device_count, mlx_set_default_device, MLX_DEVICES, &
+                                         exp, mlx_default_device, mlx_from_checked, mlx_custom_kernel, &
+                                         mlx_custom_kernel_spec, matmul
 implicit none
-type(mlx_array)               :: a, w
-real(real32)                  :: x(6), y(5)
-real(real32), pointer         :: p(:)
-character(len=32)             :: arg
+type(mlx_array) :: a, w
+real(real32)    :: x(6), y(5)
+real(real32), pointer :: p(:)
+character(len=32) :: arg
 character(len=:), allocatable :: why
-integer                       :: status
-logical                       :: gpu_backend, usable, kernels
+integer :: status
+logical :: gpu_backend, usable, kernels
 call get_command_argument(1, arg)
 ! asked once, before any work: can this process use the GPU, and its custom kernels? A program that has a CPU
 ! route takes it when the answer is no, and prints the reason
@@ -78,8 +79,8 @@ contains
         type(mlx_custom_kernel)      :: k
         type(mlx_array)              :: m, c
         type(mlx_array), allocatable :: outs(:)
-        real(real32)                 :: h(2, 2), r(2, 2)
-        integer                      :: st, previous
+        real(real32) :: h(2, 2), r(2, 2)
+        integer      :: st, previous
         usable  = .false.
         kernels = .false.
         why     = ''

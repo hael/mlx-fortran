@@ -18,13 +18,13 @@ real(real64), parameter :: DTWOPI = 2._real64 * acos(-1._real64)
 ! weights and offsets, the reference's weighted power per rotation, the loss's offset and scale per rotation, each
 ! rotation's largest cross term and row loss, the smallest row loss, and the stages' seconds
 type :: host_map_work
-    complex(real32),          allocatable :: rhat(:,:), yhat(:,:), prod(:,:), gsum(:,:,:), gfold(:,:)
-    complex(real32), pointer, contiguous  :: ghalf(:,:) => null()
-    real(real32),    pointer, contiguous  :: gout(:,:)  => null()
-    real(real32),             allocatable :: lw(:,:,:), rw(:), dx(:), dy(:), crossbase(:)
-    real(real64),             allocatable :: refpow(:), offs(:), scal(:), row_loss(:)
-    real(real64)                          :: common_loss = 0._real64
-    real(real64)                          :: secs(3)     = 0._real64
+    complex(real32), allocatable         :: rhat(:,:), yhat(:,:), prod(:,:), gsum(:,:,:), gfold(:,:)
+    complex(real32), pointer, contiguous :: ghalf(:,:) => null()
+    real(real32),    pointer, contiguous :: gout(:,:)  => null()
+    real(real32),    allocatable         :: lw(:,:,:), rw(:), dx(:), dy(:), crossbase(:)
+    real(real64),    allocatable         :: refpow(:), offs(:), scal(:), row_loss(:)
+    real(real64)                         :: common_loss = 0._real64
+    real(real64)                         :: secs(3)     = 0._real64
 end type host_map_work
 
 contains
@@ -34,8 +34,8 @@ contains
         type(polarft_map_spec), intent(in)    :: spec
         character(len=:), allocatable :: msg
         real(real64),     allocatable :: area(:)
-        real(real64)                  :: alpha
-        integer                       :: im, nrho, ir, k, j, m, r
+        real(real64) :: alpha
+        integer      :: im, nrho, ir, k, j, m, r
         im = spec%imap
         call kill_shiftmap_host(self, im)
         nrho = size(spec%rho)
@@ -119,9 +119,9 @@ contains
         type(polar_map_results), intent(out)   :: res
         type(host_map_work), allocatable :: wk(:)
         real(real32),        allocatable :: wj(:,:,:)
-        real(real64)                     :: lse_prior, lmax, s, l
-        integer                          :: im, nb, ncand, np, nrots, nalpha, nrho, nmax, k1, k2, k0, ieo, jr
-        integer                          :: n, k, nthr, ithr, ipair, st(2)
+        real(real64) :: lse_prior, lmax, s, l
+        integer      :: im, nb, ncand, np, nrots, nalpha, nrho, nmax, k1, k2, k0, ieo, jr
+        integer      :: n, k, nthr, ithr, ipair, st(2)
         im     = mblk%imap
         nb     = size(mblk%islots)
         ncand  = size(mblk%cands, 1)
@@ -453,10 +453,10 @@ contains
     ! 1 <= n <= nhv, zero beyond; gh(n+1, m) = (conj(G(m, n)) + G(-m, -n)) / 2 for n < nalpha/2 + 1, the indices modulo
     ! the ring and nalpha (SIMPLE's hermitian_half)
     pure subroutine hermitian_half( nalpha, f0, g, gh )
-        integer,                 intent(in)  :: nalpha
-        real(real32),            intent(in)  :: f0
-        complex(real32),         intent(in)  :: g(:, 0:)
-        complex(real32),         intent(out) :: gh(nalpha/2+1, size(g, 1))
+        integer,         intent(in)  :: nalpha
+        real(real32),    intent(in)  :: f0
+        complex(real32), intent(in)  :: g(:, 0:)
+        complex(real32), intent(out) :: gh(nalpha/2+1, size(g, 1))
         complex(real32) :: a, b
         integer         :: nrots, nhv, m, mm, n, j2
         nrots = size(g, 1)

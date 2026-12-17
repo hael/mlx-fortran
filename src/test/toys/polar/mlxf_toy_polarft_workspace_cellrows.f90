@@ -6,8 +6,9 @@
 ! applied in turn, so a tile reads the same node phases for every cell. A tile has one shape, the last cell repeated.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_cellrows
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf, only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_ifft, mlx_flip, real, mlx_take, mlx_take_along_dim, mlx_slice, &
-                mlx_concatenate, mlx_broadcast_to, reshape, conjg, cmplx, sum, cos, sin, max, minval, minloc
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_ifft, mlx_flip, real, mlx_take, &
+                                         mlx_take_along_dim, mlx_slice, mlx_concatenate, mlx_broadcast_to, reshape, &
+                                         conjg, cmplx, sum, cos, sin, max, minval, minloc
 implicit none
 
 ! the loss added to a node that may not be its cell's best
@@ -20,12 +21,12 @@ contains
         type(polar_cell_rows),    intent(inout) :: cr
         integer,                  intent(in)    :: t0, tn
         integer,                  intent(out)   :: status
-        type(mlx_array)             :: ip, irs, ih, cx, cy, ox, oy, ax, ay, arg, s, c, cj, f, pc, cross, rs, rows, nmin, nrot
-        type(mlx_array)             :: best, rst, vat, sc, ser, back
+        type(mlx_array) :: ip, irs, ih, cx, cy, ox, oy, ax, ay, arg, s, c, cj, f, pc, cross, rs, rows, nmin, nrot
+        type(mlx_array) :: best, rst, vat, sc, ser, back
         real(real32),   allocatable :: pen(:,:), vt(:,:,:), rt(:,:,:)
         integer(int32), allocatable :: bt(:), it(:,:)
         integer,        allocatable :: idx(:)
-        integer                     :: np, nk, nr, nn, n, m, j, i
+        integer :: np, nk, nr, nn, n, m, j, i
         status = 1
         np = self%cont%np
         nk = self%cont%nk

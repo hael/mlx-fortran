@@ -43,28 +43,28 @@ integer,      parameter :: CUT_TG      = 64
 ! the seconds of the uploads, the evaluations and the copies; the reason of the last refusal or failure
 type, extends(device_work) :: cartft_workspace
     private
-    integer                       :: box      = 0
-    integer                       :: m        = 0
-    integer                       :: e        = 0
-    integer                       :: npix     = 0
-    integer                       :: nslots   = 0
-    integer                       :: nshell   = 0
-    integer                       :: tile     = CARTFT_TILE_DEFAULT
-    integer                       :: blocks   = CARTFT_PARTIALS
-    integer                       :: form     = CARTFT_FORMS%graph
-    integer                       :: tg       = CARTFT_FUSED_TG
-    integer                       :: quantum  = CARTFT_FUSED_QUANTUM
-    integer                       :: fparts   = CARTFT_PARTIALS_FUSED
-    logical                       :: comp     = CARTFT_FUSED_COMPENSATED
+    integer                       :: box            = 0
+    integer                       :: m              = 0
+    integer                       :: e              = 0
+    integer                       :: npix           = 0
+    integer                       :: nslots         = 0
+    integer                       :: nshell         = 0
+    integer                       :: tile           = CARTFT_TILE_DEFAULT
+    integer                       :: blocks         = CARTFT_PARTIALS
+    integer                       :: form           = CARTFT_FORMS%graph
+    integer                       :: tg             = CARTFT_FUSED_TG
+    integer                       :: quantum        = CARTFT_FUSED_QUANTUM
+    integer                       :: fparts         = CARTFT_PARTIALS_FUSED
+    logical                       :: comp           = CARTFT_FUSED_COMPENSATED
     logical                       :: refuse_kernels = .false.
-    integer                       :: nkern    = 0
-    integer                       :: nbuilt   = 0
+    integer                       :: nkern          = 0
+    integer                       :: nbuilt         = 0
     integer                       :: kconf(6, KMAX) = 0
-    real(real64)                  :: kern_s   = 0._real64
-    logical                       :: l_bank   = .false.
-    logical                       :: l_ptcls  = .false.
-    integer(int64)                :: counts(2) = 0_int64
-    real(real64)                  :: stage_s(3) = 0._real64
+    real(real64)                  :: kern_s         = 0._real64
+    logical                       :: l_bank         = .false.
+    logical                       :: l_ptcls        = .false.
+    integer(int64)                :: counts(2)      = 0_int64
+    real(real64)                  :: stage_s(3)     = 0._real64
     logical,          allocatable :: l_cube(:)
     integer,          allocatable :: bank_pos(:)
     type(mlx_array),  allocatable :: cubes(:)
@@ -149,8 +149,8 @@ contains
         type(mlx_array),         intent(in)  :: f
         type(mlx_array),         intent(out) :: cube
         integer(int32), allocatable :: rpos(:), rneg(:), kpos(:), kneg(:), perm(:)
-        type(mlx_array)             :: apos, aneg, both(2), rows
-        integer                     :: q, qp, npos, nneg, l
+        type(mlx_array) :: apos, aneg, both(2), rows
+        integer         :: q, qp, npos, nneg, l
         allocate(rpos(self%e), rneg(self%e), kpos(self%e), kneg(self%e), perm(self%e))
         l    = self%m / 2 + 1
         npos = 0
@@ -188,7 +188,7 @@ contains
         class(cartft_workspace), intent(inout) :: self
         integer,                 intent(out)   :: status
         type(mlx_array), allocatable :: flats(:)
-        integer                      :: i, j, n3
+        integer :: i, j, n3
         status = 0
         if( self%l_bank ) return
         status = 1
@@ -231,8 +231,8 @@ contains
         real(real32),            intent(in)    :: transfer(:,:), table(:,:)
         integer,                 intent(out)   :: status
         real(real32), allocatable :: member(:,:)
-        integer                   :: p, s
-        integer(int64)            :: t0
+        integer        :: p, s
+        integer(int64) :: t0
         call system_clock(t0)
         self%msg     = ''
         self%l_ptcls = .false.
@@ -268,9 +268,9 @@ contains
         real(real32), allocatable, intent(out)   :: partials(:,:,:)
         integer,                   intent(out)   :: status
         real(real32), allocatable :: buf(:,:,:)
-        type(mlx_array)           :: r
-        integer(int64)            :: c0
-        integer                   :: n, nsum, np, t0, tn
+        type(mlx_array) :: r
+        integer(int64)  :: c0
+        integer         :: n, nsum, np, t0, tn
         status   = 1
         self%msg = ''
         if( .not. self%l_ptcls )then
@@ -383,9 +383,9 @@ contains
         type(mlx_custom_kernel_spec) :: kspec
         type(mlx_array)              :: ins(7)
         type(mlx_array), allocatable :: outs(:)
-        integer(int32)               :: b(size(refs))
-        integer                      :: i, ns, tile, conf(4)
-        integer, allocatable         :: sh(:)
+        integer(int32) :: b(size(refs))
+        integer        :: i, ns, tile, conf(4)
+        integer, allocatable :: sh(:)
         status   = 1
         self%msg = ''
         if( mlx_default_device() /= MLX_DEVICES%gpu )then
@@ -558,7 +558,7 @@ contains
     subroutine set_form( self, form, refuse )
         class(cartft_workspace), intent(inout) :: self
         integer,                 intent(in)    :: form
-        logical,       optional, intent(in)    :: refuse
+        logical, optional,       intent(in)    :: refuse
         integer :: dev
         logical :: l_refuse
         self%msg = ''
@@ -639,10 +639,10 @@ contains
         class(cartft_workspace), intent(in)  :: self
         type(mlx_array),         intent(in)  :: loc, rbase
         type(mlx_array),         intent(out) :: v, dv(3)
-        type(mlx_array)      :: mr, t, tm, tp, parts(3), wst, sst, wx, wy, wz, sx, sy, sz, w27, base, bx, by, bz
-        type(mlx_array)      :: pos, g, ee
+        type(mlx_array) :: mr, t, tm, tp, parts(3), wst, sst, wx, wy, wz, sx, sy, sz, w27, base, bx, by, bz
+        type(mlx_array) :: pos, g, ee
         integer, allocatable :: shp(:)
-        integer              :: np, tn
+        integer :: np, tn
         shp = loc%shape()
         np  = shp(2)
         tn  = shp(3)
@@ -707,14 +707,14 @@ contains
         class(cartft_workspace),   intent(in) :: self
         type(cartft_eval_entries), intent(in) :: ent
         integer,                   intent(in) :: t0, tn
-        type(mlx_array)              :: r
-        type(mlx_array)              :: rows, slots, hh, kk, r1, r2, loc, v, dv(3), arg, pc, ps, xo, tr, xr, xi, vr, vi
-        type(mlx_array)              :: mr, mi, l(3), dr(3), di(3), cr, ci, jr(3), ji(3), fh, fk, fw, mult, m2, xmr, q
-        type(mlx_array)              :: u(3), resr, resi, hes(15), s1, s2, pm, msc, osc, nr, ni, qr, first
+        type(mlx_array) :: r
+        type(mlx_array) :: rows, slots, hh, kk, r1, r2, loc, v, dv(3), arg, pc, ps, xo, tr, xr, xi, vr, vi
+        type(mlx_array) :: mr, mi, l(3), dr(3), di(3), cr, ci, jr(3), ji(3), fh, fk, fw, mult, m2, xmr, q
+        type(mlx_array) :: u(3), resr, resi, hes(15), s1, s2, pm, msc, osc, nr, ni, qr, first
         type(mlx_array), allocatable :: qs(:)
-        integer(int32)               :: sl(tn)
-        integer                      :: np, a, b, i, nq
-        real(real32)                 :: fs, onehot(self%npix, 1)
+        integer(int32) :: sl(tn)
+        integer        :: np, a, b, i, nq
+        real(real32)   :: fs, onehot(self%npix, 1)
         np   = self%npix
         fs   = real(TWOPI / real(self%box, real64), real32)
         rows = mlx_from(ent%rows(:, t0:t0+tn-1))

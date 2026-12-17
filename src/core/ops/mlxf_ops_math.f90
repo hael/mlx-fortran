@@ -3,23 +3,23 @@
 module mlxf_ops_math
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf_c_array,      only: mlxc_array_new, mlxc_array_free
-use mlxf_c_ops,        only: mlxc_abs, mlxc_arccos, mlxc_arccosh, mlxc_arcsin, mlxc_arcsinh, mlxc_arctan, mlxc_arctan2, &
-                             mlxc_arctanh, mlxc_ceil, mlxc_clip, mlxc_copy, mlxc_cos, mlxc_cosh, mlxc_degrees, &
-                             mlxc_divmod, mlxc_erf, mlxc_erfinv, mlxc_expm1, mlxc_floor, mlxc_floor_divide, mlxc_log, &
-                             mlxc_log10, mlxc_log1p, mlxc_log2, mlxc_logaddexp, mlxc_minimum, mlxc_nan_to_num, &
-                             mlxc_radians, mlxc_reciprocal, mlxc_remainder, mlxc_round, mlxc_rsqrt, mlxc_sigmoid, &
-                             mlxc_sign, mlxc_sin, mlxc_sinh, mlxc_square, mlxc_stop_gradient, mlxc_tan, mlxc_tanh, &
-                             mlxc_trunc
-use mlxf_c_signatures, only: mlxc_binary_vector_op, mlxc_nan_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_array, mlxc_stream, mlxc_vector_array, mlxc_optional_float
-use mlxf_c_vector,     only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_defs,         only: mlxf_nan_spec
-use mlxf_error,        only: mlxf_fail, mlxf_check
-use mlxf_device,       only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,        only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt
-use mlxf_calls,        only: mlxf_binary, mlxf_int_op, mlxf_ternary_op, mlxf_unary, mlxf_weak_scalar
+use mlxf_c_array,                  only: mlxc_array_new, mlxc_array_free
+use mlxf_c_ops,                    only: mlxc_abs, mlxc_arccos, mlxc_arccosh, mlxc_arcsin, mlxc_arcsinh, mlxc_arctan, &
+                                         mlxc_arctan2, mlxc_arctanh, mlxc_ceil, mlxc_clip, mlxc_copy, mlxc_cos, &
+                                         mlxc_cosh, mlxc_degrees, mlxc_divmod, mlxc_erf, mlxc_erfinv, mlxc_expm1, &
+                                         mlxc_floor, mlxc_floor_divide, mlxc_log, mlxc_log10, mlxc_log1p, mlxc_log2, &
+                                         mlxc_logaddexp, mlxc_minimum, mlxc_nan_to_num, mlxc_radians, mlxc_reciprocal, &
+                                         mlxc_remainder, mlxc_round, mlxc_rsqrt, mlxc_sigmoid, mlxc_sign, mlxc_sin, &
+                                         mlxc_sinh, mlxc_square, mlxc_stop_gradient, mlxc_tan, mlxc_tanh, mlxc_trunc
+use mlxf_c_signatures,             only: mlxc_binary_vector_op, mlxc_nan_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream, mlxc_vector_array, mlxc_optional_float
+use mlxf_c_vector,                 only: mlxc_vector_array_free, mlxc_vector_array_new
+use mlxf_defs,                     only: mlxf_nan_spec
+use mlxf_error,                    only: mlxf_fail, mlxf_check
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt
+use mlxf_calls,                    only: mlxf_binary, mlxf_int_op, mlxf_ternary_op, mlxf_unary, mlxf_weak_scalar
 implicit none
 
 public :: abs, sin, cos, tan, sinh, cosh, tanh, log, log10, erf, asin, acos, atan, asinh, acosh, atanh, floor, &
@@ -341,8 +341,8 @@ contains
 
     ! rounded to decimals places (default 0), halves to even: 0.5 -> 0, 1.5 -> 2, 2.5 -> 2 (unlike anint)
     function mlx_round( a, decimals ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: decimals
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: decimals
         type(mlx_array) :: r
         integer         :: places
         call mlxf_enter('mlx_round')
@@ -381,8 +381,8 @@ contains
     ! NaN replaced by nan (default 0), the infinities by posinf and neginf (default the largest finite values
     ! of a's kind)
     function mlx_nan_to_num( a, nan, posinf, neginf ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(real32),    optional, intent(in) :: nan, posinf, neginf
+        type(mlx_array),        intent(in) :: a
+        real(real32), optional, intent(in) :: nan, posinf, neginf
         type(mlx_array)     :: r
         type(mlxf_nan_spec) :: spec
         call mlxf_enter('mlx_nan_to_num')
@@ -654,10 +654,10 @@ contains
     ! the arrays of f(a(1), a(2)), in MLX's order, for every int f(mlx_vector_array* res, const mlx_array a,
     ! const mlx_array b, const mlx_stream s); the vector is freed after its arrays are adopted
     subroutine mlxf_binary_vector_op( r, f, a, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_binary_vector_op)           :: f
-        type(mlx_array),  intent(in)               :: a(:)
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_binary_vector_op)          :: f
+        type(mlx_array),              intent(in)  :: a(:)
+        character(len=*),             intent(in)  :: proc
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
         integer(c_int)          :: ierr

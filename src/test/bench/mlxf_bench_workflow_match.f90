@@ -47,8 +47,8 @@ contains
         character(len=:), allocatable, intent(out)   :: msg
         complex(real64), allocatable :: pool(:,:,:,:)
         real(real32),    allocatable :: re(:,:), im(:,:), s2(:,:)
-        real(real64)                 :: amp
-        integer                      :: nk, npool, npart, h, r, k, g
+        real(real64) :: amp
+        integer      :: nk, npool, npart, h, r, k, g
         msg         = ''
         self%form   = cfg%form
         self%refine = cfg%refine
@@ -233,13 +233,13 @@ contains
         class(wf_match),    intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
         complex(real64),    intent(in)    :: pool(:,:,:,:)
-        real(real64), parameter      :: TWOPI = 2._real64 * acos(-1._real64)
+        real(real64),    parameter   :: TWOPI = 2._real64 * acos(-1._real64)
         real(real32),    allocatable :: re(:,:), noise(:,:,:)
         complex(real64), allocatable :: z(:)
-        real(real32)                 :: u(2)
-        real(real64)                 :: amp, arg, theta, sigma_px, disk, rad
-        integer                      :: nk, n, nrots, npart, g, i, h, src, shift, k, j
-        logical                      :: l_disk
+        real(real32) :: u(2)
+        real(real64) :: amp, arg, theta, sigma_px, disk, rad
+        integer      :: nk, n, nrots, npart, g, i, h, src, shift, k, j
+        logical      :: l_disk
         nk    = size(pool, 2)
         n     = cfg%ws%pftsz
         nrots = 2 * n
@@ -593,7 +593,7 @@ contains
         class(wf_match),               intent(in)    :: self
         type(wf_match),                intent(in)    :: other
         character(len=:), allocatable, intent(inout) :: msg
-        integer, parameter    :: ROWS_CHUNK = 256
+        integer, parameter :: ROWS_CHUNK = 256
         type(polar_row_check) :: chk, c
         real(real64)          :: bound
         integer               :: j0, j1, nd(2), ndiff
@@ -630,7 +630,7 @@ contains
         type(polar_table_entries) :: ent
         real(real32), allocatable :: u(:,:)
         integer,      allocatable :: ic(:,:)
-        integer                   :: j, r
+        integer :: j, r
         allocate(u(size(self%dists, 1), jj(2) - jj(1) + 1))
         do j = jj(1), jj(2)
             do r = 1, size(self%dists, 1)
@@ -671,7 +671,7 @@ contains
     subroutine bound_gate( msg )
         character(len=:), allocatable, intent(inout) :: msg
         integer, parameter :: NCLS(3) = [100, 200, 500], KEEPS(5) = [1, 5, 10, 25, 50]
-        integer            :: n, kp, nbad, ref
+        integer :: n, kp, nbad, ref
         nbad = 0
         do n = 1, 500
             do kp = 1, 100
@@ -717,7 +717,7 @@ contains
         integer,        intent(out) :: nset, nord, nkind, nbits
         logical, allocatable :: inset(:,:), kmask(:,:)
         integer, allocatable :: col(:)
-        integer              :: ncls, i, j, c, ithr, nthr
+        integer :: ncls, i, j, c, ithr, nthr
         ncls = size(w%dists, 1)
         nthr = 1
         !$ nthr = omp_get_max_threads()
@@ -809,7 +809,7 @@ contains
         type(wf_match), intent(in)  :: w
         integer,        intent(out) :: nbad
         logical, allocatable :: inset(:,:), kmask(:,:)
-        integer              :: ncls, i, ithr, nthr
+        integer :: ncls, i, ithr, nthr
         ncls = size(w%rows, 2)
         nthr = 1
         !$ nthr = omp_get_max_threads()
@@ -836,9 +836,9 @@ contains
         real(real64),   intent(out) :: err
         integer,        intent(out) :: nval, nrot
         integer, allocatable :: col(:)
-        real(real64)         :: dmax
-        integer              :: i, q, c, j
-        logical              :: vp, vd
+        real(real64) :: dmax
+        integer      :: i, q, c, j
+        logical      :: vp, vd
         col  = batch_columns(w)
         err  = 0._real64
         nval = 0
@@ -869,9 +869,9 @@ contains
         real(real64),   intent(out) :: err
         integer,        intent(out) :: nval, nrot
         integer, allocatable :: col(:)
-        real(real64)         :: dmax
-        integer              :: i, q, c, j
-        logical              :: va, vb
+        real(real64) :: dmax
+        integer      :: i, q, c, j
+        logical      :: va, vb
         col  = batch_columns(a)
         err  = 0._real64
         nval = 0
@@ -899,7 +899,7 @@ contains
     function batch_columns( w ) result(col)
         type(wf_match), intent(in) :: w
         integer, allocatable :: col(:)
-        integer              :: j
+        integer :: j
         allocate(col(size(w%pids)))
         do j = 1, size(w%order)
             col(w%order(j)) = j
@@ -927,9 +927,9 @@ contains
         integer,      allocatable :: ord(:)
         real(real64), allocatable :: key(:)
         integer,      allocatable :: wrk(:)
-        real(real64)              :: tol, prevs
-        integer                   :: i, pid, t, o, j, last, nsame, nnear, nbad, ninpl, ncls
-        logical                   :: near, same
+        real(real64) :: tol, prevs
+        integer      :: i, pid, t, o, j, last, nsame, nnear, nbad, ninpl, ncls
+        logical      :: near, same
         if( .not. allocated(other%tscores) )then
             msg = msg//' no table of the device''s reduction'
             return
@@ -1086,7 +1086,7 @@ contains
         integer,         intent(in)    :: nthr
         integer,      allocatable :: ord(:,:), wrk(:,:)
         real(real64), allocatable :: key(:,:)
-        integer                   :: ncls, i, ithr
+        integer :: ncls, i, ithr
         ncls = self%pftc%get_nrefs()
         allocate(ord(ncls, nthr), wrk(ncls, nthr), key(ncls, nthr))
         !$omp parallel do num_threads(nthr) default(shared) private(i, ithr) schedule(static) proc_bind(close)
@@ -1105,7 +1105,7 @@ contains
         class(wf_match), intent(inout) :: self
         integer,         intent(in)    :: nthr
         logical, allocatable :: inp(:,:)
-        integer              :: j, i, c, ithr
+        integer :: j, i, c, ithr
         allocate(inp(size(self%dists, 1), nthr))
         !$omp parallel do num_threads(nthr) default(shared) private(j, i, c, ithr) schedule(static) proc_bind(close)
         do j = 1, size(self%order)
@@ -1156,7 +1156,7 @@ contains
         type(workflow_cfg), intent(in)    :: cfg
         integer,      allocatable :: cols(:), ptr(:), irefs(:), ir(:,:)
         real(real32), allocatable :: u(:,:), d(:,:)
-        integer                   :: half, i, j0, j1, nb, b, q, nbd, np
+        integer :: half, i, j0, j1, nb, b, q, nbd, np
         nbd = gpu_block(self, cfg)
         np  = self%bound
         do half = 1, 2
@@ -1270,7 +1270,7 @@ contains
     pure function es_m( x ) result(s)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: s
-        character(len=24)             :: b
+        character(len=24) :: b
         write(b, '(es14.6)') x
         s = trim(adjustl(b))
     end function es_m
@@ -1278,7 +1278,7 @@ contains
     pure function itoa_m( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_m

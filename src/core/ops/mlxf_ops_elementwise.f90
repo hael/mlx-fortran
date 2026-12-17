@@ -1,13 +1,13 @@
 !@descr: elementwise operations through the array signature helpers
 module mlxf_ops_elementwise
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf_c_ops,    only: mlxc_add, mlxc_astype, mlxc_conjugate, mlxc_imag, mlxc_maximum, mlxc_real, mlxc_sqrt, &
-                         mlxc_view, mlxc_where
-use mlxf_defs,     only: MLX_DTYPES
-use mlxf_device,   only: mlxf_enter
-use mlxf_array,    only: mlx_array
-use mlxf_calls,    only: mlxf_binary, mlxf_dtype_op, mlxf_ternary_op, mlxf_unary, mlxf_weak_scalar
-use mlxf_transfer, only: mlx_from
+use mlxf_c_ops,                    only: mlxc_add, mlxc_astype, mlxc_conjugate, mlxc_imag, mlxc_maximum, mlxc_real, &
+                                         mlxc_sqrt, mlxc_view, mlxc_where
+use mlxf_defs,                     only: MLX_DTYPES
+use mlxf_device,                   only: mlxf_enter
+use mlxf_array,                    only: mlx_array
+use mlxf_calls,                    only: mlxf_binary, mlxf_dtype_op, mlxf_ternary_op, mlxf_unary, mlxf_weak_scalar
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 public :: real, aimag, conjg, sqrt, mlx_astype, mlx_bitcast, max, merge, cmplx, mlxf_widened, mlxf_narrowed

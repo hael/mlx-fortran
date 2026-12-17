@@ -3,15 +3,16 @@ module mlxf_compile
 use, intrinsic :: iso_c_binding,   only: c_ptr, c_int, c_bool, c_intptr_t, c_null_ptr, c_associated, c_loc, &
                                          c_f_pointer, c_funloc
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,   only: mlxc_closure, mlxc_vector_array
-use mlxf_c_closure, only: mlxc_closure_new, mlxc_closure_new_func_payload, mlxc_closure_free, mlxc_closure_apply
-use mlxf_c_compile, only: mlxc_compile, mlxc_enable_compile, mlxc_disable_compile, mlxc_set_compile_mode
-use mlxf_c_vector,  only: mlxc_vector_array_new, mlxc_vector_array_free
-use mlxf_defs,      only: MLX_COMPILE_MODES, MLX_ERROR_CLASSES
-use mlxf_array,     only: mlx_array, mlxf_vector_import, mlxf_vector_export
-use mlxf_device,    only: mlxf_enter, mlxf_require_device
-use mlxf_error,     only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
-use mlxf_registry,  only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_c_types,                  only: mlxc_closure, mlxc_vector_array
+use mlxf_c_closure,                only: mlxc_closure_new, mlxc_closure_new_func_payload, mlxc_closure_free, &
+                                         mlxc_closure_apply
+use mlxf_c_compile,                only: mlxc_compile, mlxc_enable_compile, mlxc_disable_compile, mlxc_set_compile_mode
+use mlxf_c_vector,                 only: mlxc_vector_array_new, mlxc_vector_array_free
+use mlxf_defs,                     only: MLX_COMPILE_MODES, MLX_ERROR_CLASSES
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_vector_export
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
 
 public :: mlx_function, mlx_compile, mlx_enable_compile, mlx_disable_compile, mlx_set_compile_mode
@@ -21,21 +22,21 @@ private
 abstract interface
     subroutine array_callback( inputs, outputs, status )
         import :: mlx_array
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
     end subroutine array_callback
 end interface
 
 type :: callback_payload
     procedure(array_callback), pointer, nopass :: callback => null()
-    integer :: traces = 0
+    integer                                    :: traces   = 0
 end type callback_payload
 
 type :: mlx_function
     private
     type(mlxc_closure)              :: h
-    integer(int64)                  :: serial = 0_int64
+    integer(int64)                  :: serial  = 0_int64
     type(callback_payload), pointer :: payload => null()
   contains
     procedure          :: new => function_new
@@ -80,8 +81,8 @@ contains
     ! the compiled form of f, shapeless keeping one trace across input shapes; it shares f's payload, which
     ! MLX keeps alive after f is killed
     function mlx_compile( f, shapeless ) result(g)
-        type(mlx_function), intent(in)           :: f
-        logical,            optional, intent(in) :: shapeless
+        type(mlx_function), intent(in) :: f
+        logical, optional,  intent(in) :: shapeless
         type(mlx_function) :: g
         logical(c_bool)    :: dynamic
         integer(c_int)     :: ierr
@@ -142,10 +143,10 @@ contains
     ! the callback or its compiled graph on inputs; with status, a failure returns with outputs unallocated
     ! and MLX usable. Recursive: a callback may apply another function
     recursive subroutine function_apply( self, inputs, outputs, status )
-        class(mlx_function), intent(in)               :: self
-        type(mlx_array),     intent(in)               :: inputs(:)
-        type(mlx_array),     allocatable, intent(out) :: outputs(:)
-        integer,             optional, intent(out)    :: status
+        class(mlx_function),          intent(in)  :: self
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         optional,    intent(out) :: status
         type(mlxc_vector_array) :: vin, vout
         integer                 :: st, cleanup
         call mlxf_require_device('mlx_function apply')
@@ -232,11 +233,11 @@ contains
     ! returns the status; it never stops, as it runs inside MLX's C++ frames
     recursive integer(c_int) function invoke_callback( res, input, payload ) bind(c) result(ierr)
         type(mlxc_vector_array), intent(inout) :: res
-        type(mlxc_vector_array), value         :: input
-        type(c_ptr),             value         :: payload
-        type(callback_payload), pointer     :: state
-        type(mlx_array),        allocatable :: inputs(:), outputs(:)
-        integer                             :: st
+        type(mlxc_vector_array), value       :: input
+        type(c_ptr),             value       :: payload
+        type(callback_payload),  pointer     :: state
+        type(mlx_array),         allocatable :: inputs(:), outputs(:)
+        integer :: st
         call c_f_pointer(payload, state)
         call mlxf_vector_import(inputs, input, st)
         if( st == 0 )then
@@ -256,9 +257,9 @@ contains
 
     ! the payload destructor mlx-c calls when the last closure sharing it dies; it reports, never stops
     subroutine delete_payload( payload ) bind(c)
-        type(c_ptr), value :: payload
+        type(c_ptr),            value   :: payload
         type(callback_payload), pointer :: state
-        integer                         :: st
+        integer :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
         if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &

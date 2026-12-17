@@ -6,7 +6,7 @@
 ! pooled cells from its drawn distances, and the pairs a cover of blocks computes, padded to a tile plan.
 module mlxf_oracle_neigh
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs, only: NEIGH_ORDERS, polar_list_entries
+use mlxf_test_defs,                only: NEIGH_ORDERS, polar_list_entries
 implicit none
 private
 public :: oracle_neigh_spiral, oracle_neigh_angle, oracle_neigh_nearest, oracle_neigh_cones, oracle_neigh_cells
@@ -51,8 +51,8 @@ contains
         real(real64), intent(in) :: dirs(:,:), prevs(:,:), cone
         integer,      intent(in) :: nstates
         type(polar_list_entries) :: lst
-        integer, allocatable     :: inside(:)
-        integer                  :: j, s, i
+        integer, allocatable :: inside(:)
+        integer :: j, s, i
         allocate(lst%ptr(size(prevs, 2) + 1), lst%refs(0))
         lst%ptr(1) = 1
         do j = 1, size(prevs, 2)
@@ -78,7 +78,7 @@ contains
     function oracle_neigh_columns( half, cell, order ) result(cols)
         integer, intent(in) :: half(:), cell(:), order
         integer, allocatable :: cols(:), h(:)
-        integer              :: k, c, i
+        integer :: k, c, i
         allocate(cols(0))
         do k = 1, 2
             h = pack([(i, i = 1, size(half))], half == k)
@@ -100,8 +100,8 @@ contains
         real(real32), intent(in) :: d(:)
         integer,      intent(in) :: ncells, npeaks, prevcell
         integer, allocatable :: pool(:), add(:)
-        logical              :: taken(ncells)
-        integer              :: k, s, q, c, best
+        logical :: taken(ncells)
+        integer :: k, s, q, c, best
         allocate(pool(0))
         k = min(npeaks, ncells)
         do s = 1, size(d) / ncells
@@ -166,10 +166,10 @@ contains
         real(real64), parameter   :: THETA(3) = [10._real64, 20._real64, 40._real64]
         real(real64), allocatable :: dirs(:,:), axes(:,:), centres(:,:)
         integer,      allocatable :: f2s(:), s2f(:), pool(:)
-        type(polar_list_entries)  :: lst
-        real(real32)              :: tab(10)
-        real(real64)              :: fr
-        integer                   :: it, c, nbad
+        type(polar_list_entries) :: lst
+        real(real32)             :: tab(10)
+        real(real64)             :: fr
+        integer                  :: it, c, nbad
         allocate(character(len=64) :: labels(7))
         allocate(errors(7), limits(7))
         dirs = oracle_neigh_spiral(N)

@@ -27,8 +27,8 @@ contains
         integer,             intent(in)    :: state
         logical,             intent(in)    :: iseven
         class(device_work), allocatable :: bank
-        real(real64)                    :: t0
-        integer                         :: iref_from, ieo, st
+        real(real64) :: t0
+        integer      :: iref_from, ieo, st
         iref_from = (state - 1) * self%nspace + 1
         ieo       = merge(REF_EVEN, REF_ODD, iseven)
         t0        = 0._real64

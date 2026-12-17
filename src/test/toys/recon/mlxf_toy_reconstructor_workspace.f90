@@ -6,11 +6,12 @@
 ! see. The raw accumulators are held from set_raw_accum until finish evaluates what they made and releases them.
 module mlxf_toy_reconstructor_workspace
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                 only: mlx_array, mlx_from, mlx_to, mlx_view, mlx_eval, mlx_rfftn, mlx_irfftn, mlx_fftshift, &
-                                mlx_slice, mlx_take, mlx_zeros_like, mlx_ones_like, mlx_arange, mlx_round, mlx_astype, &
-                                MLX_FFT_NORMS, MLX_DTYPES, reshape, real, cmplx, sqrt, abs, max, merge, sum
-use mlxf_test_defs,       only: PCG_ENVELOPE_FLOOR
-use mlxf_toy_device_work, only: device_work
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_view, mlx_eval, mlx_rfftn, mlx_irfftn, &
+                                         mlx_fftshift, mlx_slice, mlx_take, mlx_zeros_like, mlx_ones_like, mlx_arange, &
+                                         mlx_round, mlx_astype, MLX_FFT_NORMS, MLX_DTYPES, reshape, real, cmplx, sqrt, &
+                                         abs, max, merge, sum
+use mlxf_test_defs,                only: PCG_ENVELOPE_FLOOR
+use mlxf_toy_device_work,          only: device_work
 implicit none
 
 public :: reconstructor_workspace
@@ -22,12 +23,12 @@ private
 ! extends device_work, the opaque type the reconstructor holds it as
 type, extends(device_work) :: reconstructor_workspace
     private
-    integer                       :: n         = 0
-    integer                       :: m         = 0
-    logical                       :: l_raw     = .false.
-    logical                       :: l_mask    = .false.
-    logical                       :: l_final   = .false.
-    real(real32)                  :: lambda    = 0._real32
+    integer                       :: n       = 0
+    integer                       :: m       = 0
+    logical                       :: l_raw   = .false.
+    logical                       :: l_mask  = .false.
+    logical                       :: l_final = .false.
+    real(real32)                  :: lambda  = 0._real32
     type(mlx_array)               :: bacc
     type(mlx_array)               :: dacc
     type(mlx_array)               :: khat
@@ -111,8 +112,8 @@ contains
 
     ! the binary support P (n, n, n); without an argument the support is cleared
     subroutine set_mask( self, mask )
-        class(reconstructor_workspace), intent(inout)        :: self
-        real(real32),                   optional, intent(in) :: mask(:,:,:)
+        class(reconstructor_workspace), intent(inout) :: self
+        real(real32), optional,         intent(in)    :: mask(:,:,:)
         call self%mask%kill()
         self%l_mask = present(mask)
         if( self%l_mask ) self%mask = mlx_from(mask)
@@ -130,9 +131,9 @@ contains
 
     ! a read-only view of the raw density on the device, valid until finish or kill; status non-zero without one
     subroutine density_view( self, p, status )
-        class(reconstructor_workspace), intent(in)             :: self
-        real(real32),                   pointer, intent(inout) :: p(:,:,:)
-        integer,                        intent(out)            :: status
+        class(reconstructor_workspace), intent(in)    :: self
+        real(real32), pointer,          intent(inout) :: p(:,:,:)
+        integer,                        intent(out)   :: status
         nullify(p)
         status = 1
         if( .not. self%l_raw ) return

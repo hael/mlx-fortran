@@ -6,22 +6,22 @@
 ! On the GPU every check runs with both forms of the tail where MLX builds the fused one, held to the compiled one.
 module mlxf_toy_polarft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,                       only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
-                                      mlx_synchronize, mlx_clear_cache, MLX_DEVICES
-use mlxf_test_defs,             only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_FIXTURE_ERR_CPU, &
-                                      POLAR_FIXTURE_ROT_CPU, POLAR_ROW_FACTOR, POLAR_FIXTURE_ROT_Q, &
-                                      POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLARFT_TAILS, POLARFT_TAIL_ROW_TOL, &
-                                      POLARFT_TAIL_ROT_FIX, parameters, polar_table_block, polar_table_entries, &
-                                      polar_row_check
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_polarft_workspace, only: tail_kernel_builds
-use mlxf_oracle_polar,          only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
-                                      polar_first_min, polar_row_weights, polar_compare_rows, polar_draws_off, &
-                                      polar_report_draws
-use mlxf_test_utils,            only: assert_true, assert_false, assert_int, device_name, bits_equal, test_devices, &
-                                      tests_run
-use mlxf_test_random,           only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,           only: nan_maxval, nan_max
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
+                                         mlx_synchronize, mlx_clear_cache, MLX_DEVICES
+use mlxf_test_defs,                only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_FIXTURE_ERR_CPU, &
+                                         POLAR_FIXTURE_ROT_CPU, POLAR_ROW_FACTOR, POLAR_FIXTURE_ROT_Q, &
+                                         POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLARFT_TAILS, &
+                                         POLARFT_TAIL_ROW_TOL, POLARFT_TAIL_ROT_FIX, parameters, polar_table_block, &
+                                         polar_table_entries, polar_row_check
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_polarft_workspace,    only: tail_kernel_builds
+use mlxf_oracle_polar,             only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
+                                         polar_first_min, polar_row_weights, polar_compare_rows, polar_draws_off, &
+                                         polar_report_draws
+use mlxf_test_utils,               only: assert_true, assert_false, assert_int, device_name, bits_equal, test_devices, &
+                                         tests_run
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_polarft_calc_tests
@@ -67,7 +67,7 @@ type :: fixture
     real(real32),    allocatable :: temps(:)
     real(real64),    allocatable :: wsq(:)
     complex(real32), allocatable :: banks(:,:,:)
-    integer                      :: tail = POLARFT_TAILS%graph
+    integer                      :: tail   = POLARFT_TAILS%graph
     logical                      :: refuse = .false.
 end type fixture
 
@@ -86,7 +86,7 @@ end type tail_check
 ! a scored case: one half's references ids (global, in order) and the batch of particles pids under the tile
 ! plan (rt, bt)
 type :: selection
-    integer              :: half     = 1
+    integer              :: half = 1
     integer, allocatable :: ids(:)
     integer, allocatable :: pids(:)
     integer              :: tiles(2) = [RT, BT]
@@ -96,7 +96,7 @@ contains
 
     subroutine run_all_polarft_calc_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all polarft_calc tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -151,7 +151,7 @@ contains
     function half_ptcls( half ) result(pids)
         integer, intent(in) :: half
         integer, allocatable :: pids(:)
-        integer              :: i
+        integer :: i
         pids = [(i, i = half, NPTCLS, 2)]
     end function half_ptcls
 
@@ -278,9 +278,9 @@ contains
         type(fixture), intent(in) :: fx
         integer,       intent(in) :: half, ids(:), pids(:)
         real(real64), allocatable :: d(:,:,:)
-        complex(real64)           :: rr(NROTS), xx(NROTS)
-        real(real64)              :: cc(NROTS), acc
-        integer                   :: b, ir, i, k, rot, m, mm
+        complex(real64) :: rr(NROTS), xx(NROTS)
+        real(real64)    :: cc(NROTS), acc
+        integer         :: b, ir, i, k, rot, m, mm
         allocate(d(NROTS, size(ids), size(pids)))
         do b = 1, size(pids)
             i = pids(b)
@@ -312,11 +312,11 @@ contains
     ! the oracle's two forms agree: for a particle without a bank, the expanded sums equal
     ! sum_k w_k sum_m |X_m - C_m R_(m-r+1)|^2 / (2 wsq), the distance's definition
     subroutine test_oracle_self_check
-        type(fixture)             :: fx
+        type(fixture) :: fx
         real(real64), allocatable :: d(:,:,:)
-        complex(real64)           :: rr(NROTS), xx(NROTS)
-        real(real64)              :: cc(NROTS), acc, worst
-        integer                   :: pid, half, rot, k, m, mm
+        complex(real64) :: rr(NROTS), xx(NROTS)
+        real(real64)    :: cc(NROTS), acc, worst
+        integer         :: pid, half, rot, k, m, mm
         write(*,'(a)') 'test_oracle_self_check'
         fx    = make_fixture(POLAR_SEED_CALIBRATION)
         pid   = 4
@@ -348,10 +348,10 @@ contains
     ! rotation and lower there than the translated particle's own row anywhere (a reversed shift sign or a wrong
     ! frame would translate it further instead of back)
     subroutine test_bank_fixture
-        type(fixture)             :: fx, fo
+        type(fixture) :: fx, fo
         real(real64), allocatable :: db(:,:,:), dp(:,:,:)
-        real(real64)              :: pow, worst_pow
-        integer                   :: n, i, h, src, shift, k, nmin, nlow
+        real(real64) :: pow, worst_pow
+        integer      :: n, i, h, src, shift, k, nmin, nlow
         write(*,'(a)') 'test_bank_fixture'
         fx        = make_fixture(POLAR_SEED_CALIBRATION)
         fo        = fx
@@ -471,7 +471,7 @@ contains
         type(polarft_calc),      intent(inout) :: pftc
         type(polar_table_block), intent(in)    :: blk
         complex(real32), allocatable :: tb(:,:,:)
-        integer                      :: b
+        integer :: b
         allocate(tb(2 * NK, NBINS, size(blk%ptcl_ids)))
         tb = cmplx(0._real32, 0._real32, real32)
         do b = 1, size(blk%ptcl_ids)
@@ -487,7 +487,7 @@ contains
         type(polar_table_entries), intent(out)   :: ent
         real(real32),    allocatable :: u(:,:)
         complex(real32), allocatable :: tb(:,:,:)
-        integer                      :: nr, nb, i
+        integer :: nr, nb, i
         nr = size(blk%ref_ids)
         nb = size(blk%ptcl_ids)
         u  = blk%u
@@ -719,7 +719,7 @@ contains
         type(polar_table_block)   :: blk
         type(polar_table_entries) :: ent
         integer                   :: h, b, pid, nok, nchecked
-        integer, allocatable      :: pids(:)
+        integer, allocatable :: pids(:)
         write(*,'(a)') 'test_convention'
         fx       = make_fixture(POLAR_SEED_JUDGED)
         fx%tail = form
@@ -765,15 +765,15 @@ contains
     ! what does not match the memoized state is refused before scoring, and a refused block queues nothing
     subroutine test_refusals( dev , form )
         integer, intent(in) :: dev, form
-        type(fixture)                :: fx
-        type(polarft_calc)           :: pftc
-        type(polar_table_block)      :: blk, bad
-        type(polar_table_entries)    :: ent
+        type(fixture)             :: fx
+        type(polarft_calc)        :: pftc
+        type(polar_table_block)   :: blk, bad
+        type(polar_table_entries) :: ent
         real(real32),    allocatable :: u(:,:)
         complex(real32), allocatable :: tb(:,:,:)
-        complex(real32)              :: bank(2 * NK, NBINS)
-        real(real32)                 :: d3(3, 6)
-        integer                      :: i3(3, 6), nbad, live0, pid
+        complex(real32) :: bank(2 * NK, NBINS)
+        real(real32)    :: d3(3, 6)
+        integer         :: i3(3, 6), nbad, live0, pid
         write(*,'(a)') 'test_refusals'
         fx  = make_fixture(POLAR_SEED_JUDGED)
         fx%tail = form
@@ -865,8 +865,8 @@ contains
         type(polar_table_block)   :: blk
         type(polar_table_entries) :: ea, eb
         real(real64), allocatable :: dor(:,:,:)
-        type(polar_row_check)     :: chk
-        integer                   :: nbad, j, pid
+        type(polar_row_check) :: chk
+        integer               :: nbad, j, pid
         write(*,'(a)') 'test_rebuild'
         fa  = make_fixture(POLAR_SEED_JUDGED)
         fb  = make_fixture(POLAR_SEED_JUDGED + 10)
@@ -974,9 +974,9 @@ contains
     ! to the frozen tolerances, and each form's draw to its own rows
     subroutine test_tail_forms
         integer, parameter :: SEEDS_JUDGED(2) = [POLAR_SEED_JUDGED, POLAR_SEED_JUDGED + 1]
-        type(tail_check)   :: chk
-        character(len=16)  :: label
-        integer            :: k
+        type(tail_check)  :: chk
+        character(len=16) :: label
+        integer           :: k
         write(*,'(a)') 'test_tail_forms'
         chk = compare_tail_forms(POLAR_SEED_CALIBRATION)
         write(*,'(a,es23.16,a,es23.16,a,i0,a,i0,a,i0,a,i0)') '    calibration (fixture seed 1, gpu, fused against '//&

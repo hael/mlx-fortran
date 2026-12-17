@@ -9,23 +9,23 @@
 module mlxf_toy_hybrid_cycle_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use omp_lib,                      only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                         only: mlx_peak_memory, mlx_reset_peak_memory, mlx_default_device, &
-                                        mlx_set_default_device, MLX_DEVICES
-use mlxf_test_defs,               only: WORKFLOW_PCG_MSKRAD_FRAC, CARTFT_NOT_ATTEMPTED, HYBRID_TINY, HYBRID_PCG_ITERS, &
-                                        PROJ_FORMS, CARTFT_FORMS, HYBRID_POLAR_ERR, HYBRID_MAP_RESID, &
-                                        HYBRID_SCALE_SPREAD, PCG_LAMBDA, RECON_PCG_TOLERANCES, FFTW_MISSING, &
-                                        hybrid_fixture_spec, hybrid_fixture, hybrid_cycle_spec, parameters, ori, &
-                                        fplane_type
-use mlxf_test_fftw,               only: fftw_available
-use mlxf_toy_reconstructor,       only: reconstructor
-use mlxf_toy_pcg_solver,          only: pcg_solver_outcome
-use mlxf_toy_hybrid_cycle,        only: hybrid_cycle, pack_raw_accum
-use mlxf_toy_projector_workspace, only: gather_kernel_builds
-use mlxf_toy_cartft_workspace,    only: cartft_kernel_source_available
-use mlxf_oracle_hybrid_fixture,   only: hybrid_fixture_make, hybrid_fixture_polar_error, hybrid_fixture_map_terms
-use mlxf_test_utils,              only: assert_true, bits_equal, test_devices
-use mlxf_test_reduce,             only: nan_max, nan_maxval
+use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_peak_memory, mlx_reset_peak_memory, mlx_default_device, &
+                                         mlx_set_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: WORKFLOW_PCG_MSKRAD_FRAC, CARTFT_NOT_ATTEMPTED, HYBRID_TINY, HYBRID_PCG_ITERS, &
+                                         PROJ_FORMS, CARTFT_FORMS, HYBRID_POLAR_ERR, HYBRID_MAP_RESID, &
+                                         HYBRID_SCALE_SPREAD, PCG_LAMBDA, RECON_PCG_TOLERANCES, FFTW_MISSING, &
+                                         hybrid_fixture_spec, hybrid_fixture, hybrid_cycle_spec, parameters, ori, &
+                                         fplane_type
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
+use mlxf_toy_hybrid_cycle,         only: hybrid_cycle, pack_raw_accum
+use mlxf_toy_projector_workspace,  only: gather_kernel_builds
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_oracle_hybrid_fixture,    only: hybrid_fixture_make, hybrid_fixture_polar_error, hybrid_fixture_map_terms
+use mlxf_test_utils,               only: assert_true, bits_equal, test_devices
+use mlxf_test_reduce,              only: nan_max, nan_maxval
 implicit none
 private
 public :: run_all_hybrid_cycle_tests, run_all_hybrid_cycle_checks_tests
@@ -45,7 +45,7 @@ contains
 
     subroutine run_all_hybrid_cycle_tests
         integer, allocatable :: devs(:)
-        integer              :: original
+        integer :: original
         write(*,'(a)') '**** running all hybrid_cycle tests ****'
         if( .not. fftw_available() )then
             call test_refused_without_fftw()
@@ -151,12 +151,12 @@ contains
     ! checked; the plain composition's outputs equal the chain's word for word; on the CPU route no MLX array is made
     subroutine test_chain( l_gpu )
         logical, intent(in) :: l_gpu
-        type(hybrid_fixture), target  :: fx
-        type(hybrid_cycle)            :: hc, hp, hz
-        type(hybrid_cycle_spec)       :: spec
-        real(real32),     allocatable :: maps0(:,:,:,:)
-        real(real64),     allocatable :: shift0(:,:), prev(:,:), rot1(:,:,:)
-        integer                       :: it
+        type(hybrid_fixture), target :: fx
+        type(hybrid_cycle)      :: hc, hp, hz
+        type(hybrid_cycle_spec) :: spec
+        real(real32), allocatable :: maps0(:,:,:,:)
+        real(real64), allocatable :: shift0(:,:), prev(:,:), rot1(:,:,:)
+        integer :: it
         character(len=:), allocatable :: route
         route = trim(merge('gpu', 'cpu', l_gpu))
         write(*,'(a)') 'test_chain '//route
@@ -228,8 +228,8 @@ contains
         real(real32),         intent(in) :: maps0(:,:,:,:)
         character(len=*),     intent(in) :: route
         character(len=:), allocatable :: tag
-        real(real64)                  :: m(2, 2), r(3, 3), ang, e4
-        integer                       :: i, nrots
+        real(real64) :: m(2, 2), r(3, 3), ang, e4
+        integer      :: i, nrots
         tag   = route//': iteration '//itoa(it)//': '
         nrots = 2 * fx%spec%pftsz
         ! edge 1: the references are those of the iteration's starting maps (the generation the maps carry), finite
@@ -271,14 +271,14 @@ contains
         type(hybrid_cycle),   intent(inout) :: hc
         integer,              intent(in)    :: it
         character(len=*),     intent(in)    :: route
-        type(reconstructor)            :: rec
+        type(reconstructor) :: rec
         type(ori),         allocatable :: os(:)
         type(fplane_type), allocatable :: pl(:)
         complex(real32),   allocatable :: b(:,:,:), bc(:,:,:)
         real(real32),      allocatable :: d(:,:,:), dc(:,:,:)
-        real(real64)                   :: arg
-        integer                        :: h, i, j, n, r, kh, kk, np
-        logical                        :: same
+        real(real64) :: arg
+        integer      :: h, i, j, n, r, kh, kk, np
+        logical      :: same
         n    = fx%spec%box
         r    = n / 2
         same = .true.
@@ -334,15 +334,15 @@ contains
     ! same bits, the device's within the PCG workflow's agreement bound (twice the iterate's frozen tolerance)
     subroutine test_handoff( l_gpu )
         logical, intent(in) :: l_gpu
-        type(hybrid_fixture), target      :: fx
-        type(hybrid_cycle)                :: hc
-        type(reconstructor)               :: rec
-        type(pcg_solver_outcome)          :: oc
-        complex(real32),      allocatable :: b(:,:,:), bp(:,:,:)
-        real(real32),         allocatable :: d(:,:,:), dp(:,:,:), x(:,:,:,:)
-        real(real64)                      :: e, bound
-        integer                           :: n, h, k
-        character(len=:),     allocatable :: route
+        type(hybrid_fixture), target :: fx
+        type(hybrid_cycle)       :: hc
+        type(reconstructor)      :: rec
+        type(pcg_solver_outcome) :: oc
+        complex(real32), allocatable :: b(:,:,:), bp(:,:,:)
+        real(real32),    allocatable :: d(:,:,:), dp(:,:,:), x(:,:,:,:)
+        real(real64) :: e, bound
+        integer      :: n, h, k
+        character(len=:), allocatable :: route
         route = trim(merge('gpu', 'cpu', l_gpu))
         write(*,'(a)') 'test_handoff '//route
         call hybrid_fixture_make(HYBRID_TINY, fx)
@@ -386,7 +386,7 @@ contains
     ! maps (the stale second iteration), each with its reason
     subroutine test_refusals
         type(hybrid_fixture), target :: fx
-        type(hybrid_cycle)           :: hc
+        type(hybrid_cycle) :: hc
         write(*,'(a)') 'test_refusals'
         call hc%iterate()
         call assert_true(index(hc%message(), 'no chain (new)') > 0, 'a stage before new is refused: '//hc%message())
@@ -405,7 +405,7 @@ contains
     ! without FFTW the chain's host routes are refused with the missing transform's message
     subroutine test_refused_without_fftw
         type(hybrid_fixture), target :: fx
-        type(hybrid_cycle)           :: hc
+        type(hybrid_cycle) :: hc
         write(*,'(a)') 'test_refused_without_fftw'
         call hybrid_fixture_make(HYBRID_TINY, fx)
         call hc%new(hybrid_cycle_spec(), fx)
@@ -442,8 +442,8 @@ contains
         logical,      intent(in)  :: l_ctf
         real(real64), intent(out) :: t(2, 2)
         type(hybrid_fixture), target :: fx
-        type(hybrid_cycle)           :: hc
-        integer                      :: h
+        type(hybrid_cycle) :: hc
+        integer            :: h
         t = huge(1._real64)
         call hybrid_fixture_make(hybrid_fixture_spec(box=n, nptcls=MAP_PER_BOX * n, nrefs=8, pftsz=n, &
             &kfromto=[2, n / 2 - 2], l_noise=.false., l_ctf=l_ctf), fx)
@@ -464,13 +464,13 @@ contains
     ! edge 6 at the chain's teams: the true poses' planes of a box-32 fixture through the entry, the walk by batches
     ! and a particle at a time at each team, against a particle at a time on one thread: the same accumulators
     subroutine test_teams
-        type(hybrid_fixture), target      :: fx
-        type(hybrid_cycle)                :: hc
-        complex(real32),      allocatable :: b(:,:,:), bref(:,:,:,:)
-        real(real32),         allocatable :: d(:,:,:), dref(:,:,:,:)
-        integer                           :: it, h, nthr0, form
-        logical                           :: same
-        character(len=8)                  :: t
+        type(hybrid_fixture), target :: fx
+        type(hybrid_cycle) :: hc
+        complex(real32), allocatable :: b(:,:,:), bref(:,:,:,:)
+        real(real32),    allocatable :: d(:,:,:), dref(:,:,:,:)
+        integer          :: it, h, nthr0, form
+        logical          :: same
+        character(len=8) :: t
         write(*,'(a)') 'test_teams'
         nthr0 = omp_get_max_threads()
         call hybrid_fixture_make(hybrid_fixture_spec(box=TEAM_BOX, nptcls=TEAM_NPTCLS, nrefs=8, pftsz=TEAM_BOX, &
@@ -521,7 +521,7 @@ contains
     pure function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa

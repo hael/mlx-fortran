@@ -1,10 +1,10 @@
 !@descr: independent two-device checks of fft values and Fortran conventions
 module mlxf_fft_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                           MLX_FFT_NORMS, sqrt, real, cmplx, reshape, sum, mlx_fft, mlx_ifft, mlx_fft2, mlx_ifft2, &
-                           mlx_rfft, mlx_irfft
-use mlxf_test_utils, only: assert_true, test_devices, device_name
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_FFT_NORMS, sqrt, real, cmplx, reshape, sum, mlx_fft, &
+                                         mlx_ifft, mlx_fft2, mlx_ifft2, mlx_rfft, mlx_irfft
+use mlxf_test_utils,               only: assert_true, test_devices, device_name
 implicit none
 private
 public :: run_all_fft_tests
@@ -13,7 +13,7 @@ contains
 
     subroutine run_all_fft_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all fft tests ****'
         call test_devices(devs)
         original = mlx_default_device()

@@ -8,14 +8,14 @@
 module mlxf_strategy3D_tables
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf_test_defs,            only: PH_PFTSZ, PH_NROTS, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, OBJFUN_CC, &
-                                     POLAR_SCORE_INVALID, POLAR_DIST_MAX, POLAR_DIST_INVALID, parameters, &
-                                     strategy3D_fixture
-use mlxf_toy_polarft_calc,     only: polarft_calc
-use mlxf_polarft_host_fixture, only: polarft_host_half, polarft_host_calc
-use mlxf_oracle_polar_objfun,  only: oracle_polar_pair, oracle_polar_score, oracle_polar_greedy, oracle_polar_best_k, &
-                                     oracle_polar_shc
-use mlxf_oracle_polar,         only: polar_keyed_u
+use mlxf_test_defs,                only: PH_PFTSZ, PH_NROTS, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, OBJFUN_CC, &
+                                         POLAR_SCORE_INVALID, POLAR_DIST_MAX, POLAR_DIST_INVALID, parameters, &
+                                         strategy3D_fixture
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_polarft_host_fixture,     only: polarft_host_half, polarft_host_calc
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair, oracle_polar_score, oracle_polar_greedy, &
+                                         oracle_polar_best_k, oracle_polar_shc
+use mlxf_oracle_polar,             only: polar_keyed_u
 implicit none
 
 public :: route_rows, oracle_rows, table_of_rows, expected_order, valid_greedy, valid_best_k, valid_shc
@@ -30,7 +30,7 @@ contains
         integer,                       intent(in)  :: objfun
         real(real32),                  intent(out) :: rows(PH_NROTS, PH_NREFS, PH_NPTCLS)
         character(len=:), allocatable, intent(out) :: msg
-        logical, optional,             intent(in)  :: l_fft
+        logical,          optional,    intent(in)  :: l_fft
         type(polarft_calc) :: pftc
         integer            :: i, r
         logical            :: l_f
@@ -151,7 +151,7 @@ contains
         real(real64), intent(in) :: scores(:)
         integer,      intent(in) :: irots(:)
         integer, allocatable :: idx(:)
-        integer              :: r
+        integer :: r
         idx  = pack([(r, r = 1, size(scores))], irots > 0)
         iref = 0
         if( size(idx) > 0 ) iref = idx(oracle_polar_greedy(scores(idx)))
@@ -161,9 +161,9 @@ contains
     function valid_best_k( scores, irots, k ) result(refs)
         real(real64), intent(in) :: scores(:)
         integer,      intent(in) :: irots(:), k
-        integer              :: refs(k), j
+        integer :: refs(k), j
         integer, allocatable :: idx(:), picks(:)
-        integer              :: r
+        integer :: r
         idx  = pack([(r, r = 1, size(scores))], irots > 0)
         refs = 0
         if( size(idx) == 0 ) return

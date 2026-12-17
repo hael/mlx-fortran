@@ -7,33 +7,33 @@
 ! Under a map path the matching runs SIMPLE's screen and refinement after the rows, its searches on a host calculator.
 module mlxf_toy_hybrid_cycle
 use, intrinsic :: iso_fortran_env, only: real32, real64
-!$ use omp_lib,                  only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs,              only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, PROJ_FORMS, &
-                                       PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, WORKFLOW_MATCH_BT, &
-                                       WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
-                                       CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
-                                       CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
-                                       WORKFLOW_MATCH_PROJS_NS, WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, &
-                                       WORKFLOW_MATCH_SMPD, WORKFLOW_MATCH_SHSIG, parameters, fplane_type, ori, &
-                                       cartft_pose_batch, hybrid_fixture, hybrid_cycle_spec, hybrid_poses
-use mlxf_test_fftw,              only: fftw_available
-use mlxf_toy_polarft_calc,       only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,          only: projector
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature
-use mlxf_toy_cartft_calc,        only: cartft_calc
-use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
-use mlxf_toy_reconstructor,      only: reconstructor
-use mlxf_toy_pcg_solver,         only: pcg_solver_outcome
+!$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,                only: PCG_LAMBDA, WORKFLOW_PCG_MSKRAD_FRAC, MAXIMGBATCHSZ, OSMPL_PAD_FAC, &
+                                         PROJ_FORMS, PROJ_TG_DEFAULT, POLARFT_REF_ROUTES, POLARFT_TAILS, &
+                                         WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, CARTFT_FORMS, CARTFT_TILE_DEFAULT, &
+                                         CARTFT_PARTIALS, CARTFT_FUSED_TG, CARTFT_FUSED_QUANTUM, CARTFT_PARTIALS_FUSED, &
+                                         CARTFT_FUSED_COMPENSATED, CARTFT_TRS, CARTFT_ROTATION_BOUND, HYBRID_SEED, &
+                                         WORKFLOW_MATCH_PROJS_NS, WORKFLOW_MATCH_TRS, WORKFLOW_MATCH_SHIFT_SIGMA, &
+                                         WORKFLOW_MATCH_SMPD, WORKFLOW_MATCH_SHSIG, parameters, fplane_type, ori, &
+                                         cartft_pose_batch, hybrid_fixture, hybrid_cycle_spec, hybrid_poses
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_polarft_calc,         only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_utils,   only: posterior_temperature
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
 implicit none
 
 public :: hybrid_cycle, pack_raw_accum
 private
 
-real(real64),     parameter :: PI     = acos(-1._real64)
-real(real64),     parameter :: TWOPI  = 2._real64 * PI
+real(real64), parameter :: PI     = acos(-1._real64)
+real(real64), parameter :: TWOPI  = 2._real64 * PI
 ! the stages of an iteration
-integer,          parameter :: NSTAGE = 5
+integer,      parameter :: NSTAGE = 5
 
 character(len=*), parameter :: STAGE_NAMES(NSTAGE) = [character(len=18) :: 'prepare_references', 'match', 'pose', &
     &'insert', 'pcg']
@@ -45,7 +45,7 @@ type :: hybrid_cycle
     type(hybrid_cycle_spec)           :: spec
     type(hybrid_fixture), pointer     :: fx => null()
     type(parameters)                  :: params
-    type(polarft_calc),   pointer     :: pftc => null()
+    type(polarft_calc),   pointer     :: pftc  => null()
     type(polarft_calc),   pointer     :: psrch => null()
     type(projector)                   :: vol, vol_pad
     type(eul_prob_tab)                :: tab
@@ -56,12 +56,12 @@ type :: hybrid_cycle
     complex(real32),      allocatable :: obs(:,:,:)
     real(real32),         allocatable :: maps(:,:,:,:)
     type(hybrid_poses)                :: poses
-    integer                           :: ref_gen  = 0
-    integer                           :: map_gen  = 0
+    integer                           :: ref_gen   = 0
+    integer                           :: map_gen   = 0
     integer                           :: niters(2) = 0
     character(len=:),     allocatable :: msg
     character(len=96)                 :: routes(NSTAGE) = ''
-    logical                           :: exists = .false.
+    logical                           :: exists         = .false.
 
 contains
 
@@ -88,7 +88,7 @@ contains
         type(hybrid_cycle_spec),      intent(in)    :: spec
         type(hybrid_fixture), target, intent(in)    :: fx
         real(real64), allocatable :: wk(:,:)
-        integer                   :: h, k, n, nk, i, nb
+        integer :: h, k, n, nk, i, nb
         call self%kill()
         self%msg  = ''
         self%spec = spec
@@ -319,7 +319,7 @@ contains
     subroutine copy_refs( self )
         class(hybrid_cycle), intent(inout) :: self
         complex(real32), allocatable :: pft(:,:)
-        integer                      :: h, r
+        integer :: h, r
         allocate(pft(self%fx%spec%pftsz, self%fx%spec%kfromto(1):self%fx%spec%kfromto(2)))
         do h = 1, 2
             do r = 1, self%fx%spec%nrefs
@@ -340,8 +340,8 @@ contains
         class(hybrid_cycle), intent(inout) :: self
         real(real32), allocatable :: dists(:,:), temps(:)
         integer,      allocatable :: irots(:,:), order(:)
-        real(real64)              :: m(2, 2), ang
-        integer                   :: i, j, r, nrots
+        real(real64) :: m(2, 2), ang
+        integer      :: i, j, r, nrots
         if( stopped(self) ) return
         if( self%ref_gen /= self%map_gen )then
             self%msg = 'hybrid_cycle%match: refused: the references are not those of the current maps (generation '// &
@@ -477,7 +477,7 @@ contains
         class(hybrid_cycle), intent(inout) :: self
         type(ori), allocatable :: os(:)
         integer,   allocatable :: idx(:)
-        integer                :: h, nh, j0, j1, j, i, nbp
+        integer :: h, nh, j0, j1, j, i, nbp
         if( stopped(self) ) return
         do h = 1, 2
             idx = pack([(i, i = 1, size(self%fx%id))], self%fx%half == h)
@@ -540,10 +540,10 @@ contains
     ! iteration's: on the GPU's route the packed accumulators handed to the device's reconstructor first
     subroutine reconstruct( self )
         class(hybrid_cycle), intent(inout) :: self
-        type(pcg_solver_outcome)     :: oc
+        type(pcg_solver_outcome) :: oc
         complex(real32), allocatable :: b(:,:,:), bp(:,:,:)
         real(real32),    allocatable :: d(:,:,:), dp(:,:,:), x(:,:,:)
-        integer                      :: h, n
+        integer :: h, n
         if( stopped(self) ) return
         n = self%fx%spec%box
         allocate(x(n, n, n))
@@ -698,7 +698,7 @@ contains
     pure function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa

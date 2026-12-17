@@ -1,12 +1,12 @@
 !@descr: uploads of Fortran arrays and scalars into mlx_arrays: mlx_from, and mlx_from_checked, which returns a status
 submodule(mlxf_transfer) mlxf_transfer_upload
 use, intrinsic :: iso_c_binding, only: c_null_ptr, c_loc, c_associated
-use mlxf_c_array, only: mlxc_array_free, mlxc_array_new_data
-use mlxf_c_types, only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
-                        MLXC_COMPLEX64
-use mlxf_error,   only: mlxf_check, mlxf_fail
-use mlxf_device,  only: mlxf_enter, mlxf_require_device
-use mlxf_array,   only: mlxf_adopt
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_new_data
+use mlxf_c_types,                only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, &
+                                       MLXC_FLOAT64, MLXC_COMPLEX64
+use mlxf_error,                  only: mlxf_check, mlxf_fail
+use mlxf_device,                 only: mlxf_enter, mlxf_require_device
+use mlxf_array,                  only: mlxf_adopt
 implicit none
 
 contains
@@ -55,9 +55,9 @@ contains
         integer(c_int),  intent(in)    :: dtype
         integer,         intent(out)   :: status
         character(len=*), parameter :: PROC = 'mlx_from_checked'
-        type(mlx_array)             :: made
-        type(mlxc_array)            :: h
-        integer                     :: freed
+        type(mlx_array)  :: made
+        type(mlxc_array) :: h
+        integer          :: freed
         call data_handle(h, p, fshape, dtype, PROC)
         call mlxf_adopt(made, h, PROC, status)
         if( status /= 0 )then

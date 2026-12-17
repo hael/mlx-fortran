@@ -7,8 +7,8 @@
 module mlxf_toy_strategy3D_srch
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf_test_defs,        only: POLAR_SCORE_INVALID, parameters, strategy3D_spec
-use mlxf_toy_polarft_calc, only: polarft_calc, keyed_variate
+use mlxf_test_defs,                only: POLAR_SCORE_INVALID, parameters, strategy3D_spec
+use mlxf_toy_polarft_calc,         only: polarft_calc, keyed_variate
 implicit none
 
 public :: strategy3D_srch, inpl_best
@@ -39,21 +39,21 @@ type :: strategy3D_srch
     real(real32),       allocatable :: proj_space_corrs(:)
     integer,            allocatable :: proj_space_inplinds(:)
     real(real32),       allocatable :: inpl_corrs(:)
-    integer                         :: rnd_seed    = 0
+    integer                         :: rnd_seed = 0
     integer,            allocatable :: ref_full(:)
     real(real64),       allocatable :: order_keys(:)
     integer,            allocatable :: order_work(:)
-    logical                         :: l_column    = .false.
+    logical                         :: l_column = .false.
     real(real32),       allocatable :: col_corrs(:)
     integer,            allocatable :: col_inpls(:)
-    integer                         :: sol_ref     = 0
-    integer                         :: sol_inpl    = 0
-    real(real32)                    :: sol_corr    = POLAR_SCORE_INVALID
+    integer                         :: sol_ref  = 0
+    integer                         :: sol_inpl = 0
+    real(real32)                    :: sol_corr = POLAR_SCORE_INVALID
     integer,            allocatable :: peak_refs(:)
     integer,            allocatable :: peak_inpls(:)
     real(real32),       allocatable :: peak_corrs(:)
     logical,            allocatable :: peak_taken(:)
-    logical                         :: exists      = .false.
+    logical                         :: exists = .false.
   contains
     procedure :: new
     procedure :: prep4srch

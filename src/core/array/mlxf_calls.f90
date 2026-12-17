@@ -4,11 +4,12 @@
 module mlxf_calls
 use, intrinsic :: iso_c_binding,   only: c_int
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_c_signatures, only: mlxc_binary_op, mlxc_flag_op, mlxc_int2_op, mlxc_int_op, mlxc_list_op, &
-                             mlxc_reduce_dims_op, mlxc_ternary_op, mlxc_unary_op, mlxc_vector_op, mlxc_zeros_op
-use mlxf_c_types,      only: mlxc_array, mlxc_stream
-use mlxf_defs,         only: mlxf_reduce_spec, mlxf_slice_spec
-use mlxf_array,        only: mlx_array
+use mlxf_c_signatures,             only: mlxc_binary_op, mlxc_flag_op, mlxc_int2_op, mlxc_int_op, mlxc_list_op, &
+                                         mlxc_reduce_dims_op, mlxc_ternary_op, mlxc_unary_op, mlxc_vector_op, &
+                                         mlxc_zeros_op
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream
+use mlxf_defs,                     only: mlxf_reduce_spec, mlxf_slice_spec
+use mlxf_array,                    only: mlx_array
 implicit none
 
 public :: mlxf_unary, mlxf_binary, mlxf_weak_scalar, mlxf_integer_scalar, mlxf_dtype_op, mlxf_int_op, mlxf_vector_op, mlxf_ternary_op, &
@@ -146,10 +147,10 @@ interface
 
     ! 1-based integer positions as MLX's: one subtracted in the graph, or the amounts less, broadcast along
     module subroutine mlxf_zero_based( r, indices, proc, less )
-        type(mlx_array),  intent(inout)        :: r
-        type(mlx_array),  intent(in)           :: indices
-        character(len=*), intent(in)           :: proc
-        integer,          optional, intent(in) :: less(:)
+        type(mlx_array),   intent(inout) :: r
+        type(mlx_array),   intent(in)    :: indices
+        character(len=*),  intent(in)    :: proc
+        integer, optional, intent(in)    :: less(:)
     end subroutine mlxf_zero_based
 
     ! MLX's 0-based positions as Fortran's: int32, one added in the graph
@@ -181,10 +182,10 @@ interface
 
     ! MLX's start, stop and strides (the columns of b) of the section option of a: Fortran's inclusive 1-based
     module subroutine mlxf_slice_bounds( a, option, b, proc )
-        type(mlx_array),       intent(in)               :: a
-        type(mlxf_slice_spec), intent(in)               :: option
-        integer(c_int),        allocatable, intent(out) :: b(:,:)
-        character(len=*),      intent(in)               :: proc
+        type(mlx_array),             intent(in)  :: a
+        type(mlxf_slice_spec),       intent(in)  :: option
+        integer(c_int), allocatable, intent(out) :: b(:,:)
+        character(len=*),            intent(in)  :: proc
     end subroutine mlxf_slice_bounds
 
     ! the default stream of the CPU, where MLX runs what it implements on the CPU only whatever the default

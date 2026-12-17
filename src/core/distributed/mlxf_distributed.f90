@@ -5,19 +5,20 @@
 module mlxf_distributed
 use, intrinsic :: iso_c_binding,   only: c_int, c_bool, c_intptr_t, c_null_ptr, c_null_char, c_associated
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_distributed,       only: mlxc_distributed_all_sum, mlxc_distributed_all_max, mlxc_distributed_all_min, &
-                                    mlxc_distributed_all_gather, mlxc_distributed_sum_scatter, mlxc_distributed_send, &
-                                    mlxc_distributed_recv, mlxc_distributed_recv_like
-use mlxf_c_distributed_group, only: mlxc_distributed_group_new, mlxc_distributed_group_free, mlxc_distributed_init, &
-                                    mlxc_distributed_group_get_rank, mlxc_distributed_group_get_size, &
-                                    mlxc_distributed_group_split, mlxc_distributed_is_available
-use mlxf_c_signatures,        only: mlxc_group_op, mlxc_group_peer_op, mlxc_group_recv_op
-use mlxf_c_types,             only: mlxc_distributed_group
-use mlxf_defs,                only: MLX_DTYPES, mlxf_group_spec
-use mlxf_array,               only: mlx_array
-use mlxf_device,              only: mlxf_enter, mlxf_require_device
-use mlxf_error,               only: mlxf_check, mlxf_fail, mlxf_guard_thread
-use mlxf_registry,            only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_c_distributed,            only: mlxc_distributed_all_sum, mlxc_distributed_all_max, mlxc_distributed_all_min, &
+                                         mlxc_distributed_all_gather, mlxc_distributed_sum_scatter, &
+                                         mlxc_distributed_send, mlxc_distributed_recv, mlxc_distributed_recv_like
+use mlxf_c_distributed_group,      only: mlxc_distributed_group_new, mlxc_distributed_group_free, &
+                                         mlxc_distributed_init, mlxc_distributed_group_get_rank, &
+                                         mlxc_distributed_group_get_size, mlxc_distributed_group_split, &
+                                         mlxc_distributed_is_available
+use mlxf_c_signatures,             only: mlxc_group_op, mlxc_group_peer_op, mlxc_group_recv_op
+use mlxf_c_types,                  only: mlxc_distributed_group
+use mlxf_defs,                     only: MLX_DTYPES, mlxf_group_spec
+use mlxf_array,                    only: mlx_array
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
 
 public :: mlx_group, mlx_distributed_init, mlx_distributed_is_available, mlx_all_sum, mlx_all_max, mlx_all_min, &
@@ -74,13 +75,13 @@ contains
     ! 'mpi', 'nccl'). Without strict, a process no backend launched gets a group of one; with it, that is a
     ! failure. With status, a failure returns an empty group
     function mlx_distributed_init( backend, strict, status ) result(g)
-        character(len=*),  optional, intent(in) :: backend
-        logical,           optional, intent(in) :: strict
-        integer, optional, intent(out)          :: status
-        type(mlx_group)               :: g
+        character(len=*), optional, intent(in)  :: backend
+        logical,          optional, intent(in)  :: strict
+        integer,          optional, intent(out) :: status
+        type(mlx_group) :: g
         character(len=:), allocatable :: name
-        logical(c_bool)               :: must
-        integer(c_int)                :: ierr
+        logical(c_bool) :: must
+        integer(c_int)  :: ierr
         call mlxf_require_device('mlx_distributed_init')
         name = 'any'
         if( present(backend) ) name = trim(backend)
@@ -134,10 +135,10 @@ contains
     ! the sub-group of the processes that give the same color, ordered by key (absent: by their rank here); with
     ! status, a failure (a group that cannot be split, as a group of one) returns an empty group
     function group_split( self, color, key, status ) result(g)
-        class(mlx_group),  intent(in)           :: self
-        integer,           intent(in)           :: color
-        integer,           optional, intent(in) :: key
-        integer, optional, intent(out)          :: status
+        class(mlx_group),  intent(in)  :: self
+        integer,           intent(in)  :: color
+        integer, optional, intent(in)  :: key
+        integer, optional, intent(out) :: status
         type(mlx_group) :: g
         integer(c_int)  :: ierr, order
         call mlxf_require_device('mlx_group split')
@@ -159,9 +160,9 @@ contains
 
     ! the sum of x over the processes of the group (MLX's default group when none is given), on each of them
     function mlx_all_sum( x, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_all_sum')
         call mlxf_group_op(r, mlxc_distributed_all_sum, x, peer_spec('mlx_all_sum', 1, group), status)
@@ -169,9 +170,9 @@ contains
 
     ! the elementwise maximum of x over the processes of the group
     function mlx_all_max( x, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_all_max')
         call mlxf_group_op(r, mlxc_distributed_all_max, x, peer_spec('mlx_all_max', 1, group), status)
@@ -179,9 +180,9 @@ contains
 
     ! the elementwise minimum of x over the processes of the group
     function mlx_all_min( x, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_all_min')
         call mlxf_group_op(r, mlxc_distributed_all_min, x, peer_spec('mlx_all_min', 1, group), status)
@@ -189,9 +190,9 @@ contains
 
     ! the x of every process joined along the last dimension (MLX's first axis), in the order of the ranks
     function mlx_all_gather( x, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_all_gather')
         call mlxf_group_op(r, mlxc_distributed_all_gather, x, peer_spec('mlx_all_gather', 1, group), status)
@@ -199,9 +200,9 @@ contains
 
     ! the sum of x over the processes, of which each keeps its own share along the last dimension
     function mlx_sum_scatter( x, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_sum_scatter')
         call mlxf_group_op(r, mlxc_distributed_sum_scatter, x, peer_spec('mlx_sum_scatter', 1, group), status)
@@ -209,10 +210,10 @@ contains
 
     ! x, sent to the process of rank dst (one-based) when the result is evaluated; the result is x
     function mlx_send( x, dst, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        integer,           intent(in)           :: dst
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        integer,                   intent(in)  :: dst
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_send')
         call mlxf_group_peer_op(r, mlxc_distributed_send, x, peer_spec('mlx_send', dst, group), status)
@@ -220,9 +221,9 @@ contains
 
     ! an array of the Fortran shape and the dtype given, received from the process of rank src (one-based)
     function mlx_recv( shape, dtype, src, group, status ) result(r)
-        integer,           intent(in)           :: shape(:), dtype, src
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        integer,                   intent(in)  :: shape(:), dtype, src
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array)       :: r
         type(mlxf_group_spec) :: spec
         call mlxf_require_device('mlx_recv')
@@ -234,10 +235,10 @@ contains
 
     ! an array of x's shape and dtype, received from the process of rank src (one-based)
     function mlx_recv_like( x, src, group, status ) result(r)
-        type(mlx_array),   intent(in)           :: x
-        integer,           intent(in)           :: src
-        type(mlx_group),   optional, intent(in) :: group
-        integer, optional, intent(out)          :: status
+        type(mlx_array),           intent(in)  :: x
+        integer,                   intent(in)  :: src
+        type(mlx_group), optional, intent(in)  :: group
+        integer,         optional, intent(out) :: status
         type(mlx_array) :: r
         call mlxf_require_device('mlx_recv_like')
         call mlxf_group_peer_op(r, mlxc_distributed_recv_like, x, peer_spec('mlx_recv_like', src, group), status)
@@ -247,9 +248,9 @@ contains
     ! group), the peer's rank made zero-based, and the procedure's name. A group that is given must be live, and
     ! a rank below 1 stops (MLX would take 0 for the first)
     function peer_spec( proc, rank, group ) result(spec)
-        character(len=*), intent(in)           :: proc
-        integer,          intent(in)           :: rank
-        type(mlx_group),  optional, intent(in) :: group
+        character(len=*),          intent(in) :: proc
+        integer,                   intent(in) :: rank
+        type(mlx_group), optional, intent(in) :: group
         type(mlxf_group_spec) :: spec
         spec%proc = proc
         spec%dtype = MLX_DTYPES%float32

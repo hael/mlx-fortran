@@ -8,10 +8,11 @@
 module mlxf_toy_cartft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, OBJFUN_CC, OBJFUN_EUCLID, CARTFT_PIX_QUANTUM, &
-                                CART_POSE_BLOCK, parameters, cartft_pose_batch, cartft_pose_terms, cartft_eval_entries
-use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
-use mlxf_toy_device_work, only: device_work
+use mlxf_test_defs,                only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, OBJFUN_CC, OBJFUN_EUCLID, CARTFT_PIX_QUANTUM, &
+                                         CART_POSE_BLOCK, parameters, cartft_pose_batch, cartft_pose_terms, &
+                                         cartft_eval_entries
+use mlxf_test_fftw,                only: fftw_plan, fftw_status_text
+use mlxf_toy_device_work,          only: device_work
 implicit none
 
 public :: cartft_calc
@@ -46,17 +47,17 @@ character(len=*), parameter :: HOST_REFUSALS(4) = [character(len=72) :: &
 ! the expanded references (-L:L on each dimension, L = boxpd/2 + 1, then the reference)
 type :: cartft_calc
     private
-    integer                                 :: nstates       = 0
-    integer                                 :: nptcls        = 0
-    integer                                 :: box           = 0
-    integer                                 :: boxpd         = 0
-    integer                                 :: padf          = OSMPL_PAD_FAC
+    integer                                 :: nstates          = 0
+    integer                                 :: nptcls           = 0
+    integer                                 :: box              = 0
+    integer                                 :: boxpd            = 0
+    integer                                 :: padf             = OSMPL_PAD_FAC
     integer                                 :: batch_kfromto(2) = 0
-    integer                                 :: batch_objfun  = 0
-    logical                                 :: uploaded      = .false.
-    logical                                 :: l_mlx         = .false.
-    logical                                 :: exists        = .false.
-    integer                                 :: nthr          = 1
+    integer                                 :: batch_objfun     = 0
+    logical                                 :: uploaded         = .false.
+    logical                                 :: l_mlx            = .false.
+    logical                                 :: exists           = .false.
+    integer                                 :: nthr             = 1
     type(fftw_plan),    allocatable         :: plan_fwd
     complex(real32),    allocatable         :: cmat_exp(:,:,:,:)
     real(real64),       allocatable         :: ref_weight(:)
@@ -109,28 +110,28 @@ end type cartft_calc
 
 ! the finalised terms of one evaluation: objective, gradient, scaled matrix and its curvature scale
 type :: normal_terms
-    real(real64) :: objective  = 0._real64
-    real(real64) :: gradient(5) = 0._real64
+    real(real64) :: objective     = 0._real64
+    real(real64) :: gradient(5)   = 0._real64
     real(real64) :: hessian(5, 5) = 0._real64
-    real(real64) :: scale      = 1._real64
+    real(real64) :: scale         = 1._real64
 end type normal_terms
 
 ! one pixel of the host's loop in single precision: the model, the observation and their difference, the rotation
 ! Jacobians' real and imaginary parts, the shift's frequencies and |f|**2, |M|**2, Re(conj(X) M), Im(conj(X) M),
 ! |M - X|**2 and the matrix's 15 distinct products
 type :: pixel_terms
-    complex(real32) :: model = (0._real32, 0._real32)
-    complex(real32) :: x     = (0._real32, 0._real32)
-    complex(real32) :: res   = (0._real32, 0._real32)
-    real(real32)    :: jr(3) = 0._real32
-    real(real32)    :: ji(3) = 0._real32
-    real(real32)    :: fh    = 0._real32
-    real(real32)    :: fk    = 0._real32
-    real(real32)    :: fw    = 0._real32
-    real(real32)    :: m2    = 0._real32
-    real(real32)    :: xmr   = 0._real32
-    real(real32)    :: q     = 0._real32
-    real(real32)    :: r2    = 0._real32
+    complex(real32) :: model   = (0._real32, 0._real32)
+    complex(real32) :: x       = (0._real32, 0._real32)
+    complex(real32) :: res     = (0._real32, 0._real32)
+    real(real32)    :: jr(3)   = 0._real32
+    real(real32)    :: ji(3)   = 0._real32
+    real(real32)    :: fh      = 0._real32
+    real(real32)    :: fk      = 0._real32
+    real(real32)    :: fw      = 0._real32
+    real(real32)    :: m2      = 0._real32
+    real(real32)    :: xmr     = 0._real32
+    real(real32)    :: q       = 0._real32
+    real(real32)    :: r2      = 0._real32
     real(real32)    :: hes(15) = 0._real32
 end type pixel_terms
 
@@ -227,8 +228,8 @@ contains
         integer,                    intent(in)    :: nstates, box, nptcls
         type(parameters), optional, intent(in)    :: params
         character(len=:), allocatable :: refusal
-        integer                       :: h, k, b2, st, l
-        logical                       :: l_measure
+        integer :: h, k, b2, st, l
+        logical :: l_measure
         call self%kill()
         if( nstates < 1 .or. nptcls < 1 .or. box < 2 .or. mod(box, 2) /= 0 )then
             self%msg = 'cartft_calc%new: refused: at least one state and one slot, and an even box'
@@ -338,7 +339,7 @@ contains
         logical,            intent(in)    :: iseven
         real(real32),       intent(in)    :: volume(:,:,:)
         real(real32), allocatable :: rpad(:,:,:)
-        integer                   :: i, j, k, n, m, off, st
+        integer :: i, j, k, n, m, off, st
         self%msg = ''
         if( .not. self%exists )then
             self%msg = 'cartft_calc%set_ref: refused: no calculator (new)'
@@ -379,8 +380,8 @@ contains
         integer,            intent(out)   :: status
         complex(real32), allocatable :: cmat(:,:,:)
         integer,         allocatable :: cych(:), cyck(:), cyckn(:)
-        real(real32)                 :: scale
-        integer                      :: h, k, m, l, n
+        real(real32) :: scale
+        integer      :: h, k, m, l, n
         n = self%boxpd
         l = n / 2 + 1
         allocate(cmat(n / 2 + 1, n, n))
@@ -641,8 +642,8 @@ contains
         integer,            intent(out)   :: status
         complex(real32), allocatable :: obs(:,:)
         real(real32),    allocatable :: tr(:,:), table(:,:)
-        character(len=16)            :: buf
-        integer                      :: i, h, k, n, np, kfrom, kto, first
+        character(len=16) :: buf
+        integer           :: i, h, k, n, np, kfrom, kto, first
         status = 0
         if( self%uploaded .and. .not. any(self%fresh) ) return
         status = 1
@@ -713,10 +714,10 @@ contains
         logical,            intent(in)    :: iseven
         real(real64),       intent(in)    :: rotmat(3, 3), shift(2)
         complex(real32),    intent(out)   :: prediction(-self%box/2:self%box/2, -self%box/2:self%box/2)
-        type(cartft_eval_entries)    :: ent
+        type(cartft_eval_entries) :: ent
         complex(real32), allocatable :: values(:)
         real(real32),    allocatable :: hk(:,:)
-        integer                      :: h, k, n, b2, st
+        integer :: h, k, n, b2, st
         prediction = (0._real32, 0._real32)
         self%msg   = ''
         if( .not. self%ref_exists(state, iseven) )then
@@ -859,9 +860,9 @@ contains
         type(normal_terms)        :: nt
         real(real32), allocatable :: partials(:,:,:)
         real(real64), allocatable :: s(:)
-        real(real64)              :: nan
-        integer,      allocatable :: refs(:)
-        integer                   :: n, i, st, nb, code
+        real(real64) :: nan
+        integer, allocatable :: refs(:)
+        integer :: n, i, st, nb, code
         n   = size(batch%iptcl)
         nan = ieee_value(1._real64, ieee_quiet_nan)
         allocate(terms%objective(n), terms%gradient(5, n), terms%hessian(5, 5, n), terms%scale(n))
@@ -961,10 +962,10 @@ contains
         type(cartft_pose_batch), intent(in)    :: batch
         type(cartft_pose_terms), intent(inout) :: terms
         logical, optional,       intent(in)    :: shells
-        type(normal_terms)        :: nt
+        type(normal_terms) :: nt
         real(real64), allocatable :: s(:,:)
-        integer                   :: n, i, nb, ip
-        logical                   :: l_shells
+        integer :: n, i, nb, ip
+        logical :: l_shells
         n = size(batch%iptcl)
         allocate(s(NSUM_MAX + self%box / 2 + 1, n))
         !$omp parallel do schedule(static) default(shared) private(i, nt) proc_bind(close)

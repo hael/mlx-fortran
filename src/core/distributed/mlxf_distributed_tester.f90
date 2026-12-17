@@ -4,11 +4,12 @@
 ! ring backend and is never run by the gate.
 module mlxf_distributed_tester
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf,            only: mlx_array, mlx_group, mlx_distributed_init, mlx_distributed_is_available, mlx_all_sum, &
-                           mlx_all_max, mlx_all_min, mlx_all_gather, mlx_sum_scatter, mlx_send, mlx_recv, &
-                           mlx_recv_like, mlx_from, mlx_to, mlx_is_live, mlx_live_count, mlx_last_error, &
-                           mlx_set_default_device, mlx_default_device, MLX_DTYPES
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
+use mlxf,                          only: mlx_array, mlx_group, mlx_distributed_init, mlx_distributed_is_available, &
+                                         mlx_all_sum, mlx_all_max, mlx_all_min, mlx_all_gather, mlx_sum_scatter, &
+                                         mlx_send, mlx_recv, mlx_recv_like, mlx_from, mlx_to, mlx_is_live, &
+                                         mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DTYPES
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_distributed_tests, run_all_distributed_ring_tests
@@ -17,7 +18,7 @@ contains
 
     subroutine run_all_distributed_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, live0
+        integer :: i, original, live0
         write(*,'(a)') '**** running all distributed tests ****'
         call test_empty_groups_parallel
         call test_devices(devs)

@@ -6,8 +6,8 @@
 ! exp(-max(0, d)) of the kernel's own distance. A call writes the caller's vals and the calling thread's work only.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_corr
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-!$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
-use mlxf_test_defs, only: OBJFUN_CC, SHERRSQ, POLAR_DIST_VALID
+!$ use omp_lib,                    only: omp_get_thread_num, omp_in_parallel
+use mlxf_test_defs,                only: OBJFUN_CC, SHERRSQ, POLAR_DIST_VALID
 implicit none
 
 ! why gen_objfun_vals cannot score a pair

@@ -6,8 +6,8 @@
 ! correlation a negative score is reported as 0 after the choice, as SIMPLE does. Imports no MLX name.
 module mlxf_toy_strategy3D_utils
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf_test_defs,           only: POLAR_SCORE_INVALID, OBJFUN_CC
-use mlxf_toy_strategy3D_srch, only: strategy3D_srch
+use mlxf_test_defs,                only: POLAR_SCORE_INVALID, OBJFUN_CC
+use mlxf_toy_strategy3D_srch,      only: strategy3D_srch
 implicit none
 
 public :: extract_peak_ori, extract_peak_oris

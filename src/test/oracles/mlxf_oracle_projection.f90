@@ -7,8 +7,9 @@
 module mlxf_oracle_projection
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_positive_inf
-use mlxf_oracle_dft,  only: oracle_dft_3d, oracle_flat, oracle_rel_error, oracle_finite_or_inf, oracle_all_finite
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_dft_3d, oracle_flat, oracle_rel_error, oracle_finite_or_inf, &
+                                         oracle_all_finite
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_polar_coords, oracle_proj_slice_coords, &
@@ -18,27 +19,27 @@ public :: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_polar_coords, o
           oracle_proj_multiplicity, oracle_proj_edge_index, oracle_proj_edge_gather, oracle_proj_selfcheck
 private
 
-real(real64),             parameter :: PI          = acos(-1._real64)
-real(real64),             parameter :: TWOPI       = 2._real64 * PI
-complex(real64),          parameter :: CZERO       = (0._real64, 0._real64)
+real(real64),    parameter :: PI          = acos(-1._real64)
+real(real64),    parameter :: TWOPI       = 2._real64 * PI
+complex(real64), parameter :: CZERO       = (0._real64, 0._real64)
 ! the phantom's cube and the padding: coordinates scale by PADFAC, the route by PADFAC**3
-integer,                  parameter :: NBOX        = 6
-integer,                  parameter :: PADFAC      = 2
-integer,                  parameter :: MPAD        = PADFAC * NBOX
+integer,         parameter :: NBOX        = 6
+integer,         parameter :: PADFAC      = 2
+integer,         parameter :: MPAD        = PADFAC * NBOX
 ! the two blobs: centres in centred coordinates, the second's amplitude and width
-real(real64),             parameter :: BLOB1(3)    = [-1._real64, 0._real64, 1._real64]
-real(real64),             parameter :: BLOB2(3)    = [1._real64, 1._real64, -1._real64]
-real(real64),             parameter :: BLOB2_AMP   = 0.7_real64
-real(real64),             parameter :: BLOB2_SIGMA = 0.7_real64
+real(real64),    parameter :: BLOB1(3)    = [-1._real64, 0._real64, 1._real64]
+real(real64),    parameter :: BLOB2(3)    = [1._real64, 1._real64, -1._real64]
+real(real64),    parameter :: BLOB2_AMP   = 0.7_real64
+real(real64),    parameter :: BLOB2_SIGMA = 0.7_real64
 ! the polar set: angles on the full ring, shells, rotations
-integer,                  parameter :: NANG        = 12
-integer,                  parameter :: NSHELL      = 2
-integer,                  parameter :: NROT        = 3
-integer,                  parameter :: NPOLAR      = NANG * NSHELL * NROT
+integer,         parameter :: NANG        = 12
+integer,         parameter :: NSHELL      = 2
+integer,         parameter :: NROT        = 3
+integer,         parameter :: NPOLAR      = NANG * NSHELL * NROT
 ! the Cartesian half slice (h, k, 0), h = 0 .. SLICE_H, k = -SLICE_K .. SLICE_K, under each rotation
-integer,                  parameter :: SLICE_H     = 2
-integer,                  parameter :: SLICE_K     = 2
-integer,                  parameter :: NSLICE      = (SLICE_H + 1) * (2 * SLICE_K + 1) * NROT
+integer,         parameter :: SLICE_H     = 2
+integer,         parameter :: SLICE_K     = 2
+integer,         parameter :: NSLICE      = (SLICE_H + 1) * (2 * SLICE_K + 1) * NROT
 
 ! the rotations R(i,j), written by rows: the identity, a quarter turn about z, Rz(3/5, 4/5) Ry(5/13, 12/13)
 real(real64), parameter :: R_IDENTITY(3, 3) = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, &
@@ -59,34 +60,34 @@ real(real64), parameter :: QUERIES(3, NQUERY) = reshape([0.5_real64, -0.5_real64
                                                            -5.5_real64, 0._real64, -6._real64], [3, NQUERY])
 
 ! the window: three points, half-width 1.5, shape parameter of a width-3 window at oversampling 2
-real(real64),             parameter :: KB_HALF       = 1.5_real64
-real(real64),             parameter :: KB_BETA       = PI * sqrt((3._real64 / 2._real64)**2 * (2._real64 - 0.5_real64)**2 - 0.8_real64)
-integer,                  parameter :: MAXTERM       = 500
+real(real64),    parameter :: KB_HALF       = 1.5_real64
+real(real64),    parameter :: KB_BETA       = PI * sqrt((3._real64 / 2._real64)**2 * (2._real64 - 0.5_real64)**2 - 0.8_real64)
+integer,         parameter :: MAXTERM       = 500
 ! the self-check: points of the trapezoid rule for I0, the least distance of a sample coordinate from a
 ! half-integer, and the limits of the transform, entry, element and adjoint checks; exact checks have limit 0
-integer,                  parameter :: NTRAP         = 64
-real(real64),             parameter :: MIN_MARGIN    = 1.e-4_real64
-real(real64),             parameter :: TOL_TRANSFORM = 1.e-12_real64
-real(real64),             parameter :: TOL_ENTRY     = 1.e-13_real64
-real(real64),             parameter :: TOL_ELEMENT   = 1.e-13_real64
-real(real64),             parameter :: TOL_ADJOINT   = 1.e-12_real64
-complex(real64),          parameter :: CONSTANT      = (0.75_real64, -1.25_real64)
+integer,         parameter :: NTRAP         = 64
+real(real64),    parameter :: MIN_MARGIN    = 1.e-4_real64
+real(real64),    parameter :: TOL_TRANSFORM = 1.e-12_real64
+real(real64),    parameter :: TOL_ENTRY     = 1.e-13_real64
+real(real64),    parameter :: TOL_ELEMENT   = 1.e-13_real64
+real(real64),    parameter :: TOL_ADJOINT   = 1.e-12_real64
+complex(real64), parameter :: CONSTANT      = (0.75_real64, -1.25_real64)
 ! the window pinned from outside KB_BETA: its weights at an integer coordinate as read elsewhere to seven
 ! digits, with the limit those digits allow, and pi sqrt(4.2625) typed on its own
-real(real64),             parameter :: W0_READ       = 0.6906488_real64
-real(real64),             parameter :: W1_READ       = 0.1546756_real64
-real(real64),             parameter :: TOL_READ      = 5.e-7_real64
-real(real64),             parameter :: BETA_TYPED    = 6.48607653051083_real64
+real(real64),    parameter :: W0_READ       = 0.6906488_real64
+real(real64),    parameter :: W1_READ       = 0.1546756_real64
+real(real64),    parameter :: TOL_READ      = 5.e-7_real64
+real(real64),    parameter :: BETA_TYPED    = 6.48607653051083_real64
 ! coordinates whose first-dimension stencils reach the two columns beyond Nyquist on either side
-integer,                  parameter :: NEDGE         = 4
+integer,         parameter :: NEDGE         = 4
 
 real(real64), parameter :: EDGE_QUERIES(3, NEDGE) = reshape([6.75_real64, 0.25_real64, -6._real64, -6.75_real64, &
                                                               5.5_real64, 1.25_real64, 7.25_real64, -2.5_real64, &
                                                               3.75_real64, -7.25_real64, 6._real64, -0.5_real64], &
                                                              [3, NEDGE])
 
-integer,                  parameter :: NCHECK    = 32
-integer,                  parameter :: LABEL_LEN = 24
+integer, parameter :: NCHECK    = 32
+integer, parameter :: LABEL_LEN = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'margins', 'rotations', 'coordinates', 'stencil bases', 'i0 series', 'boundary weights', &
@@ -642,9 +643,9 @@ contains
         real(real64), intent(inout) :: err(13)
         real(real64),    allocatable :: g(:,:), gt(:,:), row(:), w(:), mu(:)
         complex(real64), allocatable :: z(:,:,:), y(:), d(:), p(:,:,:), ps(:,:,:), a(:), b(:)
-        real(real64)                 :: wn(27)
-        integer                      :: hn(3, 27), s, n, ns, m, i1
-        complex(real64)              :: lhs, rhs
+        real(real64)    :: wn(27)
+        integer         :: hn(3, 27), s, n, ns, m, i1
+        complex(real64) :: lhs, rhs
         m  = MPAD
         ns = size(t, 2)
         allocate(g(ns, m**3), gt(m**3, ns), row(m**3), w(ns), mu(m/2+1), z(m, m, m), y(ns), d(ns), p(m/2+1, m, m), &
@@ -716,10 +717,10 @@ contains
     subroutine check_route( t, err )
         real(real64), intent(in)    :: t(:,:)
         real(real64), intent(inout) :: err(2)
-        real(real64),    allocatable :: g(:,:)
-        real(real64)                 :: v(NBOX, NBOX, NBOX)
-        complex(real64)              :: f0(MPAD, MPAD, MPAD), ref(size(t, 2))
-        integer                      :: i1, i2, i3, c, x0(3)
+        real(real64), allocatable :: g(:,:)
+        real(real64)    :: v(NBOX, NBOX, NBOX)
+        complex(real64) :: f0(MPAD, MPAD, MPAD), ref(size(t, 2))
+        integer         :: i1, i2, i3, c, x0(3)
         ! a unit point at the centred origin gives every sample 1 / NBOX**3
         c          = 1 + NBOX / 2
         v          = 0._real64
@@ -756,8 +757,8 @@ contains
         real(real64), intent(inout) :: err(2)
         complex(real64), allocatable :: f(:,:,:), fh(:,:,:), p(:,:,:), a(:,:,:), b(:,:,:)
         real(real64),    allocatable :: mu(:)
-        real(real64)                 :: lhs
-        integer                      :: m, i1, i2, i3, nbad
+        real(real64) :: lhs
+        integer      :: m, i1, i2, i3, nbad
         m = MPAD
         allocate(f(m, m, m), fh(m, m, m), p(m/2+1, m, m), a(m/2+1, m, m), b(m/2+1, m, m), mu(m/2+1))
         f = oracle_proj_padded_field(oracle_proj_phantom())
@@ -800,8 +801,8 @@ contains
         real(real64), intent(in)    :: t(:,:)
         real(real64), intent(inout) :: err
         real(real64), allocatable :: g(:,:), row(:)
-        real(real64)              :: wn(27)
-        integer                   :: hn(3, 27), m, s, n, c
+        real(real64) :: wn(27)
+        integer      :: hn(3, 27), m, s, n, c
         do m = 2, 3
             allocate(g(size(t, 2), m**3), row(m**3))
             g = oracle_proj_matrix(t, m)
@@ -899,9 +900,9 @@ contains
         real(real64), intent(inout) :: err
         complex(real64), allocatable :: p(:,:,:), y(:), ref(:)
         real(real64),    allocatable :: scale(:)
-        real(real64)                 :: we(-MPAD/2:MPAD/2), w2(MPAD), w3(MPAD)
-        complex(real64)              :: v
-        integer                      :: m, s, a1, i2, i3
+        real(real64)    :: we(-MPAD/2:MPAD/2), w2(MPAD), w3(MPAD)
+        complex(real64) :: v
+        integer         :: m, s, a1, i2, i3
         m = MPAD
         allocate(p(m/2+1, m, m), y(size(t, 2)), ref(size(t, 2)), scale(size(t, 2)))
         p = packed_sequence(m, 1)

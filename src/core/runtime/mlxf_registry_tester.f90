@@ -1,11 +1,11 @@
 !@descr: tests of mlxf_registry: reference counts, serials, the diagnosis of copies made without the defined assignment
 module mlxf_registry_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,            only: mlx_array, mlx_from, mlx_is_live, mlx_live_count, mlx_default_device, &
-                           mlx_set_default_device, mlx_last_error
-use mlxf_registry,   only: registry_stale_releases, registry_add
-use mlxf_array,      only: mlxf_handle
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name
+use mlxf,                          only: mlx_array, mlx_from, mlx_is_live, mlx_live_count, mlx_default_device, &
+                                         mlx_set_default_device, mlx_last_error
+use mlxf_registry,                 only: registry_stale_releases, registry_add
+use mlxf_array,                    only: mlxf_handle
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name
 implicit none
 private
 
@@ -20,7 +20,7 @@ contains
 
     subroutine run_all_registry_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(A)') '**** running all registry tests ****'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -63,11 +63,11 @@ contains
     ! registering an object twice is a failure; with a status (the closure trampolines' path) it returns serial
     ! 0 and a message and leaves the table as it was, instead of stopping
     subroutine test_add_failure
-        real(real32)                  :: x(3)
-        type(mlx_array)               :: a
+        real(real32)    :: x(3)
+        type(mlx_array) :: a
         character(len=:), allocatable :: msg
-        integer(int64)                :: key, serial
-        integer                       :: live0, st
+        integer(int64) :: key, serial
+        integer        :: live0, st
         write(*,'(A)') 'test_add_failure'
         x      = 3.0_real32
         a      = mlx_from(x)
@@ -85,12 +85,12 @@ contains
 
     ! a stale copy keeps naming its object's address; a new object at that address has a new serial
     subroutine test_serials
-        real(real32)                 :: x(3)
-        type(mlx_array)              :: a, fresh(64)
+        real(real32)    :: x(3)
+        type(mlx_array) :: a, fresh(64)
         type(mlx_array), allocatable :: s
-        integer(int64)               :: addr(2)
-        integer                      :: i, stale0
-        logical                      :: reused
+        integer(int64) :: addr(2)
+        integer        :: i, stale0
+        logical        :: reused
         write(*,'(A)') 'test_serials'
         x      = 2.0_real32
         stale0 = registry_stale_releases()
@@ -148,10 +148,10 @@ contains
 
     ! the diagnosis gate: allocate(source=) copies without the defined assignment on every compiler
     subroutine test_diagnosis_source
-        real(real64)                 :: x(2)
-        type(mlx_array)              :: a
+        real(real64)    :: x(2)
+        type(mlx_array) :: a
         type(mlx_array), allocatable :: s
-        integer                      :: stale0
+        integer :: stale0
         write(*,'(A)') 'test_diagnosis_source'
         x      = 4.0_real64
         stale0 = registry_stale_releases()
@@ -167,10 +167,10 @@ contains
     ! further live objects in the table
     subroutine test_cost
         integer, parameter :: NCHECK = 1000000, NOPS = 20000, NLIVE = 1000
-        real(real32)       :: x(4)
-        type(mlx_array)    :: a, b, c, others(NLIVE)
-        integer(int64)     :: t0, t1, rate
-        integer            :: i, nhits
+        real(real32)    :: x(4)
+        type(mlx_array) :: a, b, c, others(NLIVE)
+        integer(int64)  :: t0, t1, rate
+        integer         :: i, nhits
         write(*,'(A)') 'test_cost'
         x = 1.0_real32
         a = mlx_from(x)

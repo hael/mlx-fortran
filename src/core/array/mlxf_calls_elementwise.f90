@@ -2,16 +2,17 @@
 submodule(mlxf_calls) mlxf_calls_elementwise
 use, intrinsic :: iso_c_binding,   only: c_double, c_float
 use, intrinsic :: iso_fortran_env, only: int32, int64
-use mlxf_c_array,  only: mlxc_array_dtype, mlxc_array_free, mlxc_array_new, mlxc_array_new_complex, &
-                         mlxc_array_new_float32, mlxc_array_new_float64
-use mlxf_c_ops,    only: mlxc_astype
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: MLXC_BFLOAT16, MLXC_COMPLEX64, MLXC_FLOAT16, MLXC_FLOAT64, MLXC_BOOL, MLXC_INT8, MLXC_INT16, &
-                         MLXC_INT32, MLXC_INT64, MLXC_UINT8, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64
-use mlxf_error,    only: mlxf_check, mlxf_fail
-use mlxf_device,   only: mlxf_default_stream, mlxf_require_device
-use mlxf_array,    only: mlxf_handle, mlxf_adopt
-use mlxf_transfer, only: mlx_from
+use mlxf_c_array,                  only: mlxc_array_dtype, mlxc_array_free, mlxc_array_new, mlxc_array_new_complex, &
+                                         mlxc_array_new_float32, mlxc_array_new_float64
+use mlxf_c_ops,                    only: mlxc_astype
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: MLXC_BFLOAT16, MLXC_COMPLEX64, MLXC_FLOAT16, MLXC_FLOAT64, MLXC_BOOL, &
+                                         MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_UINT8, MLXC_UINT16, &
+                                         MLXC_UINT32, MLXC_UINT64
+use mlxf_error,                    only: mlxf_check, mlxf_fail
+use mlxf_device,                   only: mlxf_default_stream, mlxf_require_device
+use mlxf_array,                    only: mlxf_handle, mlxf_adopt
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 contains

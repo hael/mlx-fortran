@@ -4,7 +4,7 @@
 ! and every point feasible. No counterpart in SIMPLE: its engine's testers use their own problems.
 module mlxf_toy_cartft_lm_quadratic
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_toy_lm_solver, only: lm_problem
+use mlxf_toy_lm_solver,            only: lm_problem
 implicit none
 
 public :: cartft_lm_quadratic

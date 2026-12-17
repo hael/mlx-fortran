@@ -14,35 +14,35 @@
 module mlxf_bench_polar_table
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
-!$ use omp_lib,                  only: omp_get_max_threads
-use mlxf,                        only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
-                                       mlx_reset_peak_memory, mlx_synchronize, mlx_clear_cache, mlx_device_info_size, &
-                                       MLX_DEVICES, mlx_cache_memory, mlx_cuda_is_available
-use mlxf_test_defs,              only: POLAR_ROW_FACTOR, POLAR_BLOCK_ERR_CPU, POLAR_BLOCK_ROT_CPU, POLAR_BLOCK_ROT_Q, &
-                                       POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLAR_GRID_B, POLAR_GRID_R, &
-                                       POLAR_BUDGET_SHARE, POLAR_CANON_BT, POLAR_CANON_RT, POLAR_BLOCK_BT, &
-                                       POLAR_BLOCK_RT, POLAR_PROB_BETA, POLAR_DIST_VALID, POLARFT_TAILS, &
-                                       POLARFT_MAP_FORMS, POLAR_ROWS_TILE_BYTES, POLARFT_TAIL_ROW_TOL, &
-                                       POLARFT_TAIL_ROT_BLK, polar_table_refs, polar_table_block, polar_table_entries, &
-                                       polar_map_results, polar_row_check, parameters, SHIFTMAP_SCREEN, &
-                                       SHIFTMAP_WINDOW, NEIGH_ORDERS, POLAR_NEIGH_BLOCK_ERR_CPU, &
-                                       POLAR_NEIGH_BLOCK_ROT_CPU, POLAR_DIST_INVALID, POLAR_DIST_MAX, &
-                                       POLAR_VALID_MARGIN, polar_list_entries, OBJFUN_CC, OBJFUN_EUCLID, &
-                                       STRATEGY3D_REDUCE, NPEAKS_DEFAULT, SCANS_NREFS, SCANS_NPTCLS, SCANS_SHIFT, &
-                                       SCANS_PER_THREAD, oris
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
-use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
-use mlxf_toy_srchspace_map,      only: srchspace_map
-use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
-use mlxf_toy_polarft_workspace,  only: tail_kernel_builds, pair_kernel_builds
-use mlxf_oracle_polar,           only: polar_dft_matrix, polar_keyed_u, polar_compare_rows, polar_draws_off, &
-                                       polar_report_draws, polar_memo_rows, polar_draw_row
-use mlxf_test_utils,             only: assert_true, assert_int, test_devices, device_name, bits_equal, digest_bits, &
-                                       wait_for_go_file
-use mlxf_test_random,            only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,            only: nan_maxval, nan_max
+!$ use omp_lib,                    only: omp_get_max_threads
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
+                                         mlx_reset_peak_memory, mlx_synchronize, mlx_clear_cache, mlx_device_info_size, &
+                                         MLX_DEVICES, mlx_cache_memory, mlx_cuda_is_available
+use mlxf_test_defs,                only: POLAR_ROW_FACTOR, POLAR_BLOCK_ERR_CPU, POLAR_BLOCK_ROT_CPU, POLAR_BLOCK_ROT_Q, &
+                                         POLAR_SEED_CALIBRATION, POLAR_SEED_JUDGED, POLAR_GRID_B, POLAR_GRID_R, &
+                                         POLAR_BUDGET_SHARE, POLAR_CANON_BT, POLAR_CANON_RT, POLAR_BLOCK_BT, &
+                                         POLAR_BLOCK_RT, POLAR_PROB_BETA, POLAR_DIST_VALID, POLARFT_TAILS, &
+                                         POLARFT_MAP_FORMS, POLAR_ROWS_TILE_BYTES, POLARFT_TAIL_ROW_TOL, &
+                                         POLARFT_TAIL_ROT_BLK, polar_table_refs, polar_table_block, &
+                                         polar_table_entries, polar_map_results, polar_row_check, parameters, &
+                                         SHIFTMAP_SCREEN, SHIFTMAP_WINDOW, NEIGH_ORDERS, POLAR_NEIGH_BLOCK_ERR_CPU, &
+                                         POLAR_NEIGH_BLOCK_ROT_CPU, POLAR_DIST_INVALID, POLAR_DIST_MAX, &
+                                         POLAR_VALID_MARGIN, polar_list_entries, OBJFUN_CC, OBJFUN_EUCLID, &
+                                         STRATEGY3D_REDUCE, NPEAKS_DEFAULT, SCANS_NREFS, SCANS_NPTCLS, SCANS_SHIFT, &
+                                         SCANS_PER_THREAD, oris
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_neigh,   only: eul_prob_tab_neigh
+use mlxf_toy_eul_prob_tab_utils,   only: cone_view_dist
+use mlxf_toy_srchspace_map,        only: srchspace_map
+use mlxf_toy_strategy3D_matcher,   only: strategy3D_batch
+use mlxf_toy_polarft_workspace,    only: tail_kernel_builds, pair_kernel_builds
+use mlxf_oracle_polar,             only: polar_dft_matrix, polar_keyed_u, polar_compare_rows, polar_draws_off, &
+                                         polar_report_draws, polar_memo_rows, polar_draw_row
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, digest_bits, &
+                                         wait_for_go_file
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 
@@ -115,7 +115,7 @@ end type bench_map
 ! not kept when a calculator takes them as they are made.
 type :: bench_data
     type(bench_case)             :: cs
-    integer                      :: seed = 0
+    integer                      :: seed       = 0
     integer                      :: pfromto(2) = 0
     integer,         allocatable :: ids(:)
     complex(real64), allocatable :: rpool(:,:,:,:)
@@ -201,12 +201,12 @@ type :: neigh_run
     integer                   :: nslots   = 1
     integer                   :: npasses  = 0
     real(real64), allocatable :: walls(:)
-    real(real64)              :: prep     = -1._real64
-    real(real64)              :: peak     = -1._real64
-    real(real64)              :: cache    = -1._real64
-    real                      :: load1    = -1.
+    real(real64)              :: prep      = -1._real64
+    real(real64)              :: peak      = -1._real64
+    real(real64)              :: cache     = -1._real64
+    real                      :: load1     = -1.
     real(real64)              :: stats(10) = 0._real64
-    integer(int64)            :: digest   = 0_int64
+    integer(int64)            :: digest    = 0_int64
 end type neigh_run
 
 ! one listed entry of the accuracy check: its particle, reference, distance and drawn rotation
@@ -271,8 +271,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -323,7 +323,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: s
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         if( .not. arg_given(key) ) return
         s   = arg_str(key, '')
@@ -447,7 +447,7 @@ contains
     function half_ptcls( nptcls, half ) result(pids)
         integer, intent(in) :: nptcls, half
         integer, allocatable :: pids(:)
-        integer              :: i
+        integer :: i
         pids = [(i, i = half, nptcls, 2)]
     end function half_ptcls
 
@@ -524,7 +524,7 @@ contains
         type(bench_config), intent(in) :: cfg
         type(score_plan),   intent(in) :: plan
         character(len=:), allocatable :: label
-        character(len=96)             :: buf
+        character(len=96) :: buf
         write(buf, '(4(a,i0))') 'B=', cfg%bt, ' R=', cfg%rt, ' outer=', plan%outer, ' slots=', plan%nslots
         label = trim(buf)
     end function plan_label
@@ -574,9 +574,9 @@ contains
         complex(real32), allocatable :: m1(:,:,:,:), m2(:,:,:,:)
         real(real32),    allocatable :: re(:,:), im(:,:), s2(:,:), ctf(:,:), noise(:,:,:)
         complex(real64), allocatable :: x(:,:), z(:)
-        real(real64)                 :: amp
-        integer                      :: nk, n1, nrots, npool, h, r, k, i, j, src, shift, ithr, nthr, idx, nbad
-        logical                      :: l_feed
+        real(real64) :: amp
+        integer      :: nk, n1, nrots, npool, h, r, k, i, j, src, shift, ithr, nthr, idx, nbad
+        logical      :: l_feed
         l_feed = present(pftc)
         nbad   = 0
         nk     = cs%kto - cs%kfrom + 1
@@ -895,8 +895,8 @@ contains
     ! the precision of MLX's float32 products in this process: full unless MLX_ENABLE_TF32 is set to non-zero
     function precision_mode() result(mode)
         character(len=:), allocatable :: mode
-        character(len=32)             :: v
-        integer                       :: n, st
+        character(len=32) :: v
+        integer           :: n, st
         call get_environment_variable('MLX_ENABLE_TF32', v, n, st)
         mode = 'full'
         if( st == 0 .and. n > 0 .and. trim(v) /= '0' ) mode = 'tf32'
@@ -909,13 +909,13 @@ contains
     ! the frozen bounds, the sensitivities and schedule identity; one calculator per seed, its reference tiles
     ! made again on each device
     subroutine bench_accuracy
-        type(bench_case)          :: cs
-        type(bench_data)          :: d1, d2
-        type(polarft_calc)        :: pftc1, pftc2
-        type(bench_config)        :: cfg
+        type(bench_case)   :: cs
+        type(bench_data)   :: d1, d2
+        type(polarft_calc) :: pftc1, pftc2
+        type(bench_config) :: cfg
         real(real64), allocatable :: or1(:,:,:,:), or2(:,:,:,:)
-        integer, allocatable      :: devs(:)
-        integer                   :: i, original
+        integer,      allocatable :: devs(:)
+        integer :: i, original
         write(*,'(a)') '**** bench_polar_table suite=accuracy ****'
         cs        = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
         cs%nrefs  = BLOCK_NREFS
@@ -964,8 +964,8 @@ contains
     function oracle_halves( d ) result(dor)
         type(bench_data), intent(in) :: d
         real(real64), allocatable :: dor(:,:,:,:)
-        type(polar_table_block)   :: blk
-        integer                   :: h
+        type(polar_table_block) :: blk
+        integer                 :: h
         allocate(dor(2 * d%cs%pftsz, d%cs%nrefs, d%cs%nptcls / 2, 2))
         do h = 1, 2
             blk = make_block(d, h, half_ptcls(d%cs%nptcls, h), 1_int64, 1)
@@ -1124,8 +1124,8 @@ contains
         real(real64),       intent(in)    :: dor(:,:,:,:)
         type(bench_config), intent(in)    :: cfg
         character(len=:), allocatable :: dev
-        type(polar_row_check)         :: chk
-        type(score_plan)              :: plan
+        type(polar_row_check) :: chk
+        type(score_plan)      :: plan
         dev  = device_name(mlx_default_device())
         plan = canonical_plan(.true.)
         plan%report = .true.
@@ -1159,8 +1159,8 @@ contains
         real(real64),       intent(in)    :: dor(:,:,:,:)
         type(bench_config), intent(in)    :: cfg
         character(len=:), allocatable :: dev
-        type(bench_config)            :: v
-        type(polar_row_check)         :: chk
+        type(bench_config)    :: v
+        type(polar_row_check) :: chk
         dev  = device_name(mlx_default_device())
         v    = cfg
         v%bt = 32
@@ -1186,16 +1186,16 @@ contains
         real(real64),       intent(in)    :: dor(:,:,:,:)
         type(bench_config), intent(in)    :: cfg
         character(len=:), allocatable :: dev
-        type(eul_prob_tab)            :: tab
-        type(score_plan)              :: plan
-        type(half_table)              :: t
-        type(polar_table_block)       :: blk
-        type(polar_table_entries)     :: e0, e1
-        type(polar_row_check)         :: chk
-        real(real64), allocatable     :: dsub(:,:,:)
-        integer, allocatable          :: pids(:), perm(:)
-        integer(int64)                :: dig(3)
-        integer                       :: h, n, i, r, ndiff_pos, ndiff_list
+        type(eul_prob_tab)        :: tab
+        type(score_plan)          :: plan
+        type(half_table)          :: t
+        type(polar_table_block)   :: blk
+        type(polar_table_entries) :: e0, e1
+        type(polar_row_check)     :: chk
+        real(real64), allocatable :: dsub(:,:,:)
+        integer,      allocatable :: pids(:), perm(:)
+        integer(int64) :: dig(3)
+        integer        :: h, n, i, r, ndiff_pos, ndiff_list
         dev        = device_name(mlx_default_device())
         ndiff_pos  = 0
         ndiff_list = 0
@@ -1268,12 +1268,12 @@ contains
         type(bench_data),   intent(in)    :: d
         type(bench_config), intent(in)    :: cfg
         character(len=:), allocatable :: dev
-        type(eul_prob_tab)            :: tab
-        type(half_table)              :: t0, t
-        type(score_plan)              :: plan
-        integer, allocatable          :: pids(:)
-        integer                       :: rep, i
-        logical                       :: same_rep, same_outer, same_team, same_slots
+        type(eul_prob_tab) :: tab
+        type(half_table)   :: t0, t
+        type(score_plan)   :: plan
+        integer, allocatable :: pids(:)
+        integer :: rep, i
+        logical :: same_rep, same_outer, same_team, same_slots
         dev      = device_name(mlx_default_device())
         pids     = [(i, i = 1, d%cs%nptcls)]
         same_rep = .true.
@@ -1340,13 +1340,13 @@ contains
     ! each kept one is prepared, warmed up and timed over passes= passes (default 3; both halves, all particles,
     ! from the memos through the entries in Fortran arrays): the best pass and the median
     subroutine bench_time
-        type(bench_case)              :: cs
-        type(bench_data)              :: d
-        type(polarft_calc)            :: pftc
-        type(bench_config)            :: cfg
+        type(bench_case)   :: cs
+        type(bench_data)   :: d
+        type(polarft_calc) :: pftc
+        type(bench_config) :: cfg
         character(len=:), allocatable :: names
         integer,          allocatable :: bs(:), rs(:)
-        integer                       :: ib, ir, ic, i0
+        integer :: ib, ir, ic, i0
         write(*,'(a)') '**** bench_polar_table suite=time ****'
         write(*,'(a,f0.1,a)') '    memory budget ', budget_bytes() / 1.e9_real64, ' GB (a share of the GPU''s '//budget_key()//')'
         call mlx_set_default_device(device_of_arg())
@@ -1400,7 +1400,7 @@ contains
     ! the status of a configuration pruned for the budget, with the budget in GB
     function budget_status() result(status)
         character(len=:), allocatable :: status
-        character(len=32)             :: gb
+        character(len=32) :: gb
         write(gb, '(f0.1)') budget_bytes() / 1.e9_real64
         status = 'pruned: estimate beyond the '//trim(gb)//' GB budget'
     end function budget_status
@@ -1415,16 +1415,16 @@ contains
         type(polarft_calc), intent(inout) :: pftc
         type(bench_data),   intent(in)    :: d
         type(bench_config), intent(in)    :: cfg
-        type(eul_prob_tab)            :: tab
-        type(half_table)              :: t
-        type(score_plan)              :: plan
+        type(eul_prob_tab) :: tab
+        type(half_table)   :: t
+        type(score_plan)   :: plan
         character(len=:), allocatable :: status
         integer,          allocatable :: pids(:)
         real(real64),     allocatable :: walls(:)
-        real(real64)                  :: t0, prep, est, cpu_s
-        real(real64)                  :: peak, cache
-        real                          :: load1
-        integer                       :: i, rep, nh, npasses
+        real(real64) :: t0, prep, est, cpu_s
+        real(real64) :: peak, cache
+        real         :: load1
+        integer      :: i, rep, nh, npasses
         ! one call per half: the whole case's half, or the larger half of a part
         nh     = d%cs%nptcls / 2
         if( d%pfromto(2) - d%pfromto(1) + 1 < d%cs%nptcls ) nh = max(size(part_ptcls(d, 1)), size(part_ptcls(d, 2)))
@@ -1506,10 +1506,10 @@ contains
         real,               intent(in) :: load1
         character(len=*),   intent(in) :: status
         character(len=*), parameter :: TSV = 'bench_polar_table.tsv'
-        character(len=1), parameter :: T = achar(9)
-        real(real64)                :: wall, wmed, pairs, padded
-        integer                     :: u, nrots, rpad, bpad, np
-        logical                     :: l_new
+        character(len=1), parameter :: T   = achar(9)
+        real(real64) :: wall, wmed, pairs, padded
+        integer      :: u, nrots, rpad, bpad, np
+        logical      :: l_new
         nrots  = 2 * d%cs%pftsz
         wall   = -1._real64
         wmed   = -1._real64
@@ -1549,10 +1549,10 @@ contains
     ! stage's form tail= and the reduction's form= (graph); one row in the time row's columns, and a digest line of
     ! the reduced results
     subroutine bench_classic
-        type(bench_case)              :: cs
-        type(bench_data)              :: d
-        type(polarft_calc)            :: pftc
-        type(bench_config)            :: cfg
+        type(bench_case)   :: cs
+        type(bench_data)   :: d
+        type(polarft_calc) :: pftc
+        type(bench_config) :: cfg
         character(len=:), allocatable :: forms
         write(*,'(a)') '**** bench_polar_table suite=classic ****'
         write(*,'(a,f0.1,a)') '    memory budget ', budget_bytes() / 1.e9_real64, ' GB (a share of the GPU''s '//budget_key()//')'
@@ -1592,17 +1592,17 @@ contains
         type(polarft_calc), target, intent(inout) :: pftc
         type(bench_data),           intent(in)    :: d
         type(bench_config),         intent(inout) :: cfg
-        type(strategy3D_batch)        :: bat
-        type(oris)                    :: os
-        type(parameters)              :: params
+        type(strategy3D_batch) :: bat
+        type(oris)             :: os
+        type(parameters)       :: params
         character(len=:), allocatable :: status
         integer,          allocatable :: pids(:), prev(:)
         real(real64),     allocatable :: walls(:)
-        real(real64)                  :: t0, prep, est, peak, cache
-        integer(int64)                :: h
-        real                          :: load1
-        character(len=16)             :: kbuf
-        integer                       :: i, rep, nh, npasses, red, np
+        real(real64)      :: t0, prep, est, peak, cache
+        integer(int64)    :: h
+        real              :: load1
+        character(len=16) :: kbuf
+        integer           :: i, rep, nh, npasses, red, np
         red = arg_reduce()
         np  = arg_int('npeaks', NPEAKS_DEFAULT)
         write(kbuf, '(i0)') np
@@ -1676,18 +1676,18 @@ contains
     ! one configuration (case=, bt=, rt=) scored with an evaluation barrier after every stage:
     ! the stages' seconds summed over both halves, and the copy-out apart; best of 3 after a warm-up
     subroutine bench_profile
-        type(bench_case)            :: cs
-        type(bench_data)            :: d
-        type(bench_config)          :: cfg
-        type(polarft_calc)          :: pftc
-        type(eul_prob_tab)          :: tab
-        type(half_table)            :: tb
-        type(score_plan)            :: plan
-        character(len=1), parameter :: T = achar(9)
-        integer,        allocatable :: pids(:)
-        real(real64)                :: st0(5), st(5), best(5), wall, wbest, t0, prep, cold
-        integer                     :: i, rep, u
-        logical                     :: l_new
+        type(bench_case)   :: cs
+        type(bench_data)   :: d
+        type(bench_config) :: cfg
+        type(polarft_calc) :: pftc
+        type(eul_prob_tab) :: tab
+        type(half_table)   :: tb
+        type(score_plan)   :: plan
+        character(len=1), parameter   :: T = achar(9)
+        integer,          allocatable :: pids(:)
+        real(real64) :: st0(5), st(5), best(5), wall, wbest, t0, prep, cold
+        integer      :: i, rep, u
+        logical      :: l_new
         write(*,'(a)') '**** bench_polar_table suite=profile ****'
         call mlx_set_default_device(device_of_arg())
         cs  = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
@@ -1741,18 +1741,18 @@ contains
     ! consumption, staging and graph building in submit) give the share the two slots hide. load= labels the
     ! row (a concurrent stream process, started apart)
     subroutine bench_overlap
-        type(bench_case)            :: cs
-        type(bench_data)            :: d
-        type(bench_config)          :: cfg
-        type(polarft_calc)          :: pftc
-        type(eul_prob_tab)          :: tab
-        type(half_table)            :: tb
-        type(score_plan)            :: plan
-        character(len=1), parameter :: T = achar(9)
-        integer,        allocatable :: pids(:)
-        real(real64)                :: wsync, wover, cpu_sync, sub_sync, wall, cpu, sub, t0
-        integer                     :: i, rep, u, ns
-        logical                     :: l_new
+        type(bench_case)   :: cs
+        type(bench_data)   :: d
+        type(bench_config) :: cfg
+        type(polarft_calc) :: pftc
+        type(eul_prob_tab) :: tab
+        type(half_table)   :: tb
+        type(score_plan)   :: plan
+        character(len=1), parameter   :: T = achar(9)
+        integer,          allocatable :: pids(:)
+        real(real64) :: wsync, wover, cpu_sync, sub_sync, wall, cpu, sub, t0
+        integer      :: i, rep, u, ns
+        logical      :: l_new
         write(*,'(a)') '**** bench_polar_table suite=overlap ****'
         call mlx_set_default_device(device_of_arg())
         cs  = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
@@ -1806,9 +1806,9 @@ contains
     ! no MLX call, run as its own process beside an overlap measurement
     subroutine bench_stream
         real(real64), allocatable :: a(:), b(:), c(:)
-        real(real64)              :: t0, secs
-        integer(int64)            :: n, i
-        integer                   :: nthr, sweeps
+        real(real64)   :: t0, secs
+        integer(int64) :: n, i
+        integer        :: nthr, sweeps
         write(*,'(a)') '**** bench_polar_table suite=stream ****'
         secs = real(arg_int('seconds', 60), real64)
         nthr = arg_int('nthr', 16)
@@ -1863,17 +1863,17 @@ contains
     ! calculator's maps under a team of nthr in one call a pass, the mode and width of each; the passes' seconds, and
     ! each stage's thread-seconds a map (construction, mode, width) from the calculator's profile of the timed passes
     subroutine bench_maps_host
-        type(bench_case)          :: cs
-        type(bench_data)          :: d
-        type(bench_map)           :: mp
-        type(polarft_calc)        :: pftc
-        type(polar_map_results)   :: res
+        type(bench_case)        :: cs
+        type(bench_data)        :: d
+        type(bench_map)         :: mp
+        type(polarft_calc)      :: pftc
+        type(polar_map_results) :: res
         integer,      allocatable :: cands(:,:), iref(:), iptcl(:), irot(:), irho(:), ialpha(:)
         real(real64), allocatable :: rho(:), walls(:), temp(:), tphys(:)
         real(real32), allocatable :: loss(:), sdev(:)
-        real(real64)              :: t0, s0(4), s1(4), nmaps, temp_s
-        integer(int64)            :: dig
-        integer                   :: npasses, imap, np, nb, i, c, p, rep, nthr, kstop, h, n1
+        real(real64)   :: t0, s0(4), s1(4), nmaps, temp_s
+        integer(int64) :: dig
+        integer        :: npasses, imap, np, nb, i, c, p, rep, nthr, kstop, h, n1
         cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
         mp      = read_map(arg_str('grid', 'shiftmap_grid.txt'), arg_str('maps', 'screen'))
         npasses = arg_int('passes', 3)
@@ -1977,12 +1977,12 @@ contains
     ! pairs in turn at the origin (on the memos) and at SCANS_SHIFT (the reference shifted and transformed, then
     ! scanned); the best pass of each kind in thread-seconds a scan, and their difference
     subroutine bench_scans
-        type(bench_case)          :: cs
-        type(bench_data)          :: d
-        type(polarft_calc)        :: pftc
+        type(bench_case)   :: cs
+        type(bench_data)   :: d
+        type(polarft_calc) :: pftc
         real(real64), allocatable :: best(:)
-        real(real64)              :: t0, w
-        integer                   :: nthr, npasses, kind, rep
+        real(real64) :: t0, w
+        integer      :: nthr, npasses, kind, rep
         cs      = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
         nthr    = arg_int('nthr', 1)
         npasses = arg_int('passes', 3)
@@ -2064,7 +2064,7 @@ contains
     subroutine map_form_pool( mp )
         type(bench_map), intent(inout) :: mp
         character(len=:), allocatable :: form
-        integer                       :: pool
+        integer :: pool
         form = 'rows'
         if( arg_str('device', 'gpu') == 'host' ) form = 'fb'
         select case( arg_str('form', form) )
@@ -2091,17 +2091,17 @@ contains
     subroutine bench_maps_rows( cs_in, mp )
         type(bench_case), intent(in) :: cs_in
         type(bench_map),  intent(in) :: mp
-        type(bench_case)          :: cs
-        type(bench_data)          :: d
-        type(polarft_calc)        :: pftc
-        type(polar_map_results)   :: res
+        type(bench_case)        :: cs
+        type(bench_data)        :: d
+        type(polarft_calc)      :: pftc
+        type(polar_map_results) :: res
         integer,      allocatable :: cands(:,:), iref(:), iptcl(:), irot(:), irho(:), ialpha(:)
         real(real64), allocatable :: rho(:), walls(:), temp(:), tphys(:)
         real(real32), allocatable :: loss(:), sdev(:)
-        real(real64)              :: t0, prep, peak, cache, temp_s, s0(4), s1(4), r0(2), r1(2), copies, rows, pairs
-        real                      :: load1
-        integer(int64)            :: dig
-        integer                   :: npasses, imap, np, nb, i, c, p, rep, kstop, h, n1, nud
+        real(real64)   :: t0, prep, peak, cache, temp_s, s0(4), s1(4), r0(2), r1(2), copies, rows, pairs
+        real           :: load1
+        integer(int64) :: dig
+        integer        :: npasses, imap, np, nb, i, c, p, rep, kstop, h, n1, nud
         call mlx_set_default_device(device_of_arg())
         cs      = cs_in
         npasses = arg_int('passes', 3)
@@ -2228,11 +2228,11 @@ contains
         real(real64),     intent(in) :: vals(9)
         real,             intent(in) :: load1
         character(len=*), parameter   :: TSV = 'bench_polar_table.tsv'
-        character(len=1), parameter   :: T = achar(9)
+        character(len=1), parameter   :: T   = achar(9)
         character(len=:), allocatable :: label
-        real(real64)                  :: maps, cells
-        integer                       :: u, np
-        logical                       :: l_new
+        real(real64) :: maps, cells
+        integer      :: u, np
+        logical      :: l_new
         label = map_label(mp)
         np    = d%pfromto(2) - d%pfromto(1) + 1
         maps  = real(np, real64) * real(mp%ncand, real64)
@@ -2261,7 +2261,7 @@ contains
     function int_list( s ) result(v)
         character(len=*), intent(in) :: s
         integer, allocatable :: v(:)
-        integer              :: ic, i0, x, ios
+        integer :: ic, i0, x, ios
         allocate(v(0))
         i0 = 1
         do ic = 1, len(s) + 1
@@ -2392,16 +2392,16 @@ contains
     ! their own, npeaks= peaks (3), the data of seed= (2). check=1 times nothing: the list route on the accuracy
     ! block against the oracle, on every device
     subroutine bench_neigh
-        type(bench_case)               :: cs
-        type(bench_data)               :: d
-        type(polarft_calc)             :: pftc
-        type(bench_config)             :: cfg
-        type(neigh_geometry)           :: geo
-        type(neigh_run)                :: run
+        type(bench_case)     :: cs
+        type(bench_data)     :: d
+        type(polarft_calc)   :: pftc
+        type(bench_config)   :: cfg
+        type(neigh_geometry) :: geo
+        type(neigh_run)      :: run
         integer,           allocatable :: bs(:), rs(:)
         real(real64),      allocatable :: cones(:)
         character(len=16), allocatable :: modes(:), orders(:), orients(:), lists(:)
-        integer                        :: ib, ir, im, ic, io, ig, il
+        integer :: ib, ir, im, ic, io, ig, il
         write(*,'(a)') '**** bench_polar_table suite=neigh ****'
         call mlx_set_default_device(device_of_arg())
         cs = read_case(arg_str('cases', 'polar_case.txt'), arg_str('case', '2500_4'))
@@ -2464,8 +2464,8 @@ contains
     function real_list( s ) result(v)
         character(len=*), intent(in) :: s
         real(real64), allocatable :: v(:)
-        integer                   :: ic, i0, ios
-        real(real64)              :: x
+        integer      :: ic, i0, ios
+        real(real64) :: x
         allocate(v(0))
         i0 = 1
         do ic = 1, len(s) + 1
@@ -2482,7 +2482,7 @@ contains
     function word_list( s ) result(v)
         character(len=*), intent(in) :: s
         character(len=16), allocatable :: v(:)
-        integer                        :: ic, i0
+        integer :: ic, i0
         allocate(v(0))
         i0 = 1
         do ic = 1, len(s) + 1
@@ -2512,12 +2512,12 @@ contains
     function neigh_geometry_of( cs, seed ) result(geo)
         type(bench_case), intent(in) :: cs
         integer,          intent(in) :: seed
-        type(neigh_geometry)      :: geo
-        type(srchspace_map)       :: map
+        type(neigh_geometry) :: geo
+        type(srchspace_map)  :: map
         real(real64), allocatable :: centres(:,:)
         real,         allocatable :: distmat(:,:)
-        real(real64)              :: axes(3, 4), u(3), a, ph, z, e1(3), e2(3), v(3)
-        integer                   :: i, c, k
+        real(real64) :: axes(3, 4), u(3), a, ph, z, e1(3), e2(3), v(3)
+        integer      :: i, c, k
         geo%nspace = cs%nrefs / cs%nstates
         geo%ncells = arg_int('cells', 64)
         geo%npeaks = arg_int('npeaks', 3)
@@ -2567,9 +2567,9 @@ contains
         type(bench_data),         intent(in)    :: d
         type(neigh_geometry),     intent(in)    :: geo
         type(neigh_run),          intent(inout) :: run
-        type(parameters)     :: params
+        type(parameters) :: params
         integer, allocatable :: pids(:)
-        integer              :: i, nbad, bt_rt(2)
+        integer :: i, nbad, bt_rt(2)
         params%pftsz = d%cs%pftsz
         params%box   = d%cs%box
         params%nthr  = arg_int('nthr', 24)
@@ -2616,10 +2616,10 @@ contains
         type(neigh_run),      intent(inout) :: run
         type(eul_prob_tab_neigh) :: drv
         type(polar_list_entries) :: lst
-        integer, allocatable     :: pptr(:), pcells(:)
-        real(real64)             :: t0
-        integer(int64)           :: h0
-        integer                  :: rep, n
+        integer, allocatable :: pptr(:), pcells(:)
+        real(real64)   :: t0
+        integer(int64) :: h0
+        integer        :: rep, n
         run%load1   = load_average()
         run%npasses = arg_int('passes', 3)
         if( run%npasses < 1 )then
@@ -2679,7 +2679,7 @@ contains
         type(bench_config), intent(in) :: cfg
         type(neigh_run),    intent(in) :: run
         character(len=:), allocatable :: label
-        character(len=160)            :: buf
+        character(len=160) :: buf
         write(buf, '(2(a,i0),a,f0.1,a,i0,a)') 'B=', cfg%bt, ' R=', cfg%rt, ' mode='//trim(run%mode)//' cone=', run%cone, &
             &' order=', run%order, ' orient='//trim(run%orient)//' lists='//trim(run%lists)//' '//formulation_of(cfg)
         label = trim(buf)
@@ -2695,10 +2695,10 @@ contains
         type(bench_config), intent(in) :: cfg
         type(neigh_run),    intent(in) :: run
         character(len=*), parameter :: TSV = 'bench_polar_table.tsv'
-        character(len=1), parameter :: T = achar(9)
-        real(real64)                :: wall, wmed, listed, w3(3)
-        integer                     :: u, i
-        logical                     :: l_new
+        character(len=1), parameter :: T   = achar(9)
+        real(real64) :: wall, wmed, listed, w3(3)
+        integer      :: u, i
+        logical      :: l_new
         w3 = -1._real64
         do i = 1, min(3, run%npasses)
             w3(i) = run%walls(i)
@@ -2740,19 +2740,19 @@ contains
     ! relative to the row's largest valid |d|) and against the oracle's draw on its own row with the pair's variate
     subroutine neigh_check( cs0 )
         type(bench_case), intent(in) :: cs0
-        type(bench_case)          :: cs
-        type(bench_data)          :: d
-        type(polarft_calc)        :: pftc
-        type(bench_config)        :: cfg
-        type(neigh_geometry)      :: geo
-        type(neigh_run)           :: run
-        type(eul_prob_tab_neigh)  :: drv
-        type(polar_list_entries)  :: lst
-        type(neigh_tally)         :: tal, dev_tal
+        type(bench_case)         :: cs
+        type(bench_data)         :: d
+        type(polarft_calc)       :: pftc
+        type(bench_config)       :: cfg
+        type(neigh_geometry)     :: geo
+        type(neigh_run)          :: run
+        type(eul_prob_tab_neigh) :: drv
+        type(polar_list_entries) :: lst
+        type(neigh_tally)        :: tal, dev_tal
         real(real64), allocatable :: dor(:,:,:,:)
         integer,      allocatable :: devs(:)
-        character(len=8)          :: modes(2) = [character(len=8) :: 'geom', 'state']
-        integer                   :: id, im, original
+        character(len=8) :: modes(2) = [character(len=8) :: 'geom', 'state']
+        integer          :: id, im, original
         cs        = cs0
         cs%nrefs  = BLOCK_NREFS
         cs%nptcls = BLOCK_NPTCLS

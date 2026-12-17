@@ -5,7 +5,7 @@
 ! partition, one per invocation, appended; anything appended after a record (a launcher's lines) belongs to it.
 module mlxf_test_bench_io
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_test_defs, only: BENCH_HEADER
+use mlxf_test_defs,                only: BENCH_HEADER
 implicit none
 private
 
@@ -78,7 +78,7 @@ contains
         class(bench_record), intent(inout) :: self
         type(bench_line),    intent(in)    :: l
         type(bench_line), allocatable :: tmp(:)
-        integer                       :: n, i
+        integer :: n, i
         if( .not. allocated(self%lines) ) allocate(self%lines(0))
         n = size(self%lines)
         allocate(tmp(n + 1))
@@ -94,7 +94,7 @@ contains
         class(bench_record), intent(in) :: self
         character(len=*),    intent(in) :: label
         character(len=:), allocatable :: v
-        integer                       :: i
+        integer :: i
         v = ''
         if( .not. allocated(self%lines) ) return
         do i = 1, size(self%lines)
@@ -122,9 +122,9 @@ contains
         class(bench_record), intent(in) :: self
         integer,             intent(in) :: i
         character(len=:), allocatable :: v
-        real(real64)                  :: total
-        character(len=64)             :: b
-        integer                       :: j
+        real(real64)      :: total
+        character(len=64) :: b
+        integer           :: j
         if( .not. self%lines(i)%l_stage )then
             v = self%lines(i)%value
             return
@@ -176,9 +176,9 @@ contains
         type(bench_record), allocatable, intent(out) :: recs(:)
         character(len=:),   allocatable, intent(out) :: msg
         type(bench_record), allocatable :: tmp(:)
-        character(len=LINE_MAX)         :: line
-        character(len=:), allocatable   :: label, value
-        integer                         :: u, ios, n, i, k, ip
+        character(len=LINE_MAX) :: line
+        character(len=:), allocatable :: label, value
+        integer :: u, ios, n, i, k, ip
         msg = ''
         allocate(recs(0))
         open(newunit=u, file=path, action='read', status='old', iostat=ios)
@@ -224,7 +224,7 @@ contains
     pure function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa

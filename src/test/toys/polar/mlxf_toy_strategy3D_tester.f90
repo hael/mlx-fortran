@@ -11,38 +11,38 @@
 module mlxf_toy_strategy3D_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-use mlxf,                        only: mlx_set_default_device, mlx_default_device
-use mlxf_test_defs,              only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, OBJFUN_CC, OBJFUN_EUCLID, &
-                                       NPEAKS_DEFAULT, NPEAKS_INPL_DEFAULT, POLAR_CC_TOL, POLAR_SCORE_TOL, &
-                                       POLAR_ROW_FACTOR, POLAR_PEAK_NEAR, POLAR_SHC_NEAR, POLAR_SCORE_INVALID, &
-                                       POLAR_CC_TOL_DEV, POLAR_SCORE_TOL_DEV, POLAR_PEAK_NEAR_DEV, POLAR_SHC_NEAR_DEV, &
-                                       STRATEGY3D_REDUCE, parameters, strategy3D_fixture, strategy3D_table, &
-                                       strategy3D_spec, oris, polarft_block_spec, polar_block_peaks
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_strategy3D_srch,    only: inpl_best
-use mlxf_toy_strategy3D_greedy,  only: strategy3D_greedy
-use mlxf_toy_strategy3D_shc,     only: strategy3D_shc
-use mlxf_toy_strategy3D_utils,   only: extract_peak_oris
-use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
-use mlxf_toy_polarft_workspace,  only: polarft_workspace
-use mlxf_polarft_host_fixture,   only: make_strategy3D_fixture, polarft_host_calc, fill_strategy3D_table, &
-                                       write_strategy3D_table
-use mlxf_strategy3D_tables,      only: route_rows, oracle_rows, table_of_rows, expected_order, valid_greedy, &
-                                       valid_best_k, valid_shc
-use mlxf_test_utils,             only: assert_true, assert_int, bits_equal, test_devices, device_name, digest_bits
+use mlxf,                          only: mlx_set_default_device, mlx_default_device
+use mlxf_test_defs,                only: PH_PFTSZ, PH_NROTS, PH_NREFS, PH_NPTCLS, OBJFUN_CC, OBJFUN_EUCLID, &
+                                         NPEAKS_DEFAULT, NPEAKS_INPL_DEFAULT, POLAR_CC_TOL, POLAR_SCORE_TOL, &
+                                         POLAR_ROW_FACTOR, POLAR_PEAK_NEAR, POLAR_SHC_NEAR, POLAR_SCORE_INVALID, &
+                                         POLAR_CC_TOL_DEV, POLAR_SCORE_TOL_DEV, POLAR_PEAK_NEAR_DEV, &
+                                         POLAR_SHC_NEAR_DEV, STRATEGY3D_REDUCE, parameters, strategy3D_fixture, &
+                                         strategy3D_table, strategy3D_spec, oris, polarft_block_spec, polar_block_peaks
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_strategy3D_srch,      only: inpl_best
+use mlxf_toy_strategy3D_greedy,    only: strategy3D_greedy
+use mlxf_toy_strategy3D_shc,       only: strategy3D_shc
+use mlxf_toy_strategy3D_utils,     only: extract_peak_oris
+use mlxf_toy_strategy3D_matcher,   only: strategy3D_batch
+use mlxf_toy_polarft_workspace,    only: polarft_workspace
+use mlxf_polarft_host_fixture,     only: make_strategy3D_fixture, polarft_host_calc, fill_strategy3D_table, &
+                                         write_strategy3D_table
+use mlxf_strategy3D_tables,        only: route_rows, oracle_rows, table_of_rows, expected_order, valid_greedy, &
+                                         valid_best_k, valid_shc
+use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, test_devices, device_name, digest_bits
 implicit none
 private
 public :: run_all_strategy3D_tests
 
 ! the fixture's seeds: the calibration's, then the judged ones; the peaks asked for (one, SIMPLE's two defaults, and
 ! more than the references); the team compared with one thread
-integer,        parameter :: SEEDS(3)     = [1, 2, 3]
-integer,        parameter :: KS(4)        = [1, NPEAKS_DEFAULT, NPEAKS_INPL_DEFAULT, PH_NREFS + 10]
-integer,        parameter :: NTEAM        = 4
+integer,      parameter :: SEEDS(3)     = [1, 2, 3]
+integer,      parameter :: KS(4)        = [1, NPEAKS_DEFAULT, NPEAKS_INPL_DEFAULT, PH_NREFS + 10]
+integer,      parameter :: NTEAM        = 4
 ! the reductions whose lines are written, in their order
-integer,        parameter :: REDS(3)      = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
+integer,      parameter :: REDS(3)      = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
 ! the near-tie bounds' ceiling: this share of a seed's decisions
-real(real64),   parameter :: NEAR_CEILING = 0.01_real64
+real(real64), parameter :: NEAR_CEILING = 0.01_real64
 
 ! the device's configurations: the best pair, the peaks of KS, the hill climb
 integer, parameter :: DEV_REDS(6) = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%peaks, &
@@ -71,14 +71,14 @@ end type near_counts
 contains
 
     subroutine run_all_strategy3D_tests
-        type(strategy3D_fixture)       :: fx
-        type(seed_tables)              :: tb
-        type(near_counts)              :: nc
+        type(strategy3D_fixture) :: fx
+        type(seed_tables)        :: tb
+        type(near_counts)        :: nc
         type(near_counts), allocatable :: ncd(:)
         character(len=:),  allocatable :: msg
-        character(len=32)              :: label
-        integer,           allocatable :: devs(:)
-        integer                        :: is, io, obj, id, original
+        character(len=32) :: label
+        integer, allocatable :: devs(:)
+        integer :: is, io, obj, id, original
         write(*,'(a)') '**** running all strategy3D tests ****'
         call test_inpl_rows()
         fx = make_strategy3D_fixture(SEEDS(1))
@@ -178,16 +178,16 @@ contains
     ! valid entries under more peaks, negative correlations, a constant column; every previous reference in turn
     subroutine test_columns( fx )
         type(strategy3D_fixture), intent(in) :: fx
-        type(polarft_calc), target      :: pftc
-        type(strategy3D_greedy)         :: g
-        type(strategy3D_shc)            :: h
-        type(oris)                      :: os
-        type(parameters)                :: params
-        character(len=:),   allocatable :: msg
-        real(real32)                    :: corrs(PH_NREFS)
-        integer                         :: inpls(PH_NREFS), ic, r, p, ik, k, e, en, nbad, pk(2)
-        integer,            allocatable :: ek(:)
-        real(real64)                    :: prevc
+        type(polarft_calc), target :: pftc
+        type(strategy3D_greedy) :: g
+        type(strategy3D_shc)    :: h
+        type(oris)              :: os
+        type(parameters)        :: params
+        character(len=:), allocatable :: msg
+        real(real32) :: corrs(PH_NREFS)
+        integer      :: inpls(PH_NREFS), ic, r, p, ik, k, e, en, nbad, pk(2)
+        integer, allocatable :: ek(:)
+        real(real64) :: prevc
         write(*,'(a)') 'test_columns'
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, l_mlx=.false., cc_objfun=OBJFUN_CC, &
             &npeaks=maxval(KS))
@@ -348,7 +348,7 @@ contains
         integer,           intent(in)    :: k
         type(near_counts), intent(inout) :: nc
         integer, allocatable :: ek(:), ok(:)
-        integer              :: i, j, nbad
+        integer :: i, j, nbad
         nbad = 0
         do i = 1, PH_NPTCLS
             ek = valid_best_k(tb%rs(:, i), tb%ri(:, i), k)
@@ -556,14 +556,14 @@ contains
         type(strategy3D_fixture), intent(in) :: fx
         integer,                  intent(in) :: obj
         character(len=*),         intent(in) :: dname
-        type(polarft_calc)            :: pftc
-        type(polar_block_peaks)       :: p1, p2
+        type(polarft_calc)      :: pftc
+        type(polar_block_peaks) :: p1, p2
         character(len=:), allocatable :: msg
         integer,          allocatable :: iptcls(:), ranks(:,:), order(:), ek(:)
         real(real32),     allocatable :: temps(:)
-        character(len=48)             :: label
-        integer                       :: h, b, j, nbad, nrep, k, pk(2)
-        real(real64)                  :: prevc
+        character(len=48) :: label
+        integer           :: h, b, j, nbad, nrep, k, pk(2)
+        real(real64)      :: prevc
         label = trim(merge('cc     ', 'euclid ', obj == OBJFUN_CC))//' '//dname
         write(*,'(a)') 'test_device_raw '//trim(label)
         call polarft_host_calc(fx%polarft_host_fixture, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, &
@@ -627,15 +627,15 @@ contains
     subroutine test_device_columns( fx, dname )
         type(strategy3D_fixture), intent(in) :: fx
         character(len=*),         intent(in) :: dname
-        type(polarft_workspace)   :: ws
-        type(polarft_block_spec)  :: blk
-        type(polar_block_peaks)   :: peaks
-        real(real32)              :: corrs(PH_NREFS)
-        integer                   :: inpls(PH_NREFS)
+        type(polarft_workspace)  :: ws
+        type(polarft_block_spec) :: blk
+        type(polar_block_peaks)  :: peaks
+        real(real32)             :: corrs(PH_NREFS)
+        integer                  :: inpls(PH_NREFS)
         real(real32), allocatable :: sc(:,:)
         integer,      allocatable :: ir(:,:), order(:), ek(:)
-        integer                   :: ic, b, nb, ik, j, nbad, pk(2)
-        real(real64)              :: prevc
+        integer      :: ic, b, nb, ik, j, nbad, pk(2)
+        real(real64) :: prevc
         write(*,'(a)') 'test_device_columns '//dname
         nb = (PH_NREFS + 2) / 3
         allocate(sc(PH_NREFS, nb), ir(PH_NREFS, nb))
@@ -731,13 +731,13 @@ contains
     ! keyed by a particle's place in its batch
     subroutine test_places( fx )
         type(strategy3D_fixture), intent(in) :: fx
-        type(polarft_calc), target      :: pftc
-        type(strategy3D_batch)          :: bat
-        type(parameters)                :: params
-        type(oris)                      :: whole, part
-        character(len=:),   allocatable :: msg
-        integer,            allocatable :: sub(:)
-        integer                         :: ired, i, nbad
+        type(polarft_calc), target :: pftc
+        type(strategy3D_batch) :: bat
+        type(parameters)       :: params
+        type(oris)             :: whole, part
+        character(len=:), allocatable :: msg
+        integer,          allocatable :: sub(:)
+        integer :: ired, i, nbad
         write(*,'(a)') 'test_places'
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, l_mlx=.false., cc_objfun=OBJFUN_CC)
         call polarft_host_calc(fx%polarft_host_fixture, params, pftc, msg)
@@ -772,12 +772,12 @@ contains
     ! search without keys and a hill climb without previous references
     subroutine test_refusals( fx )
         type(strategy3D_fixture), intent(in) :: fx
-        type(polarft_calc), target      :: pftc
-        type(strategy3D_batch)          :: bat
-        type(parameters)                :: params
-        type(oris)                      :: os
-        character(len=:),   allocatable :: msg
-        integer                         :: i
+        type(polarft_calc), target :: pftc
+        type(strategy3D_batch) :: bat
+        type(parameters)       :: params
+        type(oris)             :: os
+        character(len=:), allocatable :: msg
+        integer :: i
         write(*,'(a)') 'test_refusals'
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=1, l_mlx=.false.)
         call polarft_host_calc(fx%polarft_host_fixture, params, pftc, msg)

@@ -9,20 +9,22 @@
 module mlxf_transforms_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
-use mlxf,             only: mlx_array, mlx_function, mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, &
-                            mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, mlx_stop_gradient, &
-                            mlx_compile, mlx_from, mlx_to, mlx_live_count, mlx_last_error, mlx_set_default_device, &
-                            mlx_default_device, MLX_DEVICES, sum, exp, matmul, mlx_eval, mlx_synchronize, &
-                            mlx_active_memory, mlx_function_exporter, mlx_imported_function, norm2, mlx_mean, reshape, &
-                            mlx_astype, MLX_DTYPES, mlx_slice, mlx_slice_update, mlx_take, mlx_take_along_dim, &
-                            mlx_gather, mlx_scatter_add, transpose, mlx_permute, mlx_einsum, mlx_tensordot, &
-                            mlx_concatenate, mlx_stack, mlx_split, mlx_tril, mlx_diag, mlx_rfftn, mlx_fftshift, &
-                            mlx_conv1d, mlx_conv_spec, tanh, real, aimag, MLX_FFT_NORMS, mlx_clamp_indices, log, merge
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
-                            find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
-use mlxf_test_defs,   only: ELEM_CEILING, GRAD_TOLERANCES, elem_tolerance, GRAD_MODES, GRAD_WEIGHT_SEED
-use mlxf_test_grad,   only: check_grad
-use mlxf_test_reduce, only: nan_max
+use mlxf,                          only: mlx_array, mlx_function, mlx_grad_function, mlx_value_and_grad, mlx_vjp, &
+                                         mlx_jvp, mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, mlx_depends, &
+                                         mlx_stop_gradient, mlx_compile, mlx_from, mlx_to, mlx_live_count, &
+                                         mlx_last_error, mlx_set_default_device, mlx_default_device, MLX_DEVICES, sum, &
+                                         exp, matmul, mlx_eval, mlx_synchronize, mlx_active_memory, &
+                                         mlx_function_exporter, mlx_imported_function, norm2, mlx_mean, reshape, &
+                                         mlx_astype, MLX_DTYPES, mlx_slice, mlx_slice_update, mlx_take, &
+                                         mlx_take_along_dim, mlx_gather, mlx_scatter_add, transpose, mlx_permute, &
+                                         mlx_einsum, mlx_tensordot, mlx_concatenate, mlx_stack, mlx_split, mlx_tril, &
+                                         mlx_diag, mlx_rfftn, mlx_fftshift, mlx_conv1d, mlx_conv_spec, tanh, real, &
+                                         aimag, MLX_FFT_NORMS, mlx_clamp_indices, log, merge
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
+                                         find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
+use mlxf_test_defs,                only: ELEM_CEILING, GRAD_TOLERANCES, elem_tolerance, GRAD_MODES, GRAD_WEIGHT_SEED
+use mlxf_test_grad,                only: check_grad
+use mlxf_test_reduce,              only: nan_max
 implicit none
 private
 public :: run_all_transforms_tests
@@ -43,16 +45,16 @@ integer, parameter :: VIEW_MODES(21) = [GRAD_MODES%both, GRAD_MODES%both, GRAD_M
     &GRAD_MODES%both, GRAD_MODES%reverse, GRAD_MODES%both, GRAD_MODES%both, GRAD_MODES%reverse]
 
 ! the seed base of their inputs, and the one-based positions their index operations take
-integer,           parameter :: VIEW_SEED = 7600
-integer(int32),    parameter :: TAKE_COLUMNS(6) = [4, 2, 4, 1, 3, 2]
-integer(int32),    parameter :: GATHER_ROWS(3) = [1, 4, 2], GATHER_COLS(3) = [3, 1, 4]
-integer(int32),    parameter :: SCATTER_COLUMNS(2) = [3, 3]
+integer,        parameter :: VIEW_SEED       = 7600
+integer(int32), parameter :: TAKE_COLUMNS(6) = [4, 2, 4, 1, 3, 2]
+integer(int32), parameter :: GATHER_ROWS(3) = [1, 4, 2], GATHER_COLS(3) = [3, 1, 4]
+integer(int32), parameter :: SCATTER_COLUMNS(2) = [3, 3]
 
 contains
 
     subroutine run_all_transforms_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, s, original, live0
+        integer :: i, s, original, live0
         write(*,'(a)') '**** running all transforms tests ****'
         call assert_true(all(GRAD_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a transform is within the ceiling of 64 float32 epsilons')
@@ -128,13 +130,13 @@ contains
     subroutine test_scaled_gradients( seed, wide )
         integer, intent(in) :: seed
         logical, intent(in) :: wide
-        type(mlx_function)           :: f
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: x
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: x
         type(mlx_array), allocatable :: values(:), grads(:)
-        type(elem_tolerance)         :: tol
-        real(real64)                 :: xs(NV), err, limit, nrm, big, small
-        real(real32)                 :: gz(NV)
+        type(elem_tolerance) :: tol
+        real(real64)         :: xs(NV), err, limit, nrm, big, small
+        real(real32)         :: gz(NV)
         write(*,'(a,i0,a,l1)') 'test_scaled_gradients seed=', seed, ' wide=', wide
         tol = find_tolerance(GRAD_TOLERANCES, 'mlx_value_and_grad')
         limit = merge(tol%f64, tol%f32, wide)
@@ -182,14 +184,14 @@ contains
     subroutine test_scaled_dim_gradients( seed, wide )
         integer, intent(in) :: seed
         logical, intent(in) :: wide
-        type(mlx_function)           :: f
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: x
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: x
         type(mlx_array), allocatable :: values(:), grads(:)
-        type(elem_tolerance)         :: tol
-        real(real64)                 :: xs(NV), err, limit, nc(2), nrm, scale
-        real(real64)                 :: want(NV)
-        integer                      :: k
+        type(elem_tolerance) :: tol
+        real(real64)         :: xs(NV), err, limit, nc(2), nrm, scale
+        real(real64)         :: want(NV)
+        integer              :: k
         write(*,'(a,i0,a,l1)') 'test_scaled_dim_gradients seed=', seed, ' wide=', wide
         tol = find_tolerance(GRAD_TOLERANCES, 'mlx_value_and_grad')
         limit = merge(tol%f64, tol%f32, wide)
@@ -219,15 +221,15 @@ contains
     ! norm2 and mlx_mean of 65,536 float16 and bfloat16 ones, which the narrow kinds hold (256 and 1) but cannot sum:
     ! values and gradients (1/256 and 1/65536, a subnormal float16) exact, in the operand's kind
     subroutine test_half_gradients
-        integer,         parameter   :: NH = 65536
-        type(mlx_function)           :: f
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: x
+        integer, parameter :: NH = 65536
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: x
         type(mlx_array), allocatable :: values(:), grads(:)
-        real(real32)                 :: v(1)
-        real(real32),    allocatable :: gv(:)
-        integer                      :: k, dt
-        character(len=8)             :: label
+        real(real32) :: v(1)
+        real(real32), allocatable :: gv(:)
+        integer          :: k, dt
+        character(len=8) :: label
         write(*,'(a)') 'test_half_gradients'
         allocate(gv(NH))
         do k = 1, 2
@@ -258,14 +260,14 @@ contains
     subroutine test_value_and_grad( seed, wide )
         integer, intent(in) :: seed
         logical, intent(in) :: wide
-        type(mlx_function)           :: f
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: x, a, b, v
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: x, a, b, v
         type(mlx_array), allocatable :: values(:), grads(:)
-        type(elem_tolerance)         :: tol
-        real(real64)                 :: xs(NV), as(NV), am(M, K), bm(K, N), vv(N), ones(M), err, limit
-        real(real64)                 :: da(M, K), db(K, N), dv(N)
-        integer                      :: i, j
+        type(elem_tolerance) :: tol
+        real(real64)         :: xs(NV), as(NV), am(M, K), bm(K, N), vv(N), ones(M), err, limit
+        real(real64)         :: da(M, K), db(K, N), dv(N)
+        integer              :: i, j
         write(*,'(a,i0,a,l1)') 'test_value_and_grad seed=', seed, ' wide=', wide
         tol = find_tolerance(GRAD_TOLERANCES, 'mlx_value_and_grad')
         limit = merge(tol%f64, tol%f32, wide)
@@ -322,14 +324,14 @@ contains
     subroutine test_products( seed, wide )
         integer, intent(in) :: seed
         logical, intent(in) :: wide
-        type(mlx_function)           :: f
-        type(mlx_array)              :: x, a, b, v, w, ta, tb, tv
+        type(mlx_function) :: f
+        type(mlx_array)    :: x, a, b, v, w, ta, tb, tv
         type(mlx_array), allocatable :: outputs(:), products(:)
-        type(elem_tolerance)         :: tolv, tolj
-        real(real64)                 :: xs(NV), as(NV), ws(NV), ts(NV), us(NV), e(NV), errv, errj
-        real(real64)                 :: am(M, K), bm(K, N), vv(N), wm(M), tam(M, K), tbm(K, N), tvv(N), y(M), ybound(M)
-        real(real64)                 :: da(M, K), db(K, N), dv(N), jv(M), jbound(M)
-        integer                      :: i, j
+        type(elem_tolerance) :: tolv, tolj
+        real(real64)         :: xs(NV), as(NV), ws(NV), ts(NV), us(NV), e(NV), errv, errj
+        real(real64)         :: am(M, K), bm(K, N), vv(N), wm(M), tam(M, K), tbm(K, N), tvv(N), y(M), ybound(M)
+        real(real64)         :: da(M, K), db(K, N), dv(N), jv(M), jbound(M)
+        integer              :: i, j
         write(*,'(a,i0,a,l1)') 'test_products seed=', seed, ' wide=', wide
         tolv = find_tolerance(GRAD_TOLERANCES, 'mlx_vjp')
         tolj = find_tolerance(GRAD_TOLERANCES, 'mlx_jvp')
@@ -409,12 +411,12 @@ contains
 
     ! argnums are one-based positions among the inputs; every output of the function comes back in values
     subroutine test_positions_and_outputs
-        type(mlx_function)           :: f, f3
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: p, q, a3, b3, v3
+        type(mlx_function)      :: f, f3
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: p, q, a3, b3, v3
         type(mlx_array), allocatable :: values(:), grads(:)
-        real(real32)                 :: x(3), y(3), got(3), total(1)
-        integer                      :: st, i
+        real(real32) :: x(3), y(3), got(3), total(1)
+        integer      :: st, i
         write(*,'(a)') 'test_positions_and_outputs'
         x = [1._real32, 2._real32, 3._real32]
         y = [5._real32, 7._real32, 11._real32]
@@ -463,12 +465,12 @@ contains
 
     ! a custom rule replaces MLX's own derivative and leaves the values alone; an absent rule stays MLX's
     subroutine test_custom_rules
-        type(mlx_function)           :: f, g
-        type(mlx_grad_function)      :: gr
-        type(mlx_array)              :: p, q, w, tp, tq
+        type(mlx_function)      :: f, g
+        type(mlx_grad_function) :: gr
+        type(mlx_array)         :: p, q, w, tp, tq
         type(mlx_array), allocatable :: outputs(:), products(:), plain(:), grads(:)
-        real(real32)                 :: x(3), y(3), c(3), t(3), u(3), got(3), want(3)
-        integer                      :: st, before
+        real(real32) :: x(3), y(3), c(3), t(3), u(3), got(3), want(3)
+        integer      :: st, before
         write(*,'(a)') 'test_custom_rules'
         x = [1._real32, 2._real32, 3._real32]
         y = [5._real32, 7._real32, 11._real32]
@@ -540,10 +542,10 @@ contains
 
     ! mlx_stop_gradient holds an operand constant in a derivative; mlx_depends returns its inputs' values
     subroutine test_stop_gradient_and_depends
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: p, q
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: p, q
         type(mlx_array), allocatable :: values(:), grads(:), outs(:)
-        real(real32)                 :: x(3), y(3), got(3)
+        real(real32) :: x(3), y(3), got(3)
         write(*,'(a)') 'test_stop_gradient_and_depends'
         x = [1._real32, 2._real32, 3._real32]
         y = [5._real32, 7._real32, 11._real32]
@@ -563,12 +565,12 @@ contains
 
     ! a gradient function is one counted object; a failing callback returns a status and leaves MLX usable
     subroutine test_lifecycle_and_failures
-        type(mlx_function)            :: f
-        type(mlx_grad_function)       :: g, copy
-        type(mlx_array)               :: p
-        type(mlx_array),  allocatable :: values(:), grads(:)
-        real(real32)                  :: x(3), got(3)
-        integer                       :: live0, st
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g, copy
+        type(mlx_array)         :: p
+        type(mlx_array), allocatable :: values(:), grads(:)
+        real(real32) :: x(3), got(3)
+        integer      :: live0, st
         character(len=:), allocatable :: message
         write(*,'(a)') 'test_lifecycle_and_failures'
         x = [1._real32, 2._real32, 3._real32]
@@ -612,10 +614,10 @@ contains
 
     ! a derivative of a derivative: a callback that takes a gradient or a product is itself differentiated
     subroutine test_higher_order
-        type(mlx_function)           :: f
-        type(mlx_array)              :: p, w
+        type(mlx_function) :: f
+        type(mlx_array)    :: p, w
         type(mlx_array), allocatable :: outputs(:), products(:)
-        real(real32)                 :: x(3), c(3), got(3)
+        real(real32) :: x(3), c(3), got(3)
         write(*,'(a)') 'test_higher_order'
         x = [1._real32, 2._real32, 3._real32]
         c = [2._real32, -1._real32, 4._real32]
@@ -639,14 +641,14 @@ contains
     ! many applications of every transform leave the active memory and the live handles where they were: no
     ! vector, closure or array is left behind
     subroutine test_no_leak
-        type(mlx_function)           :: f, g
-        type(mlx_grad_function)      :: gr
-        type(mlx_array)              :: p, w
+        type(mlx_function)      :: f, g
+        type(mlx_grad_function) :: gr
+        type(mlx_array)         :: p, w
         type(mlx_array), allocatable :: outputs(:), products(:), outs(:)
-        real(real32)                 :: x(4096)
-        integer(int64)               :: memory0
-        integer                      :: k, live0
-        integer, parameter           :: NLOOP = 300
+        real(real32)   :: x(4096)
+        integer(int64) :: memory0
+        integer        :: k, live0
+        integer, parameter :: NLOOP = 300
         write(*,'(a)') 'test_no_leak'
         x = 0.5_real32
         p = mlx_from(x)
@@ -686,9 +688,9 @@ contains
     ! the derivative through each wrapper that translates the Fortran view, as sum(w * tanh(op(x))) with weights that
     ! differ in every element, by the comparison of mlxf_test_grad on the CPU device, in each mode MLX has
     subroutine test_wrapper_derivatives
-        type(mlx_function)           :: f
+        type(mlx_function) :: f
         type(mlx_array), allocatable :: primals(:)
-        integer                      :: i
+        integer :: i
         write(*,'(a)') 'test_wrapper_derivatives'
         do i = 1, size(VIEW_WRAPPERS)
             call view_case(i, f, primals)
@@ -720,12 +722,12 @@ contains
     ! slope times a zero cotangent, which is NaN at x = 0 (1/0) and 0 at x = -1; with the argument masked too,
     ! log(merge(x, 1, x > 0)), it is 0 at both, and 1/x at the positive elements in either form
     subroutine test_merge_gradient
-        type(mlx_function)           :: f
-        type(mlx_grad_function)      :: g
-        type(mlx_array)              :: x
+        type(mlx_function)      :: f
+        type(mlx_grad_function) :: g
+        type(mlx_array)         :: x
         type(mlx_array), allocatable :: values(:), grads(:)
-        real(real32)                 :: slope(4)
-        integer                      :: st
+        real(real32) :: slope(4)
+        integer      :: st
         write(*,'(a)') 'test_merge_gradient'
         x = mlx_from([0._real32, 0.5_real32, 2._real32, -1._real32])
         f = mlx_function(merge_log_sum)
@@ -753,9 +755,9 @@ contains
 
     ! sum(merge(log(x), 0, x > 0))
     subroutine merge_log_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -765,9 +767,9 @@ contains
 
     ! sum(merge(log(merge(x, 1, x > 0)), 0, x > 0))
     subroutine masked_log_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: safe
         status = 1
         if( size(inputs) /= 1 ) return
@@ -945,9 +947,9 @@ contains
 
     ! the polynomial of the first input, elementwise
     subroutine poly_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -957,9 +959,9 @@ contains
 
     ! the sum of the polynomial over the first input: a scalar
     subroutine poly_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: each(:)
         call poly_each(inputs, each, status)
         if( status /= 0 ) return
@@ -969,9 +971,9 @@ contains
 
     ! exp(a x) of the two inputs, elementwise
     subroutine exp_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -981,9 +983,9 @@ contains
 
     ! norm2 of the one input
     subroutine norm_value( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
         allocate(outputs(1))
         outputs(1) = norm2(inputs(1))
@@ -991,9 +993,9 @@ contains
 
     ! the sum of the norms of the two columns of the one input, taken as a (NV/2, 2) array
     subroutine norm_dim_value( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
         allocate(outputs(1))
         outputs(1) = sum(norm2(reshape(inputs(1), [NV/2, 2]), dim=1))
@@ -1001,9 +1003,9 @@ contains
 
     ! the norm over both dimensions of the one input, taken as a (NV/2, 2) array
     subroutine norm_dims_value( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
         allocate(outputs(1))
         outputs(1) = norm2(reshape(inputs(1), [NV/2, 2]), [1, 2])
@@ -1011,9 +1013,9 @@ contains
 
     ! mlx_mean of the one input
     subroutine mean_value( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
         allocate(outputs(1))
         outputs(1) = mlx_mean(inputs(1))
@@ -1021,9 +1023,9 @@ contains
 
     ! sum(exp(a x)) of the two inputs
     subroutine exp_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: each(:)
         call exp_each(inputs, each, status)
         if( status /= 0 ) return
@@ -1033,9 +1035,9 @@ contains
 
     ! matmul(a, matmul(b, v)) of the three inputs: a vector
     subroutine chain_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 3 ) return
         allocate(outputs(1))
@@ -1045,9 +1047,9 @@ contains
 
     ! the sum of the chain's vector
     subroutine chain_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: each(:)
         call chain_each(inputs, each, status)
         if( status /= 0 ) return
@@ -1057,9 +1059,9 @@ contains
 
     ! sum(p q) and, as a second output, p + q
     subroutine product_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(2))
@@ -1070,9 +1072,9 @@ contains
 
     ! p q elementwise
     subroutine product_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1082,9 +1084,9 @@ contains
 
     ! x x elementwise
     subroutine square( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1094,10 +1096,10 @@ contains
 
     ! the sum of the square with the tripled-cotangent rule, built and applied inside the callback
     subroutine sum_of_custom( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
-        type(mlx_function)           :: f, g
+        integer,                      intent(out) :: status
+        type(mlx_function) :: f, g
         type(mlx_array), allocatable :: each(:)
         f = mlx_function(square)
         g = mlx_custom_vjp(f, tripled_cotangent)
@@ -1109,9 +1111,9 @@ contains
 
     ! sum(x stop_gradient(x))
     subroutine half_stopped( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1121,18 +1123,18 @@ contains
 
     ! a callback that fails through its status
     subroutine failing( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(0))
         status = 7+0*size(inputs)
     end subroutine failing
 
     ! a function whose first output is not a scalar: nothing a gradient can be taken of
     subroutine vector_valued( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(1))
         outputs(1) = inputs(1)*2._real32
         status = 0
@@ -1140,9 +1142,9 @@ contains
 
     ! a rule that is not the derivative, so that its use shows: three times the cotangent for the one input
     subroutine tripled_cotangent( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(cotangents) /= 1 .or. size(outputs) /= 1 ) return
         allocate(vjps(1))
@@ -1152,9 +1154,9 @@ contains
 
     ! a rule that uses its three lists differently: cotangent times input plus output
     subroutine mixed_rule( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(cotangents) /= 1 .or. size(outputs) /= 1 ) return
         allocate(vjps(1))
@@ -1164,19 +1166,19 @@ contains
 
     ! a rule that returns no array for its one input
     subroutine short_rule( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(vjps(0))
         status = 0*(size(primals)+size(cotangents)+size(outputs))
     end subroutine short_rule
 
     ! the sum of the square under the rule that returns no array
     subroutine sum_of_short( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
-        type(mlx_function)           :: f, g
+        integer,                      intent(out) :: status
+        type(mlx_function) :: f, g
         type(mlx_array), allocatable :: each(:)
         f = mlx_function(square)
         g = mlx_custom_vjp(f, short_rule)
@@ -1188,10 +1190,10 @@ contains
 
     ! twice the tangent of the one input
     subroutine doubled_tangent( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(tangents) /= 1 .or. size(argnums) /= 1 ) return
         allocate(jvps(1))
@@ -1201,10 +1203,10 @@ contains
 
     ! a rule for one tangent: the tangent times the position of the input it belongs to
     subroutine position_times_tangent( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 2 .or. size(tangents) /= 1 .or. size(argnums) /= 1 ) return
         allocate(jvps(1))
@@ -1214,9 +1216,9 @@ contains
 
     ! the product of a constant and the input, through a custom function whose jvp shows the position it is given
     subroutine constant_first( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_function) :: f, g
         type(mlx_array)    :: fixed
         fixed = mlx_from([1._real32, 1._real32, 1._real32])
@@ -1227,9 +1229,9 @@ contains
 
     ! the sum of x**3 over the first input
     subroutine cube_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(1))
         outputs(1) = sum(inputs(1)*inputs(1)*inputs(1))
         status = 0
@@ -1237,9 +1239,9 @@ contains
 
     ! x**3 elementwise
     subroutine cube_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         allocate(outputs(1))
         outputs(1) = inputs(1)*inputs(1)*inputs(1)
         status = 0
@@ -1247,10 +1249,10 @@ contains
 
     ! the slope of x**3, 3 x**2, as the gradient of its sum taken inside the callback
     subroutine slope_by_grad( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
-        type(mlx_grad_function)      :: g
+        integer,                      intent(out) :: status
+        type(mlx_grad_function) :: g
         type(mlx_array), allocatable :: values(:)
         g = mlx_value_and_grad(mlx_function(cube_sum))
         call g%apply(inputs, values, outputs, status=status)
@@ -1258,11 +1260,11 @@ contains
 
     ! the slope of x**3 as a vector-Jacobian product with a cotangent of ones, taken inside the callback
     subroutine slope_by_vjp( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: values(:)
-        type(mlx_array)              :: ones
+        type(mlx_array) :: ones
         ones = mlx_from([1._real32, 1._real32, 1._real32])
         call mlx_vjp(mlx_function(cube_each), inputs, [ones], values, outputs)
         status = 0
@@ -1270,10 +1272,10 @@ contains
 
     ! a rule that shows the positions it was given: tangent 1 times its position plus tangent 2 times ten times its
     subroutine marked_tangents( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 2 .or. size(tangents) /= 2 .or. size(argnums) /= 2 ) return
         allocate(jvps(1))
@@ -1283,9 +1285,9 @@ contains
 
     ! the scalar functions of the wrappers' derivatives: sum(w * tanh(op(x))) of a section with strides of both signs
     subroutine slice_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1295,9 +1297,9 @@ contains
 
     ! a strided section of the first input replaced by the second
     subroutine slice_update_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1307,9 +1309,9 @@ contains
 
     ! columns taken along dimension 2, some twice
     subroutine take_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: idx
         status = 1
         if( size(inputs) /= 1 ) return
@@ -1321,9 +1323,9 @@ contains
 
     ! columns taken along dimension 2 at indices clamped to its extent, 4: -7 and 0 read column 1, 9 and 100 column 4
     subroutine clamped_take_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: idx, clamped, in_range
         status = 1
         if( size(inputs) /= 1 ) return
@@ -1336,9 +1338,9 @@ contains
 
     ! one row along dimension 1 for each element of a (2, 4, 3) index array
     subroutine take_along_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: idx
         integer(int32)  :: rows(2, 4, 3)
         integer         :: i, j, l
@@ -1359,9 +1361,9 @@ contains
 
     ! (2, 1, 2) slabs gathered at three starts in dimensions 1 and 2
     subroutine gather_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: rows, cols
         status = 1
         if( size(inputs) /= 1 ) return
@@ -1374,9 +1376,9 @@ contains
 
     ! two slabs of the second input added at the same column of the first
     subroutine scatter_add_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: idx
         status = 1
         if( size(inputs) /= 2 ) return
@@ -1388,9 +1390,9 @@ contains
 
     ! a (3, 4, 5) array read as (6, 10)
     subroutine reshape_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1400,9 +1402,9 @@ contains
 
     ! dimensions 1 and 2 exchanged, dimension 3 a batch
     subroutine transpose_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1412,9 +1414,9 @@ contains
 
     ! dimensions in the order 3, 1, 2
     subroutine permute_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1424,9 +1426,9 @@ contains
 
     ! the product of a (4, 3) and a (3, 5) matrix
     subroutine matmul_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1436,9 +1438,9 @@ contains
 
     ! a contraction whose result reorders the dimensions of its operands
     subroutine einsum_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1448,9 +1450,9 @@ contains
 
     ! dimensions 2 and 3 of the first input contracted with dimensions 3 and 1 of the second
     subroutine tensordot_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1460,9 +1462,9 @@ contains
 
     ! the two inputs joined along dimension 2
     subroutine concatenate_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1472,9 +1474,9 @@ contains
 
     ! the two inputs stacked in a new dimension 2
     subroutine stack_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 2 ) return
         allocate(outputs(1))
@@ -1484,9 +1486,9 @@ contains
 
     ! three parts cut before columns 3 and 6, each with weights of its own
     subroutine split_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: parts(:)
         status = 1
         if( size(inputs) /= 1 ) return
@@ -1499,9 +1501,9 @@ contains
 
     ! the lower triangle below the first subdiagonal of each (5, 4) matrix of a batch
     subroutine tril_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1511,9 +1513,9 @@ contains
 
     ! the first superdiagonal of a (5, 4) matrix
     subroutine diag_matrix_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1523,9 +1525,9 @@ contains
 
     ! the (5, 5) matrix holding a vector of four on its first subdiagonal
     subroutine diag_vector_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1536,9 +1538,9 @@ contains
     ! the real transform over dimensions 3 and 1, halved along dimension 3, scaled by the square root of its size so
     ! that the squared moduli are of order one
     subroutine rfftn_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1548,9 +1550,9 @@ contains
 
     ! the zero frequency moved to the centre of dimensions 1 and 3
     subroutine fftshift_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -1560,9 +1562,9 @@ contains
 
     ! a (2, 9, 3) input correlated with (2, 3, 4) kernels at stride 2 and padding 1
     subroutine conv1d_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_conv_spec) :: spec
         status = 1
         if( size(inputs) /= 2 ) return

@@ -7,22 +7,22 @@ module mlxf_transforms
 use, intrinsic :: iso_c_binding,   only: c_ptr, c_int, c_size_t, c_intptr_t, c_null_ptr, c_associated, c_loc, &
                                          c_f_pointer, c_funloc
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,      only: mlxc_closure, mlxc_closure_value_and_grad, mlxc_closure_custom, mlxc_closure_custom_jvp, &
-                             mlxc_closure_custom_vmap, mlxc_vector_array
-use mlxf_c_closure,    only: mlxc_closure_new, mlxc_closure_free, mlxc_closure_value_and_grad_new, &
-                             mlxc_closure_value_and_grad_free, mlxc_closure_value_and_grad_apply, &
-                             mlxc_closure_custom_new_func_payload, mlxc_closure_custom_free, &
-                             mlxc_closure_custom_jvp_new_func_payload, mlxc_closure_custom_jvp_free
-use mlxf_c_ops,        only: mlxc_depends
-use mlxf_c_transforms, only: mlxc_value_and_grad, mlxc_vjp, mlxc_jvp, mlxc_custom_vjp, mlxc_custom_function, &
-                             mlxc_checkpoint
-use mlxf_c_vector,     only: mlxc_vector_array_new, mlxc_vector_array_free
-use mlxf_defs,         only: MLX_ERROR_CLASSES
-use mlxf_array,        only: mlx_array, mlxf_vector_import, mlxf_vector_export
-use mlxf_compile,      only: mlx_function, mlxf_function_handle, mlxf_function_adopt
-use mlxf_device,       only: mlxf_require_device
-use mlxf_error,        only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
-use mlxf_registry,     only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_c_types,                  only: mlxc_closure, mlxc_closure_value_and_grad, mlxc_closure_custom, &
+                                         mlxc_closure_custom_jvp, mlxc_closure_custom_vmap, mlxc_vector_array
+use mlxf_c_closure,                only: mlxc_closure_new, mlxc_closure_free, mlxc_closure_value_and_grad_new, &
+                                         mlxc_closure_value_and_grad_free, mlxc_closure_value_and_grad_apply, &
+                                         mlxc_closure_custom_new_func_payload, mlxc_closure_custom_free, &
+                                         mlxc_closure_custom_jvp_new_func_payload, mlxc_closure_custom_jvp_free
+use mlxf_c_ops,                    only: mlxc_depends
+use mlxf_c_transforms,             only: mlxc_value_and_grad, mlxc_vjp, mlxc_jvp, mlxc_custom_vjp, &
+                                         mlxc_custom_function, mlxc_checkpoint
+use mlxf_c_vector,                 only: mlxc_vector_array_new, mlxc_vector_array_free
+use mlxf_defs,                     only: MLX_ERROR_CLASSES
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_vector_export
+use mlxf_compile,                  only: mlx_function, mlxf_function_handle, mlxf_function_adopt
+use mlxf_device,                   only: mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
 
 public :: mlx_grad_function, mlx_value_and_grad, mlx_vjp, mlx_jvp, mlx_custom_vjp, mlx_custom_function, mlx_checkpoint, &
@@ -34,19 +34,19 @@ abstract interface
     ! and the outputs, one array per input
     subroutine vjp_callback( primals, cotangents, outputs, vjps, status )
         import :: mlx_array
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
     end subroutine vjp_callback
 
     ! the Jacobian-vector product a custom function substitutes: from the inputs, the tangents, and the one-based
     ! positions of the inputs the tangents belong to, one array per output
     subroutine jvp_callback( primals, tangents, argnums, jvps, status )
         import :: mlx_array
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
     end subroutine jvp_callback
 end interface
 
@@ -77,8 +77,8 @@ contains
     ! the function that returns f's outputs and the gradients of its first output, a scalar, with respect to the
     ! inputs at the one-based positions argnums (the first input by default)
     function mlx_value_and_grad( f, argnums ) result(g)
-        type(mlx_function), intent(in)           :: f
-        integer,            optional, intent(in) :: argnums(:)
+        type(mlx_function), intent(in) :: f
+        integer, optional,  intent(in) :: argnums(:)
         type(mlx_grad_function) :: g
         call mlxf_require_device('mlx_value_and_grad')
         call g%new(f, argnums)
@@ -87,13 +87,13 @@ contains
     ! makes self the value-and-gradient function of f; a position below 1 stops (MLX would count it from the end).
     ! MLX returns the gradients in the order of the inputs: order(i) is where it puts the gradient of argnums(i)
     subroutine grad_function_new( self, f, argnums )
-        class(mlx_grad_function), intent(inout)        :: self
-        type(mlx_function),       intent(in)           :: f
-        integer,                  optional, intent(in) :: argnums(:)
+        class(mlx_grad_function), intent(inout) :: self
+        type(mlx_function),       intent(in)    :: f
+        integer, optional,        intent(in)    :: argnums(:)
         integer(c_int), allocatable :: positions(:)
-        type(mlxc_closure)          :: hf
-        integer(c_int)              :: ierr
-        integer                     :: i
+        type(mlxc_closure) :: hf
+        integer(c_int)     :: ierr
+        integer            :: i
         call mlxf_require_device('mlx_value_and_grad')
         hf = mlxf_function_handle(f, 'mlx_value_and_grad')
         if( present(argnums) )then
@@ -119,13 +119,13 @@ contains
     ! in the order of argnums and each with its input's shape; with status, a failure returns with both lists
     ! unallocated and MLX usable
     recursive subroutine grad_function_apply( self, inputs, values, grads, status )
-        class(mlx_grad_function), intent(in)               :: self
-        type(mlx_array),          intent(in)               :: inputs(:)
-        type(mlx_array),          allocatable, intent(out) :: values(:), grads(:)
-        integer,                  optional, intent(out)    :: status
+        class(mlx_grad_function),     intent(in)  :: self
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: values(:), grads(:)
+        integer,         optional,    intent(out) :: status
         type(mlx_array), allocatable :: sorted(:)
-        type(mlxc_vector_array)      :: vin, v0, v1
-        integer                      :: st, cleanup, i
+        type(mlxc_vector_array) :: vin, v0, v1
+        integer                 :: st, cleanup, i
         call mlxf_require_device('mlx_grad_function apply')
         if( .not. c_associated(self%h%ctx) ) call mlxf_fail('mlx_grad_function apply', 'empty mlx_grad_function')
         if( .not. registry_is_live(grad_key(self%h), self%serial) ) &
@@ -210,9 +210,9 @@ contains
     ! transposed Jacobian with them: one array per input, of its shape. A failure, the callback's included, stops.
     ! Recursive: the callback may itself take a product, for a derivative of a derivative
     recursive subroutine mlx_vjp( f, primals, cotangents, outputs, vjps )
-        type(mlx_function), intent(in)               :: f
-        type(mlx_array),    intent(in)               :: primals(:), cotangents(:)
-        type(mlx_array),    allocatable, intent(out) :: outputs(:), vjps(:)
+        type(mlx_function),           intent(in)  :: f
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:), vjps(:)
         type(mlxc_vector_array) :: v(4)
         type(mlxc_closure)      :: hf
         integer                 :: st
@@ -227,9 +227,9 @@ contains
     ! with them: one array per output, of its shape. A failure, the callback's included, stops. Recursive, as
     ! mlx_vjp is
     recursive subroutine mlx_jvp( f, primals, tangents, outputs, jvps )
-        type(mlx_function), intent(in)               :: f
-        type(mlx_array),    intent(in)               :: primals(:), tangents(:)
-        type(mlx_array),    allocatable, intent(out) :: outputs(:), jvps(:)
+        type(mlx_function),           intent(in)  :: f
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:), jvps(:)
         type(mlxc_vector_array) :: v(4)
         type(mlxc_closure)      :: hf
         integer                 :: st
@@ -256,10 +256,10 @@ contains
     ! the results of a product transform out of the last two vectors when st is zero; the four vectors are freed
     ! either way, and a failure stops only then
     subroutine close_lists( v, r0, r1, st, proc )
-        type(mlxc_vector_array), intent(inout)            :: v(4)
-        type(mlx_array),         allocatable, intent(out) :: r0(:), r1(:)
-        integer,                 intent(inout)            :: st
-        character(len=*),        intent(in)               :: proc
+        type(mlxc_vector_array),      intent(inout) :: v(4)
+        type(mlx_array), allocatable, intent(out)   :: r0(:), r1(:)
+        integer,                      intent(inout) :: st
+        character(len=*),             intent(in)    :: proc
         integer :: i, cleanup
         if( st == 0 ) call mlxf_vector_import(r0, v(3), st)
         if( st == 0 ) call mlxf_vector_import(r1, v(4), st)
@@ -293,9 +293,9 @@ contains
     ! f with its vector-Jacobian product replaced by vjp and its Jacobian-vector product by jvp, a checked
     ! subroutine (primals, tangents, argnums, jvps, status); an absent one stays MLX's own
     function mlx_custom_function( f, vjp, jvp ) result(g)
-        type(mlx_function),      intent(in) :: f
-        procedure(vjp_callback), optional   :: vjp
-        procedure(jvp_callback), optional   :: jvp
+        type(mlx_function), intent(in) :: f
+        procedure(vjp_callback), optional :: vjp
+        procedure(jvp_callback), optional :: jvp
         type(mlx_function)             :: g
         type(mlxc_closure)             :: hf, res
         type(mlxc_closure_custom)      :: hv
@@ -336,7 +336,7 @@ contains
     ! the inputs as arrays whose evaluation also evaluates the dependencies: outputs(i) has the values of
     ! inputs(i). An empty list of inputs stops: MLX reads the first one unchecked
     subroutine mlx_depends( inputs, dependencies, outputs )
-        type(mlx_array), intent(in)               :: inputs(:), dependencies(:)
+        type(mlx_array),              intent(in)  :: inputs(:), dependencies(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         type(mlxc_vector_array) :: vin, vdep, vout
         integer                 :: st, cleanup
@@ -362,9 +362,9 @@ contains
     function custom_vjp_closure( vjp, proc ) result(h)
         procedure(vjp_callback)      :: vjp
         character(len=*), intent(in) :: proc
-        type(mlxc_closure_custom)  :: h
+        type(mlxc_closure_custom) :: h
         type(vjp_payload), pointer :: payload
-        integer                    :: status
+        integer :: status
         allocate(payload, stat=status)
         if( status /= 0 ) call mlxf_fail(proc, 'cannot allocate the callback payload')
         payload%callback => vjp
@@ -377,8 +377,8 @@ contains
         procedure(jvp_callback)      :: jvp
         character(len=*), intent(in) :: proc
         type(mlxc_closure_custom_jvp) :: h
-        type(jvp_payload), pointer    :: payload
-        integer                       :: status
+        type(jvp_payload), pointer :: payload
+        integer :: status
         allocate(payload, stat=status)
         if( status /= 0 ) call mlxf_fail(proc, 'cannot allocate the callback payload')
         payload%callback => jvp
@@ -391,13 +391,13 @@ contains
     ! the products by input without a check, so another number of them than inputs is refused here
     recursive integer(c_int) function invoke_vjp( res, primals, cotangents, outputs, payload ) bind(c) result(ierr)
         type(mlxc_vector_array), intent(inout) :: res
-        type(mlxc_vector_array), value         :: primals
-        type(mlxc_vector_array), value         :: cotangents
-        type(mlxc_vector_array), value         :: outputs
-        type(c_ptr),             value         :: payload
-        type(vjp_payload), pointer     :: state
-        type(mlx_array),   allocatable :: p(:), c(:), o(:), products(:)
-        integer                        :: st
+        type(mlxc_vector_array), value       :: primals
+        type(mlxc_vector_array), value       :: cotangents
+        type(mlxc_vector_array), value       :: outputs
+        type(c_ptr),             value       :: payload
+        type(vjp_payload),       pointer     :: state
+        type(mlx_array),         allocatable :: p(:), c(:), o(:), products(:)
+        integer :: st
         call c_f_pointer(payload, state)
         call mlxf_vector_import(p, primals, st)
         if( st == 0 ) call mlxf_vector_import(c, cotangents, st)
@@ -422,15 +422,15 @@ contains
     ! the C trampoline of a custom Jacobian-vector product; the positions MLX passes become one-based
     recursive integer(c_int) function invoke_jvp( res, primals, tangents, argnums, num, payload ) bind(c) result(ierr)
         type(mlxc_vector_array), intent(inout) :: res
-        type(mlxc_vector_array), value         :: primals
-        type(mlxc_vector_array), value         :: tangents
-        integer(c_int),          intent(in)    :: argnums(*)
-        integer(c_size_t),       value         :: num
-        type(c_ptr),             value         :: payload
+        type(mlxc_vector_array), value :: primals
+        type(mlxc_vector_array), value :: tangents
+        integer(c_int), intent(in) :: argnums(*)
+        integer(c_size_t), value       :: num
+        type(c_ptr),       value       :: payload
         type(jvp_payload), pointer     :: state
         type(mlx_array),   allocatable :: p(:), t(:), products(:)
         integer,           allocatable :: positions(:)
-        integer                        :: st, i
+        integer :: st, i
         call c_f_pointer(payload, state)
         call mlxf_vector_import(p, primals, st)
         if( st == 0 ) call mlxf_vector_import(t, tangents, st)
@@ -454,9 +454,9 @@ contains
 
     ! the payload destructors mlx-c calls when the last closure sharing a payload dies; they report, never stop
     subroutine delete_vjp_payload( payload ) bind(c)
-        type(c_ptr), value :: payload
+        type(c_ptr),       value   :: payload
         type(vjp_payload), pointer :: state
-        integer                    :: st
+        integer :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
         if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &
@@ -464,9 +464,9 @@ contains
     end subroutine delete_vjp_payload
 
     subroutine delete_jvp_payload( payload ) bind(c)
-        type(c_ptr), value :: payload
+        type(c_ptr),       value   :: payload
         type(jvp_payload), pointer :: state
-        integer                    :: st
+        integer :: st
         call c_f_pointer(payload, state)
         deallocate(state, stat=st)
         if( st /= 0 ) call mlxf_report('closure destructor', 'payload deallocation failed', &

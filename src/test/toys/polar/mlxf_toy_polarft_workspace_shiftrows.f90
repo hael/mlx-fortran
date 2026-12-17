@@ -8,10 +8,10 @@
 ! particle.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_shiftrows
 use, intrinsic :: iso_fortran_env, only: int32, int64
-use mlxf,           only: mlx_from, mlx_to, mlx_eval, mlx_take, mlx_take_along_dim, mlx_permute, mlx_concatenate, &
-                          mlx_slice, mlx_fft, mlx_ifft, mlx_irfft, reshape, matmul, conjg, real, aimag, cmplx, sum, &
-                          maxval, maxloc, merge, exp, sqrt, max
-use mlxf_test_defs, only: POLAR_MAP_LOG_CUT, POLAR_ROWS_GATHER_PARTS, POLAR_ROWS_GATHER_BYTES_PART
+use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_take, mlx_take_along_dim, mlx_permute, &
+                                         mlx_concatenate, mlx_slice, mlx_fft, mlx_ifft, mlx_irfft, reshape, matmul, &
+                                         conjg, real, aimag, cmplx, sum, maxval, maxloc, merge, exp, sqrt, max
+use mlxf_test_defs,                only: POLAR_MAP_LOG_CUT, POLAR_ROWS_GATHER_PARTS, POLAR_ROWS_GATHER_BYTES_PART
 implicit none
 
 ! what every tile of a block shares: the particles' band bins and CTF memos (pftsz+1, nkb, particles) on the device,
@@ -79,10 +79,10 @@ contains
         real(real32),    allocatable :: ringt(:,:,:,:), powt(:,:,:,:)
         complex(real32), allocatable :: phase(:,:,:), g(:)
         integer(int32),  allocatable :: cellrow(:)
-        real(real64)                 :: theta, alpha, z
-        integer(int64)               :: cap
-        integer                      :: im, nk, n1, nrots, nrefs, nkb, nrho, nalpha, nud, rtm, ntm, i0, iu, ir, j, q, k
-        integer                      :: t, c, r, p, ierr
+        real(real64)   :: theta, alpha, z
+        integer(int64) :: cap
+        integer        :: im, nk, n1, nrots, nrefs, nkb, nrho, nalpha, nud, rtm, ntm, i0, iu, ir, j, q, k
+        integer        :: t, c, r, p, ierr
         status = 1
         im     = spec%imap
         nk     = size(ft_ref_terms, 1) / 2
@@ -376,7 +376,7 @@ contains
         type(rows_tile),         intent(inout) :: tl
         logical, allocatable :: seen(:)
         integer, allocatable :: sel(:,:)
-        integer              :: pt, ncand, b, bl, c, r, cl
+        integer :: pt, ncand, b, bl, c, r, cl
         pt    = tl%b1 - tl%b0 + 1
         ncand = size(mblk%cands, 1)
         if( allocated(tl%nsel) ) deallocate(tl%nsel, tl%sel)
@@ -420,10 +420,10 @@ contains
         complex(real32), allocatable :: xb(:,:,:), c2(:,:,:)
         real(real32),    allocatable :: cp(:), ux(:), uy(:), mult(:)
         logical,         allocatable :: seen(:)
-        real(real64)                 :: alpha, rho
-        real(real32)                 :: s, sph
-        integer,         allocatable :: ntile(:)
-        integer                      :: im, nb, ncand, n1, nkb, nud, nalpha, npad, rtm, granule, b, c, r, iu, j
+        real(real64) :: alpha, rho
+        real(real32) :: s, sph
+        integer, allocatable :: ntile(:)
+        integer :: im, nb, ncand, n1, nkb, nud, nalpha, npad, rtm, granule, b, c, r, iu, j
         im     = mblk%imap
         nb     = size(mblk%islots)
         ncand  = size(mblk%cands, 1)
@@ -562,12 +562,12 @@ contains
         type(rows_shared),        intent(in)    :: sh
         type(rows_tile),          intent(inout) :: tl
         integer,                  intent(out)   :: status
-        type(mlx_array)           :: d, pp, s, dmax, m, vt, ringmax, irm, jr, slab, lws, s4, m4, irot, irot4, arow
-        type(mlx_array)           :: ialpha, dmode, loss, sdev, lrows
+        type(mlx_array) :: d, pp, s, dmax, m, vt, ringmax, irm, jr, slab, lws, s4, m4, irot, irot4, arow
+        type(mlx_array) :: ialpha, dmode, loss, sdev, lrows
         real(real32), allocatable :: pw(:), wsel(:,:)
-        real(real64)              :: t0
-        integer                   :: im, pt, nrots, nud, rtm, nalpha, nrho, b, k
-        logical                   :: l_widths
+        real(real64) :: t0
+        integer      :: im, pt, nrots, nud, rtm, nalpha, nrho, b, k
+        logical      :: l_widths
         status = 0
         im     = mblk%imap
         pt     = tl%b1 - tl%b0 + 1
@@ -726,10 +726,10 @@ contains
         type(rows_shared), intent(in) :: sh
         type(rows_tile),   intent(in) :: tl
         type(mlx_array),   intent(in) :: d, dmax, m
-        type(mlx_array)           :: sdev
-        type(mlx_array)           :: isel, sph, ds, dms, ms, vph, mph, jph, a, zero, w, dx, dy, w0, mx, my, w2
+        type(mlx_array) :: sdev
+        type(mlx_array) :: isel, sph, ds, dms, ms, vph, mph, jph, a, zero, w, dx, dy, w0, mx, my, w2
         real(real32), allocatable :: sp(:,:)
-        integer                   :: shp(4), rtm, nud, pt, ns, b
+        integer :: shp(4), rtm, nud, pt, ns, b
         shp = d%shape()
         rtm = shp(2)
         nud = shp(3)

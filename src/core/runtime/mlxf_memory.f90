@@ -4,11 +4,11 @@
 module mlxf_memory
 use, intrinsic :: iso_c_binding,   only: c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_memory, only: mlxc_get_active_memory, mlxc_get_peak_memory, mlxc_reset_peak_memory, mlxc_get_cache_memory, &
-                         mlxc_clear_cache, mlxc_set_memory_limit, mlxc_set_cache_limit, mlxc_get_memory_limit, &
-                         mlxc_set_wired_limit
-use mlxf_error,    only: mlxf_check
-use mlxf_device,   only: mlxf_enter
+use mlxf_c_memory,                 only: mlxc_get_active_memory, mlxc_get_peak_memory, mlxc_reset_peak_memory, &
+                                         mlxc_get_cache_memory, mlxc_clear_cache, mlxc_set_memory_limit, &
+                                         mlxc_set_cache_limit, mlxc_get_memory_limit, mlxc_set_wired_limit
+use mlxf_error,                    only: mlxf_check
+use mlxf_device,                   only: mlxf_enter
 implicit none
 
 public :: mlx_active_memory, mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache

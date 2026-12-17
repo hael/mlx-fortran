@@ -6,13 +6,14 @@
 module mlxf_bench_user_costs
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf,             only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_to, mlx_item, mlx_alloc, mlx_view, &
-                            mlx_eval, mlx_slice, mlx_set_default_device, mlxf_runtime_description, exp
-use mlxf_test_defs,   only: USER_COST_TOL
-use mlxf_test_reduce, only: nan_maxval
-use mlxf_test_utils,  only: test_devices, device_name, begin_test_suite, end_test_suite, assert_true, assert_int, &
-                            bits_equal
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf,                          only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_to, mlx_item, mlx_alloc, &
+                                         mlx_view, mlx_eval, mlx_slice, mlx_set_default_device, &
+                                         mlxf_runtime_description, exp
+use mlxf_test_defs,                only: USER_COST_TOL
+use mlxf_test_reduce,              only: nan_maxval
+use mlxf_test_utils,               only: test_devices, device_name, begin_test_suite, end_test_suite, assert_true, &
+                                         assert_int, bits_equal
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -29,7 +30,7 @@ contains
         character(len=*), intent(in)  :: mode
         logical,          intent(out) :: found
         integer, allocatable :: devs(:)
-        integer              :: i
+        integer :: i
         found = trim(mode) == 'costs'
         if( .not. found ) return
         call test_devices(devs)
@@ -128,12 +129,12 @@ contains
     ! written through its view, and the result read through mlx_view (no copy where Metal accepts the buffer)
     subroutine cost_copies( dev )
         character(len=*), intent(in) :: dev
-        type(mlx_array)           :: a, r
+        type(mlx_array) :: a, r
         real(real32), allocatable :: x(:), y(:)
         real(real32), pointer     :: p(:), q(:)
-        real(real64)              :: t(0:REPEATS), w
-        integer                   :: rep, k, st
-        logical                   :: zero
+        real(real64) :: t(0:REPEATS), w
+        integer      :: rep, k, st
+        logical      :: zero
         allocate(x(NLARGE), y(NLARGE))
         x = 1.5_real32
         do k = 1, 2
@@ -178,12 +179,12 @@ contains
     ! mlx_function, and the same function compiled; the compiled form's first application is its trace (cold)
     subroutine cost_compiled( dev )
         character(len=*), intent(in) :: dev
-        type(mlx_function)           :: f, g
-        type(mlx_array)              :: a, r
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: a, r
         type(mlx_array), allocatable :: outs(:)
-        real(real32)                 :: x(NSMALL), y(NSMALL), z(NSMALL)
-        real(real64)                 :: t(0:REPEATS), w, cold, ref(NSMALL)
-        integer                      :: rep, k, i, st
+        real(real32) :: x(NSMALL), y(NSMALL), z(NSMALL)
+        real(real64) :: t(0:REPEATS), w, cold, ref(NSMALL)
+        integer      :: rep, k, i, st
         call set_fixed_seed(33)
         call seeded_random(x)
         ref = exp(real(x, real64))*2._real64+1._real64
@@ -268,9 +269,9 @@ contains
 
     ! only failure records an assertion here, keeping the successful safety checks inside timing small
     logical function view_ok( view, status, label ) result(ok)
-        real(real32),     pointer, intent(in) :: view(:)
-        integer,          intent(in)          :: status
-        character(len=*), intent(in)          :: label
+        real(real32), pointer, intent(in) :: view(:)
+        integer,               intent(in) :: status
+        character(len=*),      intent(in) :: label
         ok = .false.
         if( status /= 0 )then
             call assert_int(0, status, label//' succeeds')
@@ -289,9 +290,9 @@ contains
 
     ! a callback failure or missing result is recorded before evaluation or indexing its output list
     logical function outputs_ok( outputs, status, label ) result(ok)
-        type(mlx_array),  allocatable, intent(in) :: outputs(:)
-        integer,          intent(in)              :: status
-        character(len=*), intent(in)              :: label
+        type(mlx_array), allocatable, intent(in) :: outputs(:)
+        integer,                      intent(in) :: status
+        character(len=*),             intent(in) :: label
         ok = .false.
         if( status /= 0 )then
             call assert_int(0, status, label//' succeeds')
@@ -318,9 +319,9 @@ contains
 
     ! the callback: exp(x)*2 + 1 of the one input
     subroutine exp_affine( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
         allocate(outputs(1))
         outputs(1) = exp(inputs(1))*2._real32+1._real32

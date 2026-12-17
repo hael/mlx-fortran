@@ -23,14 +23,14 @@ character(len=*), parameter :: STAGES(7) = [character(len=20) :: 'pad_fft', 'exp
 
 ! the volumes: blobs inside this fraction of the box (as a radius), their number, their widths as fractions of the
 ! box and their amplitudes, the noise of each half
-real(real64),     parameter :: BLOB_RADIUS  = 0.3625_real64
-integer,          parameter :: NBLOBS       = 48
-real(real64),     parameter :: BLOB_SIG(2)  = [0.0125_real64, 0.0375_real64]
-real(real64),     parameter :: BLOB_AMP(2)  = [0.3_real64, 1._real64]
-real(real64),     parameter :: PARITY_NOISE = 0.05_real64
+real(real64), parameter :: BLOB_RADIUS  = 0.3625_real64
+integer,      parameter :: NBLOBS       = 48
+real(real64), parameter :: BLOB_SIG(2)  = [0.0125_real64, 0.0375_real64]
+real(real64), parameter :: BLOB_AMP(2)  = [0.3_real64, 1._real64]
+real(real64), parameter :: PARITY_NOISE = 0.05_real64
 ! the golden angle in degrees
-real(real64),     parameter :: GOLDEN       = 180._real64 * (3._real64 - sqrt(5._real64))
-real(real64),     parameter :: PI           = acos(-1._real64)
+real(real64), parameter :: GOLDEN       = 180._real64 * (3._real64 - sqrt(5._real64))
+real(real64), parameter :: PI           = acos(-1._real64)
 
 contains
 
@@ -108,8 +108,8 @@ contains
         integer, intent(in) :: n, seed, h
         real(real32), allocatable :: v(:,:,:)
         real(real64), allocatable :: w(:,:,:)
-        real(real64)              :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3), r2, rad
-        integer                   :: b, i, j, k, lo(3), hi(3)
+        real(real64) :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3), r2, rad
+        integer      :: b, i, j, k, lo(3), hi(3)
         rad = BLOB_RADIUS * real(n, real64)
         call set_fixed_seed(seed)
         do b = 1, NBLOBS
@@ -155,8 +155,8 @@ contains
     function spiral( n ) result(rots)
         integer, intent(in) :: n
         real(real32), allocatable :: rots(:,:,:)
-        real(real64)              :: r1(3, 3), r2(3, 3), r21(3, 3), th, ph
-        integer                   :: i
+        real(real64) :: r1(3, 3), r2(3, 3), r21(3, 3), th, ph
+        integer      :: i
         allocate(rots(3, 3, n))
         do i = 1, n
             ph  = modulo(real(i, real64) * GOLDEN, 360._real64) * PI / 180._real64
@@ -263,9 +263,9 @@ contains
         type(bench_record),  intent(inout) :: rec
         character(len=:), allocatable :: names(:)
         real(real64),     allocatable :: s(:)
-        real(real64)                  :: proj
-        character(len=24)             :: b
-        integer                       :: j, k
+        real(real64)      :: proj
+        character(len=24) :: b
+        integer           :: j, k
         call self%pftc%prep_profile_seconds(names, s)
         do j = 1, size(names)
             write(b, '(es12.5)') s(j)
@@ -290,9 +290,9 @@ contains
         class(wf_reproject), intent(inout) :: self
         integer,             intent(in)    :: h
         real(real32), allocatable :: tmp(:,:), hk(:,:,:)
-        real(real64)              :: t(3), w(3, 3), s
-        complex(real64)           :: y
-        integer                   :: hs(3, 3), kfromto(2), pftsz, nk, i, k, ip, a, i1, i2, i3
+        real(real64)    :: t(3), w(3, 3), s
+        complex(real64) :: y
+        integer         :: hs(3, 3), kfromto(2), pftsz, nk, i, k, ip, a, i1, i2, i3
         kfromto = self%pftc%get_kfromto()
         pftsz   = self%pftc%get_pftsz()
         nk      = kfromto(2) - kfromto(1) + 1
@@ -452,7 +452,7 @@ contains
     pure function itoa_r( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_r

@@ -6,21 +6,23 @@
 program mlxf_example_user_safety
 use, intrinsic :: iso_fortran_env, only: real32, real64, int32
 use, intrinsic :: iso_c_binding,   only: c_bool
-use mlxf, only: mlx_array, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_mean, mlx_take, mlx_concatenate, &
-                mlx_check_indices, mlx_save_safetensors, mlx_live_count, mlx_last_error, mlx_device_count, &
-                mlx_metal_is_available, mlx_cuda_is_available, mlx_set_default_device, MLX_DEVICES, exp, abs, all, &
-                maxval, norm2, mlx_zeros, reshape, mlx_function, mlx_grad_function, mlx_value_and_grad, log, merge, sum
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_mean, mlx_take, &
+                                         mlx_concatenate, mlx_check_indices, mlx_save_safetensors, mlx_live_count, &
+                                         mlx_last_error, mlx_device_count, mlx_metal_is_available, &
+                                         mlx_cuda_is_available, mlx_set_default_device, MLX_DEVICES, exp, abs, all, &
+                                         maxval, norm2, mlx_zeros, reshape, mlx_function, mlx_grad_function, &
+                                         mlx_value_and_grad, log, merge, sum
 implicit none
-type(mlx_array)              :: k, m, x, t, c, ix, v(2), w(1)
+type(mlx_array) :: k, m, x, t, c, ix, v(2), w(1)
 type(mlx_array), allocatable :: outs(:), grads(:)
-type(mlx_function)           :: fn
-type(mlx_grad_function)      :: gfn
-real(real32)                 :: mean, y(2), nrm, s, slope(3)
-integer(int32)               :: raw(2)
-logical(c_bool)              :: positive
-character(len=32)            :: arg
-integer                      :: status, i, n0, u, nbytes, n0bytes
-logical                      :: gpu_backend
+type(mlx_function)      :: fn
+type(mlx_grad_function) :: gfn
+real(real32)            :: mean, y(2), nrm, s, slope(3)
+integer(int32)          :: raw(2)
+logical(c_bool)         :: positive
+character(len=32)       :: arg
+integer                 :: status, i, n0, u, nbytes, n0bytes
+logical                 :: gpu_backend
 call get_command_argument(1, arg)
 gpu_backend = mlx_metal_is_available()
 if( mlx_cuda_is_available() ) gpu_backend = .true.
@@ -128,9 +130,9 @@ contains
 
     ! sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.)): the logarithm of the positive elements, its argument masked
     subroutine masked_log_sum( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array) :: safe
         status = 1
         if( size(inputs) /= 1 ) return

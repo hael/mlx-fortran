@@ -6,7 +6,7 @@
 module mlxf_toy_pcg_solver
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs, only: pcg_solver_options, PCG_STOP_INDEFINITE
+use mlxf_test_defs,                only: pcg_solver_options, PCG_STOP_INDEFINITE
 implicit none
 
 public :: pcg_operator, pcg_solver_outcome, pcg_solve
@@ -84,9 +84,9 @@ contains
         type(pcg_solver_options), intent(in)    :: options
         type(pcg_solver_outcome), intent(out)   :: outcome
         real(real32), allocatable :: r(:), p(:), hp(:), z(:), rhist(:), xhist(:), thist(:)
-        real(real64)              :: rho, rho_new, alpha, beta, php, bnorm, rnorm, xnorm, dxnorm, dxx, t0
-        integer                   :: n, iter, n_done
-        logical                   :: l_warm, stop_rtol, stop_xtol
+        real(real64) :: rho, rho_new, alpha, beta, php, bnorm, rnorm, xnorm, dxnorm, dxx, t0
+        integer      :: n, iter, n_done
+        logical      :: l_warm, stop_rtol, stop_xtol
         n = op%size()
         outcome%requested_maxits = options%maxits
         if( n < 1 .or. size(b) /= n .or. size(x) /= n )then

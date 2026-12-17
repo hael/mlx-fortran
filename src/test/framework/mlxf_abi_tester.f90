@@ -7,21 +7,22 @@ module mlxf_abi_tester
 use, intrinsic :: iso_c_binding, only: c_int, c_int8_t, c_int16_t, c_int32_t, c_int64_t, c_intptr_t, c_size_t, c_bool, &
                                        c_float, c_double, c_float_complex, c_char, c_ptr, c_funptr, c_null_char, &
                                        c_null_ptr, c_loc, c_funloc, c_associated, c_f_pointer
-use mlxf_c_types,     only: mlxc_array, mlxc_map_string_to_array_iterator, mlxc_optional_int, mlxc_optional_float, &
-                            mlxc_optional_dtype, MLXC_COMPLEX64, MLXC_FLOAT16
-use mlxf_c_abi_probe, only: mlxc_abiprobe_int, mlxc_abiprobe_bool, mlxc_abiprobe_float, mlxc_abiprobe_double, &
-                            mlxc_abiprobe_size, mlxc_abiprobe_uint64, mlxc_abiprobe_uintptr, mlxc_abiprobe_dtype, &
-                            mlxc_abiprobe_optional_int, mlxc_abiprobe_optional_float, mlxc_abiprobe_optional_dtype, &
-                            mlxc_abiprobe_stack, mlxc_abiprobe_stack_optional, mlxc_abiprobe_refs, mlxc_abiprobe_urefs, &
-                            mlxc_abiprobe_int_array, mlxc_abiprobe_int64_arrays, mlxc_abiprobe_handle, &
-                            mlxc_abiprobe_handle_ref, mlxc_abiprobe_handles, mlxc_abiprobe_iterator, &
-                            mlxc_abiprobe_iterator_echo, mlxc_abiprobe_pointer, mlxc_abiprobe_pointer_ref, &
-                            mlxc_abiprobe_file, mlxc_abiprobe_int_result, mlxc_abiprobe_chars, mlxc_abiprobe_strlen, &
-                            mlxc_abiprobe_string, mlxc_abiprobe_funptr, mlxc_abiprobe_size_result, &
-                            mlxc_abiprobe_bool_result, mlxc_abiprobe_void, mlxc_abiprobe_struct_layout, &
-                            mlxc_abiprobe_enum_value, mlxf_abi_struct_layout, mlxf_abi_enumerator, MLXF_ABI_NSTRUCTS, &
-                            MLXF_ABI_NENUMS
-use mlxf_test_utils,  only: assert_true
+use mlxf_c_types,                only: mlxc_array, mlxc_map_string_to_array_iterator, mlxc_optional_int, &
+                                       mlxc_optional_float, mlxc_optional_dtype, MLXC_COMPLEX64, MLXC_FLOAT16
+use mlxf_c_abi_probe,            only: mlxc_abiprobe_int, mlxc_abiprobe_bool, mlxc_abiprobe_float, &
+                                       mlxc_abiprobe_double, mlxc_abiprobe_size, mlxc_abiprobe_uint64, &
+                                       mlxc_abiprobe_uintptr, mlxc_abiprobe_dtype, mlxc_abiprobe_optional_int, &
+                                       mlxc_abiprobe_optional_float, mlxc_abiprobe_optional_dtype, mlxc_abiprobe_stack, &
+                                       mlxc_abiprobe_stack_optional, mlxc_abiprobe_refs, mlxc_abiprobe_urefs, &
+                                       mlxc_abiprobe_int_array, mlxc_abiprobe_int64_arrays, mlxc_abiprobe_handle, &
+                                       mlxc_abiprobe_handle_ref, mlxc_abiprobe_handles, mlxc_abiprobe_iterator, &
+                                       mlxc_abiprobe_iterator_echo, mlxc_abiprobe_pointer, mlxc_abiprobe_pointer_ref, &
+                                       mlxc_abiprobe_file, mlxc_abiprobe_int_result, mlxc_abiprobe_chars, &
+                                       mlxc_abiprobe_strlen, mlxc_abiprobe_string, mlxc_abiprobe_funptr, &
+                                       mlxc_abiprobe_size_result, mlxc_abiprobe_bool_result, mlxc_abiprobe_void, &
+                                       mlxc_abiprobe_struct_layout, mlxc_abiprobe_enum_value, mlxf_abi_struct_layout, &
+                                       mlxf_abi_enumerator, MLXF_ABI_NSTRUCTS, MLXF_ABI_NENUMS
+use mlxf_test_utils,             only: assert_true
 implicit none
 private
 
@@ -44,15 +45,15 @@ contains
 
     ! int, bool, float, double, size_t, uint64_t, uintptr_t and an enum by value in a register, back by reference
     subroutine test_scalars
-        integer(c_int)            :: i
-        logical(c_bool)           :: b1, b2
-        real(c_float)             :: f
-        real(c_double)            :: d
-        integer(c_size_t)         :: z
-        integer(c_int64_t)        :: u
-        integer(c_int), target    :: x
-        type(c_ptr)               :: p
-        integer(c_int)            :: e, st(9)
+        integer(c_int)     :: i
+        logical(c_bool)    :: b1, b2
+        real(c_float)      :: f
+        real(c_double)     :: d
+        integer(c_size_t)  :: z
+        integer(c_int64_t) :: u
+        integer(c_int), target :: x
+        type(c_ptr)    :: p
+        integer(c_int) :: e, st(9)
         write(*,'(a)') 'test_scalars'
         b1    = .false.
         b2    = .true.
@@ -204,14 +205,14 @@ contains
 
     ! void* by value and as result, void** and char** by reference, const char*, a function pointer
     subroutine test_pointers
-        integer(c_int), target          :: x
-        type(c_ptr)                     :: p
-        integer(c_size_t)               :: n
-        integer(c_int)                  :: r
+        integer(c_int), target :: x
+        type(c_ptr)       :: p
+        integer(c_size_t) :: n
+        integer(c_int)    :: r
         character(kind=c_char), pointer :: s(:)
         character(kind=c_char), target  :: word(9)
-        type(c_ptr)                     :: q
-        integer(c_int)                  :: st
+        type(c_ptr)    :: q
+        integer(c_int) :: st
         write(*,'(a)') 'test_pointers'
         word = transfer('abi probe', word)
         p = mlxc_abiprobe_pointer(c_loc(x))

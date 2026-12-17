@@ -4,12 +4,14 @@
 ! default stream, not on which queue it ran.
 module mlxf_stream_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32
-use mlxf,            only: mlx_array, mlx_stream, mlx_new_stream, mlx_default_stream, mlx_set_default_stream, &
-                           mlx_synchronize, mlx_device_is_available, mlx_memory_limit, mlx_set_memory_limit, &
-                           mlx_set_wired_limit, mlx_metal_start_capture, mlx_metal_stop_capture, mlx_from, mlx_to, &
-                           mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal, gpu_present, &
-                           metal_check_runs
+use mlxf,                          only: mlx_array, mlx_stream, mlx_new_stream, mlx_default_stream, &
+                                         mlx_set_default_stream, mlx_synchronize, mlx_device_is_available, &
+                                         mlx_memory_limit, mlx_set_memory_limit, mlx_set_wired_limit, &
+                                         mlx_metal_start_capture, mlx_metal_stop_capture, mlx_from, mlx_to, &
+                                         mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, gpu_present, &
+                                         metal_check_runs
 implicit none
 private
 public :: run_all_stream_tests
@@ -18,7 +20,7 @@ contains
 
     subroutine run_all_stream_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all stream tests ****'
         call test_empty_streams_parallel
         call test_devices(devs)

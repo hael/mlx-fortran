@@ -7,29 +7,30 @@
 ! of the singular values.
 module mlxf_linalg_matrix
 use, intrinsic :: iso_c_binding, only: c_double, c_bool, c_int, c_null_char, c_size_t
-use mlxf_c_array,         only: mlxc_array_free, mlxc_array_new
-use mlxf_c_linalg,        only: mlxc_linalg_cholesky, mlxc_linalg_cholesky_inv, mlxc_linalg_det, mlxc_linalg_eig, &
-                                mlxc_linalg_eigh, mlxc_linalg_eigvals, mlxc_linalg_eigvalsh, mlxc_linalg_inv, &
-                                mlxc_linalg_lu, mlxc_linalg_lu_factor, mlxc_linalg_norm, mlxc_linalg_norm_l2, &
-                                mlxc_linalg_norm_matrix, mlxc_linalg_pinv, mlxc_linalg_qr, mlxc_linalg_slogdet, &
-                                mlxc_linalg_solve, mlxc_linalg_solve_triangular, mlxc_linalg_svd, mlxc_linalg_tri_inv
-use mlxf_c_ops,           only: mlxc_conjugate, mlxc_flatten, mlxc_reshape, mlxc_swapaxes
-use mlxf_c_signatures,    only: mlxc_binary_op, mlxc_compare_op, mlxc_flag_op, mlxc_norm_op, mlxc_norm_text_op, &
-                                mlxc_pair_op, mlxc_pair_text_op, mlxc_unary_op, mlxc_unary_text_op, mlxc_unstack_op, &
-                                mlxc_vector_flag_op
-use mlxf_c_stream,        only: mlxc_stream_free
-use mlxf_c_types,         only: mlxc_array, mlxc_stream, mlxc_vector_array
-use mlxf_c_vector,        only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_defs,            only: MLX_DTYPES, mlxf_reduce_spec, mlxf_norm_spec
-use mlxf_array,           only: mlx_array, mlxf_handle, mlxf_vector_import, mlxf_adopt
-use mlxf_device,          only: mlxf_enter, mlxf_default_stream, mlxf_require_device
-use mlxf_error,           only: mlxf_fail, mlxf_check
-use mlxf_calls,           only: mlxf_reduced_dims, mlxf_axes_of, mlxf_cpu_stream, mlxf_int2_op, mlxf_one_based, &
-                                mlxf_reduce_dims_op, mlxf_unary, mlxf_vector_op
-use mlxf_ops_elementwise, only: real, aimag, sqrt, merge, mlxf_widened, mlxf_narrowed
-use mlxf_ops_create,      only: mlx_ones_like
-use mlxf_ops_reduce,      only: sum, mlxf_reduce_scale, mlxf_scaled_reduction
-use mlxf_ops_shape,       only: mlx_squeeze
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_new
+use mlxf_c_linalg,               only: mlxc_linalg_cholesky, mlxc_linalg_cholesky_inv, mlxc_linalg_det, &
+                                       mlxc_linalg_eig, mlxc_linalg_eigh, mlxc_linalg_eigvals, mlxc_linalg_eigvalsh, &
+                                       mlxc_linalg_inv, mlxc_linalg_lu, mlxc_linalg_lu_factor, mlxc_linalg_norm, &
+                                       mlxc_linalg_norm_l2, mlxc_linalg_norm_matrix, mlxc_linalg_pinv, mlxc_linalg_qr, &
+                                       mlxc_linalg_slogdet, mlxc_linalg_solve, mlxc_linalg_solve_triangular, &
+                                       mlxc_linalg_svd, mlxc_linalg_tri_inv
+use mlxf_c_ops,                  only: mlxc_conjugate, mlxc_flatten, mlxc_reshape, mlxc_swapaxes
+use mlxf_c_signatures,           only: mlxc_binary_op, mlxc_compare_op, mlxc_flag_op, mlxc_norm_op, mlxc_norm_text_op, &
+                                       mlxc_pair_op, mlxc_pair_text_op, mlxc_unary_op, mlxc_unary_text_op, &
+                                       mlxc_unstack_op, mlxc_vector_flag_op
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_array, mlxc_stream, mlxc_vector_array
+use mlxf_c_vector,               only: mlxc_vector_array_free, mlxc_vector_array_new
+use mlxf_defs,                   only: MLX_DTYPES, mlxf_reduce_spec, mlxf_norm_spec
+use mlxf_array,                  only: mlx_array, mlxf_handle, mlxf_vector_import, mlxf_adopt
+use mlxf_device,                 only: mlxf_enter, mlxf_default_stream, mlxf_require_device
+use mlxf_error,                  only: mlxf_fail, mlxf_check
+use mlxf_calls,                  only: mlxf_reduced_dims, mlxf_axes_of, mlxf_cpu_stream, mlxf_int2_op, mlxf_one_based, &
+                                       mlxf_reduce_dims_op, mlxf_unary, mlxf_vector_op
+use mlxf_ops_elementwise,        only: real, aimag, sqrt, merge, mlxf_widened, mlxf_narrowed
+use mlxf_ops_create,             only: mlx_ones_like
+use mlxf_ops_reduce,             only: sum, mlxf_reduce_scale, mlxf_scaled_reduction
+use mlxf_ops_shape,              only: mlx_squeeze
 implicit none
 
 public :: mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, mlx_slogdet, mlx_cholesky, mlx_cholesky_inv, mlx_qr, mlx_lu
@@ -67,8 +68,8 @@ contains
 
     ! the inverse of every triangular matrix of a: lower triangular unless upper, the other triangle not read
     function mlx_tri_inv( a, upper ) result(r)
-        type(mlx_array), intent(in)           :: a
-        logical,         optional, intent(in) :: upper
+        type(mlx_array),   intent(in) :: a
+        logical, optional, intent(in) :: upper
         type(mlx_array) :: r
         call mlxf_enter('mlx_tri_inv')
         call mlxf_cpu_flag_op(r, mlxc_linalg_tri_inv, a, .not. chosen(upper), 'mlx_tri_inv')
@@ -94,8 +95,8 @@ contains
     ! the Cholesky factor of every symmetric positive definite matrix of a: the lower triangular l with
     ! a = matmul(l, transpose(l)), or with upper the upper triangular u with a = matmul(transpose(u), u)
     function mlx_cholesky( a, upper ) result(r)
-        type(mlx_array), intent(in)           :: a
-        logical,         optional, intent(in) :: upper
+        type(mlx_array),   intent(in) :: a
+        logical, optional, intent(in) :: upper
         type(mlx_array) :: r
         call mlxf_enter('mlx_cholesky')
         call mlxf_cpu_flag_op(r, mlxc_linalg_cholesky, a, .not. chosen(upper), 'mlx_cholesky')
@@ -104,8 +105,8 @@ contains
     ! the inverse of a symmetric positive definite matrix from its Cholesky factor, as mlx_cholesky returns it
     ! (lower triangular unless upper)
     function mlx_cholesky_inv( factor, upper ) result(r)
-        type(mlx_array), intent(in)           :: factor
-        logical,         optional, intent(in) :: upper
+        type(mlx_array),   intent(in) :: factor
+        logical, optional, intent(in) :: upper
         type(mlx_array) :: r
         call mlxf_enter('mlx_cholesky_inv')
         call mlxf_cpu_flag_op(r, mlxc_linalg_cholesky_inv, factor, .not. chosen(upper), 'mlx_cholesky_inv')
@@ -130,7 +131,7 @@ contains
         type(mlx_array), intent(in)  :: a
         type(mlx_array), intent(out) :: p, l, u
         type(mlx_array), allocatable :: res(:)
-        type(mlx_array)              :: t
+        type(mlx_array) :: t
         call mlxf_enter('mlx_lu')
         call transposed(t, a, 'mlx_lu')
         call mlxf_cpu_unstack_op(res, mlxc_linalg_lu, t, 'mlx_lu')
@@ -180,9 +181,9 @@ contains
     ! Hermitian matrix of a: matmul(a, v(:, j)) = w(j)*v(:, j). Only the triangle uplo names is read ('L', the
     ! default, or 'U')
     subroutine mlx_eigh( a, w, v, uplo )
-        type(mlx_array),  intent(in)           :: a
-        type(mlx_array),  intent(out)          :: w, v
-        character(len=*), optional, intent(in) :: uplo
+        type(mlx_array),            intent(in)  :: a
+        type(mlx_array),            intent(out) :: w, v
+        character(len=*), optional, intent(in)  :: uplo
         type(mlx_array) :: res(2), conjugate
         call mlxf_enter('mlx_eigh')
         call mlxf_cpu_pair_text_op(res, mlxc_linalg_eigh, a, other_triangle('mlx_eigh', uplo), 'mlx_eigh')
@@ -197,7 +198,7 @@ contains
 
     ! the eigenvalues, ascending, of every symmetric or Hermitian matrix of a, from the triangle uplo names
     function mlx_eigvalsh( a, uplo ) result(r)
-        type(mlx_array),  intent(in)           :: a
+        type(mlx_array),            intent(in) :: a
         character(len=*), optional, intent(in) :: uplo
         type(mlx_array) :: r
         call mlxf_enter('mlx_eigvalsh')
@@ -246,8 +247,8 @@ contains
     ! x with matmul(a, x) = b for every triangular matrix of a (lower triangular unless upper, the other triangle
     ! not read), b and x as for mlx_solve; here the batch dimensions of a and b broadcast
     function mlx_solve_triangular( a, b, upper ) result(r)
-        type(mlx_array), intent(in)           :: a, b
-        logical,         optional, intent(in) :: upper
+        type(mlx_array),   intent(in) :: a, b
+        logical, optional, intent(in) :: upper
         type(mlx_array) :: r, ta, tb, x
         call mlxf_enter('mlx_solve_triangular')
         call transposed(ta, a, 'mlx_solve_triangular')
@@ -264,10 +265,10 @@ contains
     ! magnitude for an infinite (minus infinite) ord, the count of nonzeros for 0. Without dim, of a vector, or the
     ! matrix norm of a rank-2 array as the form with dims computes it
     function norm_dim( a, ord, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(c_double),  intent(in)           :: ord
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        real(c_double),    intent(in) :: ord
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         integer         :: nd
         call mlxf_enter('mlx_norm')
@@ -289,10 +290,10 @@ contains
     ! and columns along dims(2): the largest column sum of magnitudes for ord 1 (the smallest for -1), the largest
     ! row sum for an infinite ord, the largest (smallest) singular value for 2 (-2)
     function norm_dims( a, ord, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(c_double),  intent(in)           :: ord
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        real(c_double),    intent(in) :: ord
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         call mlxf_enter('mlx_norm')
         if( size(dims) < 1 ) call mlxf_fail('mlx_norm', 'one or two dimensions are needed')
@@ -302,9 +303,9 @@ contains
     ! the options of a norm of order ord; the orders 2 and -2 of a matrix are singular values, which MLX computes
     ! on the CPU only
     function norm_spec( ord, dims, keepdims ) result(spec)
-        real(c_double), intent(in)           :: ord
-        integer,        intent(in)           :: dims(:)
-        logical,        optional, intent(in) :: keepdims
+        real(c_double),    intent(in) :: ord
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlxf_norm_spec) :: spec
         spec%ord = ord
         spec%dims = dims
@@ -315,10 +316,10 @@ contains
     ! the matrix norm named ord of the matrices whose rows run along dims(1) and columns along dims(2), dimensions 1
     ! and 2 when absent: 'fro', the root of the sum of squared magnitudes, or 'nuc', the sum of the singular values
     function mlx_norm_matrix( a, ord, dims, keepdims ) result(r)
-        type(mlx_array),  intent(in)           :: a
-        character(len=*), intent(in)           :: ord
-        integer,          optional, intent(in) :: dims(2)
-        logical,          optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        character(len=*),  intent(in) :: ord
+        integer, optional, intent(in) :: dims(2)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array)      :: r
         type(mlxf_norm_spec) :: spec
         call mlxf_enter('mlx_norm_matrix')
@@ -336,9 +337,9 @@ contains
     ! the ends of the kind's range is computed where it is representable; a float16 or bfloat16 one in float32
     ! (mlxf_widened) and narrowed back, so that a long sum is accumulated where it is representable
     function norm2_dim( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         type(mlx_array) :: w, n
         call mlxf_enter('norm2')
@@ -353,9 +354,9 @@ contains
 
     ! the Euclidean norm over one or two dimensions (the Frobenius norm of the matrices they span)
     function norm2_dims( a, dims, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(:)
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(:)
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r
         type(mlx_array) :: w, n
         call mlxf_enter('norm2')
@@ -372,9 +373,9 @@ contains
     ! MLX's Euclidean norm along dim, or of every element (it squares before it sums: it overflows above about
     ! sqrt(huge) and underflows below about sqrt(tiny))
     function plain_norm2_dim( a, dim, keepdims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
-        logical,         optional, intent(in) :: keepdims
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
+        logical, optional, intent(in) :: keepdims
         type(mlx_array)        :: r, flat, whole
         type(mlxf_reduce_spec) :: spec
         integer                :: i
@@ -457,7 +458,7 @@ contains
     ! the triangle MLX reads for the triangle uplo of the Fortran matrix ('L' when absent): the other one, since
     ! MLX sees the transpose
     function other_triangle( proc, uplo ) result(text)
-        character(len=*), intent(in)           :: proc
+        character(len=*),           intent(in) :: proc
         character(len=*), optional, intent(in) :: uplo
         character(len=1) :: text
         text = 'U'
@@ -645,10 +646,10 @@ contains
     ! the arrays of f(a), in MLX's order, on the CPU's default stream, for a function of mlxc_unstack_op's signature
     ! that MLX implements on the CPU only
     subroutine mlxf_cpu_unstack_op( r, f, a, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_unstack_op)                 :: f
-        type(mlx_array),  intent(in)               :: a
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_unstack_op)                :: f
+        type(mlx_array),              intent(in)  :: a
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -670,11 +671,11 @@ contains
     ! the arrays of f(a, option), in MLX's order, on the CPU's default stream, for every int f(mlx_vector_array* res,
     ! const mlx_array a, bool flag, const mlx_stream s)
     subroutine mlxf_cpu_svd_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_vector_flag_op)             :: f
-        type(mlx_array),  intent(in)               :: a
-        logical,          intent(in)               :: option
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_vector_flag_op)            :: f
+        type(mlx_array),              intent(in)  :: a
+        logical,                      intent(in)  :: option
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -702,10 +703,10 @@ contains
         type(mlx_array),      intent(in)    :: a
         type(mlxf_norm_spec), intent(in)    :: option
         character(len=*),     intent(in)    :: proc
-        type(mlxc_array)            :: ha
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:)
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)
@@ -732,10 +733,10 @@ contains
         type(mlx_array),      intent(in)    :: a
         type(mlxf_norm_spec), intent(in)    :: option
         character(len=*),     intent(in)    :: proc
-        type(mlxc_array)            :: ha
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:)
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)

@@ -131,8 +131,8 @@ contains
             integer,      intent(in) :: imap, kstop
             real(real64), intent(in) :: radius
             real(real64), allocatable :: rhos(:)
-            real(real64)              :: step
-            integer                   :: nrho, i, nalpha
+            real(real64) :: step
+            integer      :: nrho, i, nalpha
             step = real(self%ldim(1), real64) / real(kstop, real64) / 4._real64
             nrho = floor(radius / step) + 1
             if( nrho < 2 )then
@@ -185,7 +185,7 @@ contains
         integer,             intent(in)    :: imap
         integer,             intent(in)    :: iref(:), iptcl(:)
         integer, allocatable :: islots(:)
-        integer              :: np, ncand, nb, b
+        integer :: np, ncand, nb, b
         self%sm_imap = 0
         np           = size(iptcl)
         if( .not. self%existence )then

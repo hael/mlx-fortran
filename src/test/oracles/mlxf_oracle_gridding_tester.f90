@@ -4,8 +4,8 @@
 ! involved.
 module mlxf_oracle_gridding_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_gridding, only: oracle_grid_selfcheck
-use mlxf_test_utils,      only: assert_true, assert_int
+use mlxf_oracle_gridding,          only: oracle_grid_selfcheck
+use mlxf_test_utils,               only: assert_true, assert_int
 implicit none
 private
 public :: run_all_oracle_gridding_tests
@@ -15,7 +15,7 @@ contains
     subroutine run_all_oracle_gridding_tests
         character(len=:), allocatable :: labels(:)
         real(real64),     allocatable :: errors(:), limits(:)
-        integer                       :: i
+        integer :: i
         write(*,'(a)') '**** running all oracle_gridding tests ****'
         write(*,'(a)') 'test_oracle_grid_selfcheck'
         call oracle_grid_selfcheck(labels, errors, limits)

@@ -7,13 +7,15 @@
 module mlxf_linalg_mm_tester
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, matmul, mlx_astype, mlx_gather_mm, mlx_block_masked_mm, mlx_segmented_mm
-use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance, &
-                            checked_error
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, MM_TOLERANCES, elem_tolerance
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, matmul, mlx_astype, mlx_gather_mm, &
+                                         mlx_block_masked_mm, mlx_segmented_mm
+use mlxf_test_utils,               only: assert_true, test_devices, device_name, bits_equal, judge_error, &
+                                         find_tolerance, checked_error
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, MM_TOLERANCES, &
+                                         elem_tolerance
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_linalg_mm_tests
@@ -34,7 +36,7 @@ contains
 
     subroutine run_all_linalg_mm_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all linalg_mm tests ****'
         call assert_true(all(MM_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a matrix product is within the ceiling of 64 float32 epsilons')
@@ -86,8 +88,8 @@ contains
         real(real32),     allocatable :: got(:)
         integer,          allocatable :: sh(:)
         character(len=:), allocatable :: cause
-        real(real64)                  :: err
-        integer                       :: st
+        real(real64) :: err
+        integer      :: st
         sh = r%shape()
         if( size(sh) /= size(want) )then
             res%shaped = .false.
@@ -207,13 +209,13 @@ contains
     ! the product with blocks of 32 left out of the result, of the operands, of both; the default block of 64, whose
     ! (2, 2) mask drops block (1, 2) alone; a real mask that scales its blocks; a batch of two products with a mask each
     subroutine test_block_masked_mm
-        integer,      allocatable :: seeds(:)
-        type(mlx_array)           :: a, b, r, masks(2)
-        type(elem_tolerance)      :: tol
-        type(form_result)         :: res
-        real(real64)              :: x(BM, BK, 2), y(BK, BN, 2), ref(BM, BN, 2), bound(BM, BN, 2)
-        real(real64)              :: mo(3, 4, 2), ma(3, 2), mb(2, 4), mo64(2, 2), wo(BM, BN), wa(BM, BK), wb(BK, BN)
-        integer                   :: s, p
+        integer, allocatable :: seeds(:)
+        type(mlx_array)      :: a, b, r, masks(2)
+        type(elem_tolerance) :: tol
+        type(form_result)    :: res
+        real(real64)         :: x(BM, BK, 2), y(BK, BN, 2), ref(BM, BN, 2), bound(BM, BN, 2)
+        real(real64)         :: mo(3, 4, 2), ma(3, 2), mb(2, 4), mo64(2, 2), wo(BM, BN), wa(BM, BK), wb(BK, BN)
+        integer              :: s, p
         write(*,'(a)') 'test_block_masked_mm'
         tol = find_tolerance(MM_TOLERANCES, 'mlx_block_masked_mm')
         seeds = family_seeds()
@@ -273,16 +275,16 @@ contains
     ! the product cut along the inner dimension by inclusive 1-based bounds: a list of segments, one of them
     ! reversed (9 to 2), and a (2, 2, 3) uint64 array of them; float32 on every device and float64 on the CPU
     subroutine test_segmented_mm
-        integer,      parameter   :: M = 5, K = 12, N = 6
-        integer,      allocatable :: seeds(:)
-        type(mlx_array)           :: a, b, r
-        type(elem_tolerance)      :: tol
-        type(form_result)         :: res
+        integer, parameter   :: M = 5, K = 12, N = 6
+        integer, allocatable :: seeds(:)
+        type(mlx_array)      :: a, b, r
+        type(elem_tolerance) :: tol
+        type(form_result)    :: res
         real(real64), allocatable :: got64(:)
-        real(real64)              :: x(M, K), y(K, N), ref(M, N, 4), bound(M, N, 4), ref2(M, N, 2, 3), bound2(M, N, 2, 3)
-        real(real64)              :: err64
-        integer(int32)            :: segs(2, 4), segs2(2, 2, 3)
-        integer                   :: s, i, j, st
+        real(real64)   :: x(M, K), y(K, N), ref(M, N, 4), bound(M, N, 4), ref2(M, N, 2, 3), bound2(M, N, 2, 3)
+        real(real64)   :: err64
+        integer(int32) :: segs(2, 4), segs2(2, 2, 3)
+        integer        :: s, i, j, st
         write(*,'(a)') 'test_segmented_mm'
         tol = find_tolerance(MM_TOLERANCES, 'mlx_segmented_mm')
         segs = reshape([1, 3, 4, 4, 5, 12, 9, 2], shape(segs))

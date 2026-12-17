@@ -11,9 +11,9 @@
 ! Friedel mate; without FFTW a host projector is refused.
 module mlxf_toy_projector
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,       only: parameters
-use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
-use mlxf_toy_device_work, only: device_work
+use mlxf_test_defs,                only: parameters
+use mlxf_test_fftw,                only: fftw_plan, fftw_status_text
+use mlxf_toy_device_work,          only: device_work
 implicit none
 
 public :: projector
@@ -124,8 +124,8 @@ contains
         real(real32),               intent(in)    :: smpd
         type(parameters), optional, intent(in)    :: params
         character(len=:), allocatable :: refusal
-        integer                       :: st
-        logical                       :: l_measure
+        integer :: st
+        logical :: l_measure
         call self%kill()
         if( any(ldim /= ldim(1)) .or. ldim(1) < 2 .or. mod(ldim(1), 2) /= 0 )then
             self%msg = 'projector%new: refused: the toy projects cubes of even side'
@@ -186,7 +186,7 @@ contains
     function get_cmat( self ) result(cmat)
         class(projector), intent(inout) :: self
         complex(real32), allocatable :: cmat(:,:,:)
-        integer                      :: st
+        integer :: st
         self%msg = ''
         st       = 1
         if( self%l_mlx )then
@@ -262,7 +262,7 @@ contains
     subroutine expand_cmat( self )
         class(projector), intent(inout) :: self
         integer, allocatable :: cych(:), cyck(:), cyckn(:)
-        integer              :: h, k, m, l, n, hp
+        integer :: h, k, m, l, n, hp
         self%msg = ''
         if( .not. self%existence )then
             self%msg = 'projector%expand_cmat: refused: no projector (new)'

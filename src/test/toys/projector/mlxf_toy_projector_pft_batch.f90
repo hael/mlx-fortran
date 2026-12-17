@@ -8,10 +8,10 @@
 ! addition, the MLX backend's), stays on the device as an opaque object for the calculator's device route.
 module mlxf_toy_projector_pft_batch
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf_test_defs,        only: KBALPHA, KBWINSZ, OSMPL_PAD_FAC, fproject_spec
-use mlxf_toy_device_work,  only: device_work
-use mlxf_toy_projector,    only: projector
-use mlxf_toy_polarft_calc, only: polarft_calc
+use mlxf_test_defs,                only: KBALPHA, KBWINSZ, OSMPL_PAD_FAC, fproject_spec
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_polarft_calc,         only: polarft_calc
 implicit none
 
 public :: fproject_polar_batch_opt, fproject_polar_batch_resident
@@ -208,7 +208,7 @@ contains
         class(polarft_calc), intent(inout) :: pftc
         type(fproject_spec), intent(inout) :: spec
         real(real32), allocatable :: tmp(:,:), rotmats(:,:,:), hkcoords(:,:,:)
-        integer                   :: kfromto(2), iproj, nspace
+        integer :: kfromto(2), iproj, nspace
         call vol_pad%set_message('')
         kfromto = pftc%get_kfromto()
         spec%pftsz      = pftc%get_pftsz()

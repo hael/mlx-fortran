@@ -9,11 +9,12 @@
 ! host engine.
 submodule (mlxf_toy_reconstructor_tester) mlxf_toy_reconstructor_tester_solve
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf, ieee_quiet_nan, ieee_is_finite
-use mlxf_test_defs,          only: PCG_LAMBDA, RECON_PCG_RTOL_T, pcg_solver_options
-use mlxf_toy_pcg_solver,     only: pcg_solver_outcome, pcg_host_operator => pcg_operator, pcg_host_solve => pcg_solve
-use mlxf_toy_pcg_solver_mlx, only: pcg_operator, pcg_solve
-use mlxf_oracle_recon_pcg,   only: oracle_recon_support_index, oracle_recon_symmetric_eigenvalues
-use mlxf_oracle_pcg,         only: oracle_pcg_cholesky
+use mlxf_test_defs,                only: PCG_LAMBDA, RECON_PCG_RTOL_T, pcg_solver_options
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome, pcg_host_operator => pcg_operator, &
+                                         pcg_host_solve => pcg_solve
+use mlxf_toy_pcg_solver_mlx,       only: pcg_operator, pcg_solve
+use mlxf_oracle_recon_pcg,         only: oracle_recon_support_index, oracle_recon_symmetric_eigenvalues
+use mlxf_oracle_pcg,               only: oracle_pcg_cholesky
 implicit none
 
 real(real64), parameter :: TWOPI              = 2._real64 * acos(-1._real64)
@@ -200,8 +201,8 @@ contains
     ! H x by the reconstructor's operator on the device (P H P with a support), unevaluated
     module function device_apply( rec, x ) result(y)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: x
-        type(mlx_array)                 :: y
+        type(mlx_array),             intent(in)    :: x
+        type(mlx_array) :: y
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -216,8 +217,8 @@ contains
     ! the preconditioner's product by the reconstructor's operator on the device, unevaluated
     module function device_precond( rec, r ) result(z)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: r
-        type(mlx_array)                 :: z
+        type(mlx_array),             intent(in)    :: r
+        type(mlx_array) :: z
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -232,8 +233,8 @@ contains
     ! the device half of a . b by the reconstructor's operator: the partial sums of the lines, unevaluated
     module function device_dot( rec, a, b ) result(d)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: a, b
-        type(mlx_array)                 :: d
+        type(mlx_array),             intent(in)    :: a, b
+        type(mlx_array) :: d
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -252,7 +253,7 @@ contains
         integer,                    intent(in)    :: kmax
         real(real64), allocatable,  intent(out)   :: u(:,:), step(:)
         real(real64), allocatable :: h(:)
-        integer                   :: k, info(2)
+        integer :: k, info(2)
         allocate(u(size(b), 0:kmax), step(kmax))
         u = 0._real64
         do k = 1, kmax
@@ -326,13 +327,13 @@ contains
     ! missing and a short history give it too; the outcome as it is compares finite against itself
     module subroutine test_history_controls( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor)       :: rec
-        type(pcg_solver_outcome)  :: oc, bad
+        type(reconstructor)      :: rec
+        type(pcg_solver_outcome) :: oc, bad
         real(real32), allocatable :: x(:,:,:), z(:,:,:)
-        real(real64)              :: hist(0:MAXITS_F), step(MAXITS_F), e(2)
-        real(real32)              :: nan32
-        integer                   :: pos(3), ih, ip
-        character(len=8)          :: where_(3)
+        real(real64)     :: hist(0:MAXITS_F), step(MAXITS_F), e(2)
+        real(real32)     :: nan32
+        integer          :: pos(3), ih, ip
+        character(len=8) :: where_(3)
         write(*,'(a,a)') 'test_history_controls ', route_name(fx)
         allocate(x(fx%n, fx%n, fx%n), z(fx%n, fx%n, fx%n))
         z = 0._real32
@@ -374,13 +375,13 @@ contains
     ! while rule T's tolerance is unmeasured, the lowest true residual of 200 iterations
     module subroutine test_solve_small( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor), target      :: rec
-        type(oracle_recon_problem)       :: probr, probp
-        type(pcg_solver_outcome)         :: oc
-        real(real64),        allocatable :: b(:), u(:,:), step(:), hist(:), hist_e(:), x0(:)
-        real(real32),        allocatable :: x(:,:,:), z(:,:,:), xs(:,:,:), bt(:,:,:), env(:,:,:), invenv(:,:,:)
-        real(real64)                     :: e, eres, estep, eh(2)
-        integer                          :: n, info(2), kstop
+        type(reconstructor), target :: rec
+        type(oracle_recon_problem) :: probr, probp
+        type(pcg_solver_outcome)   :: oc
+        real(real64), allocatable :: b(:), u(:,:), step(:), hist(:), hist_e(:), x0(:)
+        real(real32), allocatable :: x(:,:,:), z(:,:,:), xs(:,:,:), bt(:,:,:), env(:,:,:), invenv(:,:,:)
+        real(real64) :: e, eres, estep, eh(2)
+        integer      :: n, info(2), kstop
         n = fx%n
         write(*,'(a,i0,a,a)') 'test_solve_small seed=', fx%seed, ' ', route_name(fx)
         allocate(x(n, n, n), z(n, n, n), xs(n, n, n), bt(n, n, n), env(n, n, n), invenv(n, n, n))
@@ -458,7 +459,7 @@ contains
     ! O9: the operator's inner product of two fixed vectors on the device, its partial sums added in double, against
     ! the host's double sum
     real(real64) function dot_error( fx, rec ) result(e)
-        type(recon_fixture), intent(in)            :: fx
+        type(recon_fixture),         intent(in)    :: fx
         type(reconstructor), target, intent(inout) :: rec
         type(mlx_array) :: ud, vd, d
         real(real32)    :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), part(fx%n * fx%n)
@@ -480,14 +481,14 @@ contains
 
     ! the device's iterate u (not shipped) after a solve of the toy's operator from zero under the given rules
     subroutine engine_solve( rec, bt, opts, u, outcome )
-        type(reconstructor),      target, intent(inout) :: rec
-        real(real32),             intent(in)            :: bt(:,:,:)
-        type(pcg_solver_options), intent(in)            :: opts
-        real(real64),             intent(out)           :: u(:)
-        type(pcg_solver_outcome), intent(out)           :: outcome
+        type(reconstructor), target, intent(inout) :: rec
+        real(real32),                intent(in)    :: bt(:,:,:)
+        type(pcg_solver_options),    intent(in)    :: opts
+        real(real64),                intent(out)   :: u(:)
+        type(pcg_solver_outcome),    intent(out)   :: outcome
         class(device_work), allocatable :: op
-        type(mlx_array)                 :: bd, xd
-        real(real32)                    :: y(size(u))
+        type(mlx_array) :: bd, xd
+        real(real32)    :: y(size(u))
         bd = mlx_from(bt)
         xd = mlx_from(0._real32 * bt)
         call rec%get_pcg_operator(op)
@@ -505,11 +506,11 @@ contains
 
     ! the host backend's iterate u (not shipped) after a solve by the host engine from zero under the given rules
     subroutine engine_solve_host( rec, bt, opts, u, outcome )
-        type(reconstructor),      target, intent(inout) :: rec
-        real(real32),             intent(in)            :: bt(:,:,:)
-        type(pcg_solver_options), intent(in)            :: opts
-        real(real64),             intent(out)           :: u(:)
-        type(pcg_solver_outcome), intent(out)           :: outcome
+        type(reconstructor), target, intent(inout) :: rec
+        real(real32),                intent(in)    :: bt(:,:,:)
+        type(pcg_solver_options),    intent(in)    :: opts
+        real(real64),                intent(out)   :: u(:)
+        type(pcg_solver_outcome),    intent(out)   :: outcome
         type(host_operator) :: op
         real(real32)        :: bv(size(u)), y(size(u))
         op%client => rec
@@ -531,7 +532,7 @@ contains
         type(recon_fixture),        intent(in)  :: fx
         real(real64), allocatable,  intent(out) :: hd(:,:)
         real(real64), allocatable :: pd(:,:)
-        integer                   :: n
+        integer :: n
         n = fx%n
         allocate(hd(n**3, n**3), pd(n**3, n**3))
         call oracle_recon_dense_matrices(prob%kernel(), oracle_recon_reference_spectrum(fx%d64, n), prob%ridge(), hd, pd)
@@ -545,11 +546,11 @@ contains
         type(reconstructor),        intent(inout) :: rec
         type(oracle_recon_problem), intent(in)    :: prob
         real(real32),               intent(in)    :: bt(:,:,:)
-        type(pcg_solver_options)  :: opts
-        type(pcg_solver_outcome)  :: oc
+        type(pcg_solver_options) :: opts
+        type(pcg_solver_outcome) :: oc
         real(real64), allocatable :: hd(:,:), u(:), bv(:), hs(:,:), xs(:), ev(:)
         integer,      allocatable :: idx(:)
-        real(real64)              :: r, minpivot, erep, esol, cond
+        real(real64) :: r, minpivot, erep, esol, cond
         call dense_operator(prob, fx, hd)
         bv = real(reshape(bt, [size(bt)]), real64)
         allocate(u(size(bv)))
@@ -585,11 +586,11 @@ contains
     ! both histories bit for bit, the count and the reason equal
     module subroutine test_repeatability( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor)       :: rec
-        type(pcg_solver_outcome)  :: oc, oc1
+        type(reconstructor)      :: rec
+        type(pcg_solver_outcome) :: oc, oc1
         real(real32), allocatable :: x(:,:,:), x1(:,:,:)
-        integer                   :: rep
-        logical                   :: same
+        integer :: rep
+        logical :: same
         write(*,'(a,a)') 'test_repeatability ', route_name(fx)
         allocate(x(fx%n, fx%n, fx%n))
         same = .true.
@@ -616,14 +617,14 @@ contains
     ! oracle's apply; gate (a') on system P, k = 1 .. 5
     module subroutine test_solve_n32( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor), target      :: rec
-        type(oracle_recon_problem)       :: probr, probp
-        type(pcg_solver_outcome)         :: oc
-        type(pcg_solver_options)         :: opts
-        real(real64),        allocatable :: b(:), xo(:), hist_e(:), hist(:), u(:), hu(:), up(:,:), step(:)
-        real(real32),        allocatable :: x(:,:,:), z(:,:,:), bt(:,:,:), env(:,:,:), invenv(:,:,:)
-        real(real64)                     :: e, ek, eres, eh(2), r
-        integer                          :: n, info(2), kstop, ks(4), i
+        type(reconstructor), target :: rec
+        type(oracle_recon_problem) :: probr, probp
+        type(pcg_solver_outcome)   :: oc
+        type(pcg_solver_options)   :: opts
+        real(real64), allocatable :: b(:), xo(:), hist_e(:), hist(:), u(:), hu(:), up(:,:), step(:)
+        real(real32), allocatable :: x(:,:,:), z(:,:,:), bt(:,:,:), env(:,:,:), invenv(:,:,:)
+        real(real64) :: e, ek, eres, eh(2), r
+        integer      :: n, info(2), kstop, ks(4), i
         n = fx%n
         write(*,'(a,i0,a,a)') 'test_solve_n32 seed=', fx%seed, ' ', route_name(fx)
         allocate(x(n, n, n), z(n, n, n), bt(n, n, n), env(n, n, n), invenv(n, n, n), hu(n**3))

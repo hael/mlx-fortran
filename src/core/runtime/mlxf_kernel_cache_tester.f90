@@ -9,12 +9,12 @@
 module mlxf_kernel_cache_tester
 use, intrinsic :: iso_c_binding,   only: c_int, c_int16_t, c_null_char
 use, intrinsic :: iso_fortran_env, only: real32, int32
-use mlxf_defs,       only: mlxf_file_info
-use mlxf_libc,       only: c_file_info, c_mkdir, c_chmod, c_symlink, c_geteuid
-use mlxf,            only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_last_error, &
-                           mlx_last_error_class, mlx_cuda_is_available, mlx_set_kernel_cache_dir, mlx_kernel_cache_dir, &
-                           MLX_ERROR_CLASSES
-use mlxf_test_utils, only: assert_true, assert_int, gpu_check_runs
+use mlxf_defs,                     only: mlxf_file_info
+use mlxf_libc,                     only: c_file_info, c_mkdir, c_chmod, c_symlink, c_geteuid
+use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, &
+                                         mlx_last_error, mlx_last_error_class, mlx_cuda_is_available, &
+                                         mlx_set_kernel_cache_dir, mlx_kernel_cache_dir, MLX_ERROR_CLASSES
+use mlxf_test_utils,               only: assert_true, assert_int, gpu_check_runs
 implicit none
 private
 public :: run_all_kernel_cache_k_tests, run_all_kernel_cache_k2_tests, run_all_kernel_cache_call_tests, &
@@ -65,11 +65,11 @@ contains
     ! so both are exact
     subroutine run_probe( factor, offset )
         integer, intent(in) :: factor, offset
-        type(mlx_custom_kernel)      :: k
-        type(mlx_array)              :: a
+        type(mlx_custom_kernel) :: k
+        type(mlx_array)         :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(NPROBE), y(NPROBE), oracle(NPROBE)
-        integer                      :: i, st
+        real(real32) :: x(NPROBE), y(NPROBE), oracle(NPROBE)
+        integer      :: i, st
         write(*,'(a)') 'test_probe_kernel'
         if( .not. gpu_check_runs('the kernel-cache probe') ) return
         do i = 1, NPROBE
@@ -94,8 +94,8 @@ contains
     ! the absolute path of the member's working directory, read from the file the driver left there
     function base_dir() result(base)
         character(len=:), allocatable :: base
-        character(len=BASE_MAX)       :: line
-        integer                       :: u, ios
+        character(len=BASE_MAX) :: line
+        integer                 :: u, ios
         base = ''
         open(newunit=u, file=BASE_FILE, status='old', action='read', iostat=ios)
         if( ios /= 0 ) return
@@ -110,9 +110,9 @@ contains
     ! looks for in the directory named
     subroutine run_all_kernel_cache_call_tests
         character(len=:), allocatable :: base, made, before, after, relative_error
-        integer                       :: st_relative, st_link, st_open, st_file, st_foreign, st_made, st_late
-        integer                       :: class_relative, class_link, k
-        logical                       :: cuda
+        integer :: st_relative, st_link, st_open, st_file, st_foreign, st_made, st_late
+        integer :: class_relative, class_link, k
+        logical :: cuda
         write(*,'(a)') '**** running the kernel-cache call tests ****'
         write(*,'(a)') 'test_call_first'
         base = base_dir()
@@ -169,8 +169,8 @@ contains
     ! environment's directory kept and the one named in the call not made
     subroutine run_all_kernel_cache_env_tests
         character(len=:), allocatable :: base, dir
-        integer                       :: st
-        logical                       :: cuda
+        integer :: st
+        logical :: cuda
         write(*,'(a)') '**** running the kernel-cache environment tests ****'
         write(*,'(a)') 'test_environment_kept'
         base = base_dir()

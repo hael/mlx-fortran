@@ -7,89 +7,89 @@
 module mlxf_oracle_pose
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan
-use mlxf_oracle_dft,  only: oracle_dft_3d, oracle_finite_or_inf
-use mlxf_test_defs,   only: CARTFT_LM_RELATIVE_TOL
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_dft_3d, oracle_finite_or_inf
+use mlxf_test_defs,                only: CARTFT_LM_RELATIVE_TOL
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_pose_problem, oracle_pose_euler, oracle_pose_rotate, oracle_pose_reference, oracle_pose_gather, &
           oracle_pose_fixture, oracle_pose_fixture_pose, oracle_pose_selfcheck
 private
 
-real(real64),             parameter :: PI               = acos(-1._real64)
-real(real64),             parameter :: TWOPI            = 2._real64 * PI
-complex(real64),          parameter :: CZERO            = (0._real64, 0._real64)
+real(real64),    parameter :: PI               = acos(-1._real64)
+real(real64),    parameter :: TWOPI            = 2._real64 * PI
+complex(real64), parameter :: CZERO            = (0._real64, 0._real64)
 ! the padding of the reference, and the shape of the Kaiser-Bessel window whose envelope prepares it
-integer,                  parameter :: PADFAC           = 2
-real(real64),             parameter :: KB_BETA          = PI * sqrt(2.25_real64 * 1.5_real64**2 - 0.8_real64)
-integer,                  parameter :: MAXTERM          = 500
+integer,         parameter :: PADFAC           = 2
+real(real64),    parameter :: KB_BETA          = PI * sqrt(2.25_real64 * 1.5_real64**2 - 0.8_real64)
+integer,         parameter :: MAXTERM          = 500
 ! a power not above this has no objective; the clamp of the curvature scale
-real(real64),             parameter :: EPS              = epsilon(1._real64)
-real(real64),             parameter :: POW_FLOOR        = EPS**2
-real(real64),             parameter :: SCALE_MIN        = 0.05_real64
-real(real64),             parameter :: SCALE_MAX        = 20._real64
+real(real64),    parameter :: EPS              = epsilon(1._real64)
+real(real64),    parameter :: POW_FLOOR        = EPS**2
+real(real64),    parameter :: SCALE_MIN        = 0.05_real64
+real(real64),    parameter :: SCALE_MAX        = 20._real64
 ! the solve: parameter scaling, the stops, the caps of a step, the acceptance ratios and the damping schedule
-real(real64),             parameter :: SOLVE_SC(5)      = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
-real(real64),             parameter :: GRAD_STOP        = 1.e-8_real64
-real(real64),             parameter :: PRED_STOP        = CARTFT_LM_RELATIVE_TOL
-real(real64),             parameter :: STEP_STOP        = 1.e-8_real64
-real(real64),             parameter :: REL_STOP         = CARTFT_LM_RELATIVE_TOL
-real(real64),             parameter :: ROT_CAP          = 0.1_real64
-real(real64),             parameter :: SHIFT_CAP        = 1._real64
-real(real64),             parameter :: ACCEPT_RATIO     = 0.25_real64
-real(real64),             parameter :: RELAX_RATIO      = 0.75_real64
-real(real64),             parameter :: MU_START         = 1.e-3_real64
-real(real64),             parameter :: MULT_START       = 4._real64
-integer,                  parameter :: MAX_REJECT       = 8
-integer,                  parameter :: MAXITER          = 40
+real(real64),    parameter :: SOLVE_SC(5)      = [0.1_real64, 0.1_real64, 0.1_real64, 1._real64, 1._real64]
+real(real64),    parameter :: GRAD_STOP        = 1.e-8_real64
+real(real64),    parameter :: PRED_STOP        = CARTFT_LM_RELATIVE_TOL
+real(real64),    parameter :: STEP_STOP        = 1.e-8_real64
+real(real64),    parameter :: REL_STOP         = CARTFT_LM_RELATIVE_TOL
+real(real64),    parameter :: ROT_CAP          = 0.1_real64
+real(real64),    parameter :: SHIFT_CAP        = 1._real64
+real(real64),    parameter :: ACCEPT_RATIO     = 0.25_real64
+real(real64),    parameter :: RELAX_RATIO      = 0.75_real64
+real(real64),    parameter :: MU_START         = 1.e-3_real64
+real(real64),    parameter :: MULT_START       = 4._real64
+integer,         parameter :: MAX_REJECT       = 8
+integer,         parameter :: MAXITER          = 40
 ! why a solve ended: gradient below its stop, small step or small relative decrease after an accepted step,
 ! predicted decrease below its stop, a pivot of the matrix not above its floor, rejections in a row, iterations.
 ! A solve's trace holds per iteration: the objective held after it, the damping of its step, 1 or 0 for
 ! accepted, the step's rotation and shift lengths, the predicted decrease, the trial objective (NaN if none)
-integer,                  parameter :: STATUS_GRADIENT  = 0
-integer,                  parameter :: STATUS_STEP      = 1
-integer,                  parameter :: STATUS_PREDICTED = 2
-integer,                  parameter :: STATUS_NOT_PD    = 3
-integer,                  parameter :: STATUS_REJECTED  = 4
-integer,                  parameter :: STATUS_LIMIT     = 5
+integer,         parameter :: STATUS_GRADIENT  = 0
+integer,         parameter :: STATUS_STEP      = 1
+integer,         parameter :: STATUS_PREDICTED = 2
+integer,         parameter :: STATUS_NOT_PD    = 3
+integer,         parameter :: STATUS_REJECTED  = 4
+integer,         parameter :: STATUS_LIMIT     = 5
 ! the fixture: a box of 16 with three Gaussian blobs (amplitude, centre in centred coordinates, width) by columns
-integer,                  parameter :: FIX_BOX          = 16
+integer,         parameter :: FIX_BOX          = 16
 
 real(real64), parameter :: BLOBS(5, 3) = reshape([1._real64, 1.5_real64, -1._real64, 0.5_real64, 1.2_real64, &
     0.7_real64, -2._real64, 1.5_real64, -1._real64, 1.6_real64, 0.5_real64, 0.5_real64, 2._real64, 2.5_real64, &
     0.9_real64], [5, 3])
 
 ! its bands: shells 1 to 7 for the Euclidean objective, 0 to 7 for the correlation
-integer,                  parameter :: FIX_KTO           = 7
+integer,      parameter :: FIX_KTO           = 7
 ! its planted pose (Euler angles and shift), the displacement of the start (a rotation vector on the right and a
 ! shift), and the factor of the particle that is a multiple of the model
-real(real64),             parameter :: PLANT_EULER(3)    = [0.6_real64, 1._real64, -0.4_real64]
-real(real64),             parameter :: PLANT_SHIFT(2)    = [0.8_real64, -1.3_real64]
-real(real64),             parameter :: DISPLACE_OMEGA(3) = 0.05_real64 * [2._real64, -1._real64, 2._real64] / 3._real64
-real(real64),             parameter :: DISPLACE_SHIFT(2) = [0.3_real64, -0.4_real64]
-real(real64),             parameter :: MULTIPLE          = 2.5_real64
+real(real64), parameter :: PLANT_EULER(3)    = [0.6_real64, 1._real64, -0.4_real64]
+real(real64), parameter :: PLANT_SHIFT(2)    = [0.8_real64, -1.3_real64]
+real(real64), parameter :: DISPLACE_OMEGA(3) = 0.05_real64 * [2._real64, -1._real64, 2._real64] / 3._real64
+real(real64), parameter :: DISPLACE_SHIFT(2) = [0.3_real64, -0.4_real64]
+real(real64), parameter :: MULTIPLE          = 2.5_real64
 ! the self-check: the step of central differences, the least distance of a coordinate from a half-integer where
 ! they are taken, the points of the trapezoid rule for I0, the window's two weights as they are quoted to seven
 ! decimals where the window is specified, and the limits
-real(real64),             parameter :: DIFF_STEP         = 1.e-5_real64
-real(real64),             parameter :: MIN_MARGIN        = 1.e-3_real64
-integer,                  parameter :: NTRAP             = 64
-real(real64),             parameter :: W0_PRINTED        = 0.6906488_real64
-real(real64),             parameter :: W1_PRINTED        = 0.1546756_real64
-real(real64),             parameter :: TOL_ROUTE         = 1.e-12_real64
-real(real64),             parameter :: TOL_DIFF          = 1.e-7_real64
-real(real64),             parameter :: TOL_CELL          = 1.e-10_real64
-real(real64),             parameter :: TOL_SOLVE         = 1.e-6_real64
-real(real64),             parameter :: TOL_PRINTED       = 5.e-8_real64
+real(real64), parameter :: DIFF_STEP         = 1.e-5_real64
+real(real64), parameter :: MIN_MARGIN        = 1.e-3_real64
+integer,      parameter :: NTRAP             = 64
+real(real64), parameter :: W0_PRINTED        = 0.6906488_real64
+real(real64), parameter :: W1_PRINTED        = 0.1546756_real64
+real(real64), parameter :: TOL_ROUTE         = 1.e-12_real64
+real(real64), parameter :: TOL_DIFF          = 1.e-7_real64
+real(real64), parameter :: TOL_CELL          = 1.e-10_real64
+real(real64), parameter :: TOL_SOLVE         = 1.e-6_real64
+real(real64), parameter :: TOL_PRINTED       = 5.e-8_real64
 ! a step of the solve is short below this length in both parts; its predicted decrease is compared with the
 ! actual one when it is above the rounding of an objective, to this relative limit
-real(real64),             parameter :: SHORT_STEP        = 1.e-3_real64
-real(real64),             parameter :: LEAST_PREDICTED   = 1.e-10_real64
-real(real64),             parameter :: TOL_PREDICTED     = 1.e-2_real64
+real(real64), parameter :: SHORT_STEP        = 1.e-3_real64
+real(real64), parameter :: LEAST_PREDICTED   = 1.e-10_real64
+real(real64), parameter :: TOL_PREDICTED     = 1.e-2_real64
 ! the limit on a first step recomputed by another elimination of the same five equations
-real(real64),             parameter :: TOL_FIRST_STEP    = 1.e-9_real64
-integer,                  parameter :: NCHECK            = 32
-integer,                  parameter :: LABEL_LEN         = 24
+real(real64), parameter :: TOL_FIRST_STEP    = 1.e-9_real64
+integer,      parameter :: NCHECK            = 32
+integer,      parameter :: LABEL_LEN         = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'i0 series', 'kb weights printed', 'envelopes by hand', 'euler and increment', 'transform vs sum', &
@@ -912,7 +912,7 @@ contains
         type(oracle_pose_problem) :: prob
         real(real64)              :: r(3, 3), shift(2), loc(3)
         integer                   :: counts(0:FIX_KTO), h, k, sh, nbad, ipose, b2
-        integer, parameter        :: HAND(0:FIX_KTO) = [1, 8, 12, 16, 32, 28, 40, 40]
+        integer, parameter :: HAND(0:FIX_KTO) = [1, 8, 12, 16, 32, 28, 40, 40]
         b2     = FIX_BOX / 2
         counts = 0
         do k = -b2, b2
@@ -1014,10 +1014,10 @@ contains
     subroutine check_reference( err )
         real(real64), intent(inout) :: err(2)
         complex(real64), allocatable :: f(:,:,:)
-        complex(real64)              :: ref
-        real(real64)                 :: vol(FIX_BOX, FIX_BOX, FIX_BOX), rho(PADFAC*FIX_BOX), scale, worst
-        integer                      :: n, c, off, i1, i2, i3, iq, ivol, q(3), j(3)
-        integer, parameter           :: FREQS(3, 5) = reshape([0, 0, 0, 1, 2, 3, -3, 5, -7, 15, -16, 4, 31, 0, 33], [3, 5])
+        complex(real64) :: ref
+        real(real64)    :: vol(FIX_BOX, FIX_BOX, FIX_BOX), rho(PADFAC*FIX_BOX), scale, worst
+        integer         :: n, c, off, i1, i2, i3, iq, ivol, q(3), j(3)
+        integer, parameter :: FREQS(3, 5) = reshape([0, 0, 0, 1, 2, 3, -3, 5, -7, 15, -16, 4, 31, 0, 33], [3, 5])
         n   = PADFAC * FIX_BOX
         c   = n / 2 + 1
         off = (n - FIX_BOX) / 2
@@ -1074,15 +1074,15 @@ contains
     subroutine check_gather( err )
         real(real64), intent(inout) :: err(3)
         complex(real64), allocatable :: f(:,:,:)
-        complex(real64)              :: v, dv(3), vk, dvk(3), vp, vm, ref
-        real(real64)                 :: vol(FIX_BOX, FIX_BOX, FIX_BOX), loc(3), e(3), scale(2), worst(2)
-        integer                      :: n, iq, a
-        integer, parameter           :: NODES(3, 6) = reshape([0, 0, 0, 2, -4, 6, -14, 0, 10, 16, -16, 16, -16, 0, 15, &
-                                                               3, 16, -1], [3, 6])
-        real(real64), parameter      :: LOCS(3, 5) = reshape([0.3_real64, -0.2_real64, 0.1_real64, 5.375_real64, &
+        complex(real64) :: v, dv(3), vk, dvk(3), vp, vm, ref
+        real(real64)    :: vol(FIX_BOX, FIX_BOX, FIX_BOX), loc(3), e(3), scale(2), worst(2)
+        integer         :: n, iq, a
+        integer,      parameter :: NODES(3, 6) = reshape([0, 0, 0, 2, -4, 6, -14, 0, 10, 16, -16, 16, -16, 0, 15, &
+                                                          3, 16, -1], [3, 6])
+        real(real64), parameter :: LOCS(3, 5) = reshape([0.3_real64, -0.2_real64, 0.1_real64, 5.375_real64, &
             -7.25_real64, 2.125_real64, -12.625_real64, 3.3_real64, 15.75_real64, 0.5_real64, -0.5_real64, &
             1.5_real64, -15.9_real64, 15.6_real64, -8.45_real64], [3, 5])
-        real(real64), parameter      :: INSIDE(3, 3) = reshape([0.25_real64, -0.375_real64, 0.125_real64, 7.375_real64, &
+        real(real64), parameter :: INSIDE(3, 3) = reshape([0.25_real64, -0.375_real64, 0.125_real64, 7.375_real64, &
             -3.25_real64, 11._real64, -15.625_real64, 14.3_real64, -0.3_real64], [3, 3])
         vol = fixture_spikes()
         n   = PADFAC * FIX_BOX
@@ -1401,8 +1401,8 @@ contains
         real(real64),     intent(inout) :: err(2), err_history
         type(oracle_pose_problem) :: prob
         real(real64), allocatable :: trace(:,:)
-        real(real64)              :: rt(3, 3), st(2), r(3, 3), s(2), r1(3, 3), s1(2), f0, held
-        integer                   :: status, it, nbad, nquad
+        real(real64) :: rt(3, 3), st(2), r(3, 3), s(2), r1(3, 3), s1(2), f0, held
+        integer      :: status, it, nbad, nquad
         call oracle_pose_fixture(objective, prob)
         call oracle_pose_fixture_pose(.false., rt, st)
         call oracle_pose_fixture_pose(.true., r1, s1)
@@ -1451,8 +1451,8 @@ contains
         real(real64), intent(inout) :: err
         type(oracle_pose_problem) :: prob
         real(real64), allocatable :: trace(:,:)
-        real(real64)              :: rt(3, 3), st(2), r(3, 3), s(2)
-        integer                   :: status, nbad
+        real(real64) :: rt(3, 3), st(2), r(3, 3), s(2)
+        integer      :: status, nbad
         nbad = 0
         call oracle_pose_fixture('euclid', prob)
         call oracle_pose_fixture_pose(.false., rt, st)
@@ -1473,9 +1473,9 @@ contains
         type(oracle_pose_problem) :: prob
         complex(real64)           :: obs(FIX_BOX+1, FIX_BOX+1)
         real(real64), allocatable :: trace(:,:)
-        real(real64)              :: r0(3, 3), s0(2), r(3, 3), s(2), r1(3, 3), s1(2), held, mu, mult, actual, lambda(2)
-        integer                   :: status, it, irun, nbad, nrej, seen(6)
-        logical                   :: accepted, expected
+        real(real64) :: r0(3, 3), s0(2), r(3, 3), s(2), r1(3, 3), s1(2), held, mu, mult, actual, lambda(2)
+        integer      :: status, it, irun, nbad, nrej, seen(6)
+        logical      :: accepted, expected
         call oracle_pose_fixture('euclid', prob)
         call oracle_pose_fixture_pose(.false., r0, s0)
         obs    = prob%model(fixture_ctf(), r0, s0)

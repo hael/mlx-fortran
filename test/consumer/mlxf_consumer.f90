@@ -6,16 +6,17 @@
 program mlxf_consumer
 use, intrinsic :: iso_fortran_env, only: real32
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf, only: mlx_array, mlx_from, mlx_to_alloc, matmul, exp, mlx_live_count, mlx_device_count, MLX_DEVICES, &
-                mlx_set_default_device, mlx_metal_is_available, mlx_cuda_is_available, mlxf_runtime_description
+use mlxf,                          only: mlx_array, mlx_from, mlx_to_alloc, matmul, exp, mlx_live_count, &
+                                         mlx_device_count, MLX_DEVICES, mlx_set_default_device, mlx_metal_is_available, &
+                                         mlx_cuda_is_available, mlxf_runtime_description
 implicit none
-type(mlx_array)           :: a, b, c
-real(real32)              :: x(2, 3), y(3, 2), expected(2, 2)
+type(mlx_array) :: a, b, c
+real(real32)    :: x(2, 3), y(3, 2), expected(2, 2)
 real(real32), allocatable :: z(:,:)
-character(len=32)         :: arg
-logical                   :: require_gpu, gpu_backend
-integer, allocatable      :: devs(:)
-integer                   :: before, st, i
+character(len=32) :: arg
+logical           :: require_gpu, gpu_backend
+integer, allocatable :: devs(:)
+integer :: before, st, i
 require_gpu = .false.
 if( command_argument_count() > 0 )then
     call get_command_argument(1, arg)

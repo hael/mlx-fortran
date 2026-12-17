@@ -1,11 +1,12 @@
 !@descr: tests of mlxf_device: the backend, device counts, the default device, device information
 module mlxf_device_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32
-use mlxf,            only: MLX_DEVICES, mlx_array, mlx_from, mlx_to, mlx_metal_is_available, mlx_cuda_is_available, &
-                           mlx_device_count, mlx_default_device, mlx_set_default_device, mlx_device_info_size, &
-                           mlx_device_info_string, mlx_last_error
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, gpu_present, gpu_only_skip, &
-                           cpu_only_mlx, metal_check_runs
+use mlxf,                          only: MLX_DEVICES, mlx_array, mlx_from, mlx_to, mlx_metal_is_available, &
+                                         mlx_cuda_is_available, mlx_device_count, mlx_default_device, &
+                                         mlx_set_default_device, mlx_device_info_size, mlx_device_info_string, &
+                                         mlx_last_error
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, gpu_present, &
+                                         gpu_only_skip, cpu_only_mlx, metal_check_runs
 implicit none
 private
 
@@ -62,7 +63,7 @@ contains
 
     subroutine test_default_device
         integer, allocatable :: devs(:)
-        integer              :: original, i, st
+        integer :: original, i, st
         write(*,'(A)') 'test_default_device'
         call test_devices(devs)
         original = mlx_default_device()
@@ -89,8 +90,8 @@ contains
 
     subroutine test_device_info
         character(len=:), allocatable :: msg, str
-        integer(int64)                :: maxbuf, memsize, total_mem, free_mem, n
-        integer                       :: st
+        integer(int64) :: maxbuf, memsize, total_mem, free_mem, n
+        integer        :: st
         write(*,'(A)') 'test_device_info'
         ! a device type MLX does not know is refused before it reaches mlx-c (which indexes a table with it):
         ! a status and a message, and -1 never stands for the failure alone

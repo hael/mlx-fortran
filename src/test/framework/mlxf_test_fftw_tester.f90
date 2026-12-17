@@ -7,12 +7,13 @@
 ! buffer is refused with FFTW_MISSING.
 module mlxf_test_fftw_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,   only: FFTW_MISSING, FFTW_DIRECT_TOL, fftw_rows_spec
-use mlxf_test_fftw,   only: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, fftw_status_text, &
-                            fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf, fftw_forget_wisdom
-use mlxf_test_reduce, only: nan_maxval
-use mlxf_test_utils,  only: assert_true, bits_equal
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: FFTW_MISSING, FFTW_DIRECT_TOL, fftw_rows_spec
+use mlxf_test_fftw,                only: fftw_plan, fftw_available, fftw_threads_library, fftw_version_text, &
+                                         fftw_status_text, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, &
+                                         fftw_free_rbuf, fftw_forget_wisdom
+use mlxf_test_reduce,              only: nan_maxval
+use mlxf_test_utils,               only: assert_true, bits_equal
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_test_fftw_tests
@@ -56,10 +57,10 @@ contains
 
     ! without FFTW: every plan is refused, with the message that names the install
     subroutine test_missing
-        type(fftw_plan)                      :: plan
-        character(len=:), allocatable        :: msg
-        complex(real32), pointer, contiguous :: cb(:,:)
-        integer                              :: st
+        type(fftw_plan) :: plan
+        character(len=:), allocatable         :: msg
+        complex(real32),  pointer, contiguous :: cb(:,:)
+        integer :: st
         write(*,'(a)') 'test_missing'
         call plan%new_rows(fftw_rows_spec(n=NROW), msg)
         call assert_true(msg == FFTW_MISSING .and. .not. plan%exists(), 'without FFTW a plan of rows is refused')
@@ -111,13 +112,13 @@ contains
     ! a batch of rows, contiguous and in the interleaved layout (bin k of row j at j + k*NBATCH), against the direct
     ! sums
     subroutine test_rows_direct
-        type(fftw_plan)               :: plan
-        complex(real32)               :: c(NROW / 2 + 1, NBATCH), ci(NBATCH, NROW / 2 + 1)
-        real(real32)                  :: r(NROW, NBATCH)
-        real(real64)                  :: ref(NROW, NBATCH)
+        type(fftw_plan) :: plan
+        complex(real32) :: c(NROW / 2 + 1, NBATCH), ci(NBATCH, NROW / 2 + 1)
+        real(real32)    :: r(NROW, NBATCH)
+        real(real64)    :: ref(NROW, NBATCH)
         character(len=:), allocatable :: msg
-        integer                       :: j, st
-        real(real64)                  :: err
+        integer      :: j, st
+        real(real64) :: err
         write(*,'(a)') 'test_rows_direct'
         c = seeded_bins(NROW, NBATCH, 11)
         do j = 1, NBATCH
@@ -150,10 +151,10 @@ contains
 
     ! one plan of rows, executed by a team of NTEAM threads on NWORK batches of their own, gives one thread's bytes
     subroutine test_rows_team
-        type(fftw_plan)               :: plan
-        complex(real32), allocatable  :: c(:,:)
-        real(real32),    allocatable  :: one(:,:), team(:,:)
-        integer                       :: st(NWORK), i
+        type(fftw_plan) :: plan
+        complex(real32), allocatable :: c(:,:)
+        real(real32),    allocatable :: one(:,:), team(:,:)
+        integer :: st(NWORK), i
         character(len=:), allocatable :: msg
         write(*,'(a)') 'test_rows_team'
         allocate(c((NROW / 2 + 1) * NBATCH, NWORK), one(NROW * NBATCH, NWORK), team(NROW * NBATCH, NWORK))
@@ -178,14 +179,14 @@ contains
     ! a team's own buffers, which FFTW allocated: one plan made on the first thread's buffers and executed by each
     ! thread on its own gives the direct sums and one thread's bytes
     subroutine test_rows_buffers
-        type(fftw_bufs)               :: b(NTEAM)
-        type(fftw_plan)               :: plan
-        complex(real32)               :: c(NROW / 2 + 1, NBATCH, NTEAM)
-        real(real32)                  :: one(NROW, NBATCH, NTEAM)
-        real(real64)                  :: ref(NROW, NBATCH), err
+        type(fftw_bufs) :: b(NTEAM)
+        type(fftw_plan) :: plan
+        complex(real32) :: c(NROW / 2 + 1, NBATCH, NTEAM)
+        real(real32)    :: one(NROW, NBATCH, NTEAM)
+        real(real64)    :: ref(NROW, NBATCH), err
         character(len=:), allocatable :: msg
-        integer                       :: st(NTEAM), i, j
-        logical                       :: same(NTEAM)
+        integer :: st(NTEAM), i, j
+        logical :: same(NTEAM)
         write(*,'(a)') 'test_rows_buffers'
         do i = 1, NTEAM
             c(:, :, i) = seeded_bins(NROW, NBATCH, 20 + i)
@@ -236,15 +237,15 @@ contains
     ! made on the first thread's buffers, give the direct sums and, under a team of four, one thread's bytes; a
     ! plan of one kind refuses the other's execution
     subroutine test_fwd_buffers
-        type(fftw_bufs)               :: b(NTEAM)
-        type(fftw_plan)               :: pc, pr
-        complex(real32)               :: z(NROW, NBATCH, NTEAM), zone(NROW, NBATCH, NTEAM), cone(NROW / 2 + 1, NBATCH, NTEAM)
-        real(real32)                  :: x(NROW, NBATCH, NTEAM)
-        real(real64)                  :: re(NROW, NBATCH), im(NROW, NBATCH), err(2)
-        complex(real64)               :: ref(NROW, NBATCH)
+        type(fftw_bufs) :: b(NTEAM)
+        type(fftw_plan) :: pc, pr
+        complex(real32) :: z(NROW, NBATCH, NTEAM), zone(NROW, NBATCH, NTEAM), cone(NROW / 2 + 1, NBATCH, NTEAM)
+        real(real32)    :: x(NROW, NBATCH, NTEAM)
+        real(real64)    :: re(NROW, NBATCH), im(NROW, NBATCH), err(2)
+        complex(real64) :: ref(NROW, NBATCH)
         character(len=:), allocatable :: msg, msg2
-        integer                       :: st(NTEAM), sr(NTEAM), i, j, s3(3)
-        logical                       :: same(NTEAM)
+        integer :: st(NTEAM), sr(NTEAM), i, j, s3(3)
+        logical :: same(NTEAM)
         write(*,'(a)') 'test_fwd_buffers'
         do i = 1, NTEAM
             call set_fixed_seed(40 + i)
@@ -343,15 +344,15 @@ contains
     ! planes times their size to FFTW_DIRECT_TOL of the largest value
     subroutine test_planes_direct( n1 )
         integer, intent(in) :: n1
-        integer,          parameter           :: NPLANE2 = 24, NPLANES = 3
-        type(fftw_plan)                       :: plan
-        complex(real32),  pointer, contiguous :: c(:,:)
-        real(real32),     pointer, contiguous :: r(:,:)
-        real(real64),     allocatable         :: xd(:,:,:)
-        complex(real64)                       :: acc
-        character(len=:), allocatable         :: msg
-        real(real64)                          :: err, ph
-        integer                               :: k1, k2, j1, j2, ip, st(2)
+        integer, parameter :: NPLANE2 = 24, NPLANES = 3
+        type(fftw_plan) :: plan
+        complex(real32), pointer, contiguous :: c(:,:)
+        real(real32),    pointer, contiguous :: r(:,:)
+        real(real64),    allocatable         :: xd(:,:,:)
+        complex(real64) :: acc
+        character(len=:), allocatable :: msg
+        real(real64) :: err, ph
+        integer      :: k1, k2, j1, j2, ip, st(2)
         write(*,'(a)') 'test_planes_direct n1='//itoa(n1)
         allocate(xd(n1, NPLANE2, NPLANES))
         call set_fixed_seed(17)
@@ -393,14 +394,14 @@ contains
     end subroutine test_planes_direct
 
     subroutine test_cube_direct
-        type(fftw_plan)                     :: fwd, inv
-        real(real32),           allocatable :: x(:,:,:), y(:,:,:)
-        complex(real32),        allocatable :: c(:,:,:), h(:,:,:)
-        complex(real64),        allocatable :: spec(:,:,:)
-        real(real64),           allocatable :: back(:,:,:), xd(:,:,:)
-        character(len=:),       allocatable :: msg
-        integer                             :: st
-        real(real64)                        :: err
+        type(fftw_plan) :: fwd, inv
+        real(real32),     allocatable :: x(:,:,:), y(:,:,:)
+        complex(real32),  allocatable :: c(:,:,:), h(:,:,:)
+        complex(real64),  allocatable :: spec(:,:,:)
+        real(real64),     allocatable :: back(:,:,:), xd(:,:,:)
+        character(len=:), allocatable :: msg
+        integer      :: st
+        real(real64) :: err
         write(*,'(a)') 'test_cube_direct'
         allocate(xd(NCUBE, NCUBE, NCUBE), x(NCUBE, NCUBE, NCUBE), y(NCUBE, NCUBE, NCUBE), &
             &c(NCUBE / 2 + 1, NCUBE, NCUBE), h(NCUBE / 2 + 1, NCUBE, NCUBE), spec(NCUBE / 2 + 1, NCUBE, NCUBE), &
@@ -440,14 +441,14 @@ contains
     ! estimated plans' (made first, before any wisdom) within FFTW_DIRECT_TOL of the largest value; the process's
     ! wisdom is dropped after, so that the estimated plans made later are every process's
     subroutine test_cube_measure
-        type(fftw_plan)               :: fe, fm, ie, im
-        real(real32),    allocatable  :: x(:,:,:), x0(:,:,:), ye(:,:,:), ym(:,:,:)
-        real(real64),    allocatable  :: xd(:,:,:)
-        complex(real32), allocatable  :: ce(:,:,:), cm(:,:,:), h(:,:,:), h0(:,:,:)
+        type(fftw_plan) :: fe, fm, ie, im
+        real(real32),     allocatable :: x(:,:,:), x0(:,:,:), ye(:,:,:), ym(:,:,:)
+        real(real64),     allocatable :: xd(:,:,:)
+        complex(real32),  allocatable :: ce(:,:,:), cm(:,:,:), h(:,:,:), h0(:,:,:)
         character(len=:), allocatable :: msg
-        integer(int64)                :: c0, c1, rate
-        integer                       :: st
-        real(real64)                  :: err
+        integer(int64) :: c0, c1, rate
+        integer        :: st
+        real(real64)   :: err
         write(*,'(a)') 'test_cube_measure'
         allocate(xd(NCUBE, NCUBE, NCUBE), x(NCUBE, NCUBE, NCUBE), ye(NCUBE, NCUBE, NCUBE), ym(NCUBE, NCUBE, NCUBE), &
             &ce(NCUBE / 2 + 1, NCUBE, NCUBE), cm(NCUBE / 2 + 1, NCUBE, NCUBE), h(NCUBE / 2 + 1, NCUBE, NCUBE))
@@ -496,11 +497,11 @@ contains
 
     ! one forward 3D plan, executed by a team of NTEAM threads on NWORK cubes of their own, gives one thread's bytes
     subroutine test_cube_team
-        type(fftw_plan)               :: plan
-        real(real32),    allocatable  :: x(:,:,:,:)
-        real(real64),    allocatable  :: xd(:,:,:,:)
-        complex(real32), allocatable  :: one(:,:,:,:), team(:,:,:,:)
-        integer                       :: st(NWORK), i
+        type(fftw_plan) :: plan
+        real(real32),    allocatable :: x(:,:,:,:)
+        real(real64),    allocatable :: xd(:,:,:,:)
+        complex(real32), allocatable :: one(:,:,:,:), team(:,:,:,:)
+        integer :: st(NWORK), i
         character(len=:), allocatable :: msg
         write(*,'(a)') 'test_cube_team'
         allocate(xd(NCUBE, NCUBE, NCUBE, NWORK), one(NCUBE / 2 + 1, NCUBE, NCUBE, NWORK), &
@@ -528,15 +529,15 @@ contains
     ! a plan run as another transform, arrays shorter than its layout, a cube misaligned against its plan, and a
     ! plan asked for in a parallel region are refused
     subroutine test_refusals
-        type(fftw_plan)               :: rows_plan, cube_plan
-        complex(real32)               :: c(NROW / 2 + 1, 1)
-        real(real32)                  :: r(NROW, 1)
+        type(fftw_plan) :: rows_plan, cube_plan
+        complex(real32) :: c(NROW / 2 + 1, 1)
+        real(real32)    :: r(NROW, 1)
         real(real32),     allocatable, target :: flat(:)
-        real(real32),     pointer     :: shifted(:,:,:)
-        complex(real32),  allocatable :: cc(:,:,:), ca(:,:,:)
-        character(len=:), allocatable :: msg
-        integer                       :: st
-        logical                       :: l_refused
+        real(real32),     pointer             :: shifted(:,:,:)
+        complex(real32),  allocatable         :: cc(:,:,:), ca(:,:,:)
+        character(len=:), allocatable         :: msg
+        integer :: st
+        logical :: l_refused
         write(*,'(a)') 'test_refusals'
         c = (0._real32, 0._real32)
         call rows_plan%new_rows(fftw_rows_spec(n=NROW, howmany=2), msg)
@@ -582,7 +583,7 @@ contains
         real(real64), intent(in) :: x(:,:,:)
         complex(real64), allocatable :: s(:,:,:)
         complex(real64), allocatable :: w(:,:), a(:,:,:)
-        integer                      :: n, m, i3
+        integer :: n, m, i3
         n = size(x, 1)
         m = n / 2 + 1
         allocate(w(n, n), a(m, n, n), s(m, n, n))
@@ -600,7 +601,7 @@ contains
         complex(real64), intent(in) :: s(:,:,:)
         real(real64),    allocatable :: x(:,:,:)
         complex(real64), allocatable :: w(:,:), a(:,:,:)
-        integer                      :: n, m, i3, i1, k1
+        integer :: n, m, i3, i1, k1
         m = size(s, 1)
         n = size(s, 2)
         allocate(w(n, n), a(m, n, n))
@@ -637,7 +638,7 @@ contains
     function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa

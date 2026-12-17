@@ -26,8 +26,8 @@ integer(int64), parameter :: SEED_MODULUS = 2147483647_int64
 integer(int64), parameter :: XOR_KEYS(4) = [int(z'BD0C5B6E50C2DF49', int64), int(z'D46061CD46E1DF38', int64), &
                                             &int(z'BB4F4D4ED6103544', int64), int(z'114A583D0756AD39', int64)]
 
-real(real64),   parameter :: UNIT64 = 2._real64**(-53)
-real(real32),   parameter :: UNIT32 = 2._real32**(-24)
+real(real64), parameter :: UNIT64 = 2._real64**(-53)
+real(real32), parameter :: UNIT32 = 2._real32**(-24)
 
 integer(int64) :: state(4) = 0_int64
 logical        :: seeded   = .false.

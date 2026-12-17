@@ -6,20 +6,21 @@
 ! closed form, a count or a direct sum.
 module mlxf_oracle_gridding
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_dft,        only: oracle_dft_3d, oracle_idft_3d, oracle_flat, oracle_rel_error
-use mlxf_oracle_projection, only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_stencil, oracle_proj_expand
+use mlxf_oracle_dft,               only: oracle_dft_3d, oracle_idft_3d, oracle_flat, oracle_rel_error
+use mlxf_oracle_projection,        only: oracle_proj_phantom, oracle_proj_rotation, oracle_proj_stencil, &
+                                         oracle_proj_expand
 implicit none
 
 public :: oracle_grid_plane, oracle_grid_envelope, oracle_grid_reciprocal, oracle_grid_half_inverse, oracle_grid_selfcheck
 private
 
-real(real64),             parameter :: TWOPI          = 2._real64 * acos(-1._real64)
-complex(real64),          parameter :: CZERO          = (0._real64, 0._real64)
+real(real64),    parameter :: TWOPI          = 2._real64 * acos(-1._real64)
+complex(real64), parameter :: CZERO          = (0._real64, 0._real64)
 ! the floor under which an envelope counts as nothing
-real(real64),             parameter :: ENVELOPE_FLOOR = 1.e-8_real64
+real(real64),    parameter :: ENVELOPE_FLOOR = 1.e-8_real64
 ! the fixture's planes: the CTF 1 / (1 + (a h**2 + b h k + c k**2) / n**2) by its (a, b, c), the weight, the
 ! shift in pixels; the noise variance of plane i on shell s is 1 + (i + s) / 4
-integer,                  parameter :: NPLANE         = 3
+integer,         parameter :: NPLANE         = 3
 
 real(real64), parameter :: CTF_FORMS(3, NPLANE) = reshape([1._real64, 1._real64, 2._real64, 3._real64, -1._real64, &
                                                                1._real64, 2._real64, 2._real64, 4._real64], [3, NPLANE])
@@ -30,12 +31,12 @@ real(real64), parameter :: PLANE_SHIFTS(2, NPLANE) = reshape([0.25_real64, -0.5_
                                                                0.5_real64, 0.375_real64], [2, NPLANE])
 
 ! the self-check: the two boxes; per box, the entries of a plane's given half that carry data
-integer,                  parameter :: N_SMALL    = 4
-integer,                  parameter :: N_LARGE    = 8
-integer,                  parameter :: BAND(2)    = [13, 35]
-real(real64),             parameter :: TOL_MATRIX = 1.e-12_real64
-integer,                  parameter :: NCHECK     = 5
-integer,                  parameter :: LABEL_LEN  = 24
+integer,      parameter :: N_SMALL    = 4
+integer,      parameter :: N_LARGE    = 8
+integer,      parameter :: BAND(2)    = [13, 35]
+real(real64), parameter :: TOL_MATRIX = 1.e-12_real64
+integer,      parameter :: NCHECK     = 5
+integer,      parameter :: LABEL_LEN  = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'fixture counts', 'fixture transform', 'fixture planes', 'half inverse', 'guards']
@@ -75,8 +76,8 @@ contains
         integer,                  intent(in)    :: iplane, n
         real(real64),    allocatable :: loc(:,:)
         complex(real64), allocatable :: f(:)
-        real(real64)                 :: phi
-        integer                      :: ip, h, k, s
+        real(real64) :: phi
+        integer      :: ip, h, k, s
         call self%kill()
         ip         = min(max(iplane, 1), NPLANE)
         self%n     = n
@@ -212,9 +213,9 @@ contains
     ! one, zero elsewhere
     pure function oracle_grid_volume( n ) result(v)
         integer, intent(in) :: n
-        real(real64)              :: v(n, n, n)
+        real(real64) :: v(n, n, n)
         real(real64), allocatable :: ph(:,:,:)
-        integer                   :: np, i1, i2, i3, j(3)
+        integer :: np, i1, i2, i3, j(3)
         allocate(ph, source=oracle_proj_phantom())
         np = size(ph, 1)
         v  = 0._real64
@@ -318,10 +319,10 @@ contains
     subroutine check_fixture( n, ibox, err )
         integer,      intent(in)    :: n, ibox
         real(real64), intent(inout) :: err(3)
-        type(oracle_grid_plane)      :: plane
+        type(oracle_grid_plane) :: plane
         real(real64),    allocatable :: ph(:,:,:), v(:,:,:), q(:,:), loc(:,:), qs(:,:), t(:,:), s2(:,:)
         complex(real64), allocatable :: f(:,:,:), ref(:), y(:,:), c(:,:), fl(:)
-        integer                      :: np, lo, nbad, i1, i2, i3, j(3), s, ip, h, k, x0(3)
+        integer :: np, lo, nbad, i1, i2, i3, j(3), s, ip, h, k, x0(3)
         allocate(ph, source=oracle_proj_phantom())
         allocate(v(n, n, n), f(n, n, n), q(3, n**3), ref(n**3), y(n+1, n+1), c(n+1, n/2+1), qs(n+1, n/2+1), &
                  t(n+1, n+1), s2(n+1, n+1), loc(3, (n+1)*(n/2+1)), fl((n+1)*(n/2+1)))
@@ -405,12 +406,12 @@ contains
     ! in a box of 8, where the shell nint(sqrt(8)) = 3 is not the truncated root
     subroutine check_hand_pixels( err )
         real(real64), intent(inout) :: err
-        type(oracle_grid_plane)      :: plane
+        type(oracle_grid_plane) :: plane
         complex(real64), allocatable :: y(:,:), c(:,:)
         real(real64),    allocatable :: q(:,:)
-        complex(real64)              :: f(1), got(3), ref(3)
-        real(real64)                 :: loc(3, 1), t(3), s2(3), phi(3), locs(3, 3), omega(3), shifts(2, 3)
-        integer                      :: hk(2, 3), box(3), ip, n, i1, i2, j
+        complex(real64) :: f(1), got(3), ref(3)
+        real(real64)    :: loc(3, 1), t(3), s2(3), phi(3), locs(3, 3), omega(3), shifts(2, 3)
+        integer         :: hk(2, 3), box(3), ip, n, i1, i2, j
         hk     = reshape([2, -1, 1, -2, 2, -2], [2, 3])
         box    = [4, 4, 8]
         t      = [0.8_real64, 0.64_real64, 0.8_real64]
@@ -448,8 +449,8 @@ contains
         real(real64), intent(inout) :: err
         complex(real64), allocatable :: p(:,:,:)
         real(real64),    allocatable :: ref(:,:,:)
-        real(real64)                 :: mu, ang
-        integer                      :: n, i1, i2, i3, j1, j2, j3, x(3)
+        real(real64) :: mu, ang
+        integer      :: n, i1, i2, i3, j1, j2, j3, x(3)
         n = N_SMALL
         allocate(p(n/2+1, n, n), ref(n, n, n))
         do j3 = 1, n

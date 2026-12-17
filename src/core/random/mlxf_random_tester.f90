@@ -7,15 +7,16 @@
 ! MLX whose generator changed fails here instead of changing a simulation.
 module mlxf_random_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, output_unit
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_live_count, mlx_set_default_device, &
-                            mlx_default_device, MLX_DEVICES, MLX_DTYPES, mlx_random_seed, mlx_random_key, &
-                            mlx_random_split, mlx_random_bits, mlx_random_uniform, mlx_random_normal, &
-                            mlx_random_laplace, mlx_random_gumbel, mlx_random_truncated_normal, mlx_random_randint, &
-                            mlx_random_bernoulli, mlx_random_multivariate_normal, mlx_random_categorical, &
-                            mlx_random_permutation, mlx_unstack
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, family_seeds
-use mlxf_test_defs,   only: RANDOM_NSAMPLES, RANDOM_SIGMAS
-use mlxf_test_reduce, only: nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_live_count, &
+                                         mlx_set_default_device, mlx_default_device, MLX_DEVICES, MLX_DTYPES, &
+                                         mlx_random_seed, mlx_random_key, mlx_random_split, mlx_random_bits, &
+                                         mlx_random_uniform, mlx_random_normal, mlx_random_laplace, mlx_random_gumbel, &
+                                         mlx_random_truncated_normal, mlx_random_randint, mlx_random_bernoulli, &
+                                         mlx_random_multivariate_normal, mlx_random_categorical, &
+                                         mlx_random_permutation, mlx_unstack
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, family_seeds
+use mlxf_test_defs,                only: RANDOM_NSAMPLES, RANDOM_SIGMAS
+use mlxf_test_reduce,              only: nan_max
 implicit none
 private
 public :: run_all_random_tests
@@ -32,7 +33,7 @@ contains
 
     subroutine run_all_random_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, k, original, live0
+        integer :: i, k, original, live0
         write(*,'(a)') '**** running all random tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -119,8 +120,8 @@ contains
             &1035738655_int64, 3276725750_int64, 1223413151_int64, 173471767_int64, 13772463_int64]
         integer(int64), parameter :: FIRST42(2) = [2465931498_int64, 3679230171_int64], &
             &SECOND42(2) = [255383827_int64, 267815257_int64]
-        type(mlx_array)           :: key, first, second
-        integer(int64)            :: words(8), half(2)
+        type(mlx_array) :: key, first, second
+        integer(int64)  :: words(8), half(2)
         write(*,'(a)') 'test_golden_generator'
         key = mlx_random_key(42)
         call mlx_to(words, mlx_astype(mlx_random_bits([8], key=key), MLX_DTYPES%int64))
@@ -326,10 +327,10 @@ contains
     ! the real samplers with scalar parameters, each on RANDOM_NSAMPLES values of one key
     subroutine test_real_samplers( seed )
         integer, intent(in) :: seed
-        type(mlx_array)              :: key, keys, r
+        type(mlx_array) :: key, keys, r
         type(mlx_array), allocatable :: part(:)
         real(real32),    allocatable :: x(:), unit(:)
-        real(real64)                 :: lo, hi, b
+        real(real64) :: lo, hi, b
         write(*,'(a,i0)') 'test_real_samplers seed=', seed
         allocate(x(RANDOM_NSAMPLES))
         key = mlx_random_key(seed)
@@ -375,10 +376,10 @@ contains
     ! give two rows of a (2, n) sample their own distributions
     subroutine test_broadcast_parameters( seed )
         integer, intent(in) :: seed
-        type(mlx_array)           :: key, k1, k2, loc, scale, low, high, r
+        type(mlx_array) :: key, k1, k2, loc, scale, low, high, r
         real(real32), allocatable :: x(:, :)
-        real(real32)              :: centre(2, 1), width(2, 1)
-        integer                   :: half
+        real(real32) :: centre(2, 1), width(2, 1)
+        integer      :: half
         write(*,'(a,i0)') 'test_broadcast_parameters seed=', seed
         half = RANDOM_NSAMPLES/2
         allocate(x(2, half))
@@ -410,13 +411,13 @@ contains
     ! integers, booleans and bits: the moments of the discrete uniform and of the Bernoulli distribution
     subroutine test_integer_samplers( seed )
         integer, intent(in) :: seed
-        type(mlx_array)              :: key, keys, r, wide
+        type(mlx_array) :: key, keys, r, wide
         type(mlx_array), allocatable :: part(:)
         integer(int32),  allocatable :: n(:)
         integer(int64),  allocatable :: big(:)
-        real(real64)                 :: p, two32
-        integer                      :: v
-        logical                      :: every
+        real(real64) :: p, two32
+        integer      :: v
+        logical      :: every
         write(*,'(a,i0)') 'test_integer_samplers seed=', seed
         allocate(n(RANDOM_NSAMPLES), big(RANDOM_NSAMPLES))
         key = mlx_random_key(seed)
@@ -448,12 +449,12 @@ contains
     ! vectors along dimension 1 with a given mean and covariance; a (3, 2) mean gives each of two batches its own
     subroutine test_multivariate_normal( seed )
         integer, intent(in) :: seed
-        type(mlx_array)           :: key, k1, k2, mean, cov, means, r
+        type(mlx_array) :: key, k1, k2, mean, cov, means, r
         real(real32), allocatable :: x(:, :), xb(:, :, :)
-        real(real32)              :: mu(3), sigma(3, 3), mus(3, 2)
-        real(real64)              :: z, zmax, zcov, m(3), c, se
-        integer                   :: i, j, n, nb, b
-        character(len=160)        :: line
+        real(real32)       :: mu(3), sigma(3, 3), mus(3, 2)
+        real(real64)       :: z, zmax, zcov, m(3), c, se
+        integer            :: i, j, n, nb, b
+        character(len=160) :: line
         write(*,'(a,i0)') 'test_multivariate_normal seed=', seed
         n = RANDOM_NSAMPLES/4
         nb = RANDOM_NSAMPLES/8
@@ -515,12 +516,12 @@ contains
     ! the frequencies of the categories against the probabilities the logits give, along dimension 1 and along 2
     subroutine test_categorical_frequencies( seed )
         integer, intent(in) :: seed
-        type(mlx_array)             :: key, k1, k2, logits, r
+        type(mlx_array) :: key, k1, k2, logits, r
         integer(int32), allocatable :: c(:), cb(:, :)
-        real(real32)                :: prob(3), probs(2, 3)
-        real(real64)                :: z, zmax, f, p
-        integer                     :: i, j, half
-        character(len=160)          :: line
+        real(real32)       :: prob(3), probs(2, 3)
+        real(real64)       :: z, zmax, f, p
+        integer            :: i, j, half
+        character(len=160) :: line
         write(*,'(a,i0)') 'test_categorical_frequencies seed=', seed
         half = RANDOM_NSAMPLES/2
         allocate(c(RANDOM_NSAMPLES), cb(half, 2))
@@ -564,10 +565,10 @@ contains
     ! logits with one overwhelming category per distribution give that category, numbered from 1, in the layout
     ! each form documents
     subroutine test_categorical_exact
-        type(mlx_array)    :: key, logits, r
-        real(real32)       :: sure(3, 4), across(4, 3)
-        integer(int32)     :: got(4), many(5, 4), shaped(4, 5)
-        integer            :: j
+        type(mlx_array) :: key, logits, r
+        real(real32)    :: sure(3, 4), across(4, 3)
+        integer(int32)  :: got(4), many(5, 4), shaped(4, 5)
+        integer         :: j
         integer, parameter :: WINNER(4) = [2, 3, 1, 3]
         write(*,'(a)') 'test_categorical_exact'
         sure = 0._real32

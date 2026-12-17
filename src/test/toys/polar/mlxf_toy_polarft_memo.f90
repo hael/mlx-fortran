@@ -7,9 +7,9 @@
 ! what is staged.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_memo
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-!$ use omp_lib,     only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs, only: OBJFUN_CC
-use mlxf_test_fftw, only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+!$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,                only: OBJFUN_CC
+use mlxf_test_fftw,                only: fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
 implicit none
 
 ! the names of the preparation's profiled parts: the calculator's, then the device workspace's per parity summed
@@ -137,7 +137,7 @@ contains
     subroutine flush_refs( self )
         class(polarft_calc), intent(inout) :: self
         complex(real64), allocatable :: zw(:,:), yw(:,:)
-        integer                      :: nthr, idx, j, k, kk, iref, ieo, ithr
+        integer :: nthr, idx, j, k, kk, iref, ieo, ithr
         if( self%nref_staged == 0 ) return
         if( self%l_fft )then
             call flush_refs_fft(self)
@@ -215,7 +215,7 @@ contains
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: nthr_team
         character(len=:), allocatable :: msg
-        integer                       :: ithr, st(3)
+        integer :: ithr, st(3)
         call kill_memo_work(self)
         allocate(self%mwork(max(1, nthr_team)), self%mplans(2))
         do ithr = 1, size(self%mwork)
@@ -332,7 +332,7 @@ contains
     subroutine flush_ptcls( self )
         class(polarft_calc), intent(inout) :: self
         complex(real64), allocatable :: zw(:,:), yw(:,:)
-        integer                      :: nthr, idx, j, k, kk, i, ithr, nkeep, st(2), n
+        integer :: nthr, idx, j, k, kk, i, ithr, nkeep, st(2), n
         if( self%nptcl_staged == 0 ) return
         nthr = 1
         !$ nthr = omp_get_max_threads()

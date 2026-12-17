@@ -7,15 +7,15 @@
 ! projector's references are scaled back from the padded cube's to the box's, as the toy's gather does).
 module mlxf_oracle_hybrid_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
-!$ use omp_lib,             only: omp_get_max_threads, omp_get_thread_num
-use mlxf_test_defs,         only: HYBRID_PLANT_SHIFT, HYBRID_NOISE_SHARE, HYBRID_MAP_NOISE, HYBRID_NBLOBS, &
-                                  HYBRID_BLOB_RADIUS, HYBRID_BLOB_SIG, HYBRID_BLOB_SIG_MIN, OSMPL_PAD_FAC, &
-                                  hybrid_fixture_spec, hybrid_fixture
-use mlxf_oracle_projection, only: oracle_proj_stencil
-use mlxf_oracle_neigh,      only: oracle_neigh_spiral
-use mlxf_oracle_dft,        only: oracle_idft_1d
-use mlxf_test_reduce,       only: nan_maxval
-use mlxf_test_random,       only: set_fixed_seed, seeded_random
+!$ use omp_lib,                    only: omp_get_max_threads, omp_get_thread_num
+use mlxf_test_defs,                only: HYBRID_PLANT_SHIFT, HYBRID_NOISE_SHARE, HYBRID_MAP_NOISE, HYBRID_NBLOBS, &
+                                         HYBRID_BLOB_RADIUS, HYBRID_BLOB_SIG, HYBRID_BLOB_SIG_MIN, OSMPL_PAD_FAC, &
+                                         hybrid_fixture_spec, hybrid_fixture
+use mlxf_oracle_projection,        only: oracle_proj_stencil
+use mlxf_oracle_neigh,             only: oracle_neigh_spiral
+use mlxf_oracle_dft,               only: oracle_idft_1d
+use mlxf_test_reduce,              only: nan_maxval
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 
 public :: hybrid_fixture_make, hybrid_fixture_polar_error, hybrid_fixture_map_terms, hybrid_fixture_rotation
@@ -54,12 +54,12 @@ contains
     subroutine hybrid_fixture_make( spec, fx )
         type(hybrid_fixture_spec), intent(in)    :: spec
         type(hybrid_fixture),      intent(inout) :: fx
-        type(blobs)                      :: bl
-        type(chunk_inputs)               :: ci
+        type(blobs)        :: bl
+        type(chunk_inputs) :: ci
         type(particle_work), allocatable :: w(:)
         real(real64),        allocatable :: u(:)
-        real(real64)                     :: sn2, q(4)
-        integer                          :: n, b2, nb, nj, np, i, i0, i1, ith, nthr, k, sh(2), g
+        real(real64) :: sn2, q(4)
+        integer      :: n, b2, nb, nj, np, i, i0, i1, ith, nthr, k, sh(2), g
         n   = spec%box
         b2  = n / 2
         nb  = b2 - 1
@@ -202,8 +202,8 @@ contains
     function interp_matrix( n, nb, nj ) result(a)
         integer, intent(in) :: n, nb, nj
         complex(real64), allocatable :: a(:,:)
-        real(real64)                 :: arg
-        integer                      :: j, h, r
+        real(real64) :: arg
+        integer      :: j, h, r
         allocate(a(-nj:nj, -nb:nb), source=CZERO)
         do h = -nb, nb
             do j = -nj, nj
@@ -273,8 +273,8 @@ contains
         type(blobs), intent(in) :: bl
         integer,     intent(in) :: n
         real(real64), allocatable :: v(:,:,:)
-        real(real64)              :: r(3)
-        integer                   :: i1, i2, i3, b
+        real(real64) :: r(3)
+        integer      :: i1, i2, i3, b
         allocate(v(n, n, n), source=0._real64)
         do i3 = 1, n
             do i2 = 1, n
@@ -329,8 +329,8 @@ contains
     function spiral_rotations( n ) result(rots)
         integer, intent(in) :: n
         real(real64), allocatable :: rots(:,:,:)
-        real(real64)              :: v(3, n)
-        integer                   :: i
+        real(real64) :: v(3, n)
+        integer      :: i
         v = oracle_neigh_spiral(n)
         allocate(rots(3, 3, n))
         do i = 1, n
@@ -366,10 +366,10 @@ contains
     function hybrid_fixture_polar_error( fx, i ) result(err)
         type(hybrid_fixture), intent(in) :: fx
         integer,              intent(in) :: i
-        real(real64)                 :: err
+        real(real64) :: err
         complex(real64), allocatable :: z(:,:), img(:,:), d(:,:), s(:,:)
-        real(real64)                 :: th, pv(2), arg
-        integer                      :: n, b2, h, k, r1, r2, p, kk, nrots
+        real(real64) :: th, pv(2), arg
+        integer      :: n, b2, h, k, r1, r2, p, kk, nrots
         n     = fx%spec%box
         b2    = n / 2
         nrots = 2 * fx%spec%pftsz

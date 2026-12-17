@@ -7,14 +7,15 @@
 module mlxf_toy_pftc_shsrch_grad
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-!$ use omp_lib,                 only: omp_get_thread_num
-use mlxf_test_defs,             only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
-                                      POLAR_CONT_PGTOL, SHSRCH_MAX_EVALS, lm_options, polar_cont_solve_batch, &
-                                      polar_cont_round, cell_inputs, polar_cell_batch, polar_cell_rows, &
-                                      CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FIT_MIN_CURV, CELL_FITS, POLAR_DIST_MAX
-use mlxf_toy_lm_solver,         only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
+!$ use omp_lib,                    only: omp_get_thread_num
+use mlxf_test_defs,                only: LM_REQUEST_NONE, LM_REQUEST_TRIAL, POLAR_CONT_SOLVES, POLAR_CONT_FACTR, &
+                                         POLAR_CONT_PGTOL, SHSRCH_MAX_EVALS, lm_options, polar_cont_solve_batch, &
+                                         polar_cont_round, cell_inputs, polar_cell_batch, polar_cell_rows, &
+                                         CELL_PATCH_HALF, CELL_PATCH_NODES, CELL_FIT_MIN_CURV, CELL_FITS, &
+                                         POLAR_DIST_MAX
+use mlxf_toy_lm_solver,            only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
 implicit none
 
 public :: pftc_shsrch_grad, bounded_problem, bounded_lm_options
@@ -39,51 +40,51 @@ integer,      parameter :: NVARS(3)              = [2, 3, 5]
 ! accepted steps, the last minimize's alternations, the refusal of a set-up or a search
 type :: pftc_shsrch_grad
     private
-    class(polarft_calc),      pointer :: pftc                     => null()
-    class(polarft_cont_calc), pointer :: cont                     => null()
-    integer                           :: reference                = 0
-    integer                           :: particle                 = 0
-    integer                           :: nrots                    = 0
-    integer                           :: maxits                   = 100
-    integer                           :: cur_inpl_idx             = 0
-    real(real32)                      :: cur_inpl_rotind          = 0._real32
-    integer                           :: max_evals                = SHSRCH_MAX_EVALS
-    logical                           :: opt_angle                = .false.
-    integer                           :: search_mode              = 0
-    real(real64)                      :: joint_initial_cost       = 0._real64
-    logical                           :: joint_initial_cost_valid = .false.
-    real(real64)                      :: factr0                   = POLAR_CONT_FACTR
-    real(real64)                      :: shift_curv(2, 2)         = 0._real64
-    integer                           :: shift_curv_irot          = 0
-    integer(int64)                    :: profile_scans(2)         = 0_int64
-    real(real64)                      :: profile_secs(3)          = 0._real64
-    logical                           :: in_solver                = .false.
-    real(real32),         allocatable :: vals_cache(:)
-    real(real32)                      :: vals_cache_xy(2)         = 0._real32
-    logical                           :: vals_cache_on            = .false.
-    logical                           :: vals_cache_valid         = .false.
-    real(real64)                      :: prior_w                  = 0._real64
-    real(real64)                      :: prior_u0(2)              = 0._real64
-    real(real64),         allocatable :: rot_cs(:,:)
-    integer                           :: ndim                     = 0
-    real(real32)                      :: limits(5, 2)             = 0._real32
-    real(real32)                      :: x(5)                     = 0._real32
-    real(real64)                      :: x_8(5)                   = 0._real64
-    real(real64)                      :: factr                    = POLAR_CONT_FACTR
-    real(real32)                      :: dang                     = 0._real32
-    integer                           :: seed_irot                = 0
-    real(real32)                      :: seed_coord               = 0._real32
-    real(real32)                      :: seed_angle               = 0._real32
-    logical                           :: l_seeded                 = .false.
-    logical                           :: l_device                 = .false.
-    logical                           :: l_fused                  = .false.
-    logical                           :: l_refuse                 = .false.
-    integer                           :: nevals                   = 0
-    integer                           :: niter                    = 0
-    integer                           :: naccepted                = 0
-    integer                           :: nalternations            = 0
-    logical                           :: exists                   = .false.
-    character(len=:),     allocatable :: msg
+    class(polarft_calc),      pointer     :: pftc                     => null()
+    class(polarft_cont_calc), pointer     :: cont                     => null()
+    integer                               :: reference                = 0
+    integer                               :: particle                 = 0
+    integer                               :: nrots                    = 0
+    integer                               :: maxits                   = 100
+    integer                               :: cur_inpl_idx             = 0
+    real(real32)                          :: cur_inpl_rotind          = 0._real32
+    integer                               :: max_evals                = SHSRCH_MAX_EVALS
+    logical                               :: opt_angle                = .false.
+    integer                               :: search_mode              = 0
+    real(real64)                          :: joint_initial_cost       = 0._real64
+    logical                               :: joint_initial_cost_valid = .false.
+    real(real64)                          :: factr0                   = POLAR_CONT_FACTR
+    real(real64)                          :: shift_curv(2, 2)         = 0._real64
+    integer                               :: shift_curv_irot          = 0
+    integer(int64)                        :: profile_scans(2)         = 0_int64
+    real(real64)                          :: profile_secs(3)          = 0._real64
+    logical                               :: in_solver                = .false.
+    real(real32),             allocatable :: vals_cache(:)
+    real(real32)                          :: vals_cache_xy(2) = 0._real32
+    logical                               :: vals_cache_on    = .false.
+    logical                               :: vals_cache_valid = .false.
+    real(real64)                          :: prior_w          = 0._real64
+    real(real64)                          :: prior_u0(2)      = 0._real64
+    real(real64),             allocatable :: rot_cs(:,:)
+    integer                               :: ndim          = 0
+    real(real32)                          :: limits(5, 2)  = 0._real32
+    real(real32)                          :: x(5)          = 0._real32
+    real(real64)                          :: x_8(5)        = 0._real64
+    real(real64)                          :: factr         = POLAR_CONT_FACTR
+    real(real32)                          :: dang          = 0._real32
+    integer                               :: seed_irot     = 0
+    real(real32)                          :: seed_coord    = 0._real32
+    real(real32)                          :: seed_angle    = 0._real32
+    logical                               :: l_seeded      = .false.
+    logical                               :: l_device      = .false.
+    logical                               :: l_fused       = .false.
+    logical                               :: l_refuse      = .false.
+    integer                               :: nevals        = 0
+    integer                               :: niter         = 0
+    integer                               :: naccepted     = 0
+    integer                               :: nalternations = 0
+    logical                               :: exists        = .false.
+    character(len=:),         allocatable :: msg
   contains
     procedure          :: new_alternating
     procedure          :: new_fixed
@@ -160,23 +161,23 @@ type :: lock_entry
     type(pftc_shsrch_grad) :: obj
     type(bounded_problem)  :: problem
     type(lm_state)         :: st
-    integer                :: req    = LM_REQUEST_NONE
-    real(real64)           :: pt(5)  = 0._real64
-    real(real64)           :: f0     = 0._real64
-    real(real64)           :: fr     = 0._real64
-    real(real64)           :: gr(5)  = 0._real64
+    integer                :: req      = LM_REQUEST_NONE
+    real(real64)           :: pt(5)    = 0._real64
+    real(real64)           :: f0       = 0._real64
+    real(real64)           :: fr       = 0._real64
+    real(real64)           :: gr(5)    = 0._real64
     real(real64)           :: cr(5, 5) = 0._real64
-    logical                :: active = .false.
-    logical                :: done   = .false.
+    logical                :: active   = .false.
+    logical                :: done     = .false.
 end type lock_entry
 
 contains
 
     ! the start x0 projected into the box [lower, upper] when both are present (no box otherwise); the trial is the start
     subroutine problem_start( self, x0, lower, upper )
-        class(bounded_problem), intent(inout)        :: self
-        real(real64),           intent(in)           :: x0(:)
-        real(real64), optional, intent(in)           :: lower(:), upper(:)
+        class(bounded_problem), intent(inout) :: self
+        real(real64),           intent(in)    :: x0(:)
+        real(real64), optional, intent(in)    :: lower(:), upper(:)
         self%x       = x0
         self%bounded = present(lower) .and. present(upper)
         if( self%bounded )then
@@ -268,10 +269,10 @@ contains
     ! the shift solve alternating with the rotation on the calculator pftc (its continuous evaluators set up) within
     ! lims (2, 2): SIMPLE's alternating mode without the coarse grid, each solve by lm; maxits 100 unless given
     subroutine new_alternating( self, pftc, lims, maxits )
-        class(pftc_shsrch_grad),     intent(inout) :: self
-        class(polarft_calc), target, intent(in)    :: pftc
-        real(real32),                intent(in)    :: lims(:,:)
-        integer, optional,           intent(in)    :: maxits
+        class(pftc_shsrch_grad),       intent(inout) :: self
+        class(polarft_calc), target,   intent(in)    :: pftc
+        real(real32),                  intent(in)    :: lims(:,:)
+        integer,             optional, intent(in)    :: maxits
         integer :: mx
         mx = 100
         if( present(maxits) ) mx = maxits
@@ -284,10 +285,10 @@ contains
     ! the shift solve at a grid rotation on the calculator pftc (its continuous evaluators set up) within lims (2, 2):
     ! SIMPLE's fixed-angle mode (no discrete angle, no coarse grid), solved by lm; maxits 100 unless given
     subroutine new_fixed( self, pftc, lims, maxits )
-        class(pftc_shsrch_grad),     intent(inout) :: self
-        class(polarft_calc), target, intent(in)    :: pftc
-        real(real32),                intent(in)    :: lims(:,:)
-        integer, optional,           intent(in)    :: maxits
+        class(pftc_shsrch_grad),       intent(inout) :: self
+        class(polarft_calc), target,   intent(in)    :: pftc
+        real(real32),                  intent(in)    :: lims(:,:)
+        integer,             optional, intent(in)    :: maxits
         integer :: mx
         mx = 100
         if( present(maxits) ) mx = maxits
@@ -414,11 +415,11 @@ contains
     ! stays (at most max_evals). cxy = (score, shift; rotated to the reference's frame when sh_rot, the default); irot
     ! the rotation, 0 when no better shift was found. prior_origin centres the prior at the stored shift zero
     function minimize( self, irot, sh_rot, xy_in, prior_origin ) result(cxy)
-        class(pftc_shsrch_grad), intent(inout)        :: self
-        integer,                 intent(inout)        :: irot
-        logical, optional,       intent(in)           :: sh_rot
-        real(real32), optional,  intent(in)           :: xy_in(2)
-        logical, optional,       intent(in)           :: prior_origin
+        class(pftc_shsrch_grad), intent(inout) :: self
+        integer,                 intent(inout) :: irot
+        logical,      optional,  intent(in)    :: sh_rot
+        real(real32), optional,  intent(in)    :: xy_in(2)
+        logical,      optional,  intent(in)    :: prior_origin
         real(real32) :: cxy(3), lowest_cost
         real(real64) :: lowest_cost_overall, f0, g0(2)
         logical      :: l_sh_rot, l_prior_origin
@@ -541,17 +542,17 @@ contains
     ! returned (irot = irot_in)
     function minimize_joint( self, irot, xy_in, sh_rot, rotind_frac, evaluation_valid, improved, initial_cost_out, &
             &irot_in, xsol, rotind_seed, disk_radius ) result(cxy)
-        class(pftc_shsrch_grad), intent(inout)         :: self
-        integer,                 intent(out)           :: irot
-        real(real32),            intent(in)            :: xy_in(2)
-        logical,                 intent(in)            :: sh_rot
-        real(real64),            intent(out)           :: rotind_frac
-        logical,      optional,  intent(out)           :: evaluation_valid, improved
-        real(real64), optional,  intent(out)           :: initial_cost_out
-        integer,                 intent(in)            :: irot_in
-        real(real64), optional,  intent(out)           :: xsol(:)
-        real(real32), optional,  intent(in)            :: rotind_seed
-        real(real32), optional,  intent(in)            :: disk_radius
+        class(pftc_shsrch_grad), intent(inout) :: self
+        integer,                 intent(out)   :: irot
+        real(real32),            intent(in)    :: xy_in(2)
+        logical,                 intent(in)    :: sh_rot
+        real(real64),            intent(out)   :: rotind_frac
+        logical,      optional,  intent(out)   :: evaluation_valid, improved
+        real(real64), optional,  intent(out)   :: initial_cost_out
+        integer,                 intent(in)    :: irot_in
+        real(real64), optional,  intent(out)   :: xsol(:)
+        real(real32), optional,  intent(in)    :: rotind_seed
+        real(real32), optional,  intent(in)    :: disk_radius
         real(real32)        :: cxy(3), lowest_cost
         type(joint_outcome) :: res
         cxy         = ieee_value(1._real32, ieee_quiet_nan)
@@ -592,7 +593,7 @@ contains
         logical,                 intent(out)   :: l_cont_refined
         real(real32), optional,  intent(in)    :: disk_radius
         real(real32), optional,  intent(in)    :: origin_corr
-        type(cell_inputs)         :: ci
+        type(cell_inputs) :: ci
         real(real32), allocatable :: corrs(:)
         cxy            = ieee_value(1._real32, ieee_quiet_nan)
         l_cont_refined = .false.
@@ -639,7 +640,7 @@ contains
         integer,                 intent(out)   :: irot
         real(real32),            intent(out)   :: cxy(3)
         real(real32), allocatable :: corrs(:)
-        real(real32)              :: lims_orig(2, 2), lims_box(2, 2)
+        real(real32) :: lims_orig(2, 2), lims_box(2, 2)
         allocate(corrs(self%nrots))
         irot           = ci%irot
         lims_orig      = self%limits(1:2, 1:2)
@@ -669,11 +670,11 @@ contains
     subroutine minimize_in_cell_batch( self, cb )
         class(pftc_shsrch_grad), intent(inout) :: self
         type(polar_cell_batch),  intent(inout) :: cb
-        type(polar_cell_rows)     :: cr, fr
+        type(polar_cell_rows) :: cr, fr
         integer,      allocatable :: who(:)
         real(real32), allocatable :: xy(:,:), loss(:)
-        real(real64)              :: v(-1:1, -1:1), d(2), p(2), spacing
-        integer                   :: n, e, k, ia, ib, side, nf, j
+        real(real64) :: v(-1:1, -1:1), d(2), p(2), spacing
+        integer      :: n, e, k, ia, ib, side, nf, j
         n = size(cb%iptcl)
         if( allocated(cb%irot_out) ) deallocate(cb%irot_out, cb%cxy, cb%refined, cb%fit, cb%node_xy, cb%node_loss, &
             &cb%stencil, cb%fit_xy)
@@ -1015,7 +1016,7 @@ contains
         type(polar_cont_solve_batch), intent(inout) :: batch
         integer,                      intent(in)    :: nthr
         type(pftc_shsrch_grad), allocatable :: objs(:)
-        integer                             :: e, ithr, irot
+        integer :: e, ithr, irot
         if( .not. batch_ready(self, batch, nthr, POLAR_CONT_SOLVES%shift) ) return
         if( self%pftc%uses_device() )then
             if( self%opt_angle )then
@@ -1051,7 +1052,7 @@ contains
         type(polar_cont_solve_batch), intent(inout) :: batch
         integer,                      intent(in)    :: nthr
         type(pftc_shsrch_grad), allocatable :: objs(:)
-        integer                             :: e, ithr, irot, n
+        integer :: e, ithr, irot, n
         if( .not. batch_ready(self, batch, nthr, self%search_mode) ) return
         if( self%pftc%uses_device() )then
             call lockstep(self, batch, nthr)
@@ -1090,7 +1091,7 @@ contains
         integer,                      intent(in)    :: nthr
         type(lock_entry), allocatable :: le(:)
         integer,          allocatable :: act(:)
-        integer                       :: e, j, n, m
+        integer :: e, j, n, m
         n = size(batch%iptcl)
         allocate(le(n), act(n))
         do e = 1, n

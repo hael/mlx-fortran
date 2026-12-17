@@ -11,44 +11,45 @@
 module mlxf_oracle_polar_cont
 use, intrinsic :: iso_fortran_env, only: int64, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-use mlxf_oracle_dft,          only: oracle_finite_or_inf
-use mlxf_oracle_pose,         only: oracle_pose_reference, oracle_pose_gather, oracle_pose_euler, oracle_pose_rotate
-use mlxf_oracle_polar_objfun, only: oracle_polar_pair
-use mlxf_test_defs,           only: POLAR_CONT_SOLVES, oracle_polar_cont_spec, oracle_polar_cont_outcome
-use mlxf_test_reduce,         only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_finite_or_inf
+use mlxf_oracle_pose,              only: oracle_pose_reference, oracle_pose_gather, oracle_pose_euler, &
+                                         oracle_pose_rotate
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, oracle_polar_cont_spec, oracle_polar_cont_outcome
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_polar_cont, oracle_polar_cont_frame, oracle_polar_cont_selfcheck
 private
 
-real(real64),             parameter :: PI             = acos(-1._real64)
-real(real64),             parameter :: TWOPI          = 2._real64 * PI
-complex(real64),          parameter :: CZERO          = (0._real64, 0._real64)
-complex(real64),          parameter :: CI             = (0._real64, 1._real64)
-real(real64),             parameter :: EPS            = epsilon(1._real64)
+real(real64),    parameter :: PI             = acos(-1._real64)
+real(real64),    parameter :: TWOPI          = 2._real64 * PI
+complex(real64), parameter :: CZERO          = (0._real64, 0._real64)
+complex(real64), parameter :: CI             = (0._real64, 1._real64)
+real(real64),    parameter :: EPS            = epsilon(1._real64)
 ! the padding of the prepared cube (the pose oracle's)
-integer,                  parameter :: PADFAC         = 2
+integer,         parameter :: PADFAC         = 2
 ! the series of the matrix exponential and of the left Jacobian: terms until one is below this, at most MAXTERM
-real(real64),             parameter :: SERIES_TOL     = 1.e-20_real64
-integer,                  parameter :: MAXTERM        = 40
+real(real64),    parameter :: SERIES_TOL     = 1.e-20_real64
+integer,         parameter :: MAXTERM        = 40
 ! the variables of each solve (POLAR_CONT_SOLVES: shift, joint, view, in-frame)
-integer,                  parameter :: NVARS(4)       = [2, 3, 5, 5]
+integer,         parameter :: NVARS(4)       = [2, 3, 5, 5]
 ! SIMPLE's step control of its Levenberg-Marquardt solve, restated
-real(real64),             parameter :: MU_START       = 1.e-3_real64
-real(real64),             parameter :: MULT_START     = 4._real64
-real(real64),             parameter :: MU_MAX         = 1._real64 / EPS
-real(real64),             parameter :: ACCEPT_RATIO   = 0.25_real64
-real(real64),             parameter :: RELAX_RATIO    = 0.75_real64
-real(real64),             parameter :: FLOOR2         = EPS**2
-integer,                  parameter :: MAX_REJECT     = 8
+real(real64),    parameter :: MU_START       = 1.e-3_real64
+real(real64),    parameter :: MULT_START     = 4._real64
+real(real64),    parameter :: MU_MAX         = 1._real64 / EPS
+real(real64),    parameter :: ACCEPT_RATIO   = 0.25_real64
+real(real64),    parameter :: RELAX_RATIO    = 0.75_real64
+real(real64),    parameter :: FLOOR2         = EPS**2
+integer,         parameter :: MAX_REJECT     = 8
 ! the central difference of the in-frame objective's gradient
-real(real64),             parameter :: INFRAME_STEP   = 1.e-6_real64
+real(real64),    parameter :: INFRAME_STEP   = 1.e-6_real64
 ! the self-check's fixture: box 16, half ring 16, shells 2 to 6, three Gaussian blobs (amplitude, centre, width) by
 ! columns, the drawn reference's Euler angles, the two planted poses (exact rotation steps: the zero-tilt one for the
 ! shift and joint solves, the tilted one for the view solve) and the displacement of their starts
-integer,                  parameter :: FIX_BOX        = 16
-integer,                  parameter :: FIX_PFTSZ      = 16
-integer,                  parameter :: FIX_KFROMTO(2) = [2, 6]
+integer,         parameter :: FIX_BOX        = 16
+integer,         parameter :: FIX_PFTSZ      = 16
+integer,         parameter :: FIX_KFROMTO(2) = [2, 6]
 
 real(real64), parameter :: FIX_BLOBS(5, 3) = reshape([1._real64, 1.25_real64, -0.75_real64, 0.5_real64, 1.1_real64, &
     -0.6_real64, -1.5_real64, 2._real64, -1.25_real64, 0.9_real64, 0.8_real64, 0.25_real64, 0.75_real64, 2.25_real64, &
@@ -64,15 +65,15 @@ real(real64), parameter :: FIX_DISPLACE(5) = [0.35_real64, -0.3_real64, 0.4_real
 
 ! the self-check: the steps of central differences, the least distance of a padded coordinate from a half-integer
 ! (a knot of the B-spline) where a difference is taken over the tilts, and the limits
-real(real64),             parameter :: DIFF_STEP  = 1.e-5_real64
-real(real64),             parameter :: HESS_STEP  = 1.e-4_real64
-real(real64),             parameter :: MIN_MARGIN = 1.e-3_real64
-real(real64),             parameter :: TOL_ROUTE  = 1.e-12_real64
-real(real64),             parameter :: TOL_DIFF   = 1.e-7_real64
-real(real64),             parameter :: TOL_SOLVE  = 1.e-6_real64
-real(real64),             parameter :: REPORTED   = huge(1._real64)
-integer,                  parameter :: NCHECK     = 20
-integer,                  parameter :: LABEL_LEN  = 28
+real(real64), parameter :: DIFF_STEP  = 1.e-5_real64
+real(real64), parameter :: HESS_STEP  = 1.e-4_real64
+real(real64), parameter :: MIN_MARGIN = 1.e-3_real64
+real(real64), parameter :: TOL_ROUTE  = 1.e-12_real64
+real(real64), parameter :: TOL_DIFF   = 1.e-7_real64
+real(real64), parameter :: TOL_SOLVE  = 1.e-6_real64
+real(real64), parameter :: REPORTED   = huge(1._real64)
+integer,      parameter :: NCHECK     = 20
+integer,      parameter :: LABEL_LEN  = 28
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'frame series vs rodrigues', 'jacobian vs differences', 'section hermitian', &
@@ -294,10 +295,10 @@ contains
     ! the objective at every grid rotation, l(N), of the reference ring shifted by shift, or of the section at tilts
     ! omega when it is present
     subroutine cont_row( self, shift, l, omega )
-        class(oracle_polar_cont), intent(in)           :: self
-        real(real64),             intent(in)           :: shift(2)
-        real(real64),             intent(out)          :: l(:)
-        real(real64),             optional, intent(in) :: omega(2)
+        class(oracle_polar_cont), intent(in)  :: self
+        real(real64),             intent(in)  :: shift(2)
+        real(real64),             intent(out) :: l(:)
+        real(real64), optional,   intent(in)  :: omega(2)
         complex(real64) :: z(self%pftsz, self%nk), dz(self%pftsz, self%nk, 2)
         real(real64)    :: g(self%nrots, 3)
         if( present(omega) )then
@@ -588,8 +589,8 @@ contains
         real(real64), intent(inout) :: err(2)
         real(real64), parameter :: OMEGAS(2, 4) = reshape([0._real64, 0._real64, 0.03_real64, -0.05_real64, &
             0.2_real64, 0.15_real64, -1.1_real64, 0.7_real64], [2, 4])
-        real(real64)            :: r(3, 3), rt(3, 3), f(3, 3), v(3, 2), fp(3, 3), fm(3, 3), vp(3, 2), e(2), dfdt(3, 3)
-        integer                 :: iw, a
+        real(real64) :: r(3, 3), rt(3, 3), f(3, 3), v(3, 2), fp(3, 3), fm(3, 3), vp(3, 2), e(2), dfdt(3, 3)
+        integer      :: iw, a
         r  = oracle_pose_euler(FIX_EULER(1), FIX_EULER(2), FIX_EULER(3))
         rt = transpose(r)
         do iw = 1, size(OMEGAS, 2)

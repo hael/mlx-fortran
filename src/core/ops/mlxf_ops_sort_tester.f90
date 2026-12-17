@@ -3,10 +3,10 @@
 ! of the whole array in array element order; positions are 1-based int32 and kth is a 1-based position.
 module mlxf_ops_sort_tester
 use, intrinsic :: iso_fortran_env, only: int32, real32
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DTYPES, &
-                            mlx_sort, mlx_argsort, mlx_partition, mlx_argpartition, mlx_topk
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DTYPES, mlx_sort, mlx_argsort, mlx_partition, mlx_argpartition, mlx_topk
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 public :: run_all_ops_sort_tests
@@ -17,7 +17,7 @@ contains
 
     subroutine run_all_ops_sort_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_sort tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -73,7 +73,7 @@ contains
         real(real32), intent(in) :: x(:,:,:)
         integer,      intent(in) :: d, l
         real(real32), allocatable :: v(:)
-        integer                   :: n(3), a, b
+        integer :: n(3), a, b
         n = shape(x)
         select case( d )
             case( 1 )
@@ -93,13 +93,13 @@ contains
 
     ! mlx_sort and mlx_argsort along each dimension
     subroutine test_sort_along
-        type(mlx_array)           :: a, r
-        real(real32)              :: x(N1, N2, N3), y(N1, N2, N3)
-        integer(int32)            :: p(N1, N2, N3)
+        type(mlx_array) :: a, r
+        real(real32)    :: x(N1, N2, N3), y(N1, N2, N3)
+        integer(int32)  :: p(N1, N2, N3)
         real(real32), allocatable :: v(:), w(:)
         integer,      allocatable :: order(:)
-        integer                   :: d, l, nl
-        logical                   :: sorted, positions, stable
+        integer :: d, l, nl
+        logical :: sorted, positions, stable
         write(*,'(a)') 'test_sort_along'
         call draw(x, 4, 301)
         a = mlx_from(x)
@@ -162,13 +162,13 @@ contains
 
     ! mlx_partition, mlx_argpartition and mlx_topk along each dimension, and the partitions of the whole array
     subroutine test_partition
-        type(mlx_array)           :: a, r
-        real(real32)              :: x(N1, N2, N3), y(N1, N2, N3), flat(N1*N2*N3), yf(N1*N2*N3)
-        integer(int32)            :: p(N1, N2, N3), pf(N1*N2*N3)
+        type(mlx_array) :: a, r
+        real(real32)    :: x(N1, N2, N3), y(N1, N2, N3), flat(N1*N2*N3), yf(N1*N2*N3)
+        integer(int32)  :: p(N1, N2, N3), pf(N1*N2*N3)
         real(real32), allocatable :: v(:), w(:), s(:), t(:,:,:)
         integer,      allocatable :: q(:), ts(:)
-        integer                   :: d, l, nl, kth, n
-        logical                   :: parted, by_position, largest, wide
+        integer :: d, l, nl, kth, n
+        logical :: parted, by_position, largest, wide
         write(*,'(a)') 'test_partition'
         call draw(x, 9, 303)
         a = mlx_from(x)

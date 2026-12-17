@@ -12,8 +12,8 @@ contains
         integer,             intent(in)    :: nrefs
         integer,             intent(in)    :: pfromto(2), kfromto(2)
         character(len=:), allocatable :: refusal
-        real(real32)                  :: dang, ang
-        integer                       :: i, irot, k, st
+        real(real32) :: dang, ang
+        integer      :: i, irot, k, st
         call self%kill
         if( params%pftsz < 2 .or. mod(params%pftsz, 2) /= 0 )then
             self%msg = 'polarft_calc%new: refused: pftsz must be even and at least 2'
@@ -364,8 +364,8 @@ contains
         integer,             intent(in)    :: state
         logical,             intent(in)    :: iseven
         complex(real32), allocatable :: refs_state(:,:,:)
-        real(real64)                 :: t0, t1, f0
-        integer                      :: iref_from, iref_to, i
+        real(real64) :: t0, t1, f0
+        integer      :: iref_from, iref_to, i
         if( .not. self%existence )then
             self%msg = 'vol_pad2ref_pfts_opt: refused: no calculator (new)'
             return

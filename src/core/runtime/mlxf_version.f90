@@ -56,7 +56,7 @@ contains
     function environment_value( name ) result(v)
         character(len=*), intent(in) :: name
         character(len=:), allocatable :: v
-        integer                       :: n, stat
+        integer :: n, stat
         v = 'unset'
         call get_environment_variable(name, length=n, status=stat)
         if( stat /= 0 ) return

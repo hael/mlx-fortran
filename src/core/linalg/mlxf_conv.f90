@@ -5,17 +5,17 @@
 ! these correlate the input with the kernels (no reversal of a kernel) unless flip asks for it.
 module mlxf_conv
 use, intrinsic :: iso_c_binding, only: c_bool, c_int, c_size_t
-use mlxf_c_array,      only: mlxc_array_free, mlxc_array_new
-use mlxf_c_ops,        only: mlxc_conv1d, mlxc_conv2d, mlxc_conv3d, mlxc_conv_general, mlxc_conv_transpose1d, &
-                             mlxc_conv_transpose2d, mlxc_conv_transpose3d
-use mlxf_c_signatures, only: mlxc_conv1d_op, mlxc_conv2d_op, mlxc_conv3d_op, mlxc_conv_general_op, &
-                             mlxc_conv_transpose1d_op, mlxc_conv_transpose2d_op, mlxc_conv_transpose3d_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_array, mlxc_stream
-use mlxf_defs,         only: mlx_conv_spec, MLX_DTYPES
-use mlxf_array,        only: mlx_array, mlxf_handle, mlxf_adopt
-use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
-use mlxf_error,        only: mlxf_check, mlxf_fail
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_new
+use mlxf_c_ops,                  only: mlxc_conv1d, mlxc_conv2d, mlxc_conv3d, mlxc_conv_general, mlxc_conv_transpose1d, &
+                                       mlxc_conv_transpose2d, mlxc_conv_transpose3d
+use mlxf_c_signatures,           only: mlxc_conv1d_op, mlxc_conv2d_op, mlxc_conv3d_op, mlxc_conv_general_op, &
+                                       mlxc_conv_transpose1d_op, mlxc_conv_transpose2d_op, mlxc_conv_transpose3d_op
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_array, mlxc_stream
+use mlxf_defs,                   only: mlx_conv_spec, MLX_DTYPES
+use mlxf_array,                  only: mlx_array, mlxf_handle, mlxf_adopt
+use mlxf_device,                 only: mlxf_enter, mlxf_default_stream, mlxf_require_device
+use mlxf_error,                  only: mlxf_check, mlxf_fail
 implicit none
 
 public :: mlx_conv1d, mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d
@@ -29,7 +29,7 @@ contains
     ! input reaches (zeros outside); spec gives stride, padding, dilation and groups. A negative padding crops the
     ! input instead
     function mlx_conv1d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv1d')
@@ -38,7 +38,7 @@ contains
 
     ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
     function mlx_conv2d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv2d')
@@ -48,7 +48,7 @@ contains
     ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels;
     ! MLX takes one group only
     function mlx_conv3d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv3d')
@@ -59,7 +59,7 @@ contains
     ! (padding when absent) after each dimension, the input spread by input_dilation (zeros between its elements) and
     ! the kernels by dilation, groups, and with flip the kernels reversed along every spatial dimension
     function mlx_conv_general( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv_general')
@@ -71,7 +71,7 @@ contains
     ! extent is (W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding. This holds for a padding up to
     ! dilation*(kW-1): beyond it MLX crops whole input elements and returns less
     function mlx_conv_transpose1d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv_transpose1d')
@@ -80,7 +80,7 @@ contains
 
     ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
     function mlx_conv_transpose2d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv_transpose2d')
@@ -90,7 +90,7 @@ contains
     ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels;
     ! MLX takes one group only
     function mlx_conv_transpose3d( input, weight, spec ) result(r)
-        type(mlx_array),     intent(in)           :: input, weight
+        type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
         type(mlx_array) :: r
         call mlxf_enter('mlx_conv_transpose3d')
@@ -199,13 +199,13 @@ contains
         type(mlx_array),     intent(in)    :: a(2)
         type(mlx_conv_spec), intent(in)    :: option
         character(len=*),    intent(in)    :: proc
-        type(mlxc_array)            :: h(2)
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: h(2)
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: st(:), lo(:), hi(:), dl(:), il(:)
-        integer(c_size_t)           :: n
-        integer                     :: nsp
+        integer(c_size_t) :: n
+        integer           :: nsp
         call mlxf_require_device(proc)
         nsp = a(1)%ndim()-2
         call conv_operands(h, a, nsp, option%groups, proc)

@@ -2,19 +2,19 @@
 module mlxf_fft
 use, intrinsic :: iso_c_binding,   only: c_double, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_c_array,      only: mlxc_array_free, mlxc_array_new
-use mlxf_c_fft,        only: mlxc_fft_fft, mlxc_fft_ifft, mlxc_fft_rfft, mlxc_fft_irfft, mlxc_fft_fft2, mlxc_fft_ifft2, &
-                             mlxc_fft_fftn, mlxc_fft_ifftn, mlxc_fft_rfft2, mlxc_fft_irfft2, mlxc_fft_rfftn, &
-                             mlxc_fft_irfftn, mlxc_fft_fftshift, mlxc_fft_ifftshift, mlxc_fft_fftfreq, &
-                             mlxc_fft_rfftfreq
-use mlxf_c_signatures, only: mlxc_fft_op, mlxc_fftn_op, mlxc_freq_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_array, mlxc_stream
-use mlxf_defs,         only: mlxf_fft_spec, mlxf_fftn_spec, MLX_FFT_NORMS
-use mlxf_array,        only: mlx_array, mlxf_handle, mlxf_adopt
-use mlxf_device,       only: mlxf_enter, mlxf_default_stream, mlxf_require_device
-use mlxf_error,        only: mlxf_fail, mlxf_check
-use mlxf_calls,        only: mlxf_check_dim, mlxf_axes_of, mlxf_vector_op
+use mlxf_c_array,                  only: mlxc_array_free, mlxc_array_new
+use mlxf_c_fft,                    only: mlxc_fft_fft, mlxc_fft_ifft, mlxc_fft_rfft, mlxc_fft_irfft, mlxc_fft_fft2, &
+                                         mlxc_fft_ifft2, mlxc_fft_fftn, mlxc_fft_ifftn, mlxc_fft_rfft2, &
+                                         mlxc_fft_irfft2, mlxc_fft_rfftn, mlxc_fft_irfftn, mlxc_fft_fftshift, &
+                                         mlxc_fft_ifftshift, mlxc_fft_fftfreq, mlxc_fft_rfftfreq
+use mlxf_c_signatures,             only: mlxc_fft_op, mlxc_fftn_op, mlxc_freq_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream
+use mlxf_defs,                     only: mlxf_fft_spec, mlxf_fftn_spec, MLX_FFT_NORMS
+use mlxf_array,                    only: mlx_array, mlxf_handle, mlxf_adopt
+use mlxf_device,                   only: mlxf_enter, mlxf_default_stream, mlxf_require_device
+use mlxf_error,                    only: mlxf_fail, mlxf_check
+use mlxf_calls,                    only: mlxf_check_dim, mlxf_axes_of, mlxf_vector_op
 implicit none
 
 public :: mlx_fft, mlx_ifft, mlx_rfft, mlx_irfft, mlx_fft2, mlx_ifft2, mlx_fftn, mlx_ifftn, mlx_rfft2, mlx_irfft2, &
@@ -29,13 +29,13 @@ contains
     ! the complex FFT along Fortran dimension dim; n pads or truncates (default: the extent), norm is one of
     ! MLX_FFT_NORMS (default backward: the forward transform is unscaled)
     function mlx_fft( a, dim, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        integer,         optional, intent(in) :: n, norm
-        type(mlx_array)      :: r
-        type(mlxf_fft_spec)  :: spec
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        integer, optional, intent(in) :: n, norm
+        type(mlx_array)     :: r
+        type(mlxf_fft_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_fft')
         nd = a%ndim()
         if( dim < 1 .or. dim > nd ) &
@@ -50,13 +50,13 @@ contains
 
     ! the inverse complex FFT along dim; the default backward norm scales it by 1/n
     function mlx_ifft( a, dim, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        integer,         optional, intent(in) :: n, norm
-        type(mlx_array)      :: r
-        type(mlxf_fft_spec)  :: spec
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        integer, optional, intent(in) :: n, norm
+        type(mlx_array)     :: r
+        type(mlxf_fft_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_ifft')
         nd = a%ndim()
         if( dim < 1 .or. dim > nd ) &
@@ -71,13 +71,13 @@ contains
 
     ! the FFT of a real array along dim, keeping the n/2+1 non-negative frequencies
     function mlx_rfft( a, dim, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        integer,         optional, intent(in) :: n, norm
-        type(mlx_array)      :: r
-        type(mlxf_fft_spec)  :: spec
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        integer, optional, intent(in) :: n, norm
+        type(mlx_array)     :: r
+        type(mlxf_fft_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_rfft')
         nd = a%ndim()
         if( dim < 1 .or. dim > nd ) &
@@ -92,13 +92,13 @@ contains
 
     ! the inverse of mlx_rfft along dim; the default length is 2*(extent-1), so an odd length needs n
     function mlx_irfft( a, dim, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dim
-        integer,         optional, intent(in) :: n, norm
-        type(mlx_array)      :: r
-        type(mlxf_fft_spec)  :: spec
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dim
+        integer, optional, intent(in) :: n, norm
+        type(mlx_array)     :: r
+        type(mlxf_fft_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_irfft')
         nd = a%ndim()
         if( dim < 1 .or. dim > nd ) &
@@ -113,13 +113,13 @@ contains
 
     ! the complex FFT over the two Fortran dimensions dims, every other dimension a batch; n per dimension
     function mlx_fft2( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(2)
-        integer,         optional, intent(in) :: n(2), norm
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(2)
+        integer, optional, intent(in) :: n(2), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_fft2')
         nd = a%ndim()
         if( any(dims < 1) .or. any(dims > nd) ) &
@@ -134,13 +134,13 @@ contains
 
     ! the inverse of mlx_fft2 over dims
     function mlx_ifft2( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(2)
-        integer,         optional, intent(in) :: n(2), norm
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(2)
+        integer, optional, intent(in) :: n(2), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         integer, allocatable :: shape(:)
-        integer              :: nd
+        integer :: nd
         call mlxf_enter('mlx_ifft2')
         nd = a%ndim()
         if( any(dims < 1) .or. any(dims > nd) ) &
@@ -156,8 +156,8 @@ contains
     ! the complex FFT over the Fortran dimensions dims (absent: every dimension), the others batches; n gives the
     ! length along each transformed dimension, in dims' order (absent: the extents)
     function mlx_fftn( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:), n(:), norm
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:), n(:), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_fftn')
@@ -168,8 +168,8 @@ contains
 
     ! the inverse of mlx_fftn over dims; the default backward norm scales it by one over the product of the lengths
     function mlx_ifftn( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:), n(:), norm
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:), n(:), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_ifftn')
@@ -181,9 +181,9 @@ contains
     ! the FFT of a real array over the two Fortran dimensions dims: the result keeps the n(1)/2+1 non-negative
     ! frequencies along dims(1), the half-size dimension, and every frequency along dims(2)
     function mlx_rfft2( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(2)
-        integer,         optional, intent(in) :: n(2), norm
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(2)
+        integer, optional, intent(in) :: n(2), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_rfft2')
@@ -195,9 +195,9 @@ contains
     ! the inverse of mlx_rfft2: a real array of lengths n along dims, from a spectrum that is half along dims(1);
     ! the default length along dims(1) is 2*(extent-1), so an odd length needs n
     function mlx_irfft2( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: dims(2)
-        integer,         optional, intent(in) :: n(2), norm
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: dims(2)
+        integer, optional, intent(in) :: n(2), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_irfft2')
@@ -209,8 +209,8 @@ contains
     ! the FFT of a real array over the Fortran dimensions dims (absent: every dimension): the result keeps the
     ! n/2+1 non-negative frequencies along dims(1), the half-size dimension (dimension 1 when dims is absent)
     function mlx_rfftn( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:), n(:), norm
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:), n(:), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_rfftn')
@@ -222,8 +222,8 @@ contains
     ! the inverse of mlx_rfftn: a real array of lengths n along dims, from a spectrum that is half along dims(1);
     ! the default length along dims(1) is 2*(extent-1), so an odd length needs n
     function mlx_irfftn( a, dims, n, norm ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:), n(:), norm
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:), n(:), norm
         type(mlx_array)      :: r
         type(mlxf_fftn_spec) :: spec
         call mlxf_enter('mlx_irfftn')
@@ -235,8 +235,8 @@ contains
     ! a with the zero frequency moved to the centre of each listed dimension (absent: every dimension), element
     ! extent/2 + 1: a circular shift by extent/2 towards higher indices
     function mlx_fftshift( a, dims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:)
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_fftshift')
         call mlxf_vector_op(r, mlxc_fft_fftshift, a, shift_axes(a, 'mlx_fftshift', dims), 'mlx_fftshift')
@@ -245,8 +245,8 @@ contains
     ! the inverse of mlx_fftshift: a circular shift by extent/2 towards lower indices, which differs from
     ! mlx_fftshift along a dimension of odd extent
     function mlx_ifftshift( a, dims ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dims(:)
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dims(:)
         type(mlx_array) :: r
         call mlxf_enter('mlx_ifftshift')
         call mlxf_vector_op(r, mlxc_fft_ifftshift, a, shift_axes(a, 'mlx_ifftshift', dims), 'mlx_ifftshift')
@@ -255,7 +255,7 @@ contains
     ! the frequencies of the n elements of a transform, in its order (0, 1, ..., then the negative ones), in
     ! cycles per unit of the sample spacing d (default 1): float32, rank 1
     function mlx_fftfreq( n, d ) result(r)
-        integer,      intent(in)           :: n
+        integer,                intent(in) :: n
         real(real64), optional, intent(in) :: d
         type(mlx_array) :: r
         real(c_double)  :: spacing
@@ -267,7 +267,7 @@ contains
 
     ! the n/2+1 non-negative frequencies of a real transform of n samples spaced d apart (default 1): float32
     function mlx_rfftfreq( n, d ) result(r)
-        integer,      intent(in)           :: n
+        integer,                intent(in) :: n
         real(real64), optional, intent(in) :: d
         type(mlx_array) :: r
         real(c_double)  :: spacing
@@ -281,13 +281,13 @@ contains
     ! dims; a real one lists dims(1) last, where MLX halves. Absent dims are every dimension, the first last;
     ! absent n are the extents, and 2*(extent-1) along the half-size dimension of an inverse real transform
     function transform_spec( a, kind, proc, dims, n ) result(spec)
-        type(mlx_array),  intent(in)           :: a
-        integer,          intent(in)           :: kind
-        character(len=*), intent(in)           :: proc
-        integer,          optional, intent(in) :: dims(:), n(:)
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: kind
+        character(len=*),  intent(in) :: proc
+        integer, optional, intent(in) :: dims(:), n(:)
         type(mlxf_fftn_spec) :: spec
         integer, allocatable :: shape(:), d(:), lengths(:)
-        integer              :: nd, i
+        integer :: nd, i
         nd = a%ndim()
         shape = a%shape()
         if( present(dims) )then
@@ -314,11 +314,11 @@ contains
 
     ! the MLX axes of the dimensions a shift acts on: those listed, or every dimension
     function shift_axes( a, proc, dims ) result(axes)
-        type(mlx_array),  intent(in)           :: a
-        character(len=*), intent(in)           :: proc
-        integer,          optional, intent(in) :: dims(:)
+        type(mlx_array),   intent(in) :: a
+        character(len=*),  intent(in) :: proc
+        integer, optional, intent(in) :: dims(:)
         integer, allocatable :: axes(:)
-        integer              :: i
+        integer :: i
         if( present(dims) )then
             axes = mlxf_axes_of(a, dims, proc)
         else
@@ -360,12 +360,12 @@ contains
         type(mlx_array),      intent(in)    :: a
         type(mlxf_fftn_spec), intent(in)    :: option
         character(len=*),     intent(in)    :: proc
-        type(mlxc_array)            :: ha
+        type(mlxc_array) :: ha
         integer(c_int), allocatable :: axes(:)
-        integer(c_size_t)           :: n
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        integer(c_size_t) :: n
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         call mlxf_require_device(proc)
         call check_fft_norm(option%norm, proc)
         ha = mlxf_handle(a, proc)

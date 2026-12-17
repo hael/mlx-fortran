@@ -6,21 +6,21 @@
 ! and evidence from those maps on the host.
 module mlxf_toy_polarft_shiftmap_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,                  only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
-                                 mlx_synchronize, mlx_clear_cache
-use mlxf_test_defs,        only: POLAR_MAP_CAP_L2, POLAR_MAP_CAP_LOG, POLAR_MAP_CAP_VAR, POLAR_MAP_LOG_CUT, &
-                                 POLAR_MAP_SHIFT_TOL, POLARFT_MAP_FORMS, SHIFTMAP_FULL, SHIFTMAP_SCREEN, NSHIFTMAPS, &
-                                 parameters, polar_map_results
-use mlxf_toy_polarft_calc, only: polarft_calc
-use mlxf_oracle_polar,     only: polar_full_ring
-use mlxf_test_utils,       only: assert_true, assert_int, device_name, bits_equal, test_devices
-use mlxf_test_reduce,      only: nan_maxval, nan_max
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count, mlx_active_memory, &
+                                         mlx_synchronize, mlx_clear_cache
+use mlxf_test_defs,                only: POLAR_MAP_CAP_L2, POLAR_MAP_CAP_LOG, POLAR_MAP_CAP_VAR, POLAR_MAP_LOG_CUT, &
+                                         POLAR_MAP_SHIFT_TOL, POLARFT_MAP_FORMS, SHIFTMAP_FULL, SHIFTMAP_SCREEN, &
+                                         NSHIFTMAPS, parameters, polar_map_results
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_oracle_polar,             only: polar_full_ring
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
 
-integer,      parameter :: NREF  = 7
-integer,      parameter :: NPTCL = 5
+integer, parameter :: NREF  = 7
+integer, parameter :: NPTCL = 5
 
 ! the poses of the five particles: reference, rotation, radius and direction indices (1-based)
 integer, parameter :: POSES(4, NPTCL) = reshape([2, 4, 3, 1, 5, 10, 4, 5, 7, 17, 2, 11, 1, 1, 1, 1, 3, 22, 4, 14], &
@@ -43,18 +43,18 @@ integer,      parameter :: IMAP         = SHIFTMAP_FULL
 
 ! the route a test runs on beside the devices: the calculator's host backend (the maps' host route), on a team of
 ! HOST_TEAM threads
-integer,      parameter :: ROUTE_HOST = -1
-integer,      parameter :: HOST_TEAM  = 4
+integer, parameter :: ROUTE_HOST = -1
+integer, parameter :: HOST_TEAM  = 4
 
 ! one analytic fixture: rings (half ring, rounded), CTFs, weights per half, the grid, the route of its
 ! calculator (a device, or ROUTE_HOST), the form of its maps and, under the rows form, the bytes of a tile's rows
 ! (0: the default)
 type :: map_fixture
     integer                      :: nrot = 0, pftsz = 0, nk = 0, box = 0, nalpha = 0, kfrom = 1, route = 0
-    integer                      :: team = HOST_TEAM
-    integer                      :: form = POLARFT_MAP_FORMS%fb
+    integer                      :: team       = HOST_TEAM
+    integer                      :: form       = POLARFT_MAP_FORMS%fb
     integer(int64)               :: tile_bytes = 0_int64
-    logical                      :: perturbed = .false.
+    logical                      :: perturbed  = .false.
     real(real64),    allocatable :: rho(:)
     real(real64),    allocatable :: w(:,:)
     complex(real32), allocatable :: rref(:,:,:,:)
@@ -66,10 +66,10 @@ end type map_fixture
 ! cands(:, b), a tempered and a physical inverse temperature per particle, the prior's weight, the options, and
 ! per pair the loss above which its width is skipped
 type :: map_request
-    logical                   :: maps      = .true.
-    logical                   :: evidence  = .true.
-    logical                   :: profile   = .false.
-    real(real64)              :: prior_w   = 0._real64
+    logical                   :: maps     = .true.
+    logical                   :: evidence = .true.
+    logical                   :: profile  = .false.
+    real(real64)              :: prior_w  = 0._real64
     integer,      allocatable :: ptcl_ids(:)
     integer,      allocatable :: cands(:,:)
     real(real32), allocatable :: temps(:)
@@ -87,7 +87,7 @@ contains
 
     subroutine run_all_polar_shiftmap_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all polar_shiftmap tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -134,8 +134,8 @@ contains
         type(polarft_calc)      :: p4, p1
         type(map_request)       :: mb
         type(polar_map_results) :: r4, r1
-        integer, allocatable    :: pids(:)
-        integer                 :: h, st(2), nbad
+        integer, allocatable :: pids(:)
+        integer :: h, st(2), nbad
         write(*,'(a)') 'test_host_team'
         f4       = make_map_fixture(.false., .true.)
         f4%route = ROUTE_HOST
@@ -166,9 +166,9 @@ contains
         type(polarft_calc)      :: pftc
         type(map_request)       :: mb
         type(polar_map_results) :: res
-        integer, allocatable    :: devs(:)
-        integer                 :: original, d, grid, h, c, sample, pose(3), st
-        real(real64)            :: expected, err2, norm2, err
+        integer, allocatable :: devs(:)
+        integer      :: original, d, grid, h, c, sample, pose(3), st
+        real(real64) :: expected, err2, norm2, err
         write(*,'(a)') '**** running all polar_shiftmap_accuracy tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -295,16 +295,16 @@ contains
     ! production the benchmark's rings (364 positions, shells 2 to 31) on the window's grid (1), the disk's (2), both
     ! at box 180, or the disk's at box 160 (3)
     function make_map_fixture( folding, perturbed, production, broadband ) result(fx)
-        logical, intent(in)           :: folding, perturbed
+        logical,           intent(in) :: folding, perturbed
         integer, optional, intent(in) :: production
         logical, optional, intent(in) :: broadband
-        type(map_fixture)            :: fx
+        type(map_fixture) :: fx
         complex(real64), allocatable :: rf(:), p(:)
         real(real64),    allocatable :: rho(:)
-        real(real64)                 :: theta
-        complex(real64)              :: z
-        logical                      :: broad
-        integer                      :: h, j, k, m, i, nrot, nk, box, nalpha
+        real(real64)    :: theta
+        complex(real64) :: z
+        logical         :: broad
+        integer         :: h, j, k, m, i, nrot, nk, box, nalpha
         broad = .false.
         if( present(broadband) ) broad = broadband
         if( folding )then
@@ -415,9 +415,9 @@ contains
         type(map_fixture), intent(in) :: fx
         integer,           intent(in) :: ijr(3)
         real(real64),      intent(in) :: s(2)
-        real(real64)                 :: loss, num, den
+        real(real64) :: loss, num, den
         complex(real64), allocatable :: xf(:), cf(:), rf(:), shifted(:)
-        integer                      :: k, h, i, j
+        integer :: k, h, i, j
         i = ijr(1)
         j = ijr(2)
         h = 2 - mod(i, 2)
@@ -624,7 +624,7 @@ contains
         integer,                   intent(out)   :: st
         real(real32), allocatable :: u(:,:), dists(:,:), temps(:)
         integer,      allocatable :: irots(:,:)
-        integer                   :: j
+        integer :: j
         allocate(u(NREF, size(pids)), dists(NREF, size(pids)), irots(NREF, size(pids)), temps(size(pids)))
         u     = 0.5_real32
         temps = 0._real32
@@ -651,7 +651,7 @@ contains
         real(real64), allocatable :: xy(:,:)
         real(real32), allocatable :: loss(:), sdev(:), logz(:), maps(:,:,:,:)
         integer,      allocatable :: iref(:), iptcl(:), irot(:), irho(:), ialpha(:)
-        integer                   :: ncand, nb, np, p, shp(4)
+        integer :: ncand, nb, np, p, shp(4)
         ncand = size(mb%cands, 1)
         nb    = size(mb%cands, 2)
         np    = ncand * nb
@@ -696,9 +696,9 @@ contains
         type(map_fixture),       intent(in) :: fx
         integer,                 intent(in) :: pids(:), cands(:,:)
         type(polar_map_results), intent(in) :: res
-        real(real64)              :: worst, lo
+        real(real64) :: worst, lo
         real(real64), allocatable :: lor(:,:,:)
-        integer                   :: b, c
+        integer :: b, c
         worst = 0._real64
         do b = 1, size(pids)
             do c = 1, size(cands, 1)
@@ -738,7 +738,7 @@ contains
     function half_pids( h ) result(p)
         integer, intent(in) :: h
         integer, allocatable :: p(:)
-        integer              :: i
+        integer :: i
         p = [(i, i = h, NPTCL, 2)]
     end function half_pids
 
@@ -750,15 +750,15 @@ contains
     subroutine test_maps_against_oracle( dev, perturbed )
         integer, intent(in) :: dev
         logical, intent(in) :: perturbed
-        type(map_fixture)             :: fx
-        type(polarft_calc)            :: pftc
-        type(map_request)             :: mb
-        type(polar_map_results)       :: res
-        type(map_summary)             :: sm
-        real(real64),     allocatable :: lor(:,:,:)
-        real(real64)                  :: rel, worst_rel, worst_abs, bound, worst_loss
-        integer,          allocatable :: pids(:)
-        integer                       :: h, b, c, st, njudged, nmodes, nposes, nrecovered
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
+        type(map_summary)       :: sm
+        real(real64), allocatable :: lor(:,:,:)
+        real(real64) :: rel, worst_rel, worst_abs, bound, worst_loss
+        integer, allocatable :: pids(:)
+        integer :: h, b, c, st, njudged, nmodes, nposes, nrecovered
         character(len=:), allocatable :: label
         label = 'noise-free'
         if( perturbed ) label = 'perturbed'
@@ -832,14 +832,14 @@ contains
     ! the zero-radius map is the dense unshifted row of the same pair and does not depend on the direction
     subroutine test_zero_radius( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: res
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
         real(real32), allocatable :: rows(:,:,:)
-        real(real64)              :: dmax, worst, spread
-        integer,      allocatable :: pids(:)
-        integer                   :: st, b, c, ir, j
+        real(real64) :: dmax, worst, spread
+        integer, allocatable :: pids(:)
+        integer :: st, b, c, ir, j
         write(*,'(a)') 'test_zero_radius'
         fx   = make_map_fixture(.false., .true.)
         fx%route = dev
@@ -875,14 +875,14 @@ contains
     ! both transform axes, so they must be folded, and every map matches the oracle
     subroutine test_folding( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: res
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
         real(real64), allocatable :: lor(:,:,:)
-        real(real64)              :: worst
-        integer,      allocatable :: pids(:)
-        integer                   :: st, b, c, h, norder
+        real(real64) :: worst
+        integer, allocatable :: pids(:)
+        integer :: st, b, c, h, norder
         write(*,'(a)') 'test_folding'
         fx    = make_map_fixture(.true., .true.)
         fx%route = dev
@@ -946,16 +946,16 @@ contains
     ! width at the physical temperature, distinct from the tempered one
     subroutine test_evidence_width( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: res
-        type(map_summary)         :: sm, smt
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
+        type(map_summary)       :: sm, smt
         real(real64), allocatable :: lor(:,:,:)
-        real(real64)              :: worst_logz, worst_var, prior_w, varcap, tdiff
-        real(real32)              :: temps(2)
-        integer,      allocatable :: pids(:)
-        integer                   :: st, b, c, icase
+        real(real64) :: worst_logz, worst_var, prior_w, varcap, tdiff
+        real(real32) :: temps(2)
+        integer, allocatable :: pids(:)
+        integer :: st, b, c, icase
         write(*,'(a)') 'test_evidence_width'
         fx     = make_map_fixture(.false., .true.)
         fx%route = dev
@@ -1006,16 +1006,16 @@ contains
     ! partial): maps, selected losses, evidence, widths and clear modes against the oracle; a repeat is identical
     subroutine test_broadband_maps( dev )
         integer, intent(in) :: dev
-        integer,      parameter   :: LISTS(7, 3) = reshape([7, 2, 5, 2, 7, 5, 1, &
+        integer, parameter :: LISTS(7, 3) = reshape([7, 2, 5, 2, 7, 5, 1, &
             &1, 5, 7, 5, 2, 1, 7, 3, 7, 2, 3, 5, 2, 1], [7, 3])
-        type(map_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: res, again
-        type(map_summary)         :: sm(7, 3)
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res, again
+        type(map_summary)       :: sm(7, 3)
         real(real64), allocatable :: expected(:,:,:,:,:)
-        real(real64)              :: rel, varerr, logerr, losserr, bound, lo
-        integer                   :: grid, c, b, st, njudged, nmodes
+        real(real64) :: rel, varerr, logerr, losserr, bound, lo
+        integer      :: grid, c, b, st, njudged, nmodes
         write(*,'(a)') 'test_broadband_maps'
         do grid = 1, 2
             fx = make_map_fixture(grid == 2, .true., broadband=.true.)
@@ -1075,15 +1075,15 @@ contains
 
     subroutine test_width_cutoff( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: base, res
-        type(map_summary)         :: sm
+        type(map_fixture)       :: fx
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: base, res
+        type(map_summary)       :: sm
         real(real64), allocatable :: expected(:,:,:)
-        real(real64)              :: varerr, logerr
-        integer                   :: st, mode, b, c
-        logical                   :: keep(3, 3)
+        real(real64) :: varerr, logerr
+        integer      :: st, mode, b, c
+        logical      :: keep(3, 3)
         write(*,'(a)') 'test_width_cutoff'
         fx = make_map_fixture(.false., .true.)
         fx%route = dev
@@ -1140,13 +1140,13 @@ contains
     ! radii are refused and leave no map
     subroutine test_map_repreparation( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx, changed
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb
-        type(polar_map_results)   :: res
+        type(map_fixture)       :: fx, changed
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb
+        type(polar_map_results) :: res
         real(real64), allocatable :: expected(:,:,:)
-        real(real64)              :: worst
-        integer                   :: st, mode, b, c, h
+        real(real64) :: worst
+        integer      :: st, mode, b, c, h
         write(*,'(a)') 'test_map_repreparation'
         fx = make_map_fixture(.false., .true.)
         fx%route = dev
@@ -1225,14 +1225,14 @@ contains
     ! which then match the oracle of the new references
     subroutine test_refusals_rebuild( dev )
         integer, intent(in) :: dev
-        type(map_fixture)         :: fx, fb
-        type(polarft_calc)        :: pftc
-        type(map_request)         :: mb, bad
-        type(polar_map_results)   :: res
+        type(map_fixture)       :: fx, fb
+        type(polarft_calc)      :: pftc
+        type(map_request)       :: mb, bad
+        type(polar_map_results) :: res
         real(real32), allocatable :: rows(:,:,:)
-        real(real64)              :: worst, err2, nrm2, expected
-        integer,      allocatable :: pids(:)
-        integer                   :: st, b, c, r, ia, irho, nbad, kstop
+        real(real64) :: worst, err2, nrm2, expected
+        integer, allocatable :: pids(:)
+        integer :: st, b, c, r, ia, irho, nbad, kstop
         write(*,'(a)') 'test_refusals_rebuild'
         fx    = rows_fixture(dev, 0)
         pids  = half_pids(1)
@@ -1345,10 +1345,10 @@ contains
     subroutine map_cycle( fx, nbad )
         type(map_fixture), intent(in)    :: fx
         integer,           intent(inout) :: nbad
-        type(polarft_calc)   :: pftc
-        real(real64)         :: prior_w, temp(6), tph(6), sigma_px
-        real(real32)         :: loss(6), sdev(6)
-        integer              :: irot(6), irho(6), ialpha(6), kscreen, n
+        type(polarft_calc) :: pftc
+        real(real64)       :: prior_w, temp(6), tph(6), sigma_px
+        real(real32)       :: loss(6), sdev(6)
+        integer            :: irot(6), irho(6), ialpha(6), kscreen, n
         call feed_calc(pftc, fx, n)
         call assert_int(0, n, 'the references and particles are set and memoized: '//pftc%message())
         call pftc%set_shiftmap_form(fx%form)
@@ -1442,14 +1442,14 @@ contains
     ! origin's row once for each direction
     subroutine test_rows_form( dev, grid )
         integer, intent(in) :: dev, grid
-        type(map_fixture)             :: fx, fh
-        type(polarft_calc)            :: pdev, phost
-        type(map_request)             :: mb
-        type(polar_map_results)       :: rd, rh
-        type(map_summary)             :: sm
-        real(real64)                  :: worst(6), err2, nrm2, expected, s(2), rmax2, bound, wdiff(3)
-        integer,          allocatable :: pids(:)
-        integer                       :: h, b, c, r, k, ia, iar, irho, sample, ncoin, st(2), njudged, nmodes, nsame, npairs
+        type(map_fixture)       :: fx, fh
+        type(polarft_calc)      :: pdev, phost
+        type(map_request)       :: mb
+        type(polar_map_results) :: rd, rh
+        type(map_summary)       :: sm
+        real(real64)            :: worst(6), err2, nrm2, expected, s(2), rmax2, bound, wdiff(3)
+        integer, allocatable :: pids(:)
+        integer :: h, b, c, r, k, ia, iar, irho, sample, ncoin, st(2), njudged, nmodes, nsame, npairs
         character(len=:), allocatable :: tag
         tag = route_name(dev)//', grid '//achar(iachar('0') + grid)
         write(*,'(a)') 'test_rows_form ('//tag//')'
@@ -1613,8 +1613,8 @@ contains
         type(polar_map_results) :: res(5)
         real(real64)            :: worst(2), rmax2
         integer(int64)          :: pair_bytes, budgets(5)
-        integer,    allocatable :: pids(:)
-        integer                 :: st, it, nbad, nc
+        integer, allocatable :: pids(:)
+        integer :: st, it, nbad, nc
         write(*,'(a)') 'test_rows_tiles'
         fx         = rows_fixture(dev, 0)
         pids       = half_pids(1)

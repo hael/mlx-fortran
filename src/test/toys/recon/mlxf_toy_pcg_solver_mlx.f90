@@ -11,10 +11,10 @@
 module mlxf_toy_pcg_solver_mlx
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf,                 only: mlx_array, mlx_eval, mlx_to, mlx_zeros_like
-use mlxf_test_defs,       only: pcg_solver_options, PCG_STOP_INDEFINITE
-use mlxf_toy_device_work, only: device_work
-use mlxf_toy_pcg_solver,  only: pcg_solver_outcome
+use mlxf,                          only: mlx_array, mlx_eval, mlx_to, mlx_zeros_like
+use mlxf_test_defs,                only: pcg_solver_options, PCG_STOP_INDEFINITE
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
 implicit none
 
 public :: pcg_operator, pcg_solve
@@ -77,12 +77,12 @@ contains
         type(mlx_array),          intent(inout) :: x
         type(pcg_solver_options), intent(in)    :: options
         type(pcg_solver_outcome), intent(out)   :: outcome
-        type(mlx_array)           :: r, p, hp, z, z0, d(4), ev(MAX_WAIT)
+        type(mlx_array) :: r, p, hp, z, z0, d(4), ev(MAX_WAIT)
         real(real32), allocatable :: rhist(:), xhist(:), thist(:)
-        real(real64)              :: v(4), bnorm, rho, rho_new, phpv, alpha, beta, rnorm, xnorm, dxnorm, dxx, t0
-        integer(int64)            :: nb, nx
-        integer                   :: n, iter, n_done
-        logical                   :: l_warm, last, stop_rtol, stop_xtol
+        real(real64)   :: v(4), bnorm, rho, rho_new, phpv, alpha, beta, rnorm, xnorm, dxnorm, dxx, t0
+        integer(int64) :: nb, nx
+        integer        :: n, iter, n_done
+        logical        :: l_warm, last, stop_rtol, stop_xtol
         n  = op%size()
         nb = b%size()
         nx = x%size()
@@ -230,9 +230,9 @@ contains
     subroutine collect( dots, keep, vals )
         type(mlx_array), intent(in)  :: dots(:), keep(:)
         real(real64),    intent(out) :: vals(:)
-        type(mlx_array)           :: ev(MAX_WAIT + 4)
+        type(mlx_array) :: ev(MAX_WAIT + 4)
         real(real32), allocatable :: part(:)
-        integer                   :: i, k
+        integer :: i, k
         k = 0
         do i = 1, size(dots)
             k     = k + 1

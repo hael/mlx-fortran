@@ -6,46 +6,46 @@
 module mlxf_oracle_pcg
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_positive_inf, ieee_quiet_nan
-use mlxf_oracle_dft,  only: oracle_dft_3d, oracle_idft_3d, oracle_finite_or_inf
-use mlxf_test_reduce, only: nan_maxval
+use mlxf_oracle_dft,               only: oracle_dft_3d, oracle_idft_3d, oracle_finite_or_inf
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 
 public :: oracle_pcg_problem, oracle_pcg_true, oracle_pcg_cholesky, oracle_pcg_selfcheck
 private
 
-real(real64),             parameter :: PI                = acos(-1._real64)
-real(real64),             parameter :: LAMBDA            = 0.25_real64
+real(real64), parameter :: PI                = acos(-1._real64)
+real(real64), parameter :: LAMBDA            = 0.25_real64
 ! the stencil of the spectral part: the centre and each of the six face neighbours
-real(real64),             parameter :: CENTRE            = 7._real64
-real(real64),             parameter :: NEIGHBOUR         = -1._real64
+real(real64), parameter :: CENTRE            = 7._real64
+real(real64), parameter :: NEIGHBOUR         = -1._real64
 ! the window: one inside, a half on the surface of the n-cube
-real(real64),             parameter :: S_INSIDE          = 1._real64
-real(real64),             parameter :: S_SURFACE         = 0.5_real64
+real(real64), parameter :: S_INSIDE          = 1._real64
+real(real64), parameter :: S_SURFACE         = 0.5_real64
 ! the solve stops when the updated residual falls to TOL_STOP times |b|; its statuses
-real(real64),             parameter :: TOL_STOP          = 1.e-14_real64
-integer,                  parameter :: STATUS_CONVERGED  = 0
-integer,                  parameter :: STATUS_LIMIT      = 1
-integer,                  parameter :: STATUS_NOT_SPD    = 2
-integer,                  parameter :: STATUS_NOT_FINITE = 3
+real(real64), parameter :: TOL_STOP          = 1.e-14_real64
+integer,      parameter :: STATUS_CONVERGED  = 0
+integer,      parameter :: STATUS_LIMIT      = 1
+integer,      parameter :: STATUS_NOT_SPD    = 2
+integer,      parameter :: STATUS_NOT_FINITE = 3
 ! the self-check: the fixture's sizes, the bound on the spectrum, and the limits of the transform and normwise
 ! checks; exact checks have limit 0
-integer,                  parameter :: N_SMALL           = 4
-integer,                  parameter :: M_SMALL           = 8
-integer,                  parameter :: N_LARGE           = 8
-integer,                  parameter :: M_LARGE           = 16
-real(real64),             parameter :: SPECTRUM_MAX      = 13.25_real64
+integer,      parameter :: N_SMALL           = 4
+integer,      parameter :: M_SMALL           = 8
+integer,      parameter :: N_LARGE           = 8
+integer,      parameter :: M_LARGE           = 16
+real(real64), parameter :: SPECTRUM_MAX      = 13.25_real64
 ! the explicit matrices' entries by value in the padded, zero-face and unpadded cases: diagonal 7.25, 2 and 0.25,
 ! off-diagonal -1, -1/2 and -1/4
-integer,                  parameter :: DIAG_725(3)       = [8, 8, 64]
-integer,                  parameter :: DIAG_2(3)         = [56, 40, 0]
-integer,                  parameter :: DIAG_025(3)       = [0, 16, 0]
-integer,                  parameter :: OFF_1(3)          = [24, 24, 384]
-integer,                  parameter :: OFF_05(3)         = [48, 40, 0]
-integer,                  parameter :: OFF_025(3)        = [216, 144, 0]
-real(real64),             parameter :: TOL_TRANSFORM     = 1.e-12_real64
-real(real64),             parameter :: TOL_NORM          = 1.e-12_real64
-integer,                  parameter :: NCHECK            = 14
-integer,                  parameter :: LABEL_LEN         = 24
+integer,      parameter :: DIAG_725(3)       = [8, 8, 64]
+integer,      parameter :: DIAG_2(3)         = [56, 40, 0]
+integer,      parameter :: DIAG_025(3)       = [0, 16, 0]
+integer,      parameter :: OFF_1(3)          = [24, 24, 384]
+integer,      parameter :: OFF_05(3)         = [48, 40, 0]
+integer,      parameter :: OFF_025(3)        = [216, 144, 0]
+real(real64), parameter :: TOL_TRANSFORM     = 1.e-12_real64
+real(real64), parameter :: TOL_NORM          = 1.e-12_real64
+integer,      parameter :: NCHECK            = 14
+integer,      parameter :: LABEL_LEN         = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'symmetry', 'curvature', 'transforms vs matrix', 'stencil vs matrix', 'stencil vs transforms 16', &
@@ -227,10 +227,10 @@ contains
     ! matrix of the m-grid, through its Cholesky factor; a column per unknown
     function pcg_precond_dense( self ) result(pinv)
         class(oracle_pcg_problem), intent(in) :: self
-        real(real64)              :: pinv(self%n**3, self%n**3)
+        real(real64) :: pinv(self%n**3, self%n**3)
         real(real64), allocatable :: kl(:,:), rhs(:), sol(:)
-        real(real64)              :: minpivot
-        integer                   :: m, g(3), e(3), u, v, i, j, k, a, side, c(self%n**3)
+        real(real64) :: minpivot
+        integer      :: m, g(3), e(3), u, v, i, j, k, a, side, c(self%n**3)
         m = self%m
         allocate(kl(m**3, m**3), rhs(m**3), sol(m**3))
         kl = 0._real64
@@ -401,11 +401,11 @@ contains
         type(oracle_pcg_problem), intent(in)    :: pad, face, flat, large
         real(real64),             intent(inout) :: err(3)
         real(real64), allocatable :: h(:,:), x(:), diag(:)
-        real(real64)              :: sl(N_LARGE, N_LARGE, N_LARGE)
-        real(real64)              :: minpivot, rq
-        real(real64)              :: sp(N_SMALL, N_SMALL, N_SMALL), sf(N_SMALL, N_SMALL, N_SMALL), si(N_SMALL, N_SMALL, N_SMALL)
-        real(real64)              :: expect
-        integer                   :: nbad, icase, u, i, j, k
+        real(real64) :: sl(N_LARGE, N_LARGE, N_LARGE)
+        real(real64) :: minpivot, rq
+        real(real64) :: sp(N_SMALL, N_SMALL, N_SMALL), sf(N_SMALL, N_SMALL, N_SMALL), si(N_SMALL, N_SMALL, N_SMALL)
+        real(real64) :: expect
+        integer      :: nbad, icase, u, i, j, k
         ! the windows: 8 inside and 56 on the surface; with the face, 16 zero, 40 half, 8 one
         sp   = pad%window()
         sf   = face%window()
@@ -472,8 +472,8 @@ contains
         type(oracle_pcg_problem), intent(in)    :: prob
         real(real64),             intent(inout) :: err(5)
         real(real64), allocatable :: h(:,:), hf(:,:), hs(:,:), pf(:,:), e(:,:,:), y(:,:,:)
-        real(real64)              :: imag
-        integer                   :: n, u
+        real(real64) :: imag
+        integer      :: n, u
         n = N_SMALL
         allocate(h(n**3, n**3), hf(n**3, n**3), hs(n**3, n**3), pf(n**3, n**3), e(n, n, n), y(n, n, n))
         h = prob%matrix()
@@ -517,8 +517,8 @@ contains
         type(oracle_pcg_problem), intent(in)    :: prob
         real(real64),             intent(inout) :: err(6)
         real(real64), allocatable :: h(:,:), hist(:)
-        real(real64)              :: xt(N_SMALL**3), b(N_SMALL**3), xc(N_SMALL**3), x(N_SMALL, N_SMALL, N_SMALL), minpivot
-        integer                   :: info(2), iguess
+        real(real64) :: xt(N_SMALL**3), b(N_SMALL**3), xc(N_SMALL**3), x(N_SMALL, N_SMALL, N_SMALL), minpivot
+        integer      :: info(2), iguess
         allocate(h(N_SMALL**3, N_SMALL**3))
         h  = prob%matrix()
         xt = reshape(oracle_pcg_true(N_SMALL), [N_SMALL**3])
@@ -544,8 +544,8 @@ contains
         type(oracle_pcg_problem), intent(inout) :: prob
         real(real64),             intent(inout) :: err(6)
         real(real64), allocatable :: h(:,:), hist(:)
-        real(real64)              :: xt(N_SMALL**3), b(N_SMALL**3), xc(N_SMALL**3), x(N_SMALL, N_SMALL, N_SMALL), minpivot
-        integer                   :: info(2)
+        real(real64) :: xt(N_SMALL**3), b(N_SMALL**3), xc(N_SMALL**3), x(N_SMALL, N_SMALL, N_SMALL), minpivot
+        integer      :: info(2)
         allocate(h(N_SMALL**3, N_SMALL**3))
         h  = prob%matrix()
         xt = reshape(oracle_pcg_true(N_SMALL), [N_SMALL**3])
@@ -572,9 +572,9 @@ contains
         type(oracle_pcg_problem), intent(in)    :: neg
         real(real64),             intent(inout) :: err(2)
         real(real64), allocatable :: hist(:)
-        real(real64)              :: b(N_SMALL, N_SMALL, N_SMALL), x(N_SMALL, N_SMALL, N_SMALL), x0(N_SMALL, N_SMALL, N_SMALL)
-        real(real64)              :: bnan(N_SMALL, N_SMALL, N_SMALL)
-        integer                   :: info(2)
+        real(real64) :: b(N_SMALL, N_SMALL, N_SMALL), x(N_SMALL, N_SMALL, N_SMALL), x0(N_SMALL, N_SMALL, N_SMALL)
+        real(real64) :: bnan(N_SMALL, N_SMALL, N_SMALL)
+        integer      :: info(2)
         b = pad%apply(oracle_pcg_true(N_SMALL))
         ! the padded case capped at two iterations stops at the limit
         call pad%set_cap(2)

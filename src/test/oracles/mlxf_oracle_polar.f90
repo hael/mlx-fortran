@@ -4,12 +4,12 @@
 ! oracle's and its draws to its own rows. Used by the workspace's tester and by the benchmark.
 module mlxf_oracle_polar
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,       only: omp_get_thread_num, omp_get_max_threads
-use mlxf_test_defs,   only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, POLAR_DRAW_FLOOR, &
-                            POLAR_DRAW_TOL, POLAR_VALID_MARGIN, polar_table_refs, polar_table_block, &
-                            polar_table_entries, polar_row_check
-use mlxf_test_utils,  only: bits_equal
-use mlxf_test_reduce, only: nan_maxval, nan_max
+!$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads
+use mlxf_test_defs,                only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
+                                         POLAR_DRAW_FLOOR, POLAR_DRAW_TOL, POLAR_VALID_MARGIN, polar_table_refs, &
+                                         polar_table_block, polar_table_entries, polar_row_check
+use mlxf_test_utils,               only: bits_equal
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 
@@ -59,8 +59,8 @@ contains
     real(real64) function polar_keyed_u( seed, pid, rid )
         integer, intent(in) :: seed, pid, rid
         integer(int64), parameter :: M = 2147483647_int64, A = 48271_int64
-        integer(int64)            :: x
-        integer                   :: i
+        integer(int64) :: x
+        integer        :: i
         x = mod(int(seed, int64) * 1000003_int64 + int(pid, int64) * 7919_int64 + int(rid, int64) * 104729_int64, M)
         if( x == 0_int64 ) x = 1_int64
         do i = 1, 4
@@ -211,8 +211,8 @@ contains
         type(polar_table_block),   intent(in) :: blk
         real(real32), allocatable :: levels(:)
         integer,      allocatable :: ndiff(:), nu(:), npairs(:)
-        real(real64)              :: u32, u64
-        integer                   :: ir, b, it, lev
+        real(real64) :: u32, u64
+        integer      :: ir, b, it, lev
         allocate(levels(0))
         do b = 1, size(blk%temps)
             if( .not. any(bits_equal(levels, blk%temps(b))) ) levels = [levels, blk%temps(b)]
@@ -252,9 +252,9 @@ contains
         real(real64),    allocatable :: d(:,:,:)
         real(real64),    allocatable :: cs(:,:), sn(:,:), wgt(:)
         complex(real64), allocatable :: c(:,:)
-        complex(real64)              :: x
-        real(real64)                 :: acc, ang
-        integer                      :: nb, nr, n1, nrots, nk, ip, b, ir, p, k, n, ithr, nthr
+        complex(real64) :: x
+        real(real64)    :: acc, ang
+        integer         :: nb, nr, n1, nrots, nk, ip, b, ir, p, k, n, ithr, nthr
         nb    = size(blk%ctf2, 3)
         nr    = size(refs%ids)
         n1    = refs%pftsz + 1

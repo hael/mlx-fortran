@@ -5,13 +5,13 @@
 ! scale of a sum of products' rounding; a permutation of elements is exact.
 module mlxf_linalg_products_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            mlx_inner, mlx_outer, mlx_kron, mlx_vecdot, mlx_cross, mlx_tensordot, mlx_einsum, &
-                            mlx_addmm, mlx_hadamard_transform, matmul
-use mlxf_test_utils,  only: assert_true, test_devices, device_name, bits_equal, judge_error, find_tolerance, &
-                            family_seeds, seeded_uniform, seeded_array, shaped_error
-use mlxf_test_defs,   only: ELEM_CEILING, PRODUCT_TOLERANCES, elem_tolerance
-use mlxf_test_reduce, only: nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, mlx_inner, mlx_outer, mlx_kron, mlx_vecdot, mlx_cross, &
+                                         mlx_tensordot, mlx_einsum, mlx_addmm, mlx_hadamard_transform, matmul
+use mlxf_test_utils,               only: assert_true, test_devices, device_name, bits_equal, judge_error, &
+                                         find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
+use mlxf_test_defs,                only: ELEM_CEILING, PRODUCT_TOLERANCES, elem_tolerance
+use mlxf_test_reduce,              only: nan_max
 implicit none
 private
 public :: run_all_linalg_products_tests
@@ -20,7 +20,7 @@ contains
 
     subroutine run_all_linalg_products_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all linalg_products tests ****'
         call assert_true(all(PRODUCT_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a product is within the ceiling of 64 float32 epsilons')
@@ -419,15 +419,15 @@ contains
     ! alpha*matmul(a, b) + beta*c: with both factors, with the defaults, with c a vector broadcast along the columns,
     ! over a batch of products, and with a vector as a (a row) and as b (a column)
     subroutine test_addmm
-        integer,      parameter :: M = 3, K = 4, N = 5
-        real(real64), parameter :: ALPHA = 0.5_real64, BETA = -2._real64
-        integer, allocatable    :: seeds(:)
-        type(elem_tolerance)    :: tol
-        type(mlx_array)         :: a, b, c, r
-        real(real64)            :: x(M, K, 2), y(K, N, 2), z(M, N), zv(M), ref(M, N), bound(M, N), ref3(M, N, 2)
-        real(real64)            :: bound3(M, N, 2), err
-        integer                 :: s, pass, j
-        logical                 :: wide
+        integer,      parameter   :: M = 3, K = 4, N = 5
+        real(real64), parameter   :: ALPHA = 0.5_real64, BETA = -2._real64
+        integer,      allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(mlx_array)      :: a, b, c, r
+        real(real64)         :: x(M, K, 2), y(K, N, 2), z(M, N), zv(M), ref(M, N), bound(M, N), ref3(M, N, 2)
+        real(real64)         :: bound3(M, N, 2), err
+        integer              :: s, pass, j
+        logical              :: wide
         write(*,'(a)') 'test_addmm'
         tol = find_tolerance(PRODUCT_TOLERANCES, 'mlx_addmm')
         seeds = family_seeds()

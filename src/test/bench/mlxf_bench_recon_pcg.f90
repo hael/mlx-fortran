@@ -7,21 +7,22 @@
 module mlxf_bench_recon_pcg
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
-use mlxf,                      only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_view, mlx_item, mlx_rfftn, mlx_irfftn, &
-                                     mlx_slice, mlx_set_default_device, mlx_peak_memory, mlx_reset_peak_memory, &
-                                     mlx_active_memory, mlx_cache_memory, mlx_clear_cache, MLX_DEVICES, sum
-use mlxf_test_defs,            only: RECON_PCG_BENCH_N, RECON_PCG_BENCH_MSKRAD, RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, &
-                                     RECON_PCG_MSKRAD_SMALL, RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, &
-                                     RECON_PCG_LAMBDA_REL, RECON_PCG_TOLERANCES, PCG_LAMBDA, PCG_RESID_REPLACE, &
-                                     ELEM_CEILING, pcg_solver_options
-use mlxf_toy_reconstructor,    only: reconstructor
-use mlxf_toy_device_work,      only: device_work
-use mlxf_toy_pcg_solver,       only: pcg_solver_outcome
-use mlxf_toy_pcg_solver_mlx,   only: pcg_operator, pcg_solve
-use mlxf_oracle_recon_fixture, only: oracle_recon_fixture_accum
-use mlxf_oracle_recon_pcg,     only: oracle_recon_problem
-use mlxf_test_utils,           only: assert_true, test_devices, device_name, bits_equal, seeded_uniform
-use mlxf_test_reduce,          only: nan_maxval, nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_view, mlx_item, mlx_rfftn, &
+                                         mlx_irfftn, mlx_slice, mlx_set_default_device, mlx_peak_memory, &
+                                         mlx_reset_peak_memory, mlx_active_memory, mlx_cache_memory, mlx_clear_cache, &
+                                         MLX_DEVICES, sum
+use mlxf_test_defs,                only: RECON_PCG_BENCH_N, RECON_PCG_BENCH_MSKRAD, RECON_PCG_N_SMALL, &
+                                         RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, RECON_PCG_MSKRAD_NAMED, &
+                                         RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, RECON_PCG_TOLERANCES, &
+                                         PCG_LAMBDA, PCG_RESID_REPLACE, ELEM_CEILING, pcg_solver_options
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome
+use mlxf_toy_pcg_solver_mlx,       only: pcg_operator, pcg_solve
+use mlxf_oracle_recon_fixture,     only: oracle_recon_fixture_accum
+use mlxf_oracle_recon_pcg,         only: oracle_recon_problem
+use mlxf_test_utils,               only: assert_true, test_devices, device_name, bits_equal, seeded_uniform
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 
@@ -72,12 +73,12 @@ end type bench_pass
 ! one row's measures: times (best, spread, end_accum, solve, per iteration, two halves), the true residual, the
 ! fixture's seconds; MLX's peak, active and cache bytes; the waits; the passes' bits; the load before and after
 type :: bench_row
-    real(real64)   :: t(8)   = 0._real64
-    integer(int64) :: b(3)   = 0_int64
-    integer        :: waits  = 0
-    logical        :: same   = .true.
-    real           :: load0  = -1.
-    real           :: load1  = -1.
+    real(real64)   :: t(8)  = 0._real64
+    integer(int64) :: b(3)  = 0_int64
+    integer        :: waits = 0
+    logical        :: same  = .true.
+    real           :: load0 = -1.
+    real           :: load1 = -1.
 end type bench_row
 
 interface
@@ -117,8 +118,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -155,7 +156,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: s
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         s       = arg_str(key, '')
         if( len(s) == 0 ) return
@@ -170,7 +171,7 @@ contains
     ! the boxes of n= (one), or both bench boxes
     function arg_boxes() result(ns)
         integer, allocatable :: ns(:)
-        integer              :: n
+        integer :: n
         n = arg_int('n', 0)
         if( n > 0 )then
             if( modulo(n, 2) /= 0 )then
@@ -211,7 +212,7 @@ contains
     ! warm-up; the spectrum's shape and the round trip are asserted, the rest is recorded
     subroutine bench_transform
         integer, allocatable :: devs(:), ns(:)
-        integer              :: idev, in, repeats
+        integer :: idev, in, repeats
         ns      = arg_boxes()
         repeats = max(1, arg_int('repeats', 3))
         call test_devices(devs)
@@ -225,15 +226,15 @@ contains
 
     subroutine transform_row( n, dev, repeats )
         integer, intent(in) :: n, dev, repeats
-        real(real32),     allocatable :: x(:,:,:), y(:,:,:), y1(:,:,:)
-        real(real64),     allocatable :: t(:)
-        type(mlx_array)               :: a, s, r, c
-        integer,          allocatable :: shp(:)
-        integer                       :: m, k, u
-        logical                       :: same
-        real(real64)                  :: err, t0
-        real                          :: load0, load1
-        integer(int64)                :: peak, active, cache
+        real(real32), allocatable :: x(:,:,:), y(:,:,:), y1(:,:,:)
+        real(real64), allocatable :: t(:)
+        type(mlx_array) :: a, s, r, c
+        integer, allocatable :: shp(:)
+        integer        :: m, k, u
+        logical        :: same
+        real(real64)   :: err, t0
+        real           :: load0, load1
+        integer(int64) :: peak, active, cache
         character(len=:), allocatable :: rev
         m = 2 * n
         allocate(x(n, n, n), y(n, n, n), y1(n, n, n), t(repeats))
@@ -293,7 +294,7 @@ contains
         integer,           intent(in)    :: n, seed
         type(bench_accum), intent(inout) :: acc
         real(real64), allocatable :: u(:)
-        real(real64)              :: t0
+        real(real64) :: t0
         t0 = clock_s()
         if( allocated(acc%b64) ) deallocate(acc%b64, acc%d64)
         allocate(acc%b64(n+1, 2*n, 2*n), acc%d64(n+1, 2*n, 2*n))
@@ -349,8 +350,8 @@ contains
     ! the device (P H P with a support), unevaluated
     function device_apply( rec, x ) result(y)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: x
-        type(mlx_array)                 :: y
+        type(mlx_array),             intent(in)    :: x
+        type(mlx_array) :: y
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -365,8 +366,8 @@ contains
     ! the preconditioner's product on the device, unevaluated
     function device_precond( rec, r ) result(z)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: r
-        type(mlx_array)                 :: z
+        type(mlx_array),             intent(in)    :: r
+        type(mlx_array) :: z
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -381,8 +382,8 @@ contains
     ! the device half of a . b: the partial sums of the lines, unevaluated
     function device_dot( rec, a, b ) result(d)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: a, b
-        type(mlx_array)                 :: d
+        type(mlx_array),             intent(in)    :: a, b
+        type(mlx_array) :: d
         class(device_work), allocatable :: op
         call rec%get_pcg_operator(op)
         if( .not. allocated(op) ) return
@@ -419,10 +420,10 @@ contains
     ! the solve of a rule from zero into x: SIMPLE's solve_accum (the shipped map), or for R4, whose step test
     ! solve_accum does not let a caller turn off, the engine on the toy's operator (the unshipped solution)
     subroutine solve_rule( rec, rule, x, oc )
-        type(reconstructor),      target, intent(inout) :: rec
-        character(len=*),         intent(in)            :: rule
-        real(real32),             intent(inout)         :: x(:,:,:)
-        type(pcg_solver_outcome), intent(out)           :: oc
+        type(reconstructor), target, intent(inout) :: rec
+        character(len=*),            intent(in)    :: rule
+        real(real32),                intent(inout) :: x(:,:,:)
+        type(pcg_solver_outcome),    intent(out)   :: oc
         type(pcg_solver_options) :: o
         o = rule_options(rule)
         x = 0._real32
@@ -435,13 +436,13 @@ contains
 
     ! the engine from zero on the toy's operator under options o: the unshipped solution u in x
     subroutine engine_solution( rec, o, x, oc )
-        type(reconstructor),      target, intent(inout) :: rec
-        type(pcg_solver_options), intent(in)            :: o
-        real(real32),             intent(inout)         :: x(:,:,:)
-        type(pcg_solver_outcome), intent(out)           :: oc
+        type(reconstructor), target, intent(inout) :: rec
+        type(pcg_solver_options),    intent(in)    :: o
+        real(real32),                intent(inout) :: x(:,:,:)
+        type(pcg_solver_outcome),    intent(out)   :: oc
         class(device_work), allocatable :: op
-        type(mlx_array)                 :: bd, xd
-        real(real32),       allocatable :: b(:,:,:), e(:,:,:), ie(:,:,:)
+        type(mlx_array) :: bd, xd
+        real(real32), allocatable :: b(:,:,:), e(:,:,:), ie(:,:,:)
         allocate(b, e, ie, mold=x)
         call rec%copy_volumes(b, e, ie)
         bd = mlx_from(b)
@@ -463,7 +464,7 @@ contains
     real(real64) function device_true_residual( rec, u ) result(r)
         type(reconstructor), intent(inout) :: rec
         real(real32),        intent(in)    :: u(:,:,:)
-        type(mlx_array)           :: ud, hu
+        type(mlx_array) :: ud, hu
         real(real32), allocatable :: b(:,:,:), e(:,:,:), ie(:,:,:), h(:,:,:)
         allocate(b, e, ie, h, mold=u)
         call rec%copy_volumes(b, e, ie)
@@ -480,11 +481,11 @@ contains
     ! apart; the map's bytes to out (when given) and the histories in hexadecimal, for the comparison of two
     ! invocations; the device's own true residual (the engine's unshipped solution under the same options)
     subroutine bench_time
-        type(bench_accum)             :: acc
-        type(bench_case)              :: bc
+        type(bench_accum) :: acc
+        type(bench_case)  :: bc
         character(len=8), allocatable :: rule_list(:)
         integer,          allocatable :: ns(:)
-        integer                       :: in, ir
+        integer :: in, ir
         ns        = arg_boxes()
         bc%suite  = 'time'
         bc%system = arg_str('system', 'P')
@@ -506,11 +507,11 @@ contains
         type(bench_case),  intent(in) :: bc
         type(bench_accum), intent(in) :: acc
         type(reconstructor), target :: rec
-        type(bench_pass)            :: ps, first
-        type(bench_row)             :: row
-        real(real64)                :: tt(bc%repeats), te(bc%repeats), ts(bc%repeats), t0
-        integer                     :: k, u_out, n
-        character(len=:),    allocatable :: out
+        type(bench_pass) :: ps, first
+        type(bench_row)  :: row
+        real(real64)     :: tt(bc%repeats), te(bc%repeats), ts(bc%repeats), t0
+        integer          :: k, u_out, n
+        character(len=:), allocatable :: out
         n = bc%n
         allocate(ps%x(n, n, n))
         row%load0 = load_average()
@@ -560,9 +561,9 @@ contains
     ! solve to the map on the host (ts); kill
     subroutine driver_pass( rec, bc, acc, ps )
         type(reconstructor), target, intent(inout) :: rec
-        type(bench_case),    intent(in)            :: bc
-        type(bench_accum),   intent(in)            :: acc
-        type(bench_pass),    intent(inout)         :: ps
+        type(bench_case),            intent(in)    :: bc
+        type(bench_accum),           intent(in)    :: acc
+        type(bench_pass),            intent(inout) :: ps
         real(real64) :: t0
         if( .not. allocated(ps%x) ) allocate(ps%x(bc%n, bc%n, bc%n))
         call bench_new(rec, bc%n, trim(bc%system))
@@ -600,7 +601,7 @@ contains
         type(pcg_solver_outcome), intent(in) :: oc
         type(bench_row),          intent(in) :: row
         character(len=1), parameter :: TB = achar(9)
-        integer                     :: u
+        integer :: u
         call open_rows(u, 'rows of the suites other than transform: tab-separated key=value fields')
         write(u,'(a,i0,a,i0,a)', advance='no') 'suite='//trim(bc%suite)//TB//'n=', bc%n, TB//'system='// &
             trim(bc%system)//TB//'rule='//trim(bc%rule)//TB//'iterations=', oc%iteration_count, TB//'reason='// &
@@ -625,8 +626,8 @@ contains
     function split_list( s ) result(items)
         character(len=*), intent(in) :: s
         character(len=8), allocatable :: items(:)
-        character(len=8)              :: item
-        integer                       :: i0, i
+        character(len=8) :: item
+        integer          :: i0, i
         allocate(items(0))
         i0 = 1
         do i = 1, len(s) + 1
@@ -644,7 +645,7 @@ contains
     function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: buf
+        character(len=16) :: buf
         write(buf,'(i0)') i
         s = trim(buf)
     end function itoa
@@ -674,14 +675,14 @@ contains
     ! PROFILE_REPEATS with an evaluation after each: the operator, the preconditioner, an inner product with its
     ! copy, the padded transform pair with its crop; it explains and does not decide
     subroutine bench_profile
-        type(bench_accum)                :: acc
-        type(reconstructor), target      :: rec
-        type(pcg_solver_outcome)         :: oc
-        character(len=:),    allocatable :: system, rule
-        real(real32),        allocatable :: x(:,:,:)
-        integer,             allocatable :: ns(:)
-        real(real64)                     :: st(4), tm(4)
-        integer                          :: in, n
+        type(bench_accum) :: acc
+        type(reconstructor), target :: rec
+        type(pcg_solver_outcome) :: oc
+        character(len=:), allocatable :: system, rule
+        real(real32),     allocatable :: x(:,:,:)
+        integer,          allocatable :: ns(:)
+        real(real64) :: st(4), tm(4)
+        integer      :: in, n
         ns     = arg_boxes()
         system = arg_str('system', 'P')
         rule   = arg_str('rules', merge('F2', 'E ', system == 'P'))
@@ -757,12 +758,12 @@ contains
     ! wait; every inner product of 50 iterations of system R in the forms S1 and S2 against S4, and the drift of
     ! the recursive residual without recomputation
     subroutine bench_probe
-        type(bench_accum)                :: acc
-        type(bench_case)                 :: bc
+        type(bench_accum) :: acc
+        type(bench_case)  :: bc
         type(reconstructor), target      :: rec
         integer,             allocatable :: ns(:)
-        real(real64)                     :: t_fft, ts, wait_s
-        integer                          :: in, ir, n
+        real(real64) :: t_fft, ts, wait_s
+        integer      :: in, ir, n
         ns = arg_boxes()
         call mlx_set_default_device(device_of_arg())
         bc%suite   = 'probe'
@@ -789,8 +790,8 @@ contains
     ! the best of three solves of a case (the canonical driver's solve, timed from its start to the map on the host)
     real(real64) function solve_seconds( rec, bc, acc ) result(t)
         type(reconstructor), target, intent(inout) :: rec
-        type(bench_case),    intent(in)            :: bc
-        type(bench_accum),   intent(in)            :: acc
+        type(bench_case),            intent(in)    :: bc
+        type(bench_accum),           intent(in)    :: acc
         type(bench_pass) :: ps
         integer          :: k
         t = huge(1._real64)
@@ -852,8 +853,8 @@ contains
     ! .., 50 without the recomputation
     subroutine dot_forms( rec, n, acc )
         type(reconstructor), target, intent(inout) :: rec
-        integer,             intent(in)            :: n
-        type(bench_accum),   intent(in)            :: acc
+        integer,                     intent(in)    :: n
+        type(bench_accum),           intent(in)    :: acc
         real(real64) :: es(2), drift(10)
         call bench_assemble(rec, n, 'R', acc)
         call probe_loop(rec, n, PCG_RESID_REPLACE, es, drift)
@@ -869,10 +870,10 @@ contains
         type(reconstructor), intent(inout) :: rec
         integer,             intent(in)    :: n, replace
         real(real64),        intent(out)   :: es(2), drift(10)
-        type(mlx_array)           :: b, x, r, p, hp, z, tr
+        type(mlx_array) :: b, x, r, p, hp, z, tr
         real(real32), allocatable :: bh(:,:,:), e(:,:,:), ie(:,:,:)
-        real(real64)              :: rho, rho_new, phpv, alpha, dv(5), bnorm
-        integer                   :: it, kd
+        real(real64) :: rho, rho_new, phpv, alpha, dv(5), bnorm
+        integer      :: it, kd
         allocate(bh(n, n, n), e(n, n, n), ie(n, n, n))
         call rec%copy_volumes(bh, e, ie)
         b     = mlx_from(bh)
@@ -916,10 +917,10 @@ contains
         type(reconstructor), intent(inout) :: rec
         type(mlx_array),     intent(in)    :: a, b
         real(real64),        intent(inout) :: es(2)
-        type(mlx_array)           :: d, s1
+        type(mlx_array) :: d, s1
         real(real32), allocatable :: part(:)
-        real(real32)              :: v1
-        real(real64)              :: v4
+        real(real32) :: v1
+        real(real64) :: v4
         d  = device_dot(rec, a, b)
         s1 = sum(a * b)
         call mlx_eval([d, s1])
@@ -936,7 +937,7 @@ contains
     real(real64) function dot_s4( a, b ) result(v)
         type(mlx_array), intent(in) :: a, b
         real(real32), pointer :: pa(:,:,:), pb(:,:,:)
-        integer               :: sa, sb
+        integer :: sa, sb
         nullify(pa, pb)
         call mlx_view(a, pa, sa)
         call mlx_view(b, pb, sb)
@@ -954,16 +955,16 @@ contains
     ! the device's own right-hand side (system R's ridge added on the host); gated where SIMPLE runs (F2, F5: the
     ! count, the reason and the reported residual against the true one), reported for E and R4
     subroutine bench_accuracy
-        type(bench_accum)                :: acc
-        type(reconstructor), target      :: rec
-        type(oracle_recon_problem)       :: prob
-        type(pcg_solver_outcome)         :: oc
-        integer,             allocatable :: ns(:)
-        real(real32),        allocatable :: khat(:,:,:), pre(:,:,:), b(:,:,:), e(:,:,:), ie(:,:,:), x(:,:,:)
-        real(real64),        allocatable :: kref(:,:,:), hu(:)
-        real(real64)                     :: err, t0, lam_r, r
-        type(pcg_solver_options)         :: o
-        integer                          :: in, n, m, ir
+        type(bench_accum) :: acc
+        type(reconstructor), target :: rec
+        type(oracle_recon_problem) :: prob
+        type(pcg_solver_outcome)   :: oc
+        integer,      allocatable :: ns(:)
+        real(real32), allocatable :: khat(:,:,:), pre(:,:,:), b(:,:,:), e(:,:,:), ie(:,:,:), x(:,:,:)
+        real(real64), allocatable :: kref(:,:,:), hu(:)
+        real(real64)             :: err, t0, lam_r, r
+        type(pcg_solver_options) :: o
+        integer                  :: in, n, m, ir
         ns = arg_boxes()
         call mlx_set_default_device(device_of_arg())
         do in = 1, size(ns)
@@ -1031,7 +1032,7 @@ contains
     function rec_mask( n ) result(msk)
         integer, intent(in) :: n
         real(real32), allocatable :: msk(:,:,:)
-        type(reconstructor)       :: rec
+        type(reconstructor) :: rec
         call rec%new(n)
         call rec%set_window_sphere(bench_mskrad(n))
         call rec%get_solve_support(msk)

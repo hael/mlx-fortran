@@ -5,9 +5,9 @@
 module mlxf_error
 use, intrinsic :: iso_c_binding,   only: c_char, c_int, c_ptr, c_funloc, c_null_ptr, c_null_funptr
 use, intrinsic :: iso_fortran_env, only: error_unit
-use mlxf_c_error, only: mlxc_set_error_handler
-use mlxf_defs,    only: MLXF_HARD_ERROR_STATUS, MLX_ERROR_CLASSES
-use mlxf_libc,    only: c_string_copy
+use mlxf_c_error,                  only: mlxc_set_error_handler
+use mlxf_defs,                     only: MLXF_HARD_ERROR_STATUS, MLX_ERROR_CLASSES
+use mlxf_libc,                     only: c_string_copy
 implicit none
 
 public :: mlx_last_error, mlx_last_error_class, mlxf_fail, mlxf_check, mlxf_report, mlxf_install_error_handler

@@ -2,9 +2,9 @@
 ! The expected lines are written out here letter for letter; the file is made in the working directory and deleted.
 module mlxf_test_bench_io_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_test_defs,     only: BENCH_HEADER
-use mlxf_test_bench_io, only: bench_record, read_bench_records
-use mlxf_test_utils,    only: assert_true, assert_int
+use mlxf_test_defs,                only: BENCH_HEADER
+use mlxf_test_bench_io,            only: bench_record, read_bench_records
+use mlxf_test_utils,               only: assert_true, assert_int
 implicit none
 private
 public :: run_all_test_bench_io_tests
@@ -17,11 +17,11 @@ contains
     end subroutine run_all_test_bench_io_tests
 
     subroutine test_write_read
-        type(bench_record)              :: rec
+        type(bench_record) :: rec
         type(bench_record), allocatable :: back(:)
         character(len=:),   allocatable :: msg
-        character(len=256)              :: lines(8)
-        integer                         :: st, u, i, ios
+        character(len=256) :: lines(8)
+        integer            :: st, u, i, ios
         write(*,'(a)') 'test_write_read'
         call rec%new('WORKFLOW_NULL_CPU', 2)
         call rec%add('workflow', 'null')

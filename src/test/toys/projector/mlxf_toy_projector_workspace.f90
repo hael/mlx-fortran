@@ -10,13 +10,13 @@
 ! sign(t) floor(|t| + 0.5) - 1, each axis divided by its sum, the 27 values summed and multiplied by OSMPL_PAD_FAC**3.
 module mlxf_toy_projector_workspace
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf,                 only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, mlx_eval, &
-                                mlx_rfftn, mlx_take, mlx_slice, mlx_concatenate, mlx_astype, mlx_sign, mlx_zeros_like, &
-                                mlx_default_device, mlx_last_error, reshape, conjg, floor, abs, max, merge, sum, &
-                                MLX_DTYPES, MLX_DEVICES
-use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PROJ_TG_DEFAULT, &
-                                fproject_spec
-use mlxf_toy_device_work, only: device_work
+use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, &
+                                         mlx_eval, mlx_rfftn, mlx_take, mlx_slice, mlx_concatenate, mlx_astype, &
+                                         mlx_sign, mlx_zeros_like, mlx_default_device, mlx_last_error, reshape, conjg, &
+                                         floor, abs, max, merge, sum, MLX_DTYPES, MLX_DEVICES
+use mlxf_test_defs,                only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, &
+                                         PROJ_TG_DEFAULT, fproject_spec
+use mlxf_toy_device_work,          only: device_work
 implicit none
 
 public :: projector_workspace, projector_bank, gather_spec, gather_kernel_builds
@@ -139,19 +139,19 @@ character(len=*), parameter :: GATHER_CUDA_SOURCE = &
 ! projector holds it as
 type, extends(device_work) :: projector_workspace
     private
-    integer                 :: m              = 0
-    integer                 :: form           = PROJ_FORMS%graph
-    integer                 :: tile           = PROJ_TILE_DEFAULT
-    integer                 :: tg             = PROJ_TG_DEFAULT
-    logical                 :: refuse_kernels = .false.
-    logical                 :: l_ft           = .false.
-    logical                 :: l_cube         = .false.
-    integer                 :: kern_conf(4, 2) = 0
-    real(real64)            :: stage_s(2)     = 0._real64
-    type(mlx_array)         :: ft
-    type(mlx_array)         :: cube
-    type(mlx_array)         :: coef
-    type(mlx_custom_kernel) :: kern(2)
+    integer                       :: m               = 0
+    integer                       :: form            = PROJ_FORMS%graph
+    integer                       :: tile            = PROJ_TILE_DEFAULT
+    integer                       :: tg              = PROJ_TG_DEFAULT
+    logical                       :: refuse_kernels  = .false.
+    logical                       :: l_ft            = .false.
+    logical                       :: l_cube          = .false.
+    integer                       :: kern_conf(4, 2) = 0
+    real(real64)                  :: stage_s(2)      = 0._real64
+    type(mlx_array)               :: ft
+    type(mlx_array)               :: cube
+    type(mlx_array)               :: coef
+    type(mlx_custom_kernel)       :: kern(2)
     character(len=:), allocatable :: msg
   contains
     procedure :: transform
@@ -211,9 +211,9 @@ contains
         class(projector_workspace), intent(inout) :: self
         integer,                    intent(out)   :: status
         integer(int32), allocatable :: rpos(:), rneg(:), kpos(:), kneg(:), perm(:)
-        type(mlx_array)             :: apos, aneg, both(2), rows
-        integer                     :: e, l, h, hp, kp, npos, nneg, i
-        integer(int64)              :: t0
+        type(mlx_array) :: apos, aneg, both(2), rows
+        integer         :: e, l, h, hp, kp, npos, nneg, i
+        integer(int64)  :: t0
         status = 1
         self%msg = ''
         if( .not. self%l_ft )then
@@ -283,7 +283,7 @@ contains
     subroutine set_form( self, form, refuse )
         class(projector_workspace), intent(inout) :: self
         integer,                    intent(in)    :: form
-        logical,          optional, intent(in)    :: refuse
+        logical, optional,          intent(in)    :: refuse
         logical :: l_refuse
         self%msg = ''
         if( form /= PROJ_FORMS%graph .and. form /= PROJ_FORMS%fused )then
@@ -321,9 +321,9 @@ contains
         type(mlx_array),            intent(out)   :: bank
         integer,                    intent(out)   :: status
         type(mlx_array), allocatable :: parts(:)
-        type(mlx_array)              :: hkd, rt
-        integer                      :: npts, ntiles, it, d0, tn
-        integer(int64)               :: t0
+        type(mlx_array) :: hkd, rt
+        integer         :: npts, ntiles, it, d0, tn
+        integer(int64)  :: t0
         status = 1
         self%msg = ''
         call check_projection(self, spec)
@@ -457,10 +457,10 @@ contains
         type(mlx_array),            intent(in)    :: hkd, rt
         type(mlx_array),            intent(out)   :: val
         integer,                    intent(out)   :: status
-        type(mlx_array),       allocatable :: outs(:)
-        integer,               allocatable :: hs(:), rs(:)
-        type(mlx_custom_kernel_spec)       :: kspec
-        integer                            :: slot, npts, tn
+        type(mlx_array), allocatable :: outs(:)
+        integer,         allocatable :: hs(:), rs(:)
+        type(mlx_custom_kernel_spec) :: kspec
+        integer                      :: slot, npts, tn
         hs   = hkd%shape()
         rs   = rt%shape()
         npts = hs(2)

@@ -1,16 +1,16 @@
 !@descr: shared storage: mlx_view (read-only borrowing after evaluation) and mlx_alloc (writable initialisation of page-aligned memory)
 submodule(mlxf_transfer) mlxf_transfer_borrow
 use, intrinsic :: iso_c_binding, only: c_null_ptr, c_associated, c_f_pointer, c_funloc, c_sizeof
-use mlxf_c_array,  only: mlxc_array_new_data_managed_payload, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, &
-                         mlxc_internal_array_is_row_contiguous
-use mlxf_c_types,  only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
-                         MLXC_COMPLEX64
-use mlxf_defs,     only: MLX_ERROR_CLASSES
-use mlxf_registry, only: registry_evaluated
-use mlxf_libc,     only: c_posix_memalign, c_free
-use mlxf_error,    only: mlxf_check, mlxf_report
-use mlxf_device,   only: mlxf_enter, mlxf_require_device
-use mlxf_array,    only: mlxf_adopt, mlxf_handle
+use mlxf_c_array,                only: mlxc_array_new_data_managed_payload, mlxc_array_size, mlxc_array_dtype, &
+                                       mlxc_array_eval, mlxc_internal_array_is_row_contiguous
+use mlxf_c_types,                only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, &
+                                       MLXC_FLOAT64, MLXC_COMPLEX64
+use mlxf_defs,                   only: MLX_ERROR_CLASSES
+use mlxf_registry,               only: registry_evaluated
+use mlxf_libc,                   only: c_posix_memalign, c_free
+use mlxf_error,                  only: mlxf_check, mlxf_report
+use mlxf_device,                 only: mlxf_enter, mlxf_require_device
+use mlxf_array,                  only: mlxf_adopt, mlxf_handle
 implicit none
 
 integer(c_size_t), parameter :: PAGE_BYTES = 16384_c_size_t
@@ -36,10 +36,10 @@ contains
         integer, allocatable, intent(out) :: s(:)
         integer, optional,    intent(out) :: status
         character(len=*), parameter :: PROC = 'mlx_view'
-        type(c_ptr)                 :: p
-        type(mlxc_array)            :: h
-        logical(c_bool)             :: row
-        integer(c_int)              :: ierr
+        type(c_ptr)      :: p
+        type(mlxc_array) :: h
+        logical(c_bool)  :: row
+        integer(c_int)   :: ierr
         p = c_null_ptr
         h = mlxf_handle(a, PROC)
         s = a%shape()
@@ -72,11 +72,11 @@ contains
     ! per kind, each rank its own case: Fortran has no procedure generic over either, and an assumed-rank pointer
     ! can be nullified only in a case of its rank
     subroutine point_r32( q, s, p, proc, status )
-        type(c_ptr),           intent(in)    :: q
-        integer,               intent(in)    :: s(:)
-        real(real32), pointer, intent(inout) :: p(..)
-        character(len=*),      intent(in)    :: proc
-        integer, optional,     intent(inout) :: status
+        type(c_ptr),            intent(in)    :: q
+        integer,                intent(in)    :: s(:)
+        real(real32), pointer,  intent(inout) :: p(..)
+        character(len=*),       intent(in)    :: proc
+        integer,      optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -124,11 +124,11 @@ contains
     end subroutine point_r32
 
     subroutine point_r64( q, s, p, proc, status )
-        type(c_ptr),           intent(in)    :: q
-        integer,               intent(in)    :: s(:)
-        real(real64), pointer, intent(inout) :: p(..)
-        character(len=*),      intent(in)    :: proc
-        integer, optional,     intent(inout) :: status
+        type(c_ptr),            intent(in)    :: q
+        integer,                intent(in)    :: s(:)
+        real(real64), pointer,  intent(inout) :: p(..)
+        character(len=*),       intent(in)    :: proc
+        integer,      optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -176,11 +176,11 @@ contains
     end subroutine point_r64
 
     subroutine point_c32( q, s, p, proc, status )
-        type(c_ptr),              intent(in)    :: q
-        integer,                  intent(in)    :: s(:)
-        complex(real32), pointer, intent(inout) :: p(..)
-        character(len=*),         intent(in)    :: proc
-        integer, optional,        intent(inout) :: status
+        type(c_ptr),               intent(in)    :: q
+        integer,                   intent(in)    :: s(:)
+        complex(real32), pointer,  intent(inout) :: p(..)
+        character(len=*),          intent(in)    :: proc
+        integer,         optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -228,11 +228,11 @@ contains
     end subroutine point_c32
 
     subroutine point_i32( q, s, p, proc, status )
-        type(c_ptr),             intent(in)    :: q
-        integer,                 intent(in)    :: s(:)
-        integer(int32), pointer, intent(inout) :: p(..)
-        character(len=*),        intent(in)    :: proc
-        integer, optional,       intent(inout) :: status
+        type(c_ptr),              intent(in)    :: q
+        integer,                  intent(in)    :: s(:)
+        integer(int32), pointer,  intent(inout) :: p(..)
+        character(len=*),         intent(in)    :: proc
+        integer,        optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -280,11 +280,11 @@ contains
     end subroutine point_i32
 
     subroutine point_i8( q, s, p, proc, status )
-        type(c_ptr),      intent(in)              :: q
-        integer,          intent(in)              :: s(:)
-        integer(int8),    pointer, intent(inout)  :: p(..)
-        character(len=*), intent(in)              :: proc
-        integer,          optional, intent(inout) :: status
+        type(c_ptr),             intent(in)    :: q
+        integer,                 intent(in)    :: s(:)
+        integer(int8), pointer,  intent(inout) :: p(..)
+        character(len=*),        intent(in)    :: proc
+        integer,       optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -332,11 +332,11 @@ contains
     end subroutine point_i8
 
     subroutine point_i16( q, s, p, proc, status )
-        type(c_ptr),             intent(in)    :: q
-        integer,                 intent(in)    :: s(:)
-        integer(int16), pointer, intent(inout) :: p(..)
-        character(len=*),        intent(in)    :: proc
-        integer, optional,       intent(inout) :: status
+        type(c_ptr),              intent(in)    :: q
+        integer,                  intent(in)    :: s(:)
+        integer(int16), pointer,  intent(inout) :: p(..)
+        character(len=*),         intent(in)    :: proc
+        integer,        optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -384,11 +384,11 @@ contains
     end subroutine point_i16
 
     subroutine point_i64( q, s, p, proc, status )
-        type(c_ptr),             intent(in)    :: q
-        integer,                 intent(in)    :: s(:)
-        integer(int64), pointer, intent(inout) :: p(..)
-        character(len=*),        intent(in)    :: proc
-        integer, optional,       intent(inout) :: status
+        type(c_ptr),              intent(in)    :: q
+        integer,                  intent(in)    :: s(:)
+        integer(int64), pointer,  intent(inout) :: p(..)
+        character(len=*),         intent(in)    :: proc
+        integer,        optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -436,11 +436,11 @@ contains
     end subroutine point_i64
 
     subroutine point_l( q, s, p, proc, status )
-        type(c_ptr),              intent(in)    :: q
-        integer,                  intent(in)    :: s(:)
-        logical(c_bool), pointer, intent(inout) :: p(..)
-        character(len=*),         intent(in)    :: proc
-        integer, optional,        intent(inout) :: status
+        type(c_ptr),               intent(in)    :: q
+        integer,                   intent(in)    :: s(:)
+        logical(c_bool), pointer,  intent(inout) :: p(..)
+        character(len=*),          intent(in)    :: proc
+        integer,         optional, intent(inout) :: status
         select rank( p )
             rank(0)
                 nullify(p)
@@ -488,88 +488,88 @@ contains
     end subroutine point_l
 
     module subroutine view_r32( a, p, status )
-        type(mlx_array)      , intent(in)    :: a
-        real(real32), pointer, intent(inout) :: p(..)
-        integer, optional    , intent(out)   :: status
+        type(mlx_array),        intent(in)    :: a
+        real(real32), pointer,  intent(inout) :: p(..)
+        integer,      optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_FLOAT32, s, status)
         call point_r32(q, s, p, 'mlx_view', status)
     end subroutine view_r32
 
     module subroutine view_r64( a, p, status )
-        type(mlx_array)      , intent(in)    :: a
-        real(real64), pointer, intent(inout) :: p(..)
-        integer, optional    , intent(out)   :: status
+        type(mlx_array),        intent(in)    :: a
+        real(real64), pointer,  intent(inout) :: p(..)
+        integer,      optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_FLOAT64, s, status)
         call point_r64(q, s, p, 'mlx_view', status)
     end subroutine view_r64
 
     module subroutine view_c32( a, p, status )
-        type(mlx_array)         , intent(in)    :: a
-        complex(real32), pointer, intent(inout) :: p(..)
-        integer, optional       , intent(out)   :: status
+        type(mlx_array),           intent(in)    :: a
+        complex(real32), pointer,  intent(inout) :: p(..)
+        integer,         optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_COMPLEX64, s, status)
         call point_c32(q, s, p, 'mlx_view', status)
     end subroutine view_c32
 
     module subroutine view_i32( a, p, status )
-        type(mlx_array)        , intent(in)    :: a
-        integer(int32), pointer, intent(inout) :: p(..)
-        integer, optional      , intent(out)   :: status
+        type(mlx_array),          intent(in)    :: a
+        integer(int32), pointer,  intent(inout) :: p(..)
+        integer,        optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_INT32, s, status)
         call point_i32(q, s, p, 'mlx_view', status)
     end subroutine view_i32
 
     module subroutine view_i8( a, p, status )
-        type(mlx_array), intent(in)             :: a
-        integer(int8),   pointer, intent(inout) :: p(..)
-        integer,         optional, intent(out)  :: status
+        type(mlx_array),         intent(in)    :: a
+        integer(int8), pointer,  intent(inout) :: p(..)
+        integer,       optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_INT8, s, status)
         call point_i8(q, s, p, 'mlx_view', status)
     end subroutine view_i8
 
     module subroutine view_i16( a, p, status )
-        type(mlx_array)        , intent(in)    :: a
-        integer(int16), pointer, intent(inout) :: p(..)
-        integer, optional      , intent(out)   :: status
+        type(mlx_array),          intent(in)    :: a
+        integer(int16), pointer,  intent(inout) :: p(..)
+        integer,        optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_INT16, s, status)
         call point_i16(q, s, p, 'mlx_view', status)
     end subroutine view_i16
 
     module subroutine view_i64( a, p, status )
-        type(mlx_array)        , intent(in)    :: a
-        integer(int64), pointer, intent(inout) :: p(..)
-        integer, optional      , intent(out)   :: status
+        type(mlx_array),          intent(in)    :: a
+        integer(int64), pointer,  intent(inout) :: p(..)
+        integer,        optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_INT64, s, status)
         call point_i64(q, s, p, 'mlx_view', status)
     end subroutine view_i64
 
     module subroutine view_l( a, p, status )
-        type(mlx_array)         , intent(in)    :: a
-        logical(c_bool), pointer, intent(inout) :: p(..)
-        integer, optional       , intent(out)   :: status
+        type(mlx_array),           intent(in)    :: a
+        logical(c_bool), pointer,  intent(inout) :: p(..)
+        integer,         optional, intent(out)   :: status
         integer, allocatable :: s(:)
-        type(c_ptr)          :: q
+        type(c_ptr) :: q
         call mlxf_enter('mlx_view')
         q = view_target(a, rank(p), MLXC_BOOL, s, status)
         call point_l(q, s, p, 'mlx_view', status)
@@ -584,13 +584,13 @@ contains
         integer, optional, intent(out)   :: status
         logical, optional, intent(out)   :: zero_copy
         character(len=*), parameter :: PROC = 'mlx_alloc'
-        type(c_ptr)                 :: p, buf, rec
+        type(c_ptr) :: p, buf, rec
         type(buffer_owner), pointer :: owner
-        type(buffer_owner)          :: blank
-        type(mlxc_array)            :: h
-        integer(c_int)              :: cshape(MAX_RANK)
-        integer(c_size_t)           :: nbytes
-        integer                     :: n
+        type(buffer_owner) :: blank
+        type(mlxc_array)   :: h
+        integer(c_int)     :: cshape(MAX_RANK)
+        integer(c_size_t)  :: nbytes
+        integer            :: n
         p = c_null_ptr
         if( present(zero_copy) ) zero_copy = .false.
         call mlxf_require_device(PROC)
@@ -643,7 +643,7 @@ contains
     ! MLX's deleter of a buffer mlx_alloc handed it, given its buffer_owner: frees the buffer, and the record
     ! too unless the creating call is still running (mlx_alloc then frees it). C++ calls it: it never stops
     subroutine release_buffer( rec ) bind(c, name='mlxf_release_alloc_buffer')
-        type(c_ptr), value :: rec
+        type(c_ptr),        value   :: rec
         type(buffer_owner), pointer :: owner
         call c_f_pointer(rec, owner)
         call c_free(owner%buf)
@@ -678,11 +678,11 @@ contains
     end function buffer_bytes
 
     module function alloc_r32( fshape, mold, view, status, zero_copy ) result(a)
-        integer              , intent(in)    :: fshape(:)
-        real(real32)         , intent(in)    :: mold
-        real(real32), pointer, intent(inout) :: view(..)
-        integer, optional    , intent(out)   :: status
-        logical, optional    , intent(out)   :: zero_copy
+        integer,                intent(in)    :: fshape(:)
+        real(real32),           intent(in)    :: mold
+        real(real32), pointer,  intent(inout) :: view(..)
+        integer,      optional, intent(out)   :: status
+        logical,      optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -697,11 +697,11 @@ contains
     end function alloc_r32
 
     module function alloc_r64( fshape, mold, view, status, zero_copy ) result(a)
-        integer              , intent(in)    :: fshape(:)
-        real(real64)         , intent(in)    :: mold
-        real(real64), pointer, intent(inout) :: view(..)
-        integer, optional    , intent(out)   :: status
-        logical, optional    , intent(out)   :: zero_copy
+        integer,                intent(in)    :: fshape(:)
+        real(real64),           intent(in)    :: mold
+        real(real64), pointer,  intent(inout) :: view(..)
+        integer,      optional, intent(out)   :: status
+        logical,      optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -716,11 +716,11 @@ contains
     end function alloc_r64
 
     module function alloc_c32( fshape, mold, view, status, zero_copy ) result(a)
-        integer                 , intent(in)    :: fshape(:)
-        complex(real32)         , intent(in)    :: mold
-        complex(real32), pointer, intent(inout) :: view(..)
-        integer, optional       , intent(out)   :: status
-        logical, optional       , intent(out)   :: zero_copy
+        integer,                   intent(in)    :: fshape(:)
+        complex(real32),           intent(in)    :: mold
+        complex(real32), pointer,  intent(inout) :: view(..)
+        integer,         optional, intent(out)   :: status
+        logical,         optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -735,11 +735,11 @@ contains
     end function alloc_c32
 
     module function alloc_i32( fshape, mold, view, status, zero_copy ) result(a)
-        integer                , intent(in)    :: fshape(:)
-        integer(int32)         , intent(in)    :: mold
-        integer(int32), pointer, intent(inout) :: view(..)
-        integer, optional      , intent(out)   :: status
-        logical, optional      , intent(out)   :: zero_copy
+        integer,                  intent(in)    :: fshape(:)
+        integer(int32),           intent(in)    :: mold
+        integer(int32), pointer,  intent(inout) :: view(..)
+        integer,        optional, intent(out)   :: status
+        logical,        optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -754,11 +754,11 @@ contains
     end function alloc_i32
 
     module function alloc_i8( fshape, mold, view, status, zero_copy ) result(a)
-        integer,       intent(in)             :: fshape(:)
-        integer(int8), intent(in)             :: mold
-        integer(int8), pointer, intent(inout) :: view(..)
-        integer,       optional, intent(out)  :: status
-        logical,       optional, intent(out)  :: zero_copy
+        integer,                 intent(in)    :: fshape(:)
+        integer(int8),           intent(in)    :: mold
+        integer(int8), pointer,  intent(inout) :: view(..)
+        integer,       optional, intent(out)   :: status
+        logical,       optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -773,11 +773,11 @@ contains
     end function alloc_i8
 
     module function alloc_i16( fshape, mold, view, status, zero_copy ) result(a)
-        integer                , intent(in)    :: fshape(:)
-        integer(int16)         , intent(in)    :: mold
-        integer(int16), pointer, intent(inout) :: view(..)
-        integer, optional      , intent(out)   :: status
-        logical, optional      , intent(out)   :: zero_copy
+        integer,                  intent(in)    :: fshape(:)
+        integer(int16),           intent(in)    :: mold
+        integer(int16), pointer,  intent(inout) :: view(..)
+        integer,        optional, intent(out)   :: status
+        logical,        optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -792,11 +792,11 @@ contains
     end function alloc_i16
 
     module function alloc_i64( fshape, mold, view, status, zero_copy ) result(a)
-        integer                , intent(in)    :: fshape(:)
-        integer(int64)         , intent(in)    :: mold
-        integer(int64), pointer, intent(inout) :: view(..)
-        integer, optional      , intent(out)   :: status
-        logical, optional      , intent(out)   :: zero_copy
+        integer,                  intent(in)    :: fshape(:)
+        integer(int64),           intent(in)    :: mold
+        integer(int64), pointer,  intent(inout) :: view(..)
+        integer,        optional, intent(out)   :: status
+        logical,        optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')
@@ -811,11 +811,11 @@ contains
     end function alloc_i64
 
     module function alloc_l( fshape, mold, view, status, zero_copy ) result(a)
-        integer                 , intent(in)    :: fshape(:)
-        logical(c_bool)         , intent(in)    :: mold
-        logical(c_bool), pointer, intent(inout) :: view(..)
-        integer, optional       , intent(out)   :: status
-        logical, optional       , intent(out)   :: zero_copy
+        integer,                   intent(in)    :: fshape(:)
+        logical(c_bool),           intent(in)    :: mold
+        logical(c_bool), pointer,  intent(inout) :: view(..)
+        integer,         optional, intent(out)   :: status
+        logical,         optional, intent(out)   :: zero_copy
         type(mlx_array) :: a
         type(c_ptr)     :: q
         call mlxf_enter('mlx_alloc')

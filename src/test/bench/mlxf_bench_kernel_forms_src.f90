@@ -4,9 +4,9 @@
 ! source sees MLX's layout, row-major and 0-based; sizes come from the inputs' shapes or from template integers.
 module mlxf_bench_kernel_forms_src
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                       only: mlx_custom_kernel_spec, MLX_DTYPES
-use mlxf_test_defs,             only: polarft_tile_spec, probe_case, KBWINSZ, KBALPHA
-use mlxf_toy_polarft_workspace, only: tail_spec
+use mlxf,                          only: mlx_custom_kernel_spec, MLX_DTYPES
+use mlxf_test_defs,                only: polarft_tile_spec, probe_case, KBWINSZ, KBALPHA
+use mlxf_toy_polarft_workspace,    only: tail_spec
 implicit none
 private
 
@@ -252,10 +252,10 @@ character(len=*), parameter :: E3_SOURCE = &
 ! ---- the insertion probe: one thread per (pixel, plane) adds its 27 weighted deposits ----
 ! the oracle's accumulators: h from -HALO_LOW to n/2 + HALO, k and m from -(n/2 + HALO) to n/2 + HALO; the window's
 ! polynomial terms
-integer,          parameter :: HALO_LOW = 3
-integer,          parameter :: HALO     = 2
-integer,          parameter :: NCOEF    = 15
-real(real64),     parameter :: PI       = acos(-1._real64)
+integer,      parameter :: HALO_LOW = 3
+integer,      parameter :: HALO     = 2
+integer,      parameter :: NCOEF    = 15
+real(real64), parameter :: PI       = acos(-1._real64)
 
 ! the deposits of one thread: the source the two kernels share, then the atomic and the plain additions
 character(len=*), parameter :: SRC_HEAD = &
@@ -384,9 +384,9 @@ contains
     function tail_plain_spec( spec_t, ok ) result(spec)
         type(polarft_tile_spec), intent(in)  :: spec_t
         logical,                 intent(out) :: ok
-        type(mlx_custom_kernel_spec)  :: spec
+        type(mlx_custom_kernel_spec) :: spec
         character(len=:), allocatable :: src
-        integer                       :: n, i
+        integer :: n, i
         spec = tail_spec(spec_t, .false.)
         deallocate(spec%cuda_source)
         src  = spec%source
@@ -440,11 +440,11 @@ contains
     ! form only (a CUDA source of spec reads the templates)
     function sizes_in_input( spec ) result(s1)
         type(mlx_custom_kernel_spec), intent(in) :: spec
-        type(mlx_custom_kernel_spec)  :: s1
+        type(mlx_custom_kernel_spec) :: s1
         character(len=:), allocatable :: head
-        character(len=16)             :: buf
-        character(len=32)             :: names(size(spec%input_names) + 1)
-        integer                       :: i
+        character(len=16) :: buf
+        character(len=32) :: names(size(spec%input_names) + 1)
+        integer           :: i
         s1   = spec
         head = ''
         do i = 1, size(spec%template_int_names)

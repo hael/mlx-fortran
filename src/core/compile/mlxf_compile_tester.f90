@@ -1,10 +1,10 @@
 !@descr: Fortran callbacks, byte-exact compiled results, shapeless reuse and callback error recovery
 module mlxf_compile_tester
 use, intrinsic :: iso_fortran_env, only: real32, int32
-use mlxf,            only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_to, mlx_eval, mlx_live_count, &
-                           mlx_last_error, mlx_set_default_device, mlx_default_device, MLX_ERROR_CLASSES, &
-                           mlx_last_error_class
-use mlxf_test_utils, only: test_devices, device_name, assert_true, assert_int, bits_equal
+use mlxf,                          only: mlx_array, mlx_function, mlx_compile, mlx_from, mlx_to, mlx_eval, &
+                                         mlx_live_count, mlx_last_error, mlx_set_default_device, mlx_default_device, &
+                                         MLX_ERROR_CLASSES, mlx_last_error_class
+use mlxf_test_utils,               only: test_devices, device_name, assert_true, assert_int, bits_equal
 implicit none
 private
 public :: run_all_compile_tests
@@ -13,7 +13,7 @@ contains
 
     subroutine run_all_compile_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, live0
+        integer :: i, original, live0
         write(*,'(a)') '**** running all compile tests ****'
         call test_empty_functions_parallel
         call test_devices(devs)
@@ -54,11 +54,11 @@ contains
     ! compiled and uncompiled callbacks agree byte for byte on values that are not binary fractions, a
     ! shapeless compilation traces once over two tile shapes, and a compiled copy outlives its original
     subroutine test_compiled_shapes
-        type(mlx_function)           :: f, g, copy, compiled_copy, fixed
-        type(mlx_array)              :: a
+        type(mlx_function) :: f, g, copy, compiled_copy, fixed
+        type(mlx_array)    :: a
         type(mlx_array), allocatable :: plain(:), fused(:)
         real(real32),    allocatable :: x(:,:), p(:,:), q(:,:)
-        integer                      :: k, n, i, st, before, compiled_traces, j
+        integer :: k, n, i, st, before, compiled_traces, j
         write(*,'(a)') 'test_compiled_shapes'
         f = mlx_function(elementwise)
         copy = f
@@ -113,11 +113,11 @@ contains
     ! a failing callback, direct or while tracing, returns a status, publishes no outputs and leaves MLX
     ! usable; missing or empty outputs are refused without stopping inside C
     subroutine test_callback_errors
-        type(mlx_function)            :: f, g
-        type(mlx_array)               :: a
-        type(mlx_array),  allocatable :: outputs(:)
-        real(real32)                  :: x(4), y(4)
-        integer                       :: st
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: a
+        type(mlx_array), allocatable :: outputs(:)
+        real(real32) :: x(4), y(4)
+        integer      :: st
         character(len=:), allocatable :: message
         write(*,'(a)') 'test_callback_errors'
         x = 1._real32
@@ -152,11 +152,11 @@ contains
 
     ! a callback that applies another function works directly and compiled
     subroutine test_nested_apply
-        type(mlx_function)           :: f, g
-        type(mlx_array)              :: a
+        type(mlx_function) :: f, g
+        type(mlx_array)    :: a
         type(mlx_array), allocatable :: outputs(:)
-        real(real32)                 :: x(3), y(3)
-        integer                      :: st
+        real(real32) :: x(3), y(3)
+        integer      :: st
         write(*,'(a)') 'test_nested_apply'
         x = [0.1_real32, 0.3_real32, 0.7_real32]
         a = mlx_from(x)
@@ -178,9 +178,9 @@ contains
 
     ! applies a fresh function to its inputs: the nested case
     subroutine nested_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_function) :: inner
         inner = mlx_function(elementwise)
         call inner%apply(inputs, outputs, status=status)
@@ -188,8 +188,8 @@ contains
 
     ! outputs 2x+1 and x*x of the first input: the compiled fixture
     subroutine elementwise( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         allocate(outputs(2))
         outputs(1) = inputs(1)*2._real32+1._real32
@@ -199,8 +199,8 @@ contains
 
     ! fails through a checked call: a copy into an array of the wrong kind
     subroutine failing_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         integer(int32) :: wrong_kind(4)
         allocate(outputs(0))
@@ -209,8 +209,8 @@ contains
 
     ! returns as many empty arrays as inputs, outputs the trampoline must refuse
     subroutine empty_result( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         allocate(outputs(size(inputs)))
         status = 0
@@ -218,9 +218,9 @@ contains
 
     ! returns success without allocating outputs
     subroutine no_outputs( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 0
     end subroutine no_outputs
 

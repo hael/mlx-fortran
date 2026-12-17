@@ -7,11 +7,11 @@
 ! a user writes; lifecycle, scoring, the list tiles, the fused tail and the shift maps are submodules.
 module mlxf_toy_polarft_workspace
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,                 only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
-use mlxf_test_defs,       only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, polarft_block_spec, &
-                                polarft_map_spec, polarft_map_block, polar_map_results, polar_block_peaks, &
-                                polar_cont_resident, polar_cont_round, polar_cell_rows
-use mlxf_toy_device_work, only: device_work
+use mlxf,                          only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
+use mlxf_test_defs,                only: NSHIFTMAPS, POLARFT_TAILS, OBJFUN_EUCLID, polarft_tile_spec, &
+                                         polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
+                                         polar_block_peaks, polar_cont_resident, polar_cont_round, polar_cell_rows
+use mlxf_toy_device_work,          only: device_work
 implicit none
 
 public :: polarft_workspace, tail_spec, pair_spec, tail_kernel_builds, pair_kernel_builds
@@ -67,10 +67,10 @@ end type polarft_workspace_slot
 ! and the squared modulus's alike in powt, the phase of every distinct shift at every ring position and shell
 ! (nrots, nkb, nud), each cell's row (nalpha nrho), and per row its radius, its direction, and the cells that share it
 type :: polarft_workspace_map
-    logical                   :: ready  = .false.
-    integer                   :: nud    = 0
-    integer                   :: rtm    = 0
-    integer                   :: ntm    = 0
+    logical                   :: ready      = .false.
+    integer                   :: nud        = 0
+    integer                   :: rtm        = 0
+    integer                   :: ntm        = 0
     integer(int64)            :: tile_bytes = 0_int64
     integer,      allocatable :: rowrho(:)
     integer,      allocatable :: rowalpha(:)
@@ -111,28 +111,28 @@ end type tail_outputs
 ! transfer constants (pftsz, nk), the shell weights (nk, 2), the polar sample positions of the section cut (pftsz nk),
 ! the ring derivative's frequencies (nrots, 1, 1) and the constants of the phase's derivative
 type :: polarft_cont_device
-    logical                 :: ready = .false.
-    logical                 :: l_cut = .false.
-    integer                 :: np    = 0
-    integer                 :: nk    = 0
-    integer                 :: nr    = 0
-    integer                 :: nrefs = 0
-    real(real32)            :: rx    = 0._real32
-    real(real32)            :: ry    = 0._real32
-    type(mlx_array)         :: refs
-    type(mlx_array)         :: ptcl
-    type(mlx_array)         :: ctf
-    type(mlx_array)         :: ctf2
-    type(mlx_array)         :: pc
-    type(mlx_array)         :: c2
-    type(mlx_array)         :: pw
-    type(mlx_array)         :: rt
-    type(mlx_array)         :: ax
-    type(mlx_array)         :: ay
-    type(mlx_array)         :: wk
-    type(mlx_array)         :: qx
-    type(mlx_array)         :: qy
-    type(mlx_array)         :: freq
+    logical         :: ready = .false.
+    logical         :: l_cut = .false.
+    integer         :: np    = 0
+    integer         :: nk    = 0
+    integer         :: nr    = 0
+    integer         :: nrefs = 0
+    real(real32)    :: rx    = 0._real32
+    real(real32)    :: ry    = 0._real32
+    type(mlx_array) :: refs
+    type(mlx_array) :: ptcl
+    type(mlx_array) :: ctf
+    type(mlx_array) :: ctf2
+    type(mlx_array) :: pc
+    type(mlx_array) :: c2
+    type(mlx_array) :: pw
+    type(mlx_array) :: rt
+    type(mlx_array) :: ax
+    type(mlx_array) :: ay
+    type(mlx_array) :: wk
+    type(mlx_array) :: qx
+    type(mlx_array) :: qy
+    type(mlx_array) :: freq
 end type polarft_cont_device
 
 ! the device route of one parity's references: sections the projected banks (pftsz nk, nrefs) until memoize_refs,
@@ -157,54 +157,54 @@ end type polarft_cont_device
 ! builds its kernels from specs without a source, which MLX refuses (the fallback's test)
 type, extends(device_work) :: polarft_workspace
     private
-    logical                      :: prepared   = .false.
-    integer                      :: pftsz      = 0
-    integer                      :: nk         = 0
-    integer                      :: nrots      = 0
-    integer                      :: rt         = 0
-    integer                      :: bt         = 0
-    integer                      :: nrefs      = 0
-    integer                      :: ntiles     = 0
-    integer                      :: tail_form  = POLARFT_TAILS%graph
-    integer                      :: objfun     = OBJFUN_EUCLID
-    logical                      :: l_tail_rows = .false.
-    logical                      :: refuse_kernels = .false.
-    real(real64)                 :: stage_s(5) = 0._real64
-    real(real64)                 :: mstage_s(4) = 0._real64
-    real(real64)                 :: rstage_s(2) = 0._real64
-    logical                      :: l_prep_prof = .false.
-    real(real64)                 :: prep_s(6)   = 0._real64
-    type(polarft_workspace_map)  :: maps(NSHIFTMAPS)
-    real(real32), allocatable    :: rows_host(:,:,:)
-    type(mlx_array)              :: refs
-    type(mlx_array)              :: refs_pow
-    type(mlx_array)              :: refs_cross
-    type(mlx_function)           :: pair_fn
-    logical                      :: l_pair     = .false.
-    integer,      allocatable    :: list_refs(:)
-    type(mlx_array)              :: list_tiles
-    integer                      :: pair_cap   = 0
-    integer                      :: pair_grown = 0
-    type(mlx_custom_kernel)      :: pair_kernel
-    type(mlx_custom_kernel)      :: pair_tail
-    type(mlx_function)           :: tail
-    type(mlx_custom_kernel)      :: tail_kernel
-    type(mlx_custom_kernel)      :: tail_kernel_rows
-    type(mlx_array)              :: tail_par
-    type(polarft_workspace_slot) :: slots(POLARFT_NSLOTS)
-    logical                      :: l_sections = .false.
-    logical                      :: l_memos    = .false.
-    integer                      :: sec_npts   = 0
-    integer                      :: sec_nrefs  = 0
-    type(mlx_array)              :: sections
-    type(mlx_array)              :: memo_terms
-    type(polarft_cont_device)    :: cont
+    logical                              :: prepared       = .false.
+    integer                              :: pftsz          = 0
+    integer                              :: nk             = 0
+    integer                              :: nrots          = 0
+    integer                              :: rt             = 0
+    integer                              :: bt             = 0
+    integer                              :: nrefs          = 0
+    integer                              :: ntiles         = 0
+    integer                              :: tail_form      = POLARFT_TAILS%graph
+    integer                              :: objfun         = OBJFUN_EUCLID
+    logical                              :: l_tail_rows    = .false.
+    logical                              :: refuse_kernels = .false.
+    real(real64)                         :: stage_s(5)     = 0._real64
+    real(real64)                         :: mstage_s(4)    = 0._real64
+    real(real64)                         :: rstage_s(2)    = 0._real64
+    logical                              :: l_prep_prof    = .false.
+    real(real64)                         :: prep_s(6)      = 0._real64
+    type(polarft_workspace_map)          :: maps(NSHIFTMAPS)
+    real(real32),            allocatable :: rows_host(:,:,:)
+    type(mlx_array)                      :: refs
+    type(mlx_array)                      :: refs_pow
+    type(mlx_array)                      :: refs_cross
+    type(mlx_function)                   :: pair_fn
+    logical                              :: l_pair = .false.
+    integer,                 allocatable :: list_refs(:)
+    type(mlx_array)                      :: list_tiles
+    integer                              :: pair_cap   = 0
+    integer                              :: pair_grown = 0
+    type(mlx_custom_kernel)              :: pair_kernel
+    type(mlx_custom_kernel)              :: pair_tail
+    type(mlx_function)                   :: tail
+    type(mlx_custom_kernel)              :: tail_kernel
+    type(mlx_custom_kernel)              :: tail_kernel_rows
+    type(mlx_array)                      :: tail_par
+    type(polarft_workspace_slot)         :: slots(POLARFT_NSLOTS)
+    logical                              :: l_sections = .false.
+    logical                              :: l_memos    = .false.
+    integer                              :: sec_npts   = 0
+    integer                              :: sec_nrefs  = 0
+    type(mlx_array)                      :: sections
+    type(mlx_array)                      :: memo_terms
+    type(polarft_cont_device)            :: cont
     ! the fused shift evaluation's kernels (without and with curvature), the shape each was built for, whether they
     ! are built from a source MLX refuses (the fallback's test) and whether each failed to run
     type(mlx_custom_kernel), allocatable :: shift_kern(:)
-    integer :: shift_conf(3, 2) = 0
-    logical :: shift_refuse = .false.
-    logical :: shift_failed(2) = .false.
+    integer                              :: shift_conf(3, 2) = 0
+    logical                              :: shift_refuse     = .false.
+    logical                              :: shift_failed(2)  = .false.
     character(len=:),        allocatable :: msg
   contains
     procedure :: new           => polarft_workspace_new
@@ -251,7 +251,7 @@ interface
         type(polarft_tile_spec),  intent(in)    :: spec
         complex(real32),          intent(in)    :: ft_ref_terms(:,:,:)
         integer,                  intent(out)   :: status
-        logical,        optional, intent(in)    :: refuse
+        logical, optional,        intent(in)    :: refuse
     end subroutine polarft_workspace_new
 
     ! the device route: the bank of projected sections (pftsz nk, nspace) of the references iref_from .. of a parity
@@ -278,7 +278,7 @@ interface
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         integer,                  intent(out)   :: status
-        logical,        optional, intent(in)    :: refuse
+        logical, optional,        intent(in)    :: refuse
     end subroutine new_from_memos
 
     ! the device route: the projected section of reference iref, copied to the host (pftsz, nk)

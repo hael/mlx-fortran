@@ -2,7 +2,7 @@
 module mlxf_libc
 use, intrinsic :: iso_c_binding, only: c_char, c_int, c_int16_t, c_int32_t, c_ptr, c_size_t, c_associated, c_f_pointer, &
                                        c_null_char
-use mlxf_defs, only: mlxf_file_info
+use mlxf_defs,                   only: mlxf_file_info
 implicit none
 
 public :: c_strlen, c_memcpy, c_posix_memalign, c_free, c_string_copy, c_fopen, c_fclose, c_dup, c_fdopen, c_rename, &
@@ -28,8 +28,8 @@ interface
 
     function c_posix_memalign( memptr, alignment, size ) bind(c, name='posix_memalign') result(ierr)
         import :: c_ptr, c_size_t, c_int
-        type(c_ptr),       intent(out) :: memptr
-        integer(c_size_t), value       :: alignment, size
+        type(c_ptr), intent(out) :: memptr
+        integer(c_size_t), value :: alignment, size
         integer(c_int) :: ierr
     end function c_posix_memalign
 
@@ -58,7 +58,7 @@ interface
 
     function c_fdopen( fd, mode ) bind(c, name='fdopen') result(f)
         import :: c_ptr, c_int, c_char
-        integer(c_int),         value      :: fd
+        integer(c_int), value :: fd
         character(kind=c_char), intent(in) :: mode(*)
         type(c_ptr) :: f
     end function c_fdopen
@@ -78,7 +78,7 @@ interface
     function c_chmod( path, mode ) bind(c, name='chmod') result(ierr)
         import :: c_int, c_int16_t, c_char
         character(kind=c_char), intent(in) :: path(*)
-        integer(c_int16_t),     value      :: mode
+        integer(c_int16_t), value :: mode
         integer(c_int) :: ierr
     end function c_chmod
 
@@ -117,7 +117,7 @@ interface
     function c_mkdir( path, mode ) bind(c, name='mkdir') result(ierr)
         import :: c_int, c_int16_t, c_char
         character(kind=c_char), intent(in) :: path(*)
-        integer(c_int16_t),     value      :: mode
+        integer(c_int16_t), value :: mode
         integer(c_int) :: ierr
     end function c_mkdir
 
@@ -132,7 +132,7 @@ interface
     function c_setenv( name, value, overwrite ) bind(c, name='setenv') result(ierr)
         import :: c_int, c_char
         character(kind=c_char), intent(in) :: name(*), value(*)
-        integer(c_int),         value      :: overwrite
+        integer(c_int), value :: overwrite
         integer(c_int) :: ierr
     end function c_setenv
 end interface
@@ -144,7 +144,7 @@ contains
         type(c_ptr), intent(in) :: p
         character(len=:),       allocatable :: s
         character(kind=c_char), pointer     :: chars(:)
-        integer                             :: n, i
+        integer :: n, i
         if( .not. c_associated(p) )then
             s = ''
             return

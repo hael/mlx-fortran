@@ -8,24 +8,25 @@
 ! particle's solve to its end, judged by the same numbers.
 module mlxf_toy_cartft_pose_opt_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                      only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,            only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_ACCEPTED, &
-                                     CARTFT_INVALID_PREPARATION, CARTFT_REC_ROT, CARTFT_REC_SHIFT, CARTFT_NOISY_ROT, &
-                                     CARTFT_NOISY_SHIFT, CARTFT_CEIL_REC, CARTFT_CEIL_NOISY, CARTFT_CEIL_REC_CC, &
-                                     CARTFT_POSE_FLOOR_FACTOR, CARTFT_TRS, CARTFT_ROTATION_BOUND, CARTFT_SOLVE_TOL, &
-                                     CARTFT_OBJ_ERR, POLAR_ROW_FACTOR, LM_REQUEST_NONE, ELEM_SEED_CALIBRATION, &
-                                     ELEM_SEEDS_JUDGED, parameters, cartft_fixture, cartft_pose_batch, lm_options
-use mlxf_test_fftw,            only: fftw_available
-use mlxf_toy_lm_solver,        only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
-use mlxf_toy_cartft_calc,      only: cartft_calc
-use mlxf_toy_cartft_pose_opt,  only: cartft_pose_opt, right_increment_rotation
-use mlxf_toy_cartft_workspace, only: cartft_kernel_source_available
-use mlxf_cartft_fixture,       only: cartft_recovery_fixture, cartft_noisy_fixture, cartft_oracle_particle, &
-                                     cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_rotation_error
-use mlxf_oracle_pose,          only: oracle_pose_problem, oracle_pose_fixture, oracle_pose_fixture_pose
-use mlxf_test_reduce,          only: nan_max, nan_maxval
-use mlxf_test_utils,           only: assert_true, assert_int, device_name, test_devices, bits_equal, digest_bits
+use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: OBJFUN_CC, OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_ACCEPTED, &
+                                         CARTFT_INVALID_PREPARATION, CARTFT_REC_ROT, CARTFT_REC_SHIFT, &
+                                         CARTFT_NOISY_ROT, CARTFT_NOISY_SHIFT, CARTFT_CEIL_REC, CARTFT_CEIL_NOISY, &
+                                         CARTFT_CEIL_REC_CC, CARTFT_POSE_FLOOR_FACTOR, CARTFT_TRS, &
+                                         CARTFT_ROTATION_BOUND, CARTFT_SOLVE_TOL, CARTFT_OBJ_ERR, POLAR_ROW_FACTOR, &
+                                         LM_REQUEST_NONE, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, parameters, &
+                                         cartft_fixture, cartft_pose_batch, lm_options
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_lm_solver,            only: lm_problem, lm_state, lm_begin, lm_advance, lm_answer, spd_solve_rel
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt, right_increment_rotation
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_cartft_fixture,           only: cartft_recovery_fixture, cartft_noisy_fixture, cartft_oracle_particle, &
+                                         cartft_fixture_load, cartft_band_sums, cartft_judge, cartft_rotation_error
+use mlxf_oracle_pose,              only: oracle_pose_problem, oracle_pose_fixture, oracle_pose_fixture_pose
+use mlxf_test_reduce,              only: nan_max, nan_maxval
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, test_devices, bits_equal, digest_bits
 implicit none
 private
 public :: run_all_cartft_pose_opt_tests
@@ -65,8 +66,8 @@ contains
 
     subroutine run_all_cartft_pose_opt_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original, j, k, form
-        logical              :: l_fused
+        integer :: i, original, j, k, form
+        logical :: l_fused
         write(*,'(a)') '**** running all cartft_pose_opt tests ****'
         call test_solve_alone('euclid')
         call test_solve_alone('cc')
@@ -132,9 +133,9 @@ contains
         type(lm_state)            :: st
         type(lm_options)          :: options
         real(real64), allocatable :: trace(:,:)
-        real(real64)              :: r0(3, 3), s0(2), r(3, 3), s(2), f0, f, g(5), h(5, 5), rt(3, 3), stt(2)
-        integer                   :: ostatus, req
-        logical                   :: ok
+        real(real64) :: r0(3, 3), s0(2), r(3, 3), s(2), f0, f, g(5), h(5, 5), rt(3, 3), stt(2)
+        integer      :: ostatus, req
+        logical      :: ok
         write(*,'(a)') 'test_solve_alone '//objective
         call oracle_pose_fixture(objective, prob)
         call oracle_pose_fixture_pose(.true., r0, s0)
@@ -272,9 +273,9 @@ contains
         type(oracle_pose_problem) :: prob
         type(cartft_pose_batch)   :: batch
         real(real64), allocatable :: trace(:,:)
-        real(real64)              :: erot, eshift, r(3, 3), s(2)
-        integer                   :: i, ostatus
-        character(len=16)         :: label
+        real(real64)      :: erot, eshift, r(3, 3), s(2)
+        integer           :: i, ostatus
+        character(len=16) :: label
         label = merge('cc    ', 'euclid', objfun == OBJFUN_CC)
         if( form == CARTFT_FORMS%fused ) label = trim(label)//' fused'
         if( form == FORM_HOST ) label = trim(label)//' host'
@@ -345,8 +346,8 @@ contains
         type(oracle_pose_problem) :: prob
         type(cartft_pose_batch)   :: batch
         real(real64), allocatable :: want(:)
-        real(real64)              :: worst, f0
-        integer                   :: i
+        real(real64) :: worst, f0
+        integer      :: i
         write(*,'(a)') 'test_shell_residual'
         fx = cartft_recovery_fixture(prob, OBJFUN_EUCLID, ELEM_SEED_CALIBRATION)
         call run_batch(fx, calc, opt, run_setup(CARTFT_TRS, form), batch)
@@ -444,8 +445,8 @@ contains
     function trapped_line( fx ) result(line)
         type(cartft_fixture), intent(in) :: fx
         character(len=:), allocatable :: line
-        character(len=16)             :: buf
-        integer                       :: k
+        character(len=16) :: buf
+        integer           :: k
         line = ''
         if( fx%ntrapped == 0 ) return
         line = ', ending at (rad)'

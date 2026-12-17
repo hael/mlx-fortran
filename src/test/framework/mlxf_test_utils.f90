@@ -4,11 +4,13 @@ module mlxf_test_utils
 use, intrinsic :: iso_c_binding,   only: c_int
 use, intrinsic :: iso_fortran_env, only: output_unit, int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
-use mlxf,             only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_to, reshape, mlx_device_count, &
-                            mlx_default_device, mlx_metal_is_available, mlx_cuda_is_available, mlx_last_error
-use mlxf_test_defs,   only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, CUDA_EXPECTED, expected_failure
-use mlxf_test_reduce, only: nan_maxval
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf,                          only: MLX_DEVICES, MLX_DTYPES, mlx_array, mlx_from, mlx_to, reshape, &
+                                         mlx_device_count, mlx_default_device, mlx_metal_is_available, &
+                                         mlx_cuda_is_available, mlx_last_error
+use mlxf_test_defs,                only: elem_tolerance, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, CUDA_EXPECTED, &
+                                         expected_failure
+use mlxf_test_reduce,              only: nan_maxval
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -47,14 +49,14 @@ end type test_failure
 ! the comparison with the largest error since the last assertion: the result's shape, the subscripts of its worst
 ! element, and the values, references and bounds of the window along dimension 1 (subscripts lo to hi)
 type :: comparison_record
-    logical                   :: held = .false.
-    real(real64)              :: err  = 0._real64
-    integer,      allocatable :: shp(:), at(:)
-    integer                   :: lo   = 0
-    integer                   :: hi   = 0
-    real(real64)              :: got(2*WINDOW+1)   = 0._real64
-    real(real64)              :: ref(2*WINDOW+1)   = 0._real64
-    real(real64)              :: bound(2*WINDOW+1) = 0._real64
+    logical              :: held = .false.
+    real(real64)         :: err  = 0._real64
+    integer, allocatable :: shp(:), at(:)
+    integer              :: lo                = 0
+    integer              :: hi                = 0
+    real(real64)         :: got(2*WINDOW+1)   = 0._real64
+    real(real64)         :: ref(2*WINDOW+1)   = 0._real64
+    real(real64)         :: bound(2*WINDOW+1) = 0._real64
 end type comparison_record
 
 interface bits_equal
@@ -72,9 +74,9 @@ interface shaped_error
     module procedure shaped_error0, shaped_error1, shaped_error2, shaped_error3, shaped_error4, shaped_error5
 end interface shaped_error
 
-integer                 :: tests_run    = 0
-integer                 :: tests_failed = 0
-integer                 :: active_suite = 0
+integer :: tests_run    = 0
+integer :: tests_failed = 0
+integer :: active_suite = 0
 type(test_suite_result), allocatable :: suites(:)
 type(test_failure),      allocatable :: failures(:)
 type(comparison_record) :: worst
@@ -359,7 +361,7 @@ contains
         type(mlx_array), intent(in) :: r
         integer,         intent(in) :: want(:)
         real(real64),    intent(in) :: ref(:), bound(:)
-        real(real64)                  :: err
+        real(real64) :: err
         character(len=:), allocatable :: cause
         err = checked_error(r, want, ref, bound, cause)
         if( len(cause) > 0 ) write(output_unit,'(A)') '    comparison refused: '//cause
@@ -372,11 +374,11 @@ contains
         integer,                       intent(in)  :: want(:)
         real(real64),                  intent(in)  :: ref(:), bound(:)
         character(len=:), allocatable, intent(out) :: cause
-        real(real64)              :: err
+        real(real64) :: err
         real(real32), allocatable :: got32(:)
         real(real64), allocatable :: got(:), e(:)
         integer,      allocatable :: sh(:)
-        integer                   :: st, k
+        integer :: st, k
         err   = huge(1._real64)
         cause = ''
         sh = r%shape()
@@ -456,8 +458,8 @@ contains
     function comparison_report() result(text)
         character(len=:), allocatable :: text
         integer,          allocatable :: at(:)
-        integer                       :: i, j
-        character(len=1)              :: mark
+        integer          :: i, j
+        character(len=1) :: mark
         text = ''
         if( .not. worst%held ) return
         text = '    worst element '//subscript_text(worst%at)//' of a result of shape '//subscript_text(worst%shp)//&
@@ -491,7 +493,7 @@ contains
     function subscript_text( v ) result(text)
         integer, intent(in) :: v(:)
         character(len=:), allocatable :: text
-        integer                       :: i
+        integer :: i
         text = '('
         do i = 1, size(v)
             if( i > 1 ) text = text//', '
@@ -503,7 +505,7 @@ contains
     function int_text( i ) result(text)
         integer, intent(in) :: i
         character(len=:), allocatable :: text
-        character(len=16)             :: buf
+        character(len=16) :: buf
         write(buf,'(I0)') i
         text = trim(buf)
     end function int_text
@@ -511,7 +513,7 @@ contains
     function real_text( x ) result(text)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: text
-        character(len=32)             :: buf
+        character(len=32) :: buf
         write(buf,'(ES16.9)') x
         text = trim(adjustl(buf))
     end function real_text
@@ -522,7 +524,7 @@ contains
         character(len=:), allocatable :: text
         character(len=9), parameter   :: NAMES(14) = [character(len=9) :: 'bool', 'int32', 'int64', 'float32', &
             &'float64', 'complex64', 'int8', 'int16', 'uint8', 'uint16', 'uint32', 'uint64', 'float16', 'bfloat16']
-        integer                       :: codes(14), k
+        integer :: codes(14), k
         codes = [MLX_DTYPES%bool, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%float32, MLX_DTYPES%float64, &
             &MLX_DTYPES%complex64, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%uint8, MLX_DTYPES%uint16, &
             &MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%float16, MLX_DTYPES%bfloat16]

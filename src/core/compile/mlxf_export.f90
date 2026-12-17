@@ -5,17 +5,18 @@
 module mlxf_export
 use, intrinsic :: iso_c_binding,   only: c_int, c_bool, c_intptr_t, c_null_ptr, c_null_char, c_associated
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,  only: mlxc_closure, mlxc_function_exporter, mlxc_imported_function, mlxc_vector_array
-use mlxf_c_export, only: mlxc_export_function, mlxc_function_exporter_new, mlxc_function_exporter_free, &
-                         mlxc_function_exporter_apply, mlxc_imported_function_new, mlxc_imported_function_free, &
-                         mlxc_imported_function_apply
-use mlxf_c_vector, only: mlxc_vector_array_new, mlxc_vector_array_free
-use mlxf_defs,     only: MLX_ERROR_CLASSES
-use mlxf_array,    only: mlx_array, mlxf_vector_import, mlxf_vector_export
-use mlxf_compile,  only: mlx_function, mlxf_function_handle
-use mlxf_device,   only: mlxf_require_device
-use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
-use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_c_types,                  only: mlxc_closure, mlxc_function_exporter, mlxc_imported_function, &
+                                         mlxc_vector_array
+use mlxf_c_export,                 only: mlxc_export_function, mlxc_function_exporter_new, mlxc_function_exporter_free, &
+                                         mlxc_function_exporter_apply, mlxc_imported_function_new, &
+                                         mlxc_imported_function_free, mlxc_imported_function_apply
+use mlxf_c_vector,                 only: mlxc_vector_array_new, mlxc_vector_array_free
+use mlxf_defs,                     only: MLX_ERROR_CLASSES
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_vector_export
+use mlxf_compile,                  only: mlx_function, mlxf_function_handle
+use mlxf_device,                   only: mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
 
 public :: mlx_export_function, mlx_function_exporter, mlx_imported_function
@@ -30,7 +31,7 @@ type :: mlx_function_exporter
     private
     type(mlxc_function_exporter)  :: h
     integer(int64)                :: serial = 0_int64
-    type(exporter_state), pointer :: state => null()
+    type(exporter_state), pointer :: state  => null()
   contains
     procedure          :: new => exporter_new
     procedure          :: kill => exporter_kill
@@ -66,11 +67,11 @@ contains
     ! writes to file the graph f builds on inputs; with shapeless the graph serves other extents of the same
     ! ranks and dtypes. With status, a failure (the callback's, or the file's) returns with MLX usable
     subroutine mlx_export_function( file, f, inputs, shapeless, status )
-        character(len=*),   intent(in)            :: file
-        type(mlx_function), intent(in)            :: f
-        type(mlx_array),    intent(in)            :: inputs(:)
-        logical,            optional, intent(in)  :: shapeless
-        integer,            optional, intent(out) :: status
+        character(len=*),   intent(in)  :: file
+        type(mlx_function), intent(in)  :: f
+        type(mlx_array),    intent(in)  :: inputs(:)
+        logical, optional,  intent(in)  :: shapeless
+        integer, optional,  intent(out) :: status
         type(mlxc_vector_array) :: vin
         type(mlxc_closure)      :: hf
         logical(c_bool)         :: dynamic
@@ -90,9 +91,9 @@ contains
 
     ! an exporter that writes to file one trace of f for each application
     function exporter_from_function( file, f, shapeless ) result(e)
-        character(len=*),   intent(in)           :: file
-        type(mlx_function), intent(in)           :: f
-        logical,            optional, intent(in) :: shapeless
+        character(len=*),   intent(in) :: file
+        type(mlx_function), intent(in) :: f
+        logical, optional,  intent(in) :: shapeless
         type(mlx_function_exporter) :: e
         call mlxf_require_device('mlx_function_exporter')
         call e%new(file, f, shapeless)
@@ -100,11 +101,11 @@ contains
 
     ! opens file for the traces of f; with status, a file that cannot be written returns with self empty
     subroutine exporter_new( self, file, f, shapeless, status )
-        class(mlx_function_exporter), intent(inout)         :: self
-        character(len=*),             intent(in)            :: file
-        type(mlx_function),           intent(in)            :: f
-        logical,                      optional, intent(in)  :: shapeless
-        integer,                      optional, intent(out) :: status
+        class(mlx_function_exporter), intent(inout) :: self
+        character(len=*),             intent(in)    :: file
+        type(mlx_function),           intent(in)    :: f
+        logical, optional,            intent(in)    :: shapeless
+        integer, optional,            intent(out)   :: status
         type(mlxc_closure) :: hf
         logical(c_bool)    :: dynamic
         integer            :: st
@@ -128,9 +129,9 @@ contains
     ! leaves an exporter whose trace failed in a state it reads unchecked at the next one, so after a failed
     ! application every copy refuses further ones
     subroutine exporter_apply( self, inputs, status )
-        class(mlx_function_exporter), intent(in)            :: self
-        type(mlx_array),              intent(in)            :: inputs(:)
-        integer,                      optional, intent(out) :: status
+        class(mlx_function_exporter), intent(in)  :: self
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer, optional,            intent(out) :: status
         type(mlxc_vector_array) :: vin
         integer                 :: st, cleanup
         call mlxf_require_device('mlx_function_exporter apply')
@@ -210,9 +211,9 @@ contains
 
     ! reads the function file holds; with status, a file that cannot be read returns with self empty
     subroutine imported_new( self, file, status )
-        class(mlx_imported_function), intent(inout)         :: self
-        character(len=*),             intent(in)            :: file
-        integer,                      optional, intent(out) :: status
+        class(mlx_imported_function), intent(inout) :: self
+        character(len=*),             intent(in)    :: file
+        integer, optional,            intent(out)   :: status
         call mlxf_require_device('mlx_imported_function new')
         call self%kill()
         if( present(status) ) status = 0
@@ -227,10 +228,10 @@ contains
     ! the imported graph on inputs, which must match one of its traces; with status, a failure returns with
     ! outputs unallocated and MLX usable
     subroutine imported_apply( self, inputs, outputs, status )
-        class(mlx_imported_function), intent(in)               :: self
-        type(mlx_array),              intent(in)               :: inputs(:)
-        type(mlx_array),              allocatable, intent(out) :: outputs(:)
-        integer,                      optional, intent(out)    :: status
+        class(mlx_imported_function), intent(in)  :: self
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         optional,    intent(out) :: status
         type(mlxc_vector_array) :: vin, vout
         integer                 :: st, cleanup
         call mlxf_require_device('mlx_imported_function apply')

@@ -16,65 +16,65 @@
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-use mlxf_test_defs,               only: polar_cont_round, polar_cell_rows, POLAR_CONT_SOLVES, POLARFT_MAP_FORMS, &
-                                        PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
-                                        OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
-                                        polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
-                                        strategy3D_fixture, strategy3D_table, FFTW_MISSING, fftw_rows_spec, &
-                                        hybrid_fixture, hybrid_fixture_spec, hybrid_cycle_spec
-use mlxf_test_fftw,               only: fftw_plan, fftw_available
-use mlxf_toy_polarft_calc,        only: polarft_calc
-use mlxf_toy_projector,           only: projector
-use mlxf_toy_reconstructor,       only: reconstructor
-use mlxf_toy_cartft_calc,         only: cartft_calc
-use mlxf_toy_cartft_pose_opt,     only: cartft_pose_opt
-use mlxf_toy_lm_solver,           only: lm_state, lm_begin, lm_advance, lm_answer
-use mlxf_toy_cartft_lm_quadratic, only: cartft_lm_quadratic
-use mlxf_toy_polarft_cont_calc,   only: polarft_cont_calc
-use mlxf_toy_pftc_shsrch_grad,    only: pftc_shsrch_grad
-use mlxf_toy_hybrid_cycle,        only: hybrid_cycle
-use mlxf_polarft_host_fixture,    only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
-                                        fill_polarft_neigh_table, write_polarft_neigh_table, make_strategy3D_fixture, &
-                                        fill_strategy3D_table, write_strategy3D_table
+use mlxf_test_defs,                only: polar_cont_round, polar_cell_rows, POLAR_CONT_SOLVES, POLARFT_MAP_FORMS, &
+                                         PH_PFTSZ, PH_CONES, NEIGH_ORDERS, LM_ACCEPTED, LM_REQUEST_NONE, OBJFUN_CC, &
+                                         OBJFUN_EUCLID, STRATEGY3D_REDUCE, parameters, polarft_host_fixture, &
+                                         polarft_host_table, polarft_neigh_table, lm_options, cartft_pose_batch, &
+                                         strategy3D_fixture, strategy3D_table, FFTW_MISSING, fftw_rows_spec, &
+                                         hybrid_fixture, hybrid_fixture_spec, hybrid_cycle_spec
+use mlxf_test_fftw,                only: fftw_plan, fftw_available
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt
+use mlxf_toy_lm_solver,            only: lm_state, lm_begin, lm_advance, lm_answer
+use mlxf_toy_cartft_lm_quadratic,  only: cartft_lm_quadratic
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_toy_hybrid_cycle,         only: hybrid_cycle
+use mlxf_polarft_host_fixture,     only: make_polarft_host_fixture, fill_polarft_host_table, write_polarft_host_table, &
+                                         fill_polarft_neigh_table, write_polarft_neigh_table, make_strategy3D_fixture, &
+                                         fill_strategy3D_table, write_strategy3D_table
 implicit none
-integer,              parameter   :: SEEDS(3) = [1, 2, 3]
-integer,              parameter   :: NTEAM = 4
+integer, parameter :: SEEDS(3) = [1, 2, 3]
+integer, parameter :: NTEAM    = 4
 ! the reductions of the classic strategies whose lines are written, in their order
-integer,              parameter   :: REDS(3) = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
+integer, parameter :: REDS(3) = [STRATEGY3D_REDUCE%greedy, STRATEGY3D_REDUCE%peaks, STRATEGY3D_REDUCE%shc]
 ! the quadratic of the resumable solve: its minimum and its diagonally dominant matrix's diagonal and coupling
-real(real64),         parameter   :: QMIN(5) = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
-real(real64),         parameter   :: QDIAG(5) = [4._real64, 3._real64, 5._real64, 2._real64, 1._real64]
-real(real64),         parameter   :: QOFF = 0.3_real64
-real(real64),         parameter   :: QTOL = 1.e-8_real64
-type(polarft_host_fixture)        :: fx
-type(polarft_host_table)          :: one, team
-type(polarft_neigh_table)         :: nt
-type(polarft_calc)                :: pftc
-type(projector)                   :: vol
-type(reconstructor)               :: rec
-real(real32)                      :: u(4, 4, 4)
-real(real32),         allocatable :: hu(:,:,:)
-type(cartft_calc)                 :: cftc
-type(cartft_pose_opt)             :: popt
-type(cartft_pose_batch)           :: pb
-type(cartft_lm_quadratic)         :: quad
-type(polarft_cont_calc)           :: pcont
-type(pftc_shsrch_grad)            :: psrch
-type(polar_cont_round)            :: rnd
-type(polar_cell_rows)             :: crows
-real(real32)                      :: pcxy(3), plims(3, 2)
-real(real64)                      :: prot
-integer                           :: pirot
-logical                           :: pvalid
-type(lm_state)                    :: lst
-type(lm_options)                  :: lopt
-real(real64)                      :: qa(5, 5), qf, qg(5)
-integer                           :: is, nfailed, req, i
-type(strategy3D_fixture)          :: sfx
-type(strategy3D_table)            :: sone, steam
-integer                           :: io, ired
-type(hybrid_fixture), target      :: hfx
-type(hybrid_cycle)                :: hc
+real(real64), parameter :: QMIN(5)  = [0.3_real64, -0.2_real64, 0.1_real64, 1.5_real64, -0.7_real64]
+real(real64), parameter :: QDIAG(5) = [4._real64, 3._real64, 5._real64, 2._real64, 1._real64]
+real(real64), parameter :: QOFF     = 0.3_real64
+real(real64), parameter :: QTOL     = 1.e-8_real64
+type(polarft_host_fixture) :: fx
+type(polarft_host_table)   :: one, team
+type(polarft_neigh_table)  :: nt
+type(polarft_calc)         :: pftc
+type(projector)            :: vol
+type(reconstructor)        :: rec
+real(real32)               :: u(4, 4, 4)
+real(real32), allocatable :: hu(:,:,:)
+type(cartft_calc)         :: cftc
+type(cartft_pose_opt)     :: popt
+type(cartft_pose_batch)   :: pb
+type(cartft_lm_quadratic) :: quad
+type(polarft_cont_calc)   :: pcont
+type(pftc_shsrch_grad)    :: psrch
+type(polar_cont_round)    :: rnd
+type(polar_cell_rows)     :: crows
+real(real32)              :: pcxy(3), plims(3, 2)
+real(real64)              :: prot
+integer                   :: pirot
+logical                   :: pvalid
+type(lm_state)            :: lst
+type(lm_options)          :: lopt
+real(real64)              :: qa(5, 5), qf, qg(5)
+integer                   :: is, nfailed, req, i
+type(strategy3D_fixture)  :: sfx
+type(strategy3D_table)    :: sone, steam
+integer                   :: io, ired
+type(hybrid_fixture), target :: hfx
+type(hybrid_cycle) :: hc
 nfailed = 0
 write(*,'(a)') 'mlxf_offstate_exec: built without USE_MLX and without the library'
 ! the polar host route: the table of one thread, written, and that of a team
@@ -288,8 +288,8 @@ contains
 
     ! the host transform's stub branch: built without FFTW, a plan is refused with the message that names the install
     subroutine check_fftw_stub
-        type(fftw_plan)               :: plan
-        type(polarft_calc)            :: fcalc
+        type(fftw_plan)    :: plan
+        type(polarft_calc) :: fcalc
         character(len=:), allocatable :: msg
         call plan%new_rows(fftw_rows_spec(n=2 * PH_PFTSZ), msg)
         call check(.not. fftw_available() .and. msg == FFTW_MISSING .and. .not. plan%exists(), 'the host '// &

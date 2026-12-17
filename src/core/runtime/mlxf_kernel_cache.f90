@@ -11,11 +11,11 @@
 ! Metal, and on a CPU-only MLX, the call does nothing and no directory is in effect.
 module mlxf_kernel_cache
 use, intrinsic :: iso_c_binding, only: c_bool, c_int, c_int16_t, c_null_char
-use mlxf_c_cuda, only: mlxc_cuda_is_available
-use mlxf_defs,   only: MLX_ERROR_CLASSES, mlxf_file_info
-use mlxf_libc,   only: c_file_info, c_geteuid, c_mkdir, c_setenv
-use mlxf_error,  only: mlxf_guard_thread, mlxf_report, mlxf_install_error_handler
-use mlxf_device, only: mlxf_initialised
+use mlxf_c_cuda,                 only: mlxc_cuda_is_available
+use mlxf_defs,                   only: MLX_ERROR_CLASSES, mlxf_file_info
+use mlxf_libc,                   only: c_file_info, c_geteuid, c_mkdir, c_setenv
+use mlxf_error,                  only: mlxf_guard_thread, mlxf_report, mlxf_install_error_handler
+use mlxf_device,                 only: mlxf_initialised
 implicit none
 
 public :: mlx_set_kernel_cache_dir, mlx_kernel_cache_dir
@@ -35,7 +35,7 @@ contains
         integer, optional, intent(out) :: status
         character(len=*), parameter   :: PROC = 'mlx_set_kernel_cache_dir'
         character(len=:), allocatable :: path, why
-        integer                       :: n
+        integer :: n
         call mlxf_guard_thread(PROC)
         if( present(status) ) status = 0
         if( .not. cuda_mlx() ) return
@@ -88,7 +88,7 @@ contains
     ! what MLX's variable holds in the environment of the process; empty when it is unset or empty
     function environment_dir() result(dir)
         character(len=:), allocatable :: dir
-        integer                       :: n, st
+        integer :: n, st
         dir = ''
         call get_environment_variable(CACHE_VARIABLE, length=n, status=st)
         if( st /= 0 .or. n == 0 ) return

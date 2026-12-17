@@ -6,10 +6,10 @@
 ! name.
 module mlxf_toy_strategy3D_greedy
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf_test_defs,            only: parameters, strategy3D_spec, oris
-use mlxf_toy_polarft_calc,     only: polarft_calc
-use mlxf_toy_strategy3D_srch,  only: strategy3D_srch
-use mlxf_toy_strategy3D_utils, only: extract_peak_ori
+use mlxf_test_defs,                only: parameters, strategy3D_spec, oris
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_strategy3D_srch,      only: strategy3D_srch
+use mlxf_toy_strategy3D_utils,     only: extract_peak_ori
 implicit none
 
 public :: strategy3D_greedy

@@ -4,22 +4,22 @@
 module mlxf_ops_create
 use, intrinsic :: iso_c_binding,   only: c_null_char, c_bool, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: real32, real64, int32
-use mlxf_c_array,      only: mlxc_array_new, mlxc_array_free
-use mlxf_c_ops,        only: mlxc_transpose, mlxc_bartlett, mlxc_blackman, mlxc_eye, mlxc_full, mlxc_full_like, &
-                             mlxc_hamming, mlxc_hanning, mlxc_identity, mlxc_linspace, mlxc_linspace_endpoint, &
-                             mlxc_meshgrid, mlxc_ones, mlxc_ones_like, mlxc_ones_like_dtype, mlxc_tri, mlxc_zeros_like, &
-                             mlxc_zeros_like_dtype
-use mlxf_c_signatures, only: mlxc_binary_int_op, mlxc_eye_op, mlxc_full_op, mlxc_identity_op, &
-                             mlxc_linspace_endpoint_op, mlxc_linspace_op, mlxc_meshgrid_op, mlxc_window_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_array, mlxc_stream, mlxc_vector_array
-use mlxf_c_vector,     only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_defs,         only: MLX_DTYPES, mlxf_shape_spec, mlxf_linspace_spec
-use mlxf_error,        only: mlxf_fail, mlxf_check
-use mlxf_device,       only: mlxf_enter, mlxf_require_device, mlxf_default_stream
-use mlxf_array,        only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of
-use mlxf_calls,        only: mlxf_check_dtype, mlxf_dtype_op, mlxf_unary, mlxf_zeros_op
-use mlxf_transfer,     only: mlx_from
+use mlxf_c_array,                  only: mlxc_array_new, mlxc_array_free
+use mlxf_c_ops,                    only: mlxc_transpose, mlxc_bartlett, mlxc_blackman, mlxc_eye, mlxc_full, &
+                                         mlxc_full_like, mlxc_hamming, mlxc_hanning, mlxc_identity, mlxc_linspace, &
+                                         mlxc_linspace_endpoint, mlxc_meshgrid, mlxc_ones, mlxc_ones_like, &
+                                         mlxc_ones_like_dtype, mlxc_tri, mlxc_zeros_like, mlxc_zeros_like_dtype
+use mlxf_c_signatures,             only: mlxc_binary_int_op, mlxc_eye_op, mlxc_full_op, mlxc_identity_op, &
+                                         mlxc_linspace_endpoint_op, mlxc_linspace_op, mlxc_meshgrid_op, mlxc_window_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_array, mlxc_stream, mlxc_vector_array
+use mlxf_c_vector,                 only: mlxc_vector_array_free, mlxc_vector_array_new
+use mlxf_defs,                     only: MLX_DTYPES, mlxf_shape_spec, mlxf_linspace_spec
+use mlxf_error,                    only: mlxf_fail, mlxf_check
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream
+use mlxf_array,                    only: mlx_array, mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of
+use mlxf_calls,                    only: mlxf_check_dtype, mlxf_dtype_op, mlxf_unary, mlxf_zeros_op
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 public :: mlx_ones, mlx_full, mlx_zeros_like, mlx_ones_like, mlx_full_like, mlx_identity, mlx_eye, mlx_tri, &
@@ -38,7 +38,7 @@ contains
 
     ! an array of ones of Fortran shape shape, float32 unless dtype is given
     function mlx_ones( shape, dtype ) result(r)
-        integer, intent(in)           :: shape(:)
+        integer,           intent(in) :: shape(:)
         integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         integer         :: kind
@@ -51,9 +51,9 @@ contains
     ! an array of Fortran shape shape filled with vals, broadcast with leading dimensions aligned; the kind is
     ! vals' unless dtype is given
     function full_array( shape, vals, dtype ) result(r)
-        integer,         intent(in)           :: shape(:)
-        type(mlx_array), intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        integer,           intent(in) :: shape(:)
+        type(mlx_array),   intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array)       :: r
         type(mlxf_shape_spec) :: spec
         call mlxf_enter('mlx_full')
@@ -65,9 +65,9 @@ contains
 
     ! the scalar fills: float32 for a real value and int32 for an integer one unless dtype is given
     function full_s( shape, vals, dtype ) result(r)
-        integer,         intent(in)           :: shape(:)
-        real(real32),    intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        integer,           intent(in) :: shape(:)
+        real(real32),      intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array)       :: r
         type(mlx_array)       :: v
         type(mlxf_shape_spec) :: spec
@@ -79,9 +79,9 @@ contains
     end function full_s
 
     function full_d( shape, vals, dtype ) result(r)
-        integer,         intent(in)           :: shape(:)
-        real(real64),    intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        integer,           intent(in) :: shape(:)
+        real(real64),      intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array)       :: r
         type(mlx_array)       :: v
         type(mlxf_shape_spec) :: spec
@@ -93,9 +93,9 @@ contains
     end function full_d
 
     function full_i( shape, vals, dtype ) result(r)
-        integer,         intent(in)           :: shape(:)
-        integer,         intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        integer,           intent(in) :: shape(:)
+        integer,           intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array)       :: r
         type(mlx_array)       :: v
         type(mlxf_shape_spec) :: spec
@@ -109,8 +109,8 @@ contains
 
     ! zeros of a's shape, of a's kind unless dtype is given
     function mlx_zeros_like( a, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         call mlxf_enter('mlx_zeros_like')
         if( present(dtype) )then
@@ -122,8 +122,8 @@ contains
 
     ! ones of a's shape, of a's kind unless dtype is given
     function mlx_ones_like( a, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         call mlxf_enter('mlx_ones_like')
         if( present(dtype) )then
@@ -135,9 +135,9 @@ contains
 
     ! vals broadcast to a's shape, of a's kind unless dtype is given
     function full_like_array( a, vals, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        type(mlx_array), intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        type(mlx_array),   intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         integer         :: kind
         call mlxf_enter('mlx_full_like')
@@ -147,9 +147,9 @@ contains
     end function full_like_array
 
     function full_like_s( a, vals, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(real32),    intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        real(real32),      intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         type(mlx_array) :: v
         integer         :: kind
@@ -161,9 +161,9 @@ contains
     end function full_like_s
 
     function full_like_d( a, vals, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        real(real64),    intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        real(real64),      intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         type(mlx_array) :: v
         integer         :: kind
@@ -175,9 +175,9 @@ contains
     end function full_like_d
 
     function full_like_i( a, vals, dtype ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: vals
-        integer,         optional, intent(in) :: dtype
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: vals
+        integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         type(mlx_array) :: v
         integer         :: kind
@@ -202,7 +202,7 @@ contains
 
     ! the n by n identity matrix, float32 unless dtype is given
     function mlx_identity( n, dtype ) result(r)
-        integer, intent(in)           :: n
+        integer,           intent(in) :: n
         integer, optional, intent(in) :: dtype
         type(mlx_array) :: r
         integer         :: kind
@@ -215,7 +215,7 @@ contains
     ! an (n, m) matrix (m = n by default) with ones on diagonal k, elements (i, i + k), and zeros elsewhere;
     ! MLX builds its transpose: m rows, n columns and diagonal -k
     function mlx_eye( n, m, k, dtype ) result(r)
-        integer, intent(in)           :: n
+        integer,           intent(in) :: n
         integer, optional, intent(in) :: m, k, dtype
         type(mlx_array) :: r
         integer         :: option(4)
@@ -230,7 +230,7 @@ contains
     ! an (n, m) matrix (m = n by default) with ones at and below diagonal k, elements (i, j) with j <= i + k;
     ! MLX's (n, m) triangle is the Fortran view's transpose, so one transpose node (a view) follows it
     function mlx_tri( n, m, k, dtype ) result(r)
-        integer, intent(in)           :: n
+        integer,           intent(in) :: n
         integer, optional, intent(in) :: m, k, dtype
         type(mlx_array) :: r
         type(mlx_array) :: t
@@ -247,9 +247,9 @@ contains
     ! num (50 by default) evenly spaced values from start to stop, stop included unless endpoint is false;
     ! float32 unless dtype is given
     function mlx_linspace( start, stop, num, endpoint, dtype ) result(r)
-        real(real64), intent(in)           :: start, stop
-        integer,      optional, intent(in) :: num, dtype
-        logical,      optional, intent(in) :: endpoint
+        real(real64),      intent(in) :: start, stop
+        integer, optional, intent(in) :: num, dtype
+        logical, optional, intent(in) :: endpoint
         type(mlx_array)          :: r
         type(mlxf_linspace_spec) :: spec
         call mlxf_enter('mlx_linspace')
@@ -269,12 +269,12 @@ contains
     ! dimension i (extent 1 along the others when sparse). MLX numbers axes in the reverse order, so the list
     ! goes to it reversed and comes back reversed
     subroutine mlx_meshgrid( arrays, grids, sparse )
-        type(mlx_array), intent(in)               :: arrays(:)
+        type(mlx_array),              intent(in)  :: arrays(:)
         type(mlx_array), allocatable, intent(out) :: grids(:)
-        logical,         optional, intent(in)     :: sparse
+        logical,         optional,    intent(in)  :: sparse
         type(mlx_array), allocatable :: reversed(:), results(:)
-        logical                      :: thin
-        integer                      :: i, n
+        logical :: thin
+        integer :: i, n
         call mlxf_enter('mlx_meshgrid')
         n = size(arrays)
         thin = .false.
@@ -474,11 +474,11 @@ contains
     ! int f(mlx_vector_array* res, const mlx_vector_array arrays, bool sparse, const char* indexing,
     ! const mlx_stream s)
     subroutine mlxf_meshgrid_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_meshgrid_op)                :: f
-        type(mlx_array),  intent(in)               :: a(:)
-        logical,          intent(in)               :: option
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_meshgrid_op)               :: f
+        type(mlx_array),              intent(in)  :: a(:)
+        logical,                      intent(in)  :: option
+        character(len=*),             intent(in)  :: proc
         type(mlxc_vector_array) :: v
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s

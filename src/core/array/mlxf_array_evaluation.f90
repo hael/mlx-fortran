@@ -58,9 +58,9 @@ contains
     module function mlxf_vector_of( arrays, proc ) result(v)
         type(mlx_array),  intent(in) :: arrays(:)
         character(len=*), intent(in) :: proc
-        type(mlxc_vector_array)       :: v
+        type(mlxc_vector_array) :: v
         type(mlxc_array), allocatable :: hs(:)
-        integer                       :: i
+        integer :: i
         allocate(hs(max(1, size(arrays))))
         do i = 1, size(arrays)
             hs(i) = mlxf_handle(arrays(i), proc)

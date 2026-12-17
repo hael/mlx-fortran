@@ -11,46 +11,47 @@
 module mlxf_toy_reconstructor
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-use mlxf_test_defs,       only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PCG_XTOL, PCG_RESID_REPLACE, PCG_RHO_FLOOR_FRAC, &
-                                PCG_FFT_MEASURE_MIN_BOXPD, PCG_RHO_SAMPLED_FRAC, PCG_SUPPORT_DIV_MIN, &
-                                PCG_ENVELOPE_FLOOR, PCG_STOP_INDEFINITE, pcg_solver_options, parameters, fplane_type, &
-                                ori, sym
-use mlxf_test_fftw,       only: fftw_plan, fftw_status_text
-use mlxf_toy_device_work, only: device_work
-use mlxf_toy_pcg_solver,  only: pcg_solver_outcome, pcg_host_operator => pcg_operator, pcg_host_solve => pcg_solve
+use mlxf_test_defs,                only: KBWINSZ, KBALPHA, OSMPL_PAD_FAC, PCG_XTOL, PCG_RESID_REPLACE, &
+                                         PCG_RHO_FLOOR_FRAC, PCG_FFT_MEASURE_MIN_BOXPD, PCG_RHO_SAMPLED_FRAC, &
+                                         PCG_SUPPORT_DIV_MIN, PCG_ENVELOPE_FLOOR, PCG_STOP_INDEFINITE, &
+                                         pcg_solver_options, parameters, fplane_type, ori, sym
+use mlxf_test_fftw,                only: fftw_plan, fftw_status_text
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_pcg_solver,           only: pcg_solver_outcome, pcg_host_operator => pcg_operator, &
+                                         pcg_host_solve => pcg_solve
 implicit none
 
 public :: reconstructor
 private
 
-real(real64),     parameter :: PI                       = acos(-1._real64)
+real(real64), parameter :: PI                       = acos(-1._real64)
 ! the soft window's edge beyond the mask radius (SIMPLE's mask3D_soft), in pixels
-real(real64),     parameter :: SOFT_EDGE                = 6._real64
+real(real64), parameter :: SOFT_EDGE                = 6._real64
 ! the density statistics: the native shells of the ridge's scale; the statistics of the shell sums (SIMPLE's
 ! DSUM_SCALE and DSUM_FLOOR)
-integer,          parameter :: DATA_SCALE_NATIVE_SHELLS = 6
-integer,          parameter :: DSUM_SCALE               = 1
-integer,          parameter :: DSUM_FLOOR               = 3
+integer,      parameter :: DATA_SCALE_NATIVE_SHELLS = 6
+integer,      parameter :: DSUM_SCALE               = 1
+integer,      parameter :: DSUM_FLOOR               = 3
 ! the stages timed: the density's statistics, the finalisation's graph and wait, the engine, the map's copy
-integer,          parameter :: NSTAGES                  = 4
+integer,      parameter :: NSTAGES                  = 4
 ! the parts of end_accum a profile pass times (set_profile): the two traversals of the density's statistics (the
 ! ridge's scale, the shells' floors), the elementwise work on the host, the host's transforms, the device's graphs
 ! made on the host, and the waits for the density (with the right-hand side's graph before it), the right-hand
 ! side, the preconditioner and the kernel (each evaluated apart under the profile only)
-integer,          parameter :: NPARTS                   = 9
+integer,      parameter :: NPARTS                   = 9
 
 character(len=*), parameter :: PART_NAMES(NPARTS) = [character(len=12) :: 'stats_ridge', 'stats_floors', &
     &'elementwise', 'transforms', 'graphs', 'wait_density', 'wait_rhs', 'wait_precond', 'wait_kernel']
 
-integer,          parameter :: P_RIDGE  = 1
-integer,          parameter :: P_FLOORS = 2
-integer,          parameter :: P_ELEM   = 3
-integer,          parameter :: P_FFT    = 4
-integer,          parameter :: P_GRAPH  = 5
-integer,          parameter :: P_WDENS  = 6
-integer,          parameter :: P_WRHS   = 7
-integer,          parameter :: P_WPRE   = 8
-integer,          parameter :: P_WKER   = 9
+integer, parameter :: P_RIDGE  = 1
+integer, parameter :: P_FLOORS = 2
+integer, parameter :: P_ELEM   = 3
+integer, parameter :: P_FFT    = 4
+integer, parameter :: P_GRAPH  = 5
+integer, parameter :: P_WDENS  = 6
+integer, parameter :: P_WRHS   = 7
+integer, parameter :: P_WPRE   = 8
+integer, parameter :: P_WKER   = 9
 
 ! what the host backend answers when asked for the operator on device vectors
 character(len=*), parameter :: NO_DEVICE_OPERATOR = 'refused: the host backend has no operator on device '// &
@@ -89,61 +90,61 @@ end type raw_accum
 ! of prep_particles; nsym and symmats, the point group of set_sym; acc, the open accumulators of begin_accum
 type :: reconstructor
     private
-    integer,                           public              :: box     = 0
-    integer,                           public              :: boxpd   = 0
-    integer,                           public              :: padf    = OSMPL_PAD_FAC
-    integer,                           public              :: pad_off = 0
-    integer,                           public              :: Rnat    = 0
-    real(real32),                      public              :: padsc   = 1._real32
-    integer,                           public              :: iwinsz  = 0
-    real(real64),                      allocatable, public :: dep1d(:)
-    real(real32),                      allocatable, public :: mask(:,:,:)
-    real(real32),                      allocatable, public :: window(:,:,:)
-    logical,                           public              :: l_mask  = .false.
-    integer,                           public              :: wdim    = 0
-    integer,                           public              :: lims2(2, 2) = 0
-    integer,                           public              :: sqlp    = 0
-    integer,                           public              :: lims3(3, 2) = 0
-    integer,                           public              :: wlims(2) = 0
-    integer,                           public              :: sq_rim  = 0
-    integer,                           allocatable, public :: wrap(:)
-    integer,                           public              :: hlims(2) = 0
-    integer,                           allocatable, public :: hrow(:)
-    real(real32)                                           :: lambda     = 0._real32
-    real(real32)                                           :: lambda_rel = 0._real32
-    real(real32)                                           :: data_scale = 0._real32
-    logical                                                :: l_lambda_relative = .false.
-    real(real32),                      allocatable         :: env(:,:,:)
-    real(real32),                      allocatable         :: invenv(:,:,:)
-    logical                                                :: l_accum   = .false.
-    logical                                                :: l_rhs     = .false.
-    logical                                                :: l_precond = .false.
-    logical                                                :: l_kernel  = .false.
-    logical                                                :: exists    = .false.
-    logical                                                :: l_mlx     = .false.
-    integer                                                :: nwaits    = 0
-    real(real64)                                           :: stage_s(NSTAGES) = 0._real64
-    logical                                                :: l_prof    = .false.
-    real(real64)                                           :: part_s(NPARTS) = 0._real64
-    real(real64)                                           :: t_part    = 0._real64
-    character(len=:),                  allocatable         :: msg
-    class(device_work),                allocatable         :: ws
-    integer                                                :: nthr      = 1
-    type(fftw_plan),                   allocatable         :: plan_fwd
-    type(fftw_plan),                   allocatable         :: plan_bwd
-    real(real32),                      allocatable         :: rwork(:,:,:)
-    complex(real32),                   allocatable         :: cwork(:,:,:)
-    complex(real32),                   allocatable         :: b_work(:,:,:)
-    real(real32),                      allocatable         :: acc_work(:,:,:)
-    real(real32),                      allocatable         :: Khat(:,:,:)
-    real(real32),                      allocatable         :: precond(:,:,:)
-    real(real32),                      allocatable         :: b_rhs(:,:,:)
-    integer                                                :: nptcls    = 0
-    integer                                                :: nsym      = 1
-    real(real32),                      allocatable         :: rotmats(:,:,:)
-    real(real32),                      allocatable         :: symmats(:,:,:)
-    real(real32),                      allocatable         :: wts(:)
-    type(raw_accum)                                        :: acc
+    integer,            public              :: box     = 0
+    integer,            public              :: boxpd   = 0
+    integer,            public              :: padf    = OSMPL_PAD_FAC
+    integer,            public              :: pad_off = 0
+    integer,            public              :: Rnat    = 0
+    real(real32),       public              :: padsc   = 1._real32
+    integer,            public              :: iwinsz  = 0
+    real(real64),       allocatable, public :: dep1d(:)
+    real(real32),       allocatable, public :: mask(:,:,:)
+    real(real32),       allocatable, public :: window(:,:,:)
+    logical,            public              :: l_mask      = .false.
+    integer,            public              :: wdim        = 0
+    integer,            public              :: lims2(2, 2) = 0
+    integer,            public              :: sqlp        = 0
+    integer,            public              :: lims3(3, 2) = 0
+    integer,            public              :: wlims(2)    = 0
+    integer,            public              :: sq_rim      = 0
+    integer,            allocatable, public :: wrap(:)
+    integer,            public              :: hlims(2) = 0
+    integer,            allocatable, public :: hrow(:)
+    real(real32)                            :: lambda            = 0._real32
+    real(real32)                            :: lambda_rel        = 0._real32
+    real(real32)                            :: data_scale        = 0._real32
+    logical                                 :: l_lambda_relative = .false.
+    real(real32),       allocatable         :: env(:,:,:)
+    real(real32),       allocatable         :: invenv(:,:,:)
+    logical                                 :: l_accum          = .false.
+    logical                                 :: l_rhs            = .false.
+    logical                                 :: l_precond        = .false.
+    logical                                 :: l_kernel         = .false.
+    logical                                 :: exists           = .false.
+    logical                                 :: l_mlx            = .false.
+    integer                                 :: nwaits           = 0
+    real(real64)                            :: stage_s(NSTAGES) = 0._real64
+    logical                                 :: l_prof           = .false.
+    real(real64)                            :: part_s(NPARTS)   = 0._real64
+    real(real64)                            :: t_part           = 0._real64
+    character(len=:),   allocatable         :: msg
+    class(device_work), allocatable         :: ws
+    integer                                 :: nthr = 1
+    type(fftw_plan),    allocatable         :: plan_fwd
+    type(fftw_plan),    allocatable         :: plan_bwd
+    real(real32),       allocatable         :: rwork(:,:,:)
+    complex(real32),    allocatable         :: cwork(:,:,:)
+    complex(real32),    allocatable         :: b_work(:,:,:)
+    real(real32),       allocatable         :: acc_work(:,:,:)
+    real(real32),       allocatable         :: Khat(:,:,:)
+    real(real32),       allocatable         :: precond(:,:,:)
+    real(real32),       allocatable         :: b_rhs(:,:,:)
+    integer                                 :: nptcls = 0
+    integer                                 :: nsym   = 1
+    real(real32),       allocatable         :: rotmats(:,:,:)
+    real(real32),       allocatable         :: symmats(:,:,:)
+    real(real32),       allocatable         :: wts(:)
+    type(raw_accum)                         :: acc
   contains
     procedure          :: new
     procedure          :: kill
@@ -220,9 +221,9 @@ interface
     ! the right-hand side from the numerator (folded, deapodised, masked), and a view of the raw density for the
     ! host's statistics
     module subroutine end_accum_mlx( self, rho, status )
-        class(reconstructor), intent(inout)          :: self
-        real(real32),         pointer, intent(inout) :: rho(:,:,:)
-        integer,              intent(out)            :: status
+        class(reconstructor),  intent(inout) :: self
+        real(real32), pointer, intent(inout) :: rho(:,:,:)
+        integer,               intent(out)   :: status
     end subroutine end_accum_mlx
 
     ! the finalisation's one wait
@@ -294,11 +295,11 @@ interface
     ! the engine's solve from the start in x against the right-hand side on the device, the waits and the seconds
     ! counted; the solution is copied into x unless the solve is given up (solve_stopped), which leaves x as it came
     module subroutine solve_accum_mlx( self, x, options, l_outcome, result )
-        class(reconstructor),     target, intent(inout) :: self
-        real(real32),             intent(inout)         :: x(:,:,:)
-        type(pcg_solver_options), intent(in)            :: options
-        logical,                  intent(in)            :: l_outcome
-        type(pcg_solver_outcome), intent(out)           :: result
+        class(reconstructor), target, intent(inout) :: self
+        real(real32),                 intent(inout) :: x(:,:,:)
+        type(pcg_solver_options),     intent(in)    :: options
+        logical,                      intent(in)    :: l_outcome
+        type(pcg_solver_outcome),     intent(out)   :: result
     end subroutine solve_accum_mlx
 
     module subroutine copy_spectra_mlx( self, khat, pre )
@@ -313,8 +314,8 @@ interface
 
     ! the adapter the engine solves through, bound to self
     module subroutine get_pcg_operator_mlx( self, op )
-        class(reconstructor), target, intent(inout)    :: self
-        class(device_work),   allocatable, intent(out) :: op
+        class(reconstructor), target,      intent(inout) :: self
+        class(device_work),   allocatable, intent(out)   :: op
     end subroutine get_pcg_operator_mlx
 end interface
 
@@ -328,9 +329,9 @@ interface
 
     ! the particles of the accumulation: their rotations and weights (one when absent), particle i at orientations(i)
     module subroutine prep_particles( self, orientations, weights )
-        class(reconstructor), intent(inout)        :: self
-        type(ori),            intent(in)           :: orientations(:)
-        real(real32),         optional, intent(in) :: weights(:)
+        class(reconstructor),   intent(inout) :: self
+        type(ori),              intent(in)    :: orientations(:)
+        real(real32), optional, intent(in)    :: weights(:)
     end subroutine prep_particles
 
     ! the point group's operators, each plane deposited at its rotation times each (the first the identity)
@@ -347,29 +348,29 @@ interface
     ! the prepared planes y_batch(1:nb) of particles ifrom .. ifrom + nb - 1 accumulated by the batch walk;
     ! ranges_used and index_used report the walk's first chunk
     module subroutine accumulate_batch( self, y_batch, nb, ifrom, ranges_used, index_used )
-        class(reconstructor), intent(inout)         :: self
-        type(fplane_type),    intent(in)            :: y_batch(:)
-        integer,              intent(in)            :: nb, ifrom
-        integer,              optional, intent(out) :: ranges_used, index_used
+        class(reconstructor), intent(inout) :: self
+        type(fplane_type),    intent(in)    :: y_batch(:)
+        integer,              intent(in)    :: nb, ifrom
+        integer, optional,    intent(out)   :: ranges_used, index_used
     end subroutine accumulate_batch
 
     ! the batch walk: per chunk of the batch the prepared values, the ranges (the rule's, or idx_force and
     ! bounds_force) and their walk; nranges sets the rule's range count, chunk_max the particles of a chunk
     module subroutine accumulate_walk( self, y_batch, nb, ifrom, nranges, idx_force, bounds_force, chunk_max, nr_used, &
         &idx_used )
-        class(reconstructor), intent(inout)         :: self
-        type(fplane_type),    intent(in)            :: y_batch(:)
-        integer,              intent(in)            :: nb, ifrom
-        integer,              optional, intent(in)  :: nranges, idx_force, bounds_force(:), chunk_max
-        integer,              optional, intent(out) :: nr_used, idx_used
+        class(reconstructor), intent(inout) :: self
+        type(fplane_type),    intent(in)    :: y_batch(:)
+        integer,              intent(in)    :: nb, ifrom
+        integer, optional,    intent(in)    :: nranges, idx_force, bounds_force(:), chunk_max
+        integer, optional,    intent(out)   :: nr_used, idx_used
     end subroutine accumulate_walk
 
     ! a copy of the open accumulators on the full range (the bounds lims3): the half's rows from hlims(1) and the mate
     ! at lims3(1, 1), zero elsewhere; for the tests; empty when none is open
     module subroutine get_raw_accum( self, b, d )
-        class(reconstructor), intent(inout)            :: self
-        complex(real32),      allocatable, intent(out) :: b(:,:,:)
-        real(real32),         allocatable, intent(out) :: d(:,:,:)
+        class(reconstructor),         intent(inout) :: self
+        complex(real32), allocatable, intent(out)   :: b(:,:,:)
+        real(real32),    allocatable, intent(out)   :: d(:,:,:)
     end subroutine get_raw_accum
 
     ! the open accumulators folded into the raw ones end_accum takes: their rows h = 0 .. lims3(1, 2) (the last the
@@ -386,10 +387,10 @@ contains
     ! The host backend plans its transforms here, for params%nthr threads, by measurement where params%l_fftw_measure
     ! asks and SIMPLE's rule (rec_fft_measured) takes the padded box, and is refused where the build has no FFTW
     subroutine new( self, box, lambda, params )
-        class(reconstructor), intent(inout)        :: self
-        integer,              intent(in)           :: box
-        real(real32),         optional, intent(in) :: lambda
-        type(parameters),     optional, intent(in) :: params
+        class(reconstructor),       intent(inout) :: self
+        integer,                    intent(in)    :: box
+        real(real32),     optional, intent(in)    :: lambda
+        type(parameters), optional, intent(in)    :: params
         integer :: st
         logical :: l_measure
         call self%kill()
@@ -434,7 +435,7 @@ contains
         logical,              intent(in)    :: l_measure
         integer,              intent(out)   :: status
         character(len=:), allocatable :: refusal
-        integer                       :: m
+        integer :: m
         status = 1
         if( self%nthr < 1 )then
             self%msg = 'reconstructor%new: refused: the host backend''s team has at least one thread'
@@ -653,8 +654,8 @@ contains
         logical,              intent(in)    :: l_kernel
         real(real32), pointer     :: rho(:,:,:)
         real(real32), allocatable :: dwork(:,:,:), z(:,:,:)
-        real(real64)              :: t0
-        integer                   :: status
+        real(real64) :: t0
+        integer      :: status
         if( .not. self%l_accum )then
             self%msg = 'reconstructor%end_accum: refused: neither set_raw_accum nor begin_accum has been called'
             return
@@ -754,9 +755,9 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: rho_accum(:,:,:)
         logical,              intent(in)    :: l_kernel
-        type(shell_sums)          :: ss
+        type(shell_sums) :: ss
         real(real32), allocatable :: shfloor(:), shthr(:)
-        integer                   :: sh, rho_lim, status
+        integer :: sh, rho_lim, status
         self%msg = ''
         call self%update_lambda_from_density(rho_accum)
         if( len(self%msg) > 0 ) return
@@ -797,7 +798,7 @@ contains
         integer,              intent(in)  :: which, nsh
         type(shell_sums),     intent(out) :: ss
         type(shell_sums), allocatable :: layers(:)
-        integer                       :: m
+        integer :: m
         allocate(layers(-self%boxpd / 2:self%boxpd / 2 - 1))
         call layer_shell_sums(self, rho_accum, which, nsh, layers)
         allocate(ss%s(0:nsh), source=0._real64)
@@ -903,7 +904,7 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: p(self%box, self%box, self%box)
         real(real32), allocatable :: hp(:,:,:)
-        integer                   :: cdim(3), i, j, k
+        integer :: cdim(3), i, j, k
         if( self%l_mlx )then
             hp = apply_normal_kernel_mlx(self, p)
             return
@@ -934,7 +935,7 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: r(self%box, self%box, self%box)
         real(real32), allocatable :: z(:,:,:), rw(:,:,:)
-        integer                   :: cdim(3), i, j, k
+        integer :: cdim(3), i, j, k
         if( self%l_mlx )then
             z = apply_precond_mlx(self, r)
             return
@@ -970,10 +971,10 @@ contains
     function dot_real_volume( self, a, b ) result(d)
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: a(self%box, self%box, self%box), b(self%box, self%box, self%box)
-        real(real64)              :: d
+        real(real64) :: d
         real(real32), allocatable :: part(:,:)
-        real(real32)              :: s
-        integer                   :: i, j, k, n
+        real(real32) :: s
+        integer      :: i, j, k, n
         d = 0._real64
         if( self%l_mlx )then
             d = dot_real_volume_mlx(self, a, b)
@@ -1006,7 +1007,7 @@ contains
     pure logical function rec_fft_measured( boxpd )
         integer, intent(in) :: boxpd
         integer, parameter :: SMALL_PRIMES(3) = [2, 3, 5]
-        integer            :: n, ip
+        integer :: n, ip
         rec_fft_measured = .false.
         if( boxpd < PCG_FFT_MEASURE_MIN_BOXPD ) return
         n = boxpd
@@ -1079,8 +1080,8 @@ contains
     ! the right-hand side before its envelope and support: the unscaled inverse transform of the raw numerator
     ! (kept) and the native cube about its origin, which the transform leaves at voxel 1 of the periodic lattice
     subroutine fold_and_ifft( self, z )
-        class(reconstructor), intent(inout)            :: self
-        real(real32),         allocatable, intent(out) :: z(:,:,:)
+        class(reconstructor),      intent(inout) :: self
+        real(real32), allocatable, intent(out)   :: z(:,:,:)
         integer :: cdim(3), h, j, k, pj, pk, box, boxpd, hb, status
         box   = self%box
         boxpd = self%boxpd
@@ -1223,13 +1224,13 @@ contains
 
     ! the host engine's solve from the start in x against the host backend's right-hand side, the seconds counted
     subroutine solve_accum_host( self, x, options, result )
-        class(reconstructor),     target, intent(inout) :: self
-        real(real32),             target, intent(inout) :: x(self%box, self%box, self%box)
-        type(pcg_solver_options), intent(in)            :: options
-        type(pcg_solver_outcome), intent(out)           :: result
-        type(reconstructor_host_adapter)  :: op
+        class(reconstructor), target, intent(inout) :: self
+        real(real32),         target, intent(inout) :: x(self%box, self%box, self%box)
+        type(pcg_solver_options),     intent(in)    :: options
+        type(pcg_solver_outcome),     intent(out)   :: result
+        type(reconstructor_host_adapter) :: op
         real(real32), contiguous, pointer :: x_flat(:), b_flat(:)
-        real(real64)                      :: t0
+        real(real64) :: t0
         t0 = clock_s()
         op%client => self
         x_flat(1:self%box**3) => x
@@ -1246,9 +1247,9 @@ contains
 
     ! y = H x by the client's apply_normal; zero where the client refuses, which the engine ends as indefinite
     subroutine host_vector_apply( self, x, y )
-        class(reconstructor_host_adapter), intent(inout)                   :: self
-        real(real32),                      contiguous, target, intent(in)  :: x(:)
-        real(real32),                      contiguous, target, intent(out) :: y(:)
+        class(reconstructor_host_adapter), intent(inout) :: self
+        real(real32), contiguous, target,  intent(in)    :: x(:)
+        real(real32), contiguous, target,  intent(out)   :: y(:)
         real(real32), pointer     :: x3(:,:,:), y3(:,:,:)
         real(real32), allocatable :: hp(:,:,:)
         x3(1:self%client%box, 1:self%client%box, 1:self%client%box) => x
@@ -1262,9 +1263,9 @@ contains
     end subroutine host_vector_apply
 
     subroutine host_vector_precond( self, r, z )
-        class(reconstructor_host_adapter), intent(inout)                   :: self
-        real(real32),                      contiguous, target, intent(in)  :: r(:)
-        real(real32),                      contiguous, target, intent(out) :: z(:)
+        class(reconstructor_host_adapter), intent(inout) :: self
+        real(real32), contiguous, target,  intent(in)    :: r(:)
+        real(real32), contiguous, target,  intent(out)   :: z(:)
         real(real32), pointer :: r3(:,:,:), z3(:,:,:)
         r3(1:self%client%box, 1:self%client%box, 1:self%client%box) => r
         z3(1:self%client%box, 1:self%client%box, 1:self%client%box) => z
@@ -1272,8 +1273,8 @@ contains
     end subroutine host_vector_precond
 
     real(real64) function host_vector_dot( self, a, b ) result(value)
-        class(reconstructor_host_adapter), intent(in)                     :: self
-        real(real32),                      contiguous, target, intent(in) :: a(:), b(:)
+        class(reconstructor_host_adapter), intent(in) :: self
+        real(real32), contiguous, target,  intent(in) :: a(:), b(:)
         real(real32), pointer :: a3(:,:,:), b3(:,:,:)
         a3(1:self%client%box, 1:self%client%box, 1:self%client%box) => a
         b3(1:self%client%box, 1:self%client%box, 1:self%client%box) => b
@@ -1304,18 +1305,18 @@ contains
     ! shipped map in x; maxits 50 and rtol 1e-4 by default (rtol <= 0: exactly maxits); start_max_rel_resid: a
     ! non-zero start worse than it is replaced by zero. A refusal leaves x as it came (message)
     subroutine solve_accum( self, x, maxits, rtol, rel_res_hist, niters, outcome, start_max_rel_resid )
-        class(reconstructor),     target, intent(inout)              :: self
-        real(real32),             intent(inout)                      :: x(:,:,:)
-        integer,                  optional, intent(in)               :: maxits
-        real(real32),             optional, intent(in)               :: rtol
-        real(real32),             allocatable, optional, intent(out) :: rel_res_hist(:)
-        integer,                  optional, intent(out)              :: niters
-        type(pcg_solver_outcome), optional, intent(out)              :: outcome
-        real(real32),             optional, intent(in)               :: start_max_rel_resid
-        type(pcg_solver_options)  :: options
-        type(pcg_solver_outcome)  :: result
+        class(reconstructor),     target,                intent(inout) :: self
+        real(real32),                                    intent(inout) :: x(:,:,:)
+        integer,                  optional,              intent(in)    :: maxits
+        real(real32),             optional,              intent(in)    :: rtol
+        real(real32),             allocatable, optional, intent(out)   :: rel_res_hist(:)
+        integer,                  optional,              intent(out)   :: niters
+        type(pcg_solver_outcome), optional,              intent(out)   :: outcome
+        real(real32),             optional,              intent(in)    :: start_max_rel_resid
+        type(pcg_solver_options) :: options
+        type(pcg_solver_outcome) :: result
         real(real32), allocatable :: x0(:,:,:)
-        real(real64)              :: t0
+        real(real64) :: t0
         if( .not. self%l_rhs )then
             self%msg = 'reconstructor%solve_accum: refused: end_accum has not been called'
             return
@@ -1361,8 +1362,8 @@ contains
 
     ! the hard support (ones without one)
     subroutine get_solve_support( self, supp )
-        class(reconstructor), intent(in)               :: self
-        real(real32),         allocatable, intent(out) :: supp(:,:,:)
+        class(reconstructor),      intent(in)  :: self
+        real(real32), allocatable, intent(out) :: supp(:,:,:)
         if( self%l_mask )then
             supp = self%mask
         else
@@ -1430,9 +1431,9 @@ contains
 
     ! the parts' names and their seconds since set_profile
     subroutine profile_seconds( self, names, s )
-        class(reconstructor), intent(in)               :: self
-        character(len=:),     allocatable, intent(out) :: names(:)
-        real(real64),         allocatable, intent(out) :: s(:)
+        class(reconstructor),          intent(in)  :: self
+        character(len=:), allocatable, intent(out) :: names(:)
+        real(real64),     allocatable, intent(out) :: s(:)
         allocate(character(len=len(PART_NAMES)) :: names(NPARTS))
         names = PART_NAMES
         s = self%part_s
@@ -1469,8 +1470,8 @@ contains
     ! calls kill on it before it deallocates. Not allocated on a refusal (message), as on the host backend, whose
     ! operator is the five host procedures
     subroutine get_pcg_operator( self, op )
-        class(reconstructor), target, intent(inout)    :: self
-        class(device_work),   allocatable, intent(out) :: op
+        class(reconstructor), target,      intent(inout) :: self
+        class(device_work),   allocatable, intent(out)   :: op
         if( self%l_mlx )then
             call get_pcg_operator_mlx(self, op)
         else

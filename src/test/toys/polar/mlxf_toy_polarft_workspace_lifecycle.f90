@@ -16,10 +16,10 @@ contains
         type(polarft_tile_spec),  intent(in)    :: spec
         complex(real32),          intent(in)    :: ft_ref_terms(:,:,:)
         integer,                  intent(out)   :: status
-        logical,        optional, intent(in)    :: refuse
+        logical, optional,        intent(in)    :: refuse
         real(real32),    allocatable :: rtiles(:,:,:,:)
         complex(real32), allocatable :: g(:)
-        integer                      :: n1, nk2, nrefs, ntiles, t, c, r, p, ierr
+        integer :: n1, nk2, nrefs, ntiles, t, c, r, p, ierr
         call drop_tiles(self)
         self%refuse_kernels = .false.
         if( present(refuse) ) self%refuse_kernels = refuse
@@ -80,7 +80,7 @@ contains
         integer,                  intent(out)   :: status
         real(real32),    allocatable :: tpow(:,:,:,:), tcross(:,:,:,:)
         complex(real32), allocatable :: g(:)
-        integer                      :: n1, nk, nrefs, ntiles, t, c, r, p, ierr
+        integer :: n1, nk, nrefs, ntiles, t, c, r, p, ierr
         status = 1
         n1     = spec%pftsz + 1
         nk     = spec%nk
@@ -265,7 +265,7 @@ contains
         class(polarft_workspace), intent(inout) :: self
         type(polarft_tile_spec),  intent(in)    :: spec
         integer,                  intent(out)   :: status
-        logical,        optional, intent(in)    :: refuse
+        logical, optional,        intent(in)    :: refuse
         type(mlx_array) :: g(2), a, re, im, top(2), bottom(2), half(2)
         real(real64)    :: t0
         integer         :: n1, nk2, nrefs, ntiles, npad

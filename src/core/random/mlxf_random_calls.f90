@@ -4,12 +4,12 @@
 ! MLX's axis here.
 submodule(mlxf_random) mlxf_random_calls
 use, intrinsic :: iso_c_binding, only: c_int, c_size_t
-use mlxf_c_array,  only: mlxc_array_new, mlxc_array_free
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: mlxc_array, mlxc_stream
-use mlxf_device,   only: mlxf_default_stream
-use mlxf_calls,    only: mlxf_check_dim, mlxf_cpu_stream, mlxf_optional_handle
-use mlxf_array,    only: mlxf_adopt, mlxf_handle
+use mlxf_c_array,                only: mlxc_array_new, mlxc_array_free
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_array, mlxc_stream
+use mlxf_device,                 only: mlxf_default_stream
+use mlxf_calls,                  only: mlxf_check_dim, mlxf_cpu_stream, mlxf_optional_handle
+use mlxf_array,                  only: mlxf_adopt, mlxf_handle
 implicit none
 
 contains

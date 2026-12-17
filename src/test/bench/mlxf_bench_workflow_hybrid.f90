@@ -5,14 +5,14 @@
 ! particles through one iteration's first four stages, no PCG. The record names each stage's route as it ran.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_hybrid
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf,                         only: mlx_synchronize
-use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PFTC_BLOCK_NB, CARTFT_FORMS, &
-                                        CARTFT_ACCEPTED, WORKFLOW_MATCH_OUTER, HYBRID_SEED, hybrid_fixture_spec, &
-                                        hybrid_cycle_spec
-use mlxf_toy_projector_workspace, only: gather_kernel_builds
-use mlxf_toy_cartft_workspace,    only: cartft_kernel_source_available
-use mlxf_oracle_hybrid_fixture,   only: hybrid_fixture_make
-use mlxf_test_utils,              only: bits_equal, digest_bits
+use mlxf,                          only: mlx_synchronize
+use mlxf_test_defs,                only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PFTC_BLOCK_NB, CARTFT_FORMS, &
+                                         CARTFT_ACCEPTED, WORKFLOW_MATCH_OUTER, HYBRID_SEED, hybrid_fixture_spec, &
+                                         hybrid_cycle_spec
+use mlxf_toy_projector_workspace,  only: gather_kernel_builds
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_oracle_hybrid_fixture,    only: hybrid_fixture_make
+use mlxf_test_utils,               only: bits_equal, digest_bits
 implicit none
 
 ! an iteration's stages (the chain's five; the parts' phase runs the first four once)
@@ -276,8 +276,8 @@ contains
         type(bench_record), intent(inout) :: rec
         character(len=:), allocatable :: names(:)
         real(real64),     allocatable :: s(:), tot(:)
-        character(len=24)             :: b
-        integer                       :: h, j
+        character(len=24) :: b
+        integer           :: h, j
         do h = 1, 2
             if( self%l_parts ) exit
             if( allocated(self%hc%rsol) )then
@@ -321,9 +321,9 @@ contains
     ! the median angle (degrees) between each rotation and its truth
     function median_angle( r, rt ) result(m)
         real(real64), intent(in) :: r(:,:,:), rt(:,:,:)
-        real(real64)              :: m, y
+        real(real64) :: m, y
         real(real64), allocatable :: a(:)
-        integer                   :: i, j
+        integer :: i, j
         allocate(a(size(r, 3)))
         do i = 1, size(r, 3)
             a(i) = 2._real64 * asin(min(1._real64, norm2(r(:, :, i) - rt(:, :, i)) / (2._real64 * sqrt(2._real64)))) * &
@@ -347,7 +347,7 @@ contains
     pure function itoa_h( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa_h

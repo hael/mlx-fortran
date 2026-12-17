@@ -5,17 +5,18 @@
 module mlxf_ops_math_tester
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, ieee_negative_inf
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, abs, sin, cos, tan, sinh, cosh, tanh, log, log10, erf, asin, acos, atan, asinh, &
-                            acosh, atanh, floor, ceiling, aint, mlx_round, mlx_sign, mlx_sigmoid, mlx_square, &
-                            mlx_reciprocal, mlx_rsqrt, mlx_expm1, mlx_log1p, mlx_log2, mlx_erfinv, mlx_degrees, &
-                            mlx_radians, mlx_stop_gradient, mlx_copy, atan2, modulo, min, max, mlx_logaddexp, &
-                            mlx_floor_divide, mlx_divmod, mlx_clip, mlx_nan_to_num, mlx_astype
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, shaped_error
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_TOLERANCES, ELEM_CEILING, &
-                            ELEM_GPU_EXPM1, elem_tolerance
-use mlxf_test_reduce, only: nan_maxval
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, abs, sin, cos, tan, sinh, cosh, tanh, log, log10, &
+                                         erf, asin, acos, atan, asinh, acosh, atanh, floor, ceiling, aint, mlx_round, &
+                                         mlx_sign, mlx_sigmoid, mlx_square, mlx_reciprocal, mlx_rsqrt, mlx_expm1, &
+                                         mlx_log1p, mlx_log2, mlx_erfinv, mlx_degrees, mlx_radians, mlx_stop_gradient, &
+                                         mlx_copy, atan2, modulo, min, max, mlx_logaddexp, mlx_floor_divide, &
+                                         mlx_divmod, mlx_clip, mlx_nan_to_num, mlx_astype
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, shaped_error
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_TOLERANCES, &
+                                         ELEM_CEILING, ELEM_GPU_EXPM1, elem_tolerance
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 public :: run_all_ops_math_tests
@@ -48,29 +49,29 @@ end interface
 
 ! a unary function, its oracle and its input domain [lo, hi]
 type :: unary_case
-    character(len=32)                         :: label = ''
-    character(len=24)                         :: name  = ''
-    procedure(array_unary), pointer, nopass   :: f      => null()
-    procedure(real_unary),  pointer, nopass   :: oracle => null()
-    real(real64)                              :: lo = 0._real64, hi = 0._real64
+    character(len=32)                       :: label  = ''
+    character(len=24)                       :: name   = ''
+    procedure(array_unary), pointer, nopass :: f      => null()
+    procedure(real_unary),  pointer, nopass :: oracle => null()
+    real(real64)                            :: lo = 0._real64, hi = 0._real64
 end type unary_case
 
 ! a binary function, its oracle and the domains of its operands; integral inputs are whole numbers, and a
 ! signed second operand alternates its sign
 type :: binary_case
-    character(len=32)                         :: label = ''
-    character(len=24)                         :: name  = ''
-    procedure(array_binary), pointer, nopass  :: f      => null()
-    procedure(real_binary),  pointer, nopass  :: oracle => null()
-    real(real64)                              :: lo(2) = 0._real64, hi(2) = 0._real64
-    logical                                   :: integral = .false., signed = .false.
+    character(len=32)                        :: label  = ''
+    character(len=24)                        :: name   = ''
+    procedure(array_binary), pointer, nopass :: f      => null()
+    procedure(real_binary),  pointer, nopass :: oracle => null()
+    real(real64)                             :: lo(2) = 0._real64, hi(2) = 0._real64
+    logical                                  :: integral = .false., signed = .false.
 end type binary_case
 
 contains
 
     subroutine run_all_ops_math_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_math tests ****'
         call assert_true(all(ELEM_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance is within the ceiling of 64 float32 epsilons')
@@ -147,11 +148,11 @@ contains
     ! every unary function against its oracle on each seed: float32, and float64 on the CPU
     subroutine test_unary_family
         type(unary_case), allocatable :: cases(:)
-        type(elem_tolerance)          :: tol
-        type(mlx_array)               :: a, r
-        integer,          allocatable :: seeds(:)
-        real(real64)                  :: x(ELEM_NPOINTS), ref(ELEM_NPOINTS)
-        integer                       :: c, k, j
+        type(elem_tolerance) :: tol
+        type(mlx_array)      :: a, r
+        integer, allocatable :: seeds(:)
+        real(real64) :: x(ELEM_NPOINTS), ref(ELEM_NPOINTS)
+        integer      :: c, k, j
         write(*,'(a)') 'test_unary_family'
         call unary_table(cases)
         seeds = family_seeds()
@@ -179,11 +180,11 @@ contains
     ! every binary function against its oracle on each seed: float32, and float64 on the CPU
     subroutine test_binary_family
         type(binary_case), allocatable :: cases(:)
-        type(elem_tolerance)           :: tol
-        type(mlx_array)                :: a, b, r
-        integer,           allocatable :: seeds(:)
-        real(real64)                   :: x(ELEM_NPOINTS), y(ELEM_NPOINTS), ref(ELEM_NPOINTS)
-        integer                        :: c, k, j
+        type(elem_tolerance) :: tol
+        type(mlx_array)      :: a, b, r
+        integer, allocatable :: seeds(:)
+        real(real64) :: x(ELEM_NPOINTS), y(ELEM_NPOINTS), ref(ELEM_NPOINTS)
+        integer      :: c, k, j
         write(*,'(a)') 'test_binary_family'
         call binary_table(cases)
         seeds = family_seeds()

@@ -12,25 +12,25 @@
 ! suite does not read stops the program. Times are printed, never judged.
 module mlxf_bench_polar_solve
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,                 only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                       only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_irfft, mlx_default_device, &
-                                      mlx_set_default_device, MLX_DEVICES
-use mlxf_test_defs,             only: POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, POLAR_CONT_MAXITS, &
-                                      POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, POLAR_CONT_NPOINT, &
-                                      POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, polar_cont_fixture, &
-                                      polar_cont_solve_batch, polar_cont_round, oracle_polar_cont_spec, &
-                                      oracle_polar_cont_outcome, polar_cont_terms
-use mlxf_test_reduce,           only: nan_max, nan_maxval
-use mlxf_test_fftw,             only: fftw_plan, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
-use mlxf_toy_polarft_calc,      only: polarft_calc
-use mlxf_toy_cartft_calc,       only: cartft_calc
-use mlxf_toy_polarft_cont_calc, only: polarft_cont_calc
-use mlxf_toy_cartft_workspace,  only: cartft_workspace
-use mlxf_toy_pftc_shsrch_grad,  only: pftc_shsrch_grad
-use mlxf_oracle_polar_cont,     only: oracle_polar_cont
-use mlxf_polar_cont_fixture,    only: polar_cont_bench_fixture, polar_cont_small_fixture, polar_cont_middle_fixture, &
-                                      polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_point, &
-                                      polar_cont_oracle_particle, polar_cont_round_terms, polar_cont_compare_terms
+!$ use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_irfft, mlx_default_device, &
+                                         mlx_set_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, POLAR_CONT_MAXITS, &
+                                         POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, POLAR_CONT_NPOINT, &
+                                         POLAR_CONT_REF_FACTR, POLAR_CONT_REF_MAXITS, polar_cont_fixture, &
+                                         polar_cont_solve_batch, polar_cont_round, oracle_polar_cont_spec, &
+                                         oracle_polar_cont_outcome, polar_cont_terms
+use mlxf_test_reduce,              only: nan_max, nan_maxval
+use mlxf_test_fftw,                only: fftw_plan, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
+use mlxf_toy_cartft_workspace,     only: cartft_workspace
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_oracle_polar_cont,        only: oracle_polar_cont
+use mlxf_polar_cont_fixture,       only: polar_cont_bench_fixture, polar_cont_small_fixture, polar_cont_middle_fixture, &
+                                         polar_cont_host_calcs, polar_cont_device_calcs, polar_cont_point, &
+                                         polar_cont_oracle_particle, polar_cont_round_terms, polar_cont_compare_terms
 implicit none
 private
 public :: run_bench_polar_solve
@@ -75,17 +75,17 @@ contains
     ! the wall seconds, solves a second, evaluations a solve (the start's included) and, for the view solve, sections a
     ! solve
     subroutine bench_time
-        type(oracle_polar_cont)              :: prob
-        type(polar_cont_fixture)             :: fx
-        type(polarft_calc),          target  :: pftc
-        type(cartft_calc),           target  :: cftc
-        type(polarft_cont_calc),     target  :: cont
-        type(pftc_shsrch_grad)               :: obj
-        type(polar_cont_solve_batch)         :: batch
-        integer(int64)                       :: nsolves, nsections, nevals
-        real(real64)                         :: t0, t1
-        integer                              :: solve, nthr, nsolve, seed, tile, nt
-        logical                              :: l_dev
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: batch
+        integer(int64)               :: nsolves, nsections, nevals
+        real(real64)                 :: t0, t1
+        integer                      :: solve, nthr, nsolve, seed, tile, nt
+        logical                      :: l_dev
         solve  = solve_code(arg_str('solve', 'view'))
         nthr   = arg_int('nthr', 1)
         nsolve = arg_int('nsolve', 240)
@@ -141,14 +141,14 @@ contains
     ! of a view evaluation by FFTW's plans of its shapes; the break-even ratios (an evaluation with the matrix over one
     ! without) and the shares of a view evaluation
     subroutine bench_stages
-        type(oracle_polar_cont)              :: prob
-        type(polar_cont_fixture)             :: fx
-        type(polarft_calc),          target  :: pftc
-        type(cartft_calc),           target  :: cftc
-        type(polarft_cont_calc),     target  :: cont
-        complex(real32), allocatable         :: sect(:,:), dsect(:,:,:)
-        real(real64)                         :: x(5), f, g(5), c(5, 5), sink, t(9), t0, w(2)
-        integer                              :: reps, seed, r, i, iref, nk
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target      :: pftc
+        type(cartft_calc),       target      :: cftc
+        type(polarft_cont_calc), target      :: cont
+        complex(real32),         allocatable :: sect(:,:), dsect(:,:,:)
+        real(real64) :: x(5), f, g(5), c(5, 5), sink, t(9), t0, w(2)
+        integer      :: reps, seed, r, i, iref, nk
         reps = arg_int('reps', 200)
         seed = arg_int('seed', 1)
         if( reps < 1 )then
@@ -245,12 +245,12 @@ contains
     ! averaged over reps
     function transforms_seconds( nrots, nk, reps ) result(secs)
         integer, intent(in) :: nrots, nk, reps
-        real(real64)                          :: secs, t0
-        type(fftw_plan)                       :: c3, c1, r1
+        real(real64)    :: secs, t0
+        type(fftw_plan) :: c3, c1, r1
         complex(real32),  pointer, contiguous :: b3(:,:), b1(:,:), rc(:,:)
         real(real32),     pointer, contiguous :: rr(:,:)
         character(len=:), allocatable         :: msg
-        integer                               :: st(4), r, a
+        integer :: st(4), r, a
         b3 => null()
         b1 => null()
         rc => null()
@@ -290,10 +290,10 @@ contains
 
     ! the search object of fx's solve: shifts within POLAR_CONT_TRS, tilts within POLAR_CONT_TILT_BOUND
     subroutine new_search( fx, pftc, cont, obj )
-        type(polar_cont_fixture), intent(in)            :: fx
-        type(polarft_calc),       target, intent(in)    :: pftc
-        type(polarft_cont_calc),  target, intent(in)    :: cont
-        type(pftc_shsrch_grad),   intent(inout)         :: obj
+        type(polar_cont_fixture),        intent(in)    :: fx
+        type(polarft_calc),      target, intent(in)    :: pftc
+        type(polarft_cont_calc), target, intent(in)    :: cont
+        type(pftc_shsrch_grad),          intent(inout) :: obj
         real(real32) :: lims(5, 2)
         lims(1:2, 1) = -real(POLAR_CONT_TRS, real32)
         lims(1:2, 2) =  real(POLAR_CONT_TRS, real32)
@@ -455,10 +455,10 @@ contains
     ! device, evaluated, averaged over reps
     function fft_seconds( nrots, ncols, tile, reps ) result(secs)
         integer, intent(in) :: nrots, ncols, tile, reps
-        real(real64)                 :: secs, t0
+        real(real64) :: secs, t0
         complex(real32), allocatable :: x(:,:,:)
-        type(mlx_array)              :: a, r
-        integer                      :: k, st
+        type(mlx_array) :: a, r
+        integer         :: k, st
         allocate(x(nrots, ncols, tile))
         x = cmplx(0.5_real32, 0.25_real32, real32)
         a = mlx_from(x)
@@ -476,10 +476,10 @@ contains
     ! the seconds of copying nvals single-precision values of an evaluated device array to the host, averaged over reps
     function copy_seconds( nvals, reps ) result(secs)
         integer, intent(in) :: nvals, reps
-        real(real64)              :: secs, t0
+        real(real64) :: secs, t0
         real(real32), allocatable :: x(:), y(:)
-        type(mlx_array)           :: a
-        integer                   :: k
+        type(mlx_array) :: a
+        integer         :: k
         allocate(x(nvals), y(nvals))
         x = 0.5_real32
         a = mlx_from(x)
@@ -498,10 +498,10 @@ contains
         type(polarft_calc), intent(inout) :: pftc
         type(cartft_calc),  intent(inout) :: cftc
         integer,            intent(in)    :: tile, reps
-        real(real64)                 :: secs, t0
-        real(real32), allocatable    :: xy(:,:), loc(:,:,:)
-        type(mlx_array)              :: l, gv(4)
-        integer                      :: k, np, kf(2), ns, s, p, kk, refs(tile), st
+        real(real64) :: secs, t0
+        real(real32), allocatable :: xy(:,:), loc(:,:,:)
+        type(mlx_array) :: l, gv(4)
+        integer         :: k, np, kf(2), ns, s, p, kk, refs(tile), st
         np = pftc%get_pftsz()
         kf = pftc%get_kfromto()
         ns = np * (kf(2) - kf(1) + 1)
@@ -542,11 +542,11 @@ contains
     ! copied to the host: the shifted row of the alternating shift mode as the device would make it
     function row_seconds( np, tile, reps ) result(secs)
         integer, intent(in) :: np, tile, reps
-        real(real64)                 :: secs, t0
+        real(real64) :: secs, t0
         complex(real32), allocatable :: x(:,:)
         real(real32),    allocatable :: y(:,:)
-        type(mlx_array)              :: a, r
-        integer                      :: k
+        type(mlx_array) :: a, r
+        integer         :: k
         allocate(x(np + 1, tile), y(2 * np, tile))
         x = cmplx(0.5_real32, 0._real32, real32)
         a = mlx_from(x)
@@ -567,17 +567,17 @@ contains
     ! part, the copy, the transforms, the cut (view), the rest; the ceilings of the fused forms (the pass with the stage's
     ! output stored: the pass over the pass less its tiles' share of the stage); the shifted row beside a shift evaluation
     subroutine bench_stages_device
-        type(oracle_polar_cont)         :: prob
-        type(polar_cont_fixture)        :: fx
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
         type(polarft_calc),      target :: pftc
         type(cartft_calc),       target :: cftc
         type(polarft_cont_calc), target :: cont
-        type(pftc_shsrch_grad)          :: obj
-        type(polar_cont_solve_batch)    :: batch
-        type(polar_cont_round)          :: rnd
-        real(real64)                    :: tpass, t0, tt(2), th, tc, tf(2), tcut, tdev, trow, tsh
-        integer                         :: reps, seed, nthr, nsolve, solve, tile, nk, np, nt, m, nser, nsum
-        logical                         :: l_fused
+        type(pftc_shsrch_grad)       :: obj
+        type(polar_cont_solve_batch) :: batch
+        type(polar_cont_round)       :: rnd
+        real(real64)                 :: tpass, t0, tt(2), th, tc, tf(2), tcut, tdev, trow, tsh
+        integer                      :: reps, seed, nthr, nsolve, solve, tile, nk, np, nt, m, nser, nsum
+        logical                      :: l_fused
         reps   = arg_int('reps', 20)
         seed   = arg_int('seed', 1)
         nthr   = arg_int('nthr', 1)
@@ -661,15 +661,15 @@ contains
     ! in the graph form and in the fused form of the solve's stage, against the oracle's: the largest absolute errors over
     ! the largest magnitudes (reported, held to nothing here)
     subroutine bench_terms
-        type(oracle_polar_cont)              :: prob
-        type(polar_cont_fixture)             :: fx
-        type(polarft_calc),      target      :: pftc
-        type(cartft_calc),       target      :: cftc
-        type(polarft_cont_calc), target      :: cont
-        type(polar_cont_round)               :: rnd
-        type(polar_cont_terms),  allocatable :: td(:)
-        real(real64)                         :: err(3)
-        integer                              :: solve, seed, form
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(polar_cont_round) :: rnd
+        type(polar_cont_terms), allocatable :: td(:)
+        real(real64) :: err(3)
+        integer      :: solve, seed, form
         solve = solve_code(arg_str('solve', 'view'))
         seed  = arg_int('seed', 1)
         call select_device
@@ -691,15 +691,15 @@ contains
     ! rounds of growing size of each solve's evaluation without and with the matrix at the bench fixture: the seconds a
     ! round and an entry take (the round is evaluated in tiles of the solve's graph tile, the last padded)
     subroutine bench_sweep
-        type(oracle_polar_cont)            :: prob
-        type(polar_cont_fixture)           :: fx
-        type(polarft_calc),      target    :: pftc
-        type(cartft_calc),       target    :: cftc
-        type(polarft_cont_calc), target    :: cont
-        type(polar_cont_round)             :: rnd
-        real(real64)                       :: t
-        integer                            :: solve, reps, seed, k, m, n
-        integer,                 parameter :: SIZES(6) = [1, 16, 64, 256, 1024, 2048]
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc),      target :: pftc
+        type(cartft_calc),       target :: cftc
+        type(polarft_cont_calc), target :: cont
+        type(polar_cont_round) :: rnd
+        real(real64)           :: t
+        integer                :: solve, reps, seed, k, m, n
+        integer, parameter :: SIZES(6) = [1, 16, 64, 256, 1024, 2048]
         solve = solve_code(arg_str('solve', 'view'))
         reps  = arg_int('reps', 10)
         seed  = arg_int('seed', 1)
@@ -734,7 +734,7 @@ contains
         type(oracle_polar_cont_outcome) :: out
         real(real64)                    :: xs(5), xi(5), x(5), fs, fi, gs(5), d(3, 2), dmax(3), atmin, away(2), pose(2)
         integer                         :: i, seed, j
-        character(len=:), allocatable   :: which
+        character(len=:), allocatable :: which
         which = arg_str('fixture', 'small')
         seed  = arg_int('seed', 1)
         if( which == 'small' )then
@@ -805,8 +805,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -818,7 +818,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: s
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         s = arg_str(key, '')
         if( len(s) == 0 ) return

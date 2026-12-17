@@ -4,11 +4,11 @@
 ! factor just above the floor, are refused by the comparison of the rule's mode and leave the other mode passing.
 module mlxf_test_grad_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,            only: mlx_array, mlx_function, mlx_custom_vjp, mlx_custom_function, reshape, transpose, &
-                           mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,  only: GRAD_FORWARD64, GRAD_REVERSE64, GRAD_FORWARD32, GRAD_REVERSE32, GRAD_MODES
-use mlxf_test_grad,  only: grad_forward_error, grad_reverse_error, check_grad
-use mlxf_test_utils, only: assert_true, seeded_uniform, seeded_array, test_devices
+use mlxf,                          only: mlx_array, mlx_function, mlx_custom_vjp, mlx_custom_function, reshape, &
+                                         transpose, mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: GRAD_FORWARD64, GRAD_REVERSE64, GRAD_FORWARD32, GRAD_REVERSE32, GRAD_MODES
+use mlxf_test_grad,                only: grad_forward_error, grad_reverse_error, check_grad
+use mlxf_test_utils,               only: assert_true, seeded_uniform, seeded_array, test_devices
 implicit none
 private
 public :: run_all_test_grad_tests
@@ -23,7 +23,7 @@ contains
 
     subroutine run_all_test_grad_tests
         integer, allocatable :: devs(:)
-        integer              :: original
+        integer :: original
         write(*,'(a)') '**** running all test_grad tests ****'
         call test_devices(devs)
         if( .not. any(devs == MLX_DEVICES%cpu) ) return
@@ -125,9 +125,9 @@ contains
 
     ! x**3, elementwise
     subroutine cube_each( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
+        type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(inputs) /= 1 ) return
         allocate(outputs(1))
@@ -137,9 +137,9 @@ contains
 
     ! the derivative of x**3 times the cotangent: 3 x**2 c
     subroutine cube_vjp( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(cotangents) /= 1 .or. size(outputs) /= 1 ) return
         allocate(vjps(1))
@@ -149,9 +149,9 @@ contains
 
     ! 3 x**2 c with its values in the order of the transposed (NC, NR) array
     subroutine transposed_vjp( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: right(:)
         call cube_vjp(primals, cotangents, outputs, right, status)
         if( status /= 0 ) return
@@ -161,9 +161,9 @@ contains
 
     ! 3 x**2 c times VJP_SCALE
     subroutine scaled_vjp( primals, cotangents, outputs, vjps, status )
-        type(mlx_array), intent(in)               :: primals(:), cotangents(:), outputs(:)
+        type(mlx_array),              intent(in)  :: primals(:), cotangents(:), outputs(:)
         type(mlx_array), allocatable, intent(out) :: vjps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: right(:)
         call cube_vjp(primals, cotangents, outputs, right, status)
         if( status /= 0 ) return
@@ -173,10 +173,10 @@ contains
 
     ! the derivative of x**3 times the tangent: 3 x**2 t
     subroutine cube_jvp( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(tangents) /= 1 .or. size(argnums) /= 1 ) return
         allocate(jvps(1))
@@ -186,10 +186,10 @@ contains
 
     ! 3 x**2 times the tangent's values in the order of the transposed (NC, NR) array
     subroutine transposed_jvp( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         status = 1
         if( size(primals) /= 1 .or. size(tangents) /= 1 .or. size(argnums) /= 1 ) return
         allocate(jvps(1))
@@ -199,10 +199,10 @@ contains
 
     ! 3 x**2 t times JVP_SCALE
     subroutine scaled_jvp( primals, tangents, argnums, jvps, status )
-        type(mlx_array), intent(in)               :: primals(:), tangents(:)
-        integer,         intent(in)               :: argnums(:)
+        type(mlx_array),              intent(in)  :: primals(:), tangents(:)
+        integer,                      intent(in)  :: argnums(:)
         type(mlx_array), allocatable, intent(out) :: jvps(:)
-        integer,         intent(out)              :: status
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable :: right(:)
         call cube_jvp(primals, tangents, argnums, right, status)
         if( status /= 0 ) return

@@ -4,13 +4,13 @@
 module mlxf_stream
 use, intrinsic :: iso_c_binding,   only: c_int, c_intptr_t, c_null_ptr, c_associated
 use, intrinsic :: iso_fortran_env, only: int64
-use mlxf_c_types,  only: mlxc_stream, mlxc_device, MLXC_CPU, MLXC_GPU
-use mlxf_c_device, only: mlxc_device_new_type, mlxc_device_free
-use mlxf_c_stream, only: mlxc_stream_new_device, mlxc_stream_free, mlxc_default_cpu_stream_new, &
-                         mlxc_default_gpu_stream_new, mlxc_set_default_stream, mlxc_synchronize
-use mlxf_device,   only: mlxf_enter, mlxf_require_device
-use mlxf_error,    only: mlxf_check, mlxf_fail, mlxf_guard_thread
-use mlxf_registry, only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_c_types,                  only: mlxc_stream, mlxc_device, MLXC_CPU, MLXC_GPU
+use mlxf_c_device,                 only: mlxc_device_new_type, mlxc_device_free
+use mlxf_c_stream,                 only: mlxc_stream_new_device, mlxc_stream_free, mlxc_default_cpu_stream_new, &
+                                         mlxc_default_gpu_stream_new, mlxc_set_default_stream, mlxc_synchronize
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
 implicit none
 
 public :: mlx_stream, mlx_new_stream, mlx_default_stream, mlx_set_default_stream, mlx_synchronize

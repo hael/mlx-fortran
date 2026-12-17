@@ -15,25 +15,25 @@
 ! screen=window|disk: every particle on the window (the default) or, at a first centring, on the disk.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,                  only: omp_get_num_procs
-use mlxf,                        only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
-use mlxf_test_defs,              only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
-                                       WORKFLOW_MATCH_REFINE_NWORK, WORKFLOW_MATCH_DISK_NWORK, workflow_size, &
-                                       parameters, cartft_pose_batch, oris, polar_cont_fixture, polar_cont_solve_batch, &
-                                       hybrid_fixture
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_projector,          only: projector
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_cartft_calc,        only: cartft_calc
-use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
-use mlxf_toy_reconstructor,      only: reconstructor
-use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
-use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
-use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
-use mlxf_toy_hybrid_cycle,       only: hybrid_cycle
-use mlxf_test_fftw,              only: fftw_available, fftw_threads_library, fftw_version_text
-use mlxf_test_bench_io,          only: bench_record
-use mlxf_test_utils,             only: assert_true, wait_for_go_file
+!$ use omp_lib,                    only: omp_get_num_procs
+use mlxf,                          only: mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_runtime_version
+use mlxf_test_defs,                only: FFTW_MISSING, WORKFLOW_SIZES, WORKFLOW_MATCH_FORMS, HYBRID_PCG_ITERS, &
+                                         WORKFLOW_MATCH_REFINE_NWORK, WORKFLOW_MATCH_DISK_NWORK, workflow_size, &
+                                         parameters, cartft_pose_batch, oris, polar_cont_fixture, &
+                                         polar_cont_solve_batch, hybrid_fixture
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
+use mlxf_toy_strategy3D_matcher,   only: strategy3D_batch
+use mlxf_toy_hybrid_cycle,         only: hybrid_cycle
+use mlxf_test_fftw,                only: fftw_available, fftw_threads_library, fftw_version_text
+use mlxf_test_bench_io,            only: bench_record
+use mlxf_test_utils,               only: assert_true, wait_for_go_file
 implicit none
 private
 
@@ -65,21 +65,21 @@ type :: workflow_cfg
     character(len=:), allocatable :: refine
     character(len=:), allocatable :: screen
     type(workflow_size)           :: ws
-    integer                       :: nparts = 1
-    integer                       :: part   = 1
-    integer                       :: nthr   = 1
-    integer                       :: passes = NPASS
-    integer                       :: lo     = 1
-    integer                       :: hi     = 0
-    logical                       :: l_gpu  = .false.
-    logical                       :: l_agree = .false.
-    logical                       :: l_parts = .false.
-    logical                       :: l_form  = .false.
-    integer                       :: keep    = 0
-    logical                       :: l_measure = .false.
+    integer                       :: nparts        = 1
+    integer                       :: part          = 1
+    integer                       :: nthr          = 1
+    integer                       :: passes        = NPASS
+    integer                       :: lo            = 1
+    integer                       :: hi            = 0
+    logical                       :: l_gpu         = .false.
+    logical                       :: l_agree       = .false.
+    logical                       :: l_parts       = .false.
+    logical                       :: l_form        = .false.
+    integer                       :: keep          = 0
+    logical                       :: l_measure     = .false.
     ! the connected chain's: its PCG iterations (pcg_iters=), and the parts' phase (phase=parts: a part's share of
     ! the particles through reference preparation, matching, pose and insertion, no PCG) or the chain (phase=chain)
-    integer                       :: pcg_iters = 0
+    integer                       :: pcg_iters     = 0
     logical                       :: l_phase_parts = .false.
 end type workflow_cfg
 
@@ -191,7 +191,7 @@ end interface
 ! refined entries counted; l_map_parts when the device's map stages are timed apart
 type, extends(workflow) :: wf_match
     type(parameters)                :: params
-    type(polarft_calc), pointer     :: pftc => null()
+    type(polarft_calc), pointer     :: pftc  => null()
     type(polarft_calc), pointer     :: psrch => null()
     type(polarft_calc), pointer     :: pmaps => null()
     type(eul_prob_tab)              :: tab
@@ -304,8 +304,8 @@ end type wf_pose
 ! scores, shifts, rotations and tilts, and whether each improved) are kept
 type, extends(workflow) :: wf_solve
     type(polar_cont_fixture)             :: fx
-    type(polarft_calc),     allocatable  :: pftc
-    type(cartft_calc),      allocatable  :: cftc
+    type(polarft_calc),      allocatable :: pftc
+    type(cartft_calc),       allocatable :: cftc
     type(polarft_cont_calc), allocatable :: cont
     type(pftc_shsrch_grad)               :: obj
     type(polar_cont_solve_batch)         :: keep
@@ -341,11 +341,11 @@ type, extends(workflow) :: wf_pcg
     type(reconstructor), allocatable :: recs(:)
     complex(real32),     allocatable :: b(:,:,:,:)
     real(real32),        allocatable :: d(:,:,:,:), x(:,:,:,:,:)
-    integer      :: niters(2, 2) = 0
-    real(real32) :: resid(2, 2)  = 0._real32
-    integer      :: nwork        = 0
-    integer      :: nrepeat      = 0
-    integer      :: ndiffer      = 0
+    integer                          :: niters(2, 2) = 0
+    real(real32)                     :: resid(2, 2)  = 0._real32
+    integer                          :: nwork        = 0
+    integer                          :: nrepeat      = 0
+    integer                          :: ndiffer      = 0
 
 contains
 
@@ -369,8 +369,8 @@ end type wf_pcg
 type, extends(workflow) :: wf_hybrid
     type(hybrid_fixture), pointer :: fx => null()
     type(hybrid_cycle)            :: hc, hp
-    real(real64)                  :: tit(2) = 0._real64
-    real(real64)                  :: t0     = 0._real64
+    real(real64)                  :: tit(2)  = 0._real64
+    real(real64)                  :: t0      = 0._real64
     logical                       :: l_parts = .false.
 
 contains
@@ -942,7 +942,7 @@ contains
     subroutine read_form( cfg )
         type(workflow_cfg), intent(inout) :: cfg
         character(len=:), allocatable :: why
-        logical                       :: l_keep, l_solve
+        logical :: l_keep, l_solve
         cfg%l_form = arg_given('form')
         l_keep     = arg_given('keep')
         cfg%form   = arg_str('form', 'dense')
@@ -1047,7 +1047,7 @@ contains
     subroutine read_chain( cfg )
         type(workflow_cfg), intent(inout) :: cfg
         character(len=:), allocatable :: why, phase
-        logical                       :: l_given(3), l_iters
+        logical :: l_given(3), l_iters
         why     = ''
         l_iters = arg_given('pcg_iters')
         if( cfg%name /= 'hybrid' )then
@@ -1110,8 +1110,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -1123,7 +1123,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: v
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         v       = arg_str(key, '?')
         if( v == '?' ) return
@@ -1152,12 +1152,12 @@ contains
     ! record and the row
     subroutine run_mode( cfg )
         type(workflow_cfg), intent(inout) :: cfg
-        class(workflow), allocatable  :: wf
-        type(bench_record)            :: rec
+        class(workflow), allocatable :: wf
+        type(bench_record) :: rec
         character(len=:), allocatable :: msg, unit
-        real(real64), allocatable     :: t(:), ts(:), tk(:,:), tp(:)
-        real(real64)                  :: tw, t_go, t_end, peak, cache, work, med, t1
-        integer                       :: ip, k, ncores, st
+        real(real64),     allocatable :: t(:), ts(:), tk(:,:), tp(:)
+        real(real64) :: tw, t_go, t_end, peak, cache, work, med, t1
+        integer      :: ip, k, ncores, st
         write(*,'(a)') '**** bench_workflow suite='//cfg%name//' mode='//cfg%mode//' size='//cfg%size//' ****'
         write(*,'(a,i0,a,i0,a,i0,a)') '    part ', cfg%part, ' of ', cfg%nparts, ', ', cfg%nthr, ' threads'
         ncores = 1
@@ -1333,7 +1333,7 @@ contains
         type(workflow_cfg), intent(in)    :: cfg
         type(bench_record), intent(inout) :: rec
         character(len=:), allocatable :: chip, mem
-        integer                       :: ncores
+        integer :: ncores
         ncores = 1
         !$ ncores = omp_get_num_procs()
         call machine(chip, mem)
@@ -1359,8 +1359,8 @@ contains
     subroutine machine( chip, mem )
         character(len=:), allocatable, intent(out) :: chip, mem
         character(len=*), parameter :: F = '.bench_workflow_machine.txt'
-        character(len=256)          :: l1, l2
-        integer                     :: u, ios, st
+        character(len=256) :: l1, l2
+        integer            :: u, ios, st
         chip = 'unknown'
         mem  = 'unknown'
         call execute_command_line('( sysctl -n machdep.cpu.brand_string hw.memsize 2>/dev/null || { grep -m1 '// &
@@ -1416,8 +1416,8 @@ contains
     ! workflow promises
     subroutine run_agree( cfg )
         type(workflow_cfg), intent(in) :: cfg
-        class(workflow), allocatable  :: wc, wg
-        type(workflow_cfg)            :: cc, cg
+        class(workflow), allocatable :: wc, wg
+        type(workflow_cfg) :: cc, cg
         character(len=:), allocatable :: msg
         write(*,'(a)') '**** bench_workflow suite='//cfg%name//' mode=agree size='//cfg%size//' ****'
         cc         = cfg
@@ -1468,10 +1468,10 @@ contains
     ! the median of the passes after the NDROP slowest are dropped (none dropped from fewer than NPASS passes)
     function median_kept( t ) result(m)
         real(real64), intent(in) :: t(:)
-        real(real64)              :: m
+        real(real64) :: m
         real(real64), allocatable :: s(:)
-        real(real64)              :: y
-        integer                   :: i, j, n
+        real(real64) :: y
+        integer      :: i, j, n
         s = t
         do i = 2, size(s)
             y = s(i)
@@ -1506,7 +1506,7 @@ contains
     pure function itoa( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: b
+        character(len=16) :: b
         write(b, '(i0)') i
         s = trim(b)
     end function itoa
@@ -1514,7 +1514,7 @@ contains
     pure function es_str( x ) result(s)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: s
-        character(len=24)             :: b
+        character(len=24) :: b
         write(b, '(es14.6)') x
         s = trim(adjustl(b))
     end function es_str
@@ -1523,7 +1523,7 @@ contains
     pure function clock_str( x ) result(s)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: s
-        character(len=32)             :: b
+        character(len=32) :: b
         write(b, '(f0.6)') x
         s = trim(adjustl(b))
     end function clock_str
@@ -1531,7 +1531,7 @@ contains
     pure function join_es( t ) result(s)
         real(real64), intent(in) :: t(:)
         character(len=:), allocatable :: s
-        integer                       :: i
+        integer :: i
         s = ''
         do i = 1, size(t)
             if( i > 1 ) s = s//' '

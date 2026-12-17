@@ -9,14 +9,14 @@
 ! interface block declares.
 module mlxf_toy_polarft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf_test_defs,       only: polar_cont_round, polar_cell_rows, POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_STAGE_N, &
-                                NSHIFTMAPS, POLARFT_TAILS, POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, &
-                                POLAR_ROWS_TILE_BYTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, OBJFUN_EUCLID, parameters, &
-                                polarft_block_spec, polarft_map_spec, polarft_map_block, polar_map_results, &
-                                polar_block_peaks
-use mlxf_test_fftw,       only: fftw_plan
-use mlxf_toy_device_work, only: device_work
-use mlxf_toy_projector,   only: projector
+use mlxf_test_defs,                only: polar_cont_round, polar_cell_rows, POLAR_CANON_BT, POLAR_CANON_RT, &
+                                         POLARFT_STAGE_N, NSHIFTMAPS, POLARFT_TAILS, POLARFT_REF_ROUTES, &
+                                         POLARFT_MAP_FORMS, POLAR_ROWS_TILE_BYTES, PFTC_BLOCK_NB, PFTC_BLOCK_NR, &
+                                         OBJFUN_EUCLID, parameters, polarft_block_spec, polarft_map_spec, &
+                                         polarft_map_block, polar_map_results, polar_block_peaks
+use mlxf_test_fftw,                only: fftw_plan
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_projector,            only: projector
 implicit none
 
 public :: polarft_calc, vol_pad2ref_pfts_opt, keyed_variate
@@ -64,7 +64,7 @@ type :: polarft_block_work
     real(real32),    allocatable         :: rot_dists(:)
     real(real32),    allocatable         :: rot_cdf(:)
     real(real32),    allocatable         :: rows(:,:,:)
-    integer                              :: last(2) = 0
+    integer                              :: last(2)   = 0
     complex(real32), pointer, contiguous :: fct(:,:)  => null()
     real(real32),    pointer, contiguous :: fout(:,:) => null()
 end type polarft_block_work
@@ -141,17 +141,17 @@ end type polarft_host_map
 ! classic strategies.
 type :: polarft_calc
     private
-    integer                :: nptcls     = 1
-    integer                :: nrefs      = 1
-    integer                :: nrots      = 0
-    integer                :: pftsz      = 0
-    integer                :: pfromto(2) = 0
-    integer                :: kfromto(2) = 0
-    integer                :: nk         = 0
-    integer                :: ldim(3)    = 0
-    integer                :: nspace     = 0
-    integer                :: nstates    = 1
-    integer                :: cc_objfun  = OBJFUN_EUCLID
+    integer                               :: nptcls     = 1
+    integer                               :: nrefs      = 1
+    integer                               :: nrots      = 0
+    integer                               :: pftsz      = 0
+    integer                               :: pfromto(2) = 0
+    integer                               :: kfromto(2) = 0
+    integer                               :: nk         = 0
+    integer                               :: ldim(3)    = 0
+    integer                               :: nspace     = 0
+    integer                               :: nstates    = 1
+    integer                               :: cc_objfun  = OBJFUN_EUCLID
     integer,                  allocatable :: pinds(:)
     logical,                  allocatable :: iseven(:)
     real(real64),             allocatable :: wsqsums_ptcls(:)
@@ -167,87 +167,87 @@ type :: polarft_calc
     complex(real32),          allocatable :: ft_ptcl_wterms(:,:,:)
     complex(real32),          allocatable :: ft_ptcl_terms(:,:,:)
     complex(real32),          allocatable :: ft_ref_terms(:,:,:,:)
-    integer(int64)         :: ref_gen       = 0_int64
-    integer(int64)         :: ref_gen_tiles = -1_int64
-    integer(int64)         :: ptcl_gen      = 0_int64
-    integer(int64)         :: ptcl_gen_memo = -1_int64
-    logical                :: existence     = .false.
-    logical                :: l_mlx         = .false.
-    integer                :: nthr          = 1
+    integer(int64)                        :: ref_gen       = 0_int64
+    integer(int64)                        :: ref_gen_tiles = -1_int64
+    integer(int64)                        :: ptcl_gen      = 0_int64
+    integer(int64)                        :: ptcl_gen_memo = -1_int64
+    logical                               :: existence     = .false.
+    logical                               :: l_mlx         = .false.
+    integer                               :: nthr          = 1
     type(polarft_block_work), allocatable :: bwork(:)
     complex(real32),          allocatable :: idft_e(:,:)
     type(fftw_plan),          allocatable :: plans(:)
     type(fftw_plan),          allocatable :: mplans(:)
     type(polarft_memo_work),  allocatable :: mwork(:)
-    logical                :: l_fft         = .false.
-    integer                :: rnd_seed      = 0
+    logical                               :: l_fft    = .false.
+    integer                               :: rnd_seed = 0
     integer,                  allocatable :: ref_full(:)
-    logical                :: l_keys        = .false.
-    integer                :: nref_staged      = 0
-    integer                :: nptcl_staged     = 0
-    integer                :: stage_ref(2, POLARFT_STAGE_N) = 0
-    integer                :: stage_ptcl(POLARFT_STAGE_N)  = 0
-    logical                :: l_stage_pft(POLARFT_STAGE_N) = .false.
-    logical                :: l_refs_pending   = .false.
-    logical                :: l_refs_memoized  = .false.
+    logical                               :: l_keys                        = .false.
+    integer                               :: nref_staged                   = 0
+    integer                               :: nptcl_staged                  = 0
+    integer                               :: stage_ref(2, POLARFT_STAGE_N) = 0
+    integer                               :: stage_ptcl(POLARFT_STAGE_N)   = 0
+    logical                               :: l_stage_pft(POLARFT_STAGE_N)  = .false.
+    logical                               :: l_refs_pending                = .false.
+    logical                               :: l_refs_memoized               = .false.
     logical,                  allocatable :: l_ptcl_set(:)
     complex(real64),          allocatable :: dft_e(:,:)
-    logical                :: l_weights        = .false.
-    integer                :: bt               = POLAR_CANON_BT
-    integer                :: rt               = POLAR_CANON_RT
-    integer                :: tail             = POLARFT_TAILS%graph
-    logical                :: refuse_kernels   = .false.
-    integer                :: route            = POLARFT_REF_ROUTES%host
-    logical                :: l_rows           = .false.
-    logical                :: l_profile        = .false.
-    integer                :: slot_ieo(NSLOTS) = 0
+    logical                               :: l_weights        = .false.
+    integer                               :: bt               = POLAR_CANON_BT
+    integer                               :: rt               = POLAR_CANON_RT
+    integer                               :: tail             = POLARFT_TAILS%graph
+    logical                               :: refuse_kernels   = .false.
+    integer                               :: route            = POLARFT_REF_ROUTES%host
+    logical                               :: l_rows           = .false.
+    logical                               :: l_profile        = .false.
+    integer                               :: slot_ieo(NSLOTS) = 0
     real(real32),             allocatable :: u_next(:,:)
     integer,                  allocatable :: refs_next(:)
-    integer                :: block_reduce     = 0
-    integer                :: block_npeaks     = 1
+    integer                               :: block_reduce = 0
+    integer                               :: block_npeaks = 1
     integer,                  allocatable :: prev_next(:)
     integer,                  allocatable :: ranks_next(:,:)
     integer,                  allocatable :: pair_ptr_next(:)
     complex(real32),          allocatable :: banks_next(:,:,:)
     logical,                  allocatable :: l_bank_next(:)
     real(real32),             allocatable :: rows(:,:,:)
-    integer(int64)         :: wk_gen                  = 0_int64
-    integer(int64)         :: map_ref_gen(NSHIFTMAPS) = -1_int64
-    integer(int64)         :: map_wk_gen(NSHIFTMAPS)  = -1_int64
-    integer                :: map_kstop(NSHIFTMAPS)   = 0
-    type(polarft_map_grid) :: map_grid(NSHIFTMAPS)
-    type(polarft_host_map) :: hmaps(NSHIFTMAPS)
-    real(real64)           :: hmap_s(4)               = 0._real64
-    integer                :: sm_imap                 = 0
-    integer                :: sm_ieo                  = 0
+    integer(int64)                        :: wk_gen                  = 0_int64
+    integer(int64)                        :: map_ref_gen(NSHIFTMAPS) = -1_int64
+    integer(int64)                        :: map_wk_gen(NSHIFTMAPS)  = -1_int64
+    integer                               :: map_kstop(NSHIFTMAPS)   = 0
+    type(polarft_map_grid)                :: map_grid(NSHIFTMAPS)
+    type(polarft_host_map)                :: hmaps(NSHIFTMAPS)
+    real(real64)                          :: hmap_s(4) = 0._real64
+    integer                               :: sm_imap   = 0
+    integer                               :: sm_ieo    = 0
     integer,                  allocatable :: sm_islots(:)
     integer,                  allocatable :: sm_cands(:,:)
-    integer                :: sm_form                 = POLARFT_MAP_FORMS%fb
-    integer(int64)         :: sm_tile_bytes           = POLAR_ROWS_TILE_BYTES
-    integer                :: map_form(NSHIFTMAPS)    = POLARFT_MAP_FORMS%fb
-    integer(int64)         :: map_tile_bytes(NSHIFTMAPS) = 0_int64
-    logical                :: sm_l_maps               = .false.
-    logical                :: sm_l_evidence           = .false.
-    logical                :: sm_l_profile            = .false.
+    integer                               :: sm_form                    = POLARFT_MAP_FORMS%fb
+    integer(int64)                        :: sm_tile_bytes              = POLAR_ROWS_TILE_BYTES
+    integer                               :: map_form(NSHIFTMAPS)       = POLARFT_MAP_FORMS%fb
+    integer(int64)                        :: map_tile_bytes(NSHIFTMAPS) = 0_int64
+    logical                               :: sm_l_maps                  = .false.
+    logical                               :: sm_l_evidence              = .false.
+    logical                               :: sm_l_profile               = .false.
     real(real32),             allocatable :: sm_logz(:,:)
     real(real32),             allocatable :: sm_maps(:,:,:,:,:)
     real(real64),             allocatable :: sm_shifts(:,:,:)
     character(len=:),         allocatable :: msg
     class(device_work),       allocatable :: ws(:)
-    logical                :: l_prep_prof             = .false.
-    real(real64)           :: prep_s(NPREP_CALC)      = 0._real64
+    logical                               :: l_prep_prof        = .false.
+    real(real64)                          :: prep_s(NPREP_CALC) = 0._real64
     ! the continuous evaluators': SIMPLE's argument transfer constants (all shells and shell one), the resident
     ! rings they read (references by parity, the batch's particles and CTFs), kept from new_grad_work on, and each
     ! thread's work with the plans the team shares (GRAD_C2C3, GRAD_C2C1, GRAD_R2C)
-    real(real64),            allocatable :: argtransf(:,:)
-    real(real64),            allocatable :: argtransf_shellone(:)
-    logical                              :: l_rings                 = .false.
-    complex(real32),         allocatable :: refs_rings(:,:,:,:)
-    complex(real32),         allocatable :: ptcl_rings(:,:,:)
-    real(real32),            allocatable :: ptcl_ctfs(:,:,:)
-    type(polarft_grad_work), allocatable :: gwork(:)
-    type(fftw_plan),         allocatable :: gplans(:)
-    integer(int64)                       :: cont_gen(3)             = -1_int64
+    real(real64),             allocatable :: argtransf(:,:)
+    real(real64),             allocatable :: argtransf_shellone(:)
+    logical                               :: l_rings = .false.
+    complex(real32),          allocatable :: refs_rings(:,:,:,:)
+    complex(real32),          allocatable :: ptcl_rings(:,:,:)
+    real(real32),             allocatable :: ptcl_ctfs(:,:,:)
+    type(polarft_grad_work),  allocatable :: gwork(:)
+    type(fftw_plan),          allocatable :: gplans(:)
+    integer(int64)                        :: cont_gen(3) = -1_int64
   contains
     ! core
     procedure :: new
@@ -937,22 +937,22 @@ interface
     ! shvec and the fractional rotation index rotind_frac: f, its gradient (shift x, shift y, rotation, tilt x, tilt
     ! y) and, when present, the Gauss-Newton matrix; NaN when refused
     module subroutine gen_sect_euclid_grad_at_angle( self, iptcl, sect, dsect, shvec, rotind_frac, f, grad, curv )
-        class(polarft_calc),    target, intent(inout) :: self
-        integer,                intent(in)            :: iptcl
-        complex(real32),        intent(in)            :: sect(self%pftsz, self%kfromto(1):self%kfromto(2))
-        complex(real32),        intent(in)            :: dsect(self%pftsz, self%kfromto(1):self%kfromto(2), 2)
-        real(real64),           intent(in)            :: shvec(2), rotind_frac
-        real(real64),           intent(out)           :: f, grad(5)
-        real(real64), optional, intent(out)           :: curv(5, 5)
+        class(polarft_calc), target,   intent(inout) :: self
+        integer,                       intent(in)    :: iptcl
+        complex(real32),               intent(in)    :: sect(self%pftsz, self%kfromto(1):self%kfromto(2))
+        complex(real32),               intent(in)    :: dsect(self%pftsz, self%kfromto(1):self%kfromto(2), 2)
+        real(real64),                  intent(in)    :: shvec(2), rotind_frac
+        real(real64),                  intent(out)   :: f, grad(5)
+        real(real64),        optional, intent(out)   :: curv(5, 5)
     end subroutine gen_sect_euclid_grad_at_angle
 
     ! the Euclidean loss of particle iptcl against reference iref of its half at the shift shvec and the fractional
     ! rotation index rotind_frac, and its gradient (shift x, shift y, rotation); NaN when refused
     module subroutine gen_raw_euclid_grad_at_angle( self, iref, iptcl, shvec, rotind_frac, f, grad )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
-        real(real64),        intent(in)            :: shvec(2), rotind_frac
-        real(real64),        intent(out)           :: f, grad(3)
+        integer,                     intent(in)    :: iref, iptcl
+        real(real64),                intent(in)    :: shvec(2), rotind_frac
+        real(real64),                intent(out)   :: f, grad(3)
     end subroutine gen_raw_euclid_grad_at_angle
 
     ! the bins of the scan of reference iref against particle iptcl at a shift (pftsz+1; NaN when refused): the
@@ -969,16 +969,16 @@ interface
     ! |u'|**2 with u' the ring derivative) into the calling thread's work, once per solve
     module subroutine load_ref_joint_curv_8( self, iref, iptcl )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
+        integer,                     intent(in)    :: iref, iptcl
     end subroutine load_ref_joint_curv_8
 
     ! the joint objective's Gauss-Newton matrix at the shift and fractional rotation index, from the terms
     ! load_ref_joint_curv_8 loaded for this reference; NaN when they are another reference's
     module subroutine gen_joint_curv_at_angle( self, iref, iptcl, shvec, rotind_frac, curv )
         class(polarft_calc), target, intent(inout) :: self
-        integer,             intent(in)            :: iref, iptcl
-        real(real64),        intent(in)            :: shvec(2), rotind_frac
-        real(real64),        intent(out)           :: curv(3, 3)
+        integer,                     intent(in)    :: iref, iptcl
+        real(real64),                intent(in)    :: shvec(2), rotind_frac
+        real(real64),                intent(out)   :: curv(3, 3)
     end subroutine gen_joint_curv_at_angle
 
     ! reference iref of particle iptcl's half, in double precision, into the calling thread's work for the shift
@@ -991,12 +991,12 @@ interface
     ! the shift search's loss at grid rotation irot and shift shvec against the loaded reference, its gradient and,
     ! when present, its matrix (which does not depend on the shift); NaN when the loaded reference is another
     module subroutine gen_shift_curv_for_rot_8_aln( self, iref, iptcl, shvec, irot, f, grad, curv )
-        class(polarft_calc),    target, intent(inout) :: self
-        integer,                intent(in)            :: iref, iptcl
-        real(real64),           intent(in)            :: shvec(2)
-        integer,                intent(in)            :: irot
-        real(real64),           intent(out)           :: f, grad(2)
-        real(real64), optional, intent(out)           :: curv(2, 2)
+        class(polarft_calc), target,   intent(inout) :: self
+        integer,                       intent(in)    :: iref, iptcl
+        real(real64),                  intent(in)    :: shvec(2)
+        integer,                       intent(in)    :: irot
+        real(real64),                  intent(out)   :: f, grad(2)
+        real(real64),        optional, intent(out)   :: curv(2, 2)
     end subroutine gen_shift_curv_for_rot_8_aln
 
     ! whether the calculator runs on the device (MLX backend made)
@@ -1201,18 +1201,18 @@ interface
     ! the round's tiles evaluated on the device (the resident data made current first), the coefficients and sums
     ! written into rnd; status 0 when every tile evaluated
     module subroutine eval_round_mlx( self, rnd, cws, status )
-        class(polarft_calc),          target, intent(inout) :: self
-        type(polar_cont_round),       intent(inout)         :: rnd
-        class(device_work), optional, intent(inout)         :: cws
-        integer,                      intent(out)           :: status
+        class(polarft_calc), target,   intent(inout) :: self
+        type(polar_cont_round),        intent(inout) :: rnd
+        class(device_work),  optional, intent(inout) :: cws
+        integer,                       intent(out)   :: status
     end subroutine eval_round_mlx
 
     ! the rows of shifted references of cr's cells on the device (the reference's ring times each node's phase,
     ! against the particle's terms at every rotation, as the host's scan at that shift): each cell's best allowed
     ! node, its best rotation and the nodes' losses at it; a refusal leaves a message and every rotation 0
     module subroutine eval_cell_rows( self, cr )
-        class(polarft_calc),   target, intent(inout) :: self
-        type(polar_cell_rows), intent(inout)         :: cr
+        class(polarft_calc), target, intent(inout) :: self
+        type(polar_cell_rows),       intent(inout) :: cr
     end subroutine eval_cell_rows
 
     ! the device's cached buffers released (MLX keeps the buffers of every shape it met): called between stages

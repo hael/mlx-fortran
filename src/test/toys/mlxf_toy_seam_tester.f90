@@ -13,33 +13,33 @@
 ! of new and kill, and of an iteration, leave the count (the CPU route makes no device object), and its refusals.
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use mlxf,                        only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
-                                       mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
-                                       sum, MLX_DEVICES
-use mlxf_test_defs,              only: POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, &
-                                       NEIGH_ORDERS, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
-                                       polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
-                                       cartft_pose_batch, CARTFT_FORMS, FFTW_MISSING, polar_cont_solve_batch, &
-                                       polar_cont_fixture, polar_cont_round, polar_cont_terms, polar_cell_rows, &
-                                       POLAR_CONT_SOLVES, HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
-use mlxf_toy_device_work,        only: device_work
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
-use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_calc, polarft_host_half
-use mlxf_toy_polarft_workspace,  only: polarft_workspace
-use mlxf_toy_projector,          only: projector
-use mlxf_toy_reconstructor,      only: reconstructor
-use mlxf_toy_cartft_calc,        only: cartft_calc
-use mlxf_toy_cartft_pose_opt,    only: cartft_pose_opt
-use mlxf_toy_cartft_workspace,   only: cartft_kernel_source_available
-use mlxf_toy_polarft_cont_calc,  only: polarft_cont_calc
-use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
-use mlxf_oracle_polar_cont,      only: oracle_polar_cont
-use mlxf_polar_cont_fixture,     only: polar_cont_small_fixture, polar_cont_device_calcs, polar_cont_round_terms
-use mlxf_toy_hybrid_cycle,       only: hybrid_cycle
-use mlxf_oracle_hybrid_fixture,  only: hybrid_fixture_make
-use mlxf_test_utils,             only: assert_true, assert_int, device_name, test_devices
-use mlxf_test_fftw,              only: fftw_available
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
+                                         mlx_synchronize, mlx_set_default_device, mlx_default_device, mlx_clear_cache, &
+                                         sum, MLX_DEVICES
+use mlxf_test_defs,                only: POLARFT_REF_ROUTES, POLARFT_MAP_FORMS, PH_PFTSZ, PH_NPTCLS, PH_NCELLS, &
+                                         NEIGH_ORDERS, OBJFUN_CC, OBJFUN_EUCLID, STRATEGY3D_REDUCE, polar_block_peaks, &
+                                         polarft_tile_spec, polarft_block_spec, parameters, polarft_host_fixture, &
+                                         cartft_pose_batch, CARTFT_FORMS, FFTW_MISSING, polar_cont_solve_batch, &
+                                         polar_cont_fixture, polar_cont_round, polar_cont_terms, polar_cell_rows, &
+                                         POLAR_CONT_SOLVES, HYBRID_TINY, hybrid_fixture, hybrid_cycle_spec
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab_neigh,   only: eul_prob_tab_neigh
+use mlxf_polarft_host_fixture,     only: make_polarft_host_fixture, polarft_host_calc, polarft_host_half
+use mlxf_toy_polarft_workspace,    only: polarft_workspace
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_toy_cartft_calc,          only: cartft_calc
+use mlxf_toy_cartft_pose_opt,      only: cartft_pose_opt
+use mlxf_toy_cartft_workspace,     only: cartft_kernel_source_available
+use mlxf_toy_polarft_cont_calc,    only: polarft_cont_calc
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_oracle_polar_cont,        only: oracle_polar_cont
+use mlxf_polar_cont_fixture,       only: polar_cont_small_fixture, polar_cont_device_calcs, polar_cont_round_terms
+use mlxf_toy_hybrid_cycle,         only: hybrid_cycle
+use mlxf_oracle_hybrid_fixture,    only: hybrid_fixture_make
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, test_devices
+use mlxf_test_fftw,                only: fftw_available
 implicit none
 private
 public :: run_all_seam_tests
@@ -62,7 +62,7 @@ integer, parameter :: CF_N       = 8
 
 ! the double of a workspace: one device array, and how often its kill released one
 type, extends(device_work) :: work_double
-    logical         :: exists = .false.
+    logical         :: exists    = .false.
     integer         :: nreleased = 0
     type(mlx_array) :: bank
   contains
@@ -92,7 +92,7 @@ contains
 
     subroutine run_all_seam_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all seam tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -228,11 +228,11 @@ contains
     ! cycles: the live handles and the active memory return
     subroutine test_opaque_lifecycle( dev )
         integer, intent(in) :: dev
-        type(holder)                  :: h
-        real(real32)                  :: x(8), total
+        type(holder) :: h
+        real(real32) :: x(8), total
         character(len=:), allocatable :: msg
-        integer                       :: live0, st, i
-        integer(int64)                :: mem0, mem1
+        integer        :: live0, st, i
+        integer(int64) :: mem0, mem1
         write(*,'(a)') 'test_opaque_lifecycle'
         x     = [(real(i, real32), i = 1, 8)]
         live0 = mlx_live_count()
@@ -286,10 +286,10 @@ contains
     ! a device state of another type is found by the holder and refused with a message; kill still releases all
     subroutine test_wrong_type( dev )
         integer, intent(in) :: dev
-        type(holder)                  :: h
-        real(real32)                  :: x(4), total
+        type(holder) :: h
+        real(real32) :: x(4), total
         character(len=:), allocatable :: msg
-        integer                       :: live0, st
+        integer :: live0, st
         write(*,'(a)') 'test_wrong_type'
         x     = 1._real32
         live0 = mlx_live_count()
@@ -333,11 +333,11 @@ contains
     ! the calculator's cycles on the MLX backend, the host backend's device silence, and its refusals
     subroutine test_polarft_calc( dev )
         integer, intent(in) :: dev
-        type(polarft_calc)        :: pftc
-        real(real32)              :: dists(C_NREFS, 1), temps(1)
+        type(polarft_calc) :: pftc
+        real(real32)       :: dists(C_NREFS, 1), temps(1)
         real(real64), allocatable :: xy(:,:)
-        integer                   :: irots(C_NREFS, 1), live0, nbad, i
-        integer(int64)            :: mem0, mem1
+        integer        :: irots(C_NREFS, 1), live0, nbad, i
+        integer(int64) :: mem0, mem1
         write(*,'(a)') 'test_polarft_calc'
         nbad  = 0
         live0 = mlx_live_count()
@@ -401,18 +401,18 @@ contains
     ! Euclidean objective, a shifted score without the continuous evaluators
     subroutine test_classic( dev )
         integer, intent(in) :: dev
-        integer,          parameter   :: NCLASSIC = 100
-        type(polarft_host_fixture)    :: fx
-        type(polarft_calc)            :: pftc
-        type(polarft_workspace)       :: ws
-        type(polarft_block_spec)      :: blk
-        type(polar_block_peaks)       :: peaks
-        type(polarft_tile_spec)       :: spec
+        integer, parameter :: NCLASSIC = 100
+        type(polarft_host_fixture) :: fx
+        type(polarft_calc)         :: pftc
+        type(polarft_workspace)    :: ws
+        type(polarft_block_spec)   :: blk
+        type(polar_block_peaks)    :: peaks
+        type(polarft_tile_spec)    :: spec
         character(len=:), allocatable :: msg
         complex(real32),  allocatable :: terms(:,:,:), memo(:,:,:)
         integer,          allocatable :: iptcls(:)
-        real(real32)                  :: vals(2 * PH_PFTSZ)
-        integer                       :: live0, i, b, nbad, obj
+        real(real32) :: vals(2 * PH_PFTSZ)
+        integer      :: live0, i, b, nbad, obj
         write(*,'(a)') 'test_classic'
         fx     = make_polarft_host_fixture(1)
         iptcls = pack([(b, b = 1, PH_NPTCLS)], [(polarft_host_half(b) == 1, b = 1, PH_NPTCLS)])
@@ -491,12 +491,12 @@ contains
     ! subspace, directions that do not divide the references, a cell out of range
     subroutine test_neigh_driver( dev )
         integer, intent(in) :: dev
-        type(polarft_host_fixture)    :: fx
-        type(polarft_calc), target    :: pftc
-        type(eul_prob_tab_neigh)      :: drv
-        type(parameters)              :: params
+        type(polarft_host_fixture) :: fx
+        type(polarft_calc), target :: pftc
+        type(eul_prob_tab_neigh) :: drv
+        type(parameters)         :: params
         character(len=:), allocatable :: msg
-        integer                       :: live0, i, nbad, k
+        integer :: live0, i, nbad, k
         write(*,'(a)') 'test_neigh_driver'
         fx     = make_polarft_host_fixture(1)
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.true.)
@@ -736,8 +736,8 @@ contains
         type(reconstructor), intent(inout) :: rec
         logical,             intent(in)    :: full, l_mlx
         integer,             intent(inout) :: nbad
-        complex(real32)           :: b(R_N + 1, 2 * R_N, 2 * R_N)
-        real(real32)              :: d(R_N + 1, 2 * R_N, 2 * R_N), u(R_N, R_N, R_N)
+        complex(real32) :: b(R_N + 1, 2 * R_N, 2 * R_N)
+        real(real32)    :: d(R_N + 1, 2 * R_N, 2 * R_N), u(R_N, R_N, R_N)
         real(real32), allocatable :: hu(:,:,:)
         call rec%new(R_N, params=parameters(l_mlx=l_mlx))
         if( len(rec%message()) > 0 ) nbad = nbad + 1
@@ -759,8 +759,8 @@ contains
         integer, intent(in) :: dev
         type(reconstructor), target      :: rec
         class(device_work),  allocatable :: op
-        integer                          :: live0, live1, nbad, i
-        integer(int64)                   :: mem0, mem1
+        integer        :: live0, live1, nbad, i
+        integer(int64) :: mem0, mem1
         write(*,'(a)') 'test_reconstructor'
         nbad  = 0
         live0 = mlx_live_count()
@@ -952,16 +952,16 @@ contains
     ! of another solve
     subroutine test_polar_cont( dev )
         integer, intent(in) :: dev
-        type(polarft_calc),     target :: pftc, none
-        type(cartft_calc),      target :: cftc
-        type(polarft_cont_calc)        :: cont
-        type(pftc_shsrch_grad)         :: srch
-        type(polar_cont_solve_batch)   :: batch
-        complex(real32)                :: sect(C_PFTSZ, C_NK), dsect(C_PFTSZ, C_NK, 2)
-        real(real32)                   :: lims(3, 2)
-        real(real64)                   :: eye(3, 3)
-        character(len=:), allocatable  :: msg
-        integer                        :: live0, nbad, i
+        type(polarft_calc), target :: pftc, none
+        type(cartft_calc),  target :: cftc
+        type(polarft_cont_calc)      :: cont
+        type(pftc_shsrch_grad)       :: srch
+        type(polar_cont_solve_batch) :: batch
+        complex(real32)              :: sect(C_PFTSZ, C_NK), dsect(C_PFTSZ, C_NK, 2)
+        real(real32)                 :: lims(3, 2)
+        real(real64)                 :: eye(3, 3)
+        character(len=:), allocatable :: msg
+        integer :: live0, nbad, i
         write(*,'(a)') 'test_polar_cont'
         eye = reshape([1._real64, 0._real64, 0._real64, 0._real64, 1._real64, 0._real64, 0._real64, 0._real64, 1._real64], &
               &[3, 3])
@@ -1029,15 +1029,15 @@ contains
     ! rows of shifted references (a patch of nine nodes about every particle's origin)
     subroutine test_polar_cont_device( dev )
         integer, intent(in) :: dev
-        type(oracle_polar_cont)             :: prob
-        type(polar_cont_fixture)            :: fx
-        type(polarft_calc),         target  :: pftc
-        type(cartft_calc),          target  :: cftc
-        type(polarft_cont_calc)             :: cont
-        type(polar_cont_round)              :: rnd
+        type(oracle_polar_cont)  :: prob
+        type(polar_cont_fixture) :: fx
+        type(polarft_calc), target :: pftc
+        type(cartft_calc),  target :: cftc
+        type(polarft_cont_calc) :: cont
+        type(polar_cont_round)  :: rnd
         type(polar_cont_terms), allocatable :: t(:)
-        type(polar_cell_rows)               :: cr
-        integer                             :: live0, live1, i, solve, nbad
+        type(polar_cell_rows) :: cr
+        integer               :: live0, live1, i, solve, nbad
         write(*,'(a)') 'test_polar_cont_device'
         if( .not. fftw_available() )then
             write(*,'(a)') 'SKIP: the polar continuous device lifecycle fixtures need FFTW'
@@ -1095,9 +1095,9 @@ contains
     subroutine test_hybrid_cycle( dev )
         integer, intent(in) :: dev
         type(hybrid_fixture), target :: fx
-        type(hybrid_cycle)           :: hc
-        integer                      :: live0, i, nbad
-        logical                      :: l_gpu
+        type(hybrid_cycle) :: hc
+        integer            :: live0, i, nbad
+        logical            :: l_gpu
         write(*,'(a)') 'test_hybrid_cycle'
         call hc%iterate()
         call assert_true(index(hc%message(), 'no chain (new)') > 0, device_name(dev)//': hybrid_cycle refuses a '// &

@@ -8,9 +8,10 @@
 module mlxf_oracle_polar_objfun
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan, ieee_positive_inf
-use mlxf_oracle_dft,  only: oracle_dft_1d, oracle_idft_1d, oracle_rel_error, oracle_finite_or_inf
-use mlxf_test_defs,   only: ORACLE_CELL_NREFINE, ORACLE_CELL_FINER, oracle_polar_cell_spec, oracle_polar_cell_result
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_dft_1d, oracle_idft_1d, oracle_rel_error, oracle_finite_or_inf
+use mlxf_test_defs,                only: ORACLE_CELL_NREFINE, ORACLE_CELL_FINER, oracle_polar_cell_spec, &
+                                         oracle_polar_cell_result
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_polar_pair, oracle_polar_fixture, oracle_polar_score, oracle_polar_valid, oracle_polar_clamp, &
@@ -19,14 +20,14 @@ public :: oracle_polar_pair, oracle_polar_fixture, oracle_polar_score, oracle_po
           oracle_polar_cell_work, oracle_polar_cell, oracle_polar_cell_loss
 private
 
-real(real64),             parameter :: PI              = acos(-1._real64)
-real(real64),             parameter :: TWOPI           = 2._real64 * PI
-complex(real64),          parameter :: CZERO           = (0._real64, 0._real64)
+real(real64),    parameter :: PI              = acos(-1._real64)
+real(real64),    parameter :: TWOPI           = 2._real64 * PI
+complex(real64), parameter :: CZERO           = (0._real64, 0._real64)
 ! a distance above this is invalid
-real(real64),             parameter :: DIST_LIMIT      = -log(1.e-10_real64)
+real(real64),    parameter :: DIST_LIMIT      = -log(1.e-10_real64)
 ! the fixture: per size pftsz, first shell, number of shells and box; in the third the box is not twice pftsz
-integer,                  parameter :: NSIZE           = 3
-integer,                  parameter :: SIZES(4, NSIZE) = reshape([16, 2, 8, 32, 12, 2, 6, 24, 12, 3, 5, 40], [4, NSIZE])
+integer,         parameter :: NSIZE           = 3
+integer,         parameter :: SIZES(4, NSIZE) = reshape([16, 2, 8, 32, 12, 2, 6, 24, 12, 3, 5, 40], [4, NSIZE])
 
 ! point sources (x, y, amplitude) by columns: the two references, then a clutter pattern
 real(real64), parameter :: REF_PTS(3, 3, 2) = reshape([1.5_real64, -0.5_real64, 1._real64, -2.25_real64, &
@@ -36,22 +37,22 @@ real(real64), parameter :: REF_PTS(3, 3, 2) = reshape([1.5_real64, -0.5_real64, 
 real(real64), parameter :: CLUTTER_PTS(3, 2) = reshape([3._real64, 1.25_real64, 0.5_real64, -0.75_real64, &
     -2.5_real64, 0.45_real64], [3, 2])
 
-real(real64),             parameter :: CLUTTER_AMP      = 0.3_real64
+real(real64), parameter :: CLUTTER_AMP      = 0.3_real64
 ! the generic particles: rotation steps and shift of their reference, rotation steps of their clutter
-integer,                  parameter :: PTCL_TURN(2)     = [5, 19]
-real(real64),             parameter :: PTCL_SHIFT(2, 2) = reshape([0.75_real64, -1.25_real64, -1.5_real64, 0.5_real64], [2, 2])
-integer,                  parameter :: CLUTTER_TURN(2)  = [0, 7]
+integer,      parameter :: PTCL_TURN(2)     = [5, 19]
+real(real64), parameter :: PTCL_SHIFT(2, 2) = reshape([0.75_real64, -1.25_real64, -1.5_real64, 0.5_real64], [2, 2])
+integer,      parameter :: CLUTTER_TURN(2)  = [0, 7]
 ! the planted copies: rotation steps below and above pftsz, a shift in the reference's frame, one in the
 ! particle's frame, and the factors of the copy scaled on even and odd shells
-integer,                  parameter :: PLANT_TURN(2)    = [5, 21]
-real(real64),             parameter :: PLANT_SHIFT(2)   = [1.25_real64, -0.75_real64]
-real(real64),             parameter :: PLANT_UFRAME(2)  = [0.5_real64, -1.5_real64]
-real(real64),             parameter :: SCALE_EVEN       = 1._real64
-real(real64),             parameter :: SCALE_ODD        = -0.5_real64
+integer,      parameter :: PLANT_TURN(2)    = [5, 21]
+real(real64), parameter :: PLANT_SHIFT(2)   = [1.25_real64, -0.75_real64]
+real(real64), parameter :: PLANT_UFRAME(2)  = [0.5_real64, -1.5_real64]
+real(real64), parameter :: SCALE_EVEN       = 1._real64
+real(real64), parameter :: SCALE_ODD        = -0.5_real64
 ! the self-check's limits: closed forms and identities between two routes; exact checks have limit 0
-real(real64),             parameter :: TOL_ROUTE        = 1.e-12_real64
-integer,                  parameter :: NCHECK           = 28
-integer,                  parameter :: LABEL_LEN        = 24
+real(real64), parameter :: TOL_ROUTE        = 1.e-12_real64
+integer,      parameter :: NCHECK           = 28
+integer,      parameter :: LABEL_LEN        = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'counts', 'shift phase by hand', 'rotation by hand', 'table vs closed form', 'zero loss copy', &
@@ -896,12 +897,12 @@ contains
     subroutine check_band( isize, err )
         integer,      intent(in)    :: isize
         real(real64), intent(inout) :: err
-        type(oracle_polar_pair)      :: pair, sub
+        type(oracle_polar_pair) :: pair, sub
         complex(real64), allocatable :: ref(:,:), ptcl(:,:), bref(:,:), bptcl(:,:)
         real(real64),    allocatable :: ctf(:,:), sigma2(:), bctf(:,:), bsigma2(:)
-        complex(real64)              :: ref0(SIZES(1, isize), SIZES(3, isize)), ptcl0(SIZES(1, isize), SIZES(3, isize))
-        real(real64)                 :: ctf0(SIZES(1, isize), SIZES(3, isize)), sigma0(SIZES(3, isize))
-        integer                      :: sz(4), nbad
+        complex(real64) :: ref0(SIZES(1, isize), SIZES(3, isize)), ptcl0(SIZES(1, isize), SIZES(3, isize))
+        real(real64)    :: ctf0(SIZES(1, isize), SIZES(3, isize)), sigma0(SIZES(3, isize))
+        integer         :: sz(4), nbad
         sz     = SIZES(:, isize)
         ref0   = fixture_ring(sz, REF_PTS(:, :, 2), 0, [0._real64, 0._real64])
         ptcl0  = fixture_ptcl(sz, 1)
@@ -1019,10 +1020,10 @@ contains
     ! bounded refinement of the shift from the rotation's best node; and the least loss at the origin. work is the
     ! pair's geometry's (new); nothing is allocated
     subroutine oracle_polar_cell( pair, spec, work, res )
-        class(oracle_polar_pair),     intent(in)    :: pair
-        type(oracle_polar_cell_spec), intent(in)    :: spec
-        type(oracle_polar_cell_work), intent(inout) :: work
-        type(oracle_polar_cell_result), intent(out) :: res
+        class(oracle_polar_pair),       intent(in)    :: pair
+        type(oracle_polar_cell_spec),   intent(in)    :: spec
+        type(oracle_polar_cell_work),   intent(inout) :: work
+        type(oracle_polar_cell_result), intent(out)   :: res
         real(real64) :: lo(2), hi(2), delta, s(2), f, sref(2)
         integer      :: jx, jy, ng, r, irf, q, i
         res = oracle_polar_cell_result()
@@ -1151,8 +1152,8 @@ contains
         type(oracle_polar_cell_work), intent(in) :: work
         integer,                      intent(in) :: r
         real(real64),                 intent(in) :: s(2)
-        real(real64)    :: l, cross
-        integer         :: i, p, u
+        real(real64) :: l, cross
+        integer      :: i, p, u
         cross = 0._real64
         do i = 1, work%nk
             do p = 1, work%n / 2

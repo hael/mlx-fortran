@@ -1,22 +1,25 @@
 !@descr: copies out of mlx_arrays into Fortran arrays and scalars: mlx_to, mlx_to_alloc, mlx_item
 submodule(mlxf_transfer) mlxf_transfer_copy
 use, intrinsic :: iso_c_binding, only: c_null_ptr, c_loc
-use mlxf_c_array,  only: mlxc_array_free, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, mlxc_array_new, &
-                         mlxc_array_item_float32, mlxc_array_item_float64, mlxc_array_item_complex64, &
-                         mlxc_array_item_int8, mlxc_array_item_int16, mlxc_array_item_int32, mlxc_array_item_int64, &
-                         mlxc_array_item_bool, mlxc_array_data_bool, mlxc_array_data_int8, mlxc_array_data_int16, &
-                         mlxc_array_data_int32, mlxc_array_data_int64, mlxc_array_data_float32, &
-                         mlxc_array_data_float64, mlxc_array_data_complex64, mlxc_internal_array_is_row_contiguous
-use mlxf_c_ops,    only: mlxc_contiguous
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64, MLXC_FLOAT16, &
-                         MLXC_BFLOAT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, MLXC_COMPLEX64, mlxc_stream
-use mlxf_defs,     only: MLX_ERROR_CLASSES
-use mlxf_registry, only: registry_evaluated
-use mlxf_libc,     only: c_memcpy
-use mlxf_error,    only: mlxf_check, mlxf_report
-use mlxf_device,   only: mlxf_enter, mlxf_default_stream
-use mlxf_array,    only: mlxf_handle
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_size, mlxc_array_dtype, mlxc_array_eval, &
+                                       mlxc_array_new, mlxc_array_item_float32, mlxc_array_item_float64, &
+                                       mlxc_array_item_complex64, mlxc_array_item_int8, mlxc_array_item_int16, &
+                                       mlxc_array_item_int32, mlxc_array_item_int64, mlxc_array_item_bool, &
+                                       mlxc_array_data_bool, mlxc_array_data_int8, mlxc_array_data_int16, &
+                                       mlxc_array_data_int32, mlxc_array_data_int64, mlxc_array_data_float32, &
+                                       mlxc_array_data_float64, mlxc_array_data_complex64, &
+                                       mlxc_internal_array_is_row_contiguous
+use mlxf_c_ops,                  only: mlxc_contiguous
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: MLXC_BOOL, MLXC_INT8, MLXC_INT16, MLXC_UINT16, MLXC_UINT32, MLXC_UINT64, &
+                                       MLXC_FLOAT16, MLXC_BFLOAT16, MLXC_INT32, MLXC_INT64, MLXC_FLOAT32, MLXC_FLOAT64, &
+                                       MLXC_COMPLEX64, mlxc_stream
+use mlxf_defs,                   only: MLX_ERROR_CLASSES
+use mlxf_registry,               only: registry_evaluated
+use mlxf_libc,                   only: c_memcpy
+use mlxf_error,                  only: mlxf_check, mlxf_report
+use mlxf_device,                 only: mlxf_enter, mlxf_default_stream
+use mlxf_array,                  only: mlxf_handle
 implicit none
 
 contains
@@ -30,14 +33,14 @@ contains
         integer(c_int),    intent(in)  :: dtype
         integer, optional, intent(out) :: status
         character(len=*), parameter :: PROC = 'mlx_to'
-        type(mlxc_array)            :: h, hc
-        type(mlxc_stream)           :: s
-        type(c_ptr)                 :: q
-        integer, allocatable        :: ashape(:)
-        integer(int64)              :: n
-        logical(c_bool)             :: row
-        logical                     :: l_shape
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: h, hc
+        type(mlxc_stream) :: s
+        type(c_ptr)       :: q
+        integer, allocatable :: ashape(:)
+        integer(int64)  :: n
+        logical(c_bool) :: row
+        logical         :: l_shape
+        integer(c_int)  :: ierr
         h = mlxf_handle(a, PROC)
         n = product(yshape)
         if( mlxc_array_dtype(h) /= dtype )then
@@ -127,7 +130,7 @@ contains
     module subroutine to_r32( y, a, status )
         real(real32), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                  intent(in)    :: a
-        integer, optional,                intent(out)   :: status
+        integer,      optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_FLOAT32, status)
@@ -139,7 +142,7 @@ contains
     module subroutine to_r64( y, a, status )
         real(real64), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                  intent(in)    :: a
-        integer, optional,                intent(out)   :: status
+        integer,      optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_FLOAT64, status)
@@ -151,7 +154,7 @@ contains
     module subroutine to_c32( y, a, status )
         complex(real32), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                     intent(in)    :: a
-        integer, optional,                   intent(out)   :: status
+        integer,         optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_COMPLEX64, status)
@@ -163,7 +166,7 @@ contains
     module subroutine to_i32( y, a, status )
         integer(int32), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                    intent(in)    :: a
-        integer, optional,                  intent(out)   :: status
+        integer,        optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_INT32, status)
@@ -173,9 +176,9 @@ contains
     end subroutine to_i32
 
     module subroutine to_i8( y, a, status )
-        integer(int8),   target, contiguous, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                        :: a
-        integer,         optional, intent(out)             :: status
+        integer(int8), target, contiguous, intent(inout) :: y(..)
+        type(mlx_array),                   intent(in)    :: a
+        integer,       optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_INT8, status)
@@ -187,7 +190,7 @@ contains
     module subroutine to_i16( y, a, status )
         integer(int16), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                    intent(in)    :: a
-        integer, optional,                  intent(out)   :: status
+        integer,        optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_INT16, status)
@@ -199,7 +202,7 @@ contains
     module subroutine to_i64( y, a, status )
         integer(int64), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                    intent(in)    :: a
-        integer, optional,                  intent(out)   :: status
+        integer,        optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_INT64, status)
@@ -211,7 +214,7 @@ contains
     module subroutine to_l( y, a, status )
         logical(c_bool), target, contiguous, intent(inout) :: y(..)
         type(mlx_array),                     intent(in)    :: a
-        integer, optional,                   intent(out)   :: status
+        integer,         optional,           intent(out)   :: status
         call mlxf_enter('mlx_to')
         if( size(y, kind=int64) == 0_int64 )then
             call copy_out(a, c_null_ptr, shape(y, kind=int64), MLXC_BOOL, status)
@@ -242,9 +245,9 @@ contains
 
     ! evaluates a, an array of one element, and returns that element in value, of a's kind
     module subroutine item_r32( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        real(real32),    intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        real(real32),      intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0._real32
         if( .not. item_ready(a, MLXC_FLOAT32, status) ) return
@@ -252,9 +255,9 @@ contains
     end subroutine item_r32
 
     module subroutine item_r64( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        real(real64),    intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        real(real64),      intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0._real64
         if( .not. item_ready(a, MLXC_FLOAT64, status) ) return
@@ -262,9 +265,9 @@ contains
     end subroutine item_r64
 
     module subroutine item_c32( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        complex(real32), intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        complex(real32),   intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = (0._real32, 0._real32)
         if( .not. item_ready(a, MLXC_COMPLEX64, status) ) return
@@ -272,9 +275,9 @@ contains
     end subroutine item_c32
 
     module subroutine item_i8( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        integer(int8),   intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer(int8),     intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0_int8
         if( .not. item_ready(a, MLXC_INT8, status) ) return
@@ -282,9 +285,9 @@ contains
     end subroutine item_i8
 
     module subroutine item_i16( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        integer(int16),  intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer(int16),    intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0_int16
         if( .not. item_ready(a, MLXC_INT16, status) ) return
@@ -292,9 +295,9 @@ contains
     end subroutine item_i16
 
     module subroutine item_i32( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        integer(int32),  intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer(int32),    intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0_int32
         if( .not. item_ready(a, MLXC_INT32, status) ) return
@@ -302,9 +305,9 @@ contains
     end subroutine item_i32
 
     module subroutine item_i64( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        integer(int64),  intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        integer(int64),    intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = 0_int64
         if( .not. item_ready(a, MLXC_INT64, status) ) return
@@ -312,9 +315,9 @@ contains
     end subroutine item_i64
 
     module subroutine item_l( a, value, status )
-        type(mlx_array), intent(in)            :: a
-        logical(c_bool), intent(out)           :: value
-        integer,         optional, intent(out) :: status
+        type(mlx_array),   intent(in)  :: a
+        logical(c_bool),   intent(out) :: value
+        integer, optional, intent(out) :: status
         call mlxf_enter('mlx_item')
         value = .false._c_bool
         if( .not. item_ready(a, MLXC_BOOL, status) ) return
@@ -347,15 +350,15 @@ contains
     ! allocates y (rank 1 to 7) to a's shape and copies a into it. The copy fills a new allocation that replaces
     ! y only when it succeeds: on any failure that returns a status, y keeps its allocation and its values
     module subroutine to_alloc_r32( y, a, status )
-        real(real32),    allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        real(real32), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                   intent(in)    :: a
+        integer,      optional,            intent(out)   :: status
         real(real32), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,      allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_FLOAT32, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -414,15 +417,15 @@ contains
     end subroutine to_alloc_r32
 
     module subroutine to_alloc_r64( y, a, status )
-        real(real64),    allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        real(real64), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                   intent(in)    :: a
+        integer,      optional,            intent(out)   :: status
         real(real64), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,      allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_FLOAT64, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -482,14 +485,14 @@ contains
 
     module subroutine to_alloc_c32( y, a, status )
         complex(real32), allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        type(mlx_array),                      intent(in)    :: a
+        integer,         optional,            intent(out)   :: status
         complex(real32), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,         allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_COMPLEX64, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -548,15 +551,15 @@ contains
     end subroutine to_alloc_c32
 
     module subroutine to_alloc_i32( y, a, status )
-        integer(int32),  allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        integer(int32), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                     intent(in)    :: a
+        integer,        optional,            intent(out)   :: status
         integer(int32), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,        allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_INT32, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -615,15 +618,15 @@ contains
     end subroutine to_alloc_i32
 
     module subroutine to_alloc_i8( y, a, status )
-        integer(int8),   allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        integer(int8), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                    intent(in)    :: a
+        integer,       optional,            intent(out)   :: status
         integer(int8), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,       allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_INT8, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -682,15 +685,15 @@ contains
     end subroutine to_alloc_i8
 
     module subroutine to_alloc_i16( y, a, status )
-        integer(int16),  allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        integer(int16), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                     intent(in)    :: a
+        integer,        optional,            intent(out)   :: status
         integer(int16), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,        allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_INT16, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -749,15 +752,15 @@ contains
     end subroutine to_alloc_i16
 
     module subroutine to_alloc_i64( y, a, status )
-        integer(int64),  allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        integer(int64), allocatable, target, intent(inout) :: y(..)
+        type(mlx_array),                     intent(in)    :: a
+        integer,        optional,            intent(out)   :: status
         integer(int64), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,        allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_INT64, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64
@@ -817,14 +820,14 @@ contains
 
     module subroutine to_alloc_l( y, a, status )
         logical(c_bool), allocatable, target, intent(inout) :: y(..)
-        type(mlx_array), intent(in)                         :: a
-        integer,         optional, intent(out)              :: status
+        type(mlx_array),                      intent(in)    :: a
+        integer,         optional,            intent(out)   :: status
         logical(c_bool), allocatable, target :: t1(:), t2(:,:), t3(:,:,:), t4(:,:,:,:), t5(:,:,:,:,:), t6(:,:,:,:,:,:), &
             &t7(:,:,:,:,:,:,:)
-        integer, allocatable :: s(:)
-        integer              :: ast
-        logical              :: nonempty
-        type(c_ptr)          :: p
+        integer,         allocatable         :: s(:)
+        integer     :: ast
+        logical     :: nonempty
+        type(c_ptr) :: p
         call mlxf_enter('mlx_to_alloc')
         if( .not. alloc_check(a, rank(y), MLXC_BOOL, s, status) ) return
         nonempty = product(int(s, int64)) > 0_int64

@@ -9,17 +9,17 @@ module mlxf_linalg_matrix_tester
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf, ieee_negative_inf, ieee_quiet_nan, ieee_is_nan, &
                                          ieee_is_finite
 use, intrinsic :: iso_fortran_env, only: output_unit, int32, real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, mlx_slogdet, mlx_cholesky, &
-                            mlx_cholesky_inv, mlx_qr, mlx_lu, mlx_lu_factor, mlx_svd, mlx_eigh, mlx_eigvalsh, mlx_eig, &
-                            mlx_eigvals, mlx_solve, mlx_solve_triangular, mlx_norm, mlx_norm_matrix, norm2, reshape, &
-                            mlx_astype, mlx_zeros
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, judge_error, find_tolerance, &
-                            family_seeds, seeded_uniform, seeded_array, shaped_error
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_CEILING, MATRIX_TOLERANCES, LINALG_RESIDUAL_FACTOR, elem_tolerance, &
-                            ELEM_SEED_CALIBRATION
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, mlx_inv, mlx_pinv, mlx_tri_inv, mlx_det, mlx_slogdet, &
+                                         mlx_cholesky, mlx_cholesky_inv, mlx_qr, mlx_lu, mlx_lu_factor, mlx_svd, &
+                                         mlx_eigh, mlx_eigvalsh, mlx_eig, mlx_eigvals, mlx_solve, mlx_solve_triangular, &
+                                         mlx_norm, mlx_norm_matrix, norm2, reshape, mlx_astype, mlx_zeros
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, judge_error, &
+                                         find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_CEILING, MATRIX_TOLERANCES, LINALG_RESIDUAL_FACTOR, elem_tolerance, &
+                                         ELEM_SEED_CALIBRATION
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 private
@@ -54,13 +54,13 @@ contains
     ! never with an absolute floor; complex values with parts up to 1e30 within (n+4) epsilons; a half kind; zeros
     ! and empty reductions exactly 0; a NaN NaN, an infinity +infinity
     subroutine test_norm2_range
-        integer,      parameter   :: NMIX = 1024
-        real(real32)              :: x(NMIX), u(NMIX), m(2, 2)
-        real(real64)              :: eps, ref
+        integer, parameter :: NMIX = 1024
+        real(real32) :: x(NMIX), u(NMIX), m(2, 2)
+        real(real64) :: eps, ref
         real(real64), allocatable :: y(:)
-        complex(real32)           :: z(2)
-        type(mlx_array)           :: a, r
-        integer                   :: k
+        complex(real32) :: z(2)
+        type(mlx_array) :: a, r
+        integer         :: k
         integer,      allocatable :: sh(:)
         real(real32), parameter   :: SMALL_BIG(2) = [1.e20_real32, 1.e-30_real32]
         write(*,'(a)') 'test_norm2_range'
@@ -143,11 +143,11 @@ contains
     ! within the kind's epsilon of sqrt(327680), the one rounding of the float32 norm to the kind; in the kind
     subroutine test_norm2_half_long
         integer, parameter :: NH = 65536
-        real(real32)       :: x(NH)
-        type(mlx_array)    :: a
-        integer            :: i, k, dt
-        real(real64)       :: eps
-        character(len=8)   :: label
+        real(real32)     :: x(NH)
+        type(mlx_array)  :: a
+        integer          :: i, k, dt
+        real(real64)     :: eps
+        character(len=8) :: label
         write(*,'(a)') 'test_norm2_half_long'
         do k = 1, 2
             dt    = merge(MLX_DTYPES%float16, MLX_DTYPES%bfloat16, k == 1)
@@ -184,9 +184,9 @@ contains
     subroutine fetch_values( r, y )
         type(mlx_array),           intent(in)  :: r
         real(real64), allocatable, intent(out) :: y(:)
-        type(mlx_array)           :: flat
+        type(mlx_array) :: flat
         real(real32), allocatable :: y32(:)
-        integer                   :: n
+        integer :: n
         n = int(r%size())
         allocate(y(n))
         flat = reshape(r, [n])
@@ -201,7 +201,7 @@ contains
 
     subroutine run_all_linalg_matrix_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all linalg_matrix tests ****'
         call assert_true(all(MATRIX_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a determinant or a norm is within the ceiling of 64 float32 epsilons')
@@ -433,7 +433,7 @@ contains
         logical,         intent(out) :: ok
         real(real32), allocatable :: got(:)
         integer,      allocatable :: sh(:)
-        integer                   :: st
+        integer :: st
         ok = .false.
         out = 0._real64
         sh = r%shape()
@@ -511,10 +511,10 @@ contains
     ! the inverse of a matrix and of a batch of two: the residual of matmul(a, x) against the identity
     subroutine test_inv
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: r
-        real(real64)         :: a(N, N, 2), ain(N, N, 2), x(N, N), xb(N, N, 2), resid
-        integer              :: s, pass, k
-        logical              :: wide, ok, shaped
+        type(mlx_array) :: r
+        real(real64)    :: a(N, N, 2), ain(N, N, 2), x(N, N), xb(N, N, 2), resid
+        integer         :: s, pass, k
+        logical         :: wide, ok, shaped
         write(*,'(a)') 'test_inv'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -542,10 +542,10 @@ contains
     ! values that would spoil the inverse
     subroutine test_tri_inv
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: r
-        real(real64)         :: l(N, N), junk(N, N), lin(N, N), x(N, N), resid
-        integer              :: s, pass
-        logical              :: wide, ok, shaped
+        type(mlx_array) :: r
+        real(real64)    :: l(N, N), junk(N, N), lin(N, N), x(N, N), resid
+        integer         :: s, pass
+        logical         :: wide, ok, shaped
         write(*,'(a)') 'test_tri_inv'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -571,10 +571,10 @@ contains
     ! projection that leaves a unchanged
     subroutine test_pinv
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: r
-        real(real64)         :: a(LONG, SHORT), ain(LONG, SHORT), x(SHORT, LONG), resid
-        integer              :: s, pass
-        logical              :: wide, shaped
+        type(mlx_array) :: r
+        real(real64)    :: a(LONG, SHORT), ain(LONG, SHORT), x(SHORT, LONG), resid
+        integer         :: s, pass
+        logical         :: wide, shaped
         write(*,'(a)') 'test_pinv'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -639,10 +639,10 @@ contains
     ! inverse from a factor: the backward error, the other triangle exactly zero, the residual of the inverse
     subroutine test_cholesky
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: a, r
-        real(real64)         :: x(N, N), xin(N, N), l(N, N), lref(N, N), lin(N, N), inv(N, N), resid, resid_inv
-        integer              :: s, pass
-        logical              :: wide, ok, shaped, clean
+        type(mlx_array) :: a, r
+        real(real64)    :: x(N, N), xin(N, N), l(N, N), lref(N, N), lin(N, N), inv(N, N), resid, resid_inv
+        integer         :: s, pass
+        logical         :: wide, ok, shaped, clean
         write(*,'(a)') 'test_cholesky'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -686,10 +686,10 @@ contains
         logical,      intent(in)    :: wide
         real(real64), intent(inout) :: resid, ortho
         logical,      intent(inout) :: exact
-        type(mlx_array)           :: q, r
+        type(mlx_array) :: q, r
         real(real64), allocatable :: qv(:,:), rv(:,:), ain(:,:)
-        integer                   :: m, k, kk
-        logical                   :: ok
+        integer :: m, k, kk
+        logical :: ok
         m = size(a, 1)
         k = size(a, 2)
         kk = min(m, k)
@@ -708,11 +708,11 @@ contains
     ! a = q r for a tall and a wide matrix, and for a batch of two tall ones
     subroutine test_qr
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: q, r
-        real(real64)         :: tall(LONG, SHORT, 2), wider(SHORT, LONG), tin(LONG, SHORT, 2), qb(LONG, SHORT, 2), rb(SHORT, SHORT, 2)
-        real(real64)         :: resid, ortho
-        integer              :: s, pass, k
-        logical              :: wide, ok, exact
+        type(mlx_array) :: q, r
+        real(real64)    :: tall(LONG, SHORT, 2), wider(SHORT, LONG), tin(LONG, SHORT, 2), qb(LONG, SHORT, 2), rb(SHORT, SHORT, 2)
+        real(real64)    :: resid, ortho
+        integer         :: s, pass, k
+        logical         :: wide, ok, exact
         write(*,'(a)') 'test_qr'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -750,11 +750,11 @@ contains
         logical,      intent(in)    :: wide
         real(real64), intent(inout) :: resid
         logical,      intent(inout) :: exact
-        type(mlx_array)             :: p, l, u
+        type(mlx_array) :: p, l, u
         real(real64),   allocatable :: lv(:,:), uv(:,:), ain(:,:), lu(:,:)
         integer(int32), allocatable :: pv(:)
-        integer                     :: m, k, kk, i, st
-        logical                     :: ok
+        integer :: m, k, kk, i, st
+        logical :: ok
         m = size(a, 1)
         k = size(a, 2)
         kk = min(m, k)
@@ -786,9 +786,9 @@ contains
     ! row i of a is row p(i) of l u, for a square, a tall and a wide matrix
     subroutine test_lu
         integer, allocatable :: seeds(:)
-        real(real64)         :: sq(N, N), tall(LONG, SHORT), resid
-        integer              :: s, pass
-        logical              :: wide, exact
+        real(real64) :: sq(N, N), tall(LONG, SHORT), resid
+        integer      :: s, pass
+        logical      :: wide, exact
         write(*,'(a)') 'test_lu'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -810,12 +810,12 @@ contains
     ! the packed factorisation: exchanging row i of a with row pivots(i), for i = 1, 2, ... in turn, gives l u with l
     ! below the diagonal of the packed array (a unit diagonal) and u on and above it
     subroutine test_lu_factor
-        integer,        allocatable :: seeds(:)
-        type(mlx_array)             :: lu, pivots
-        real(real64)                :: a(N, N), ain(N, N), packed(N, N), l(N, N), u(N, N), row(N), resid
-        integer(int32)              :: piv(N)
-        integer                     :: s, pass, i, st
-        logical                     :: wide, shaped, ranged
+        integer, allocatable :: seeds(:)
+        type(mlx_array) :: lu, pivots
+        real(real64)    :: a(N, N), ain(N, N), packed(N, N), l(N, N), u(N, N), row(N), resid
+        integer(int32)  :: piv(N)
+        integer         :: s, pass, i, st
+        logical         :: wide, shaped, ranged
         write(*,'(a)') 'test_lu_factor'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -857,10 +857,10 @@ contains
         logical,      intent(in)    :: wide
         real(real64), intent(inout) :: measured(3)
         logical,      intent(inout) :: exact
-        type(mlx_array)           :: u, s, vt, alone
+        type(mlx_array) :: u, s, vt, alone
         real(real64), allocatable :: uv(:,:), sv(:), vv(:,:), ain(:,:), back(:,:), only(:)
-        integer                   :: m, k, kk, i
-        logical                   :: ok
+        integer :: m, k, kk, i
+        logical :: ok
         m = size(a, 1)
         k = size(a, 2)
         kk = min(m, k)
@@ -890,9 +890,9 @@ contains
     ! a = u diag(s) vt for a tall and a wide matrix, with the singular values alone agreeing
     subroutine test_svd
         integer, allocatable :: seeds(:)
-        real(real64)         :: tall(LONG, SHORT), measured(3)
-        integer              :: s, pass
-        logical              :: wide, exact
+        real(real64) :: tall(LONG, SHORT), measured(3)
+        integer      :: s, pass
+        logical      :: wide, exact
         write(*,'(a)') 'test_svd'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -914,12 +914,12 @@ contains
     ! a complex (4, 3) matrix: a = u diag(s) vt with vt the conjugate transpose of v, and u unitary
     subroutine test_svd_complex
         integer, parameter :: M = 4, K = 3
-        type(mlx_array)    :: u, s, vt
-        complex(real32)    :: c(M, K)
-        complex(real64)    :: a(M, K), uv(M, M), vv(K, K), back(M, K), gram(M, M)
-        real(real64)       :: sv(K), resid, ortho
-        integer            :: i
-        logical            :: ok, shaped
+        type(mlx_array) :: u, s, vt
+        complex(real32) :: c(M, K)
+        complex(real64) :: a(M, K), uv(M, M), vv(K, K), back(M, K), gram(M, M)
+        real(real64)    :: sv(K), resid, ortho
+        integer         :: i
+        logical         :: ok, shaped
         write(*,'(a)') 'test_svd_complex'
         c = cmplx(reshape(seeded_uniform(M*K, 7301), [M, K]), reshape(seeded_uniform(M*K, 7302), [M, K]), real32)
         a = cmplx(c, kind=real64)
@@ -949,10 +949,10 @@ contains
     ! of a v = v diag(w), orthonormal columns, and mlx_eigvalsh the same values
     subroutine test_eigh
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: a, w, v, r
-        real(real64)         :: x(N, N), xin(N, N), junk(N, N), lam(N), wv(N), vv(N, N), only(N), measured(3)
-        integer              :: s, pass, form, i
-        logical              :: wide, ok, exact
+        type(mlx_array) :: a, w, v, r
+        real(real64)    :: x(N, N), xin(N, N), junk(N, N), lam(N), wv(N), vv(N, N), only(N), measured(3)
+        integer         :: s, pass, form, i
+        logical         :: wide, ok, exact
         write(*,'(a)') 'test_eigh'
         do i = 1, N
             lam(i) = -2._real64+5._real64*real(i-1, real64)/real(N-1, real64)
@@ -1003,12 +1003,12 @@ contains
     ! a complex Hermitian matrix: real eigenvalues, a v = v diag(w) with the eigenvectors as columns, unitary v
     subroutine test_eigh_complex
         integer, parameter :: M = 4
-        type(mlx_array)    :: w, v
-        complex(real32)    :: c(M, M)
-        complex(real64)    :: a(M, M), vv(M, M), gram(M, M)
-        real(real64)       :: wv(M), resid, ortho
-        integer            :: i
-        logical            :: ok, shaped
+        type(mlx_array) :: w, v
+        complex(real32) :: c(M, M)
+        complex(real64) :: a(M, M), vv(M, M), gram(M, M)
+        real(real64)    :: wv(M), resid, ortho
+        integer         :: i
+        logical         :: ok, shaped
         write(*,'(a)') 'test_eigh_complex'
         c = cmplx(reshape(seeded_uniform(M*M, 7401), [M, M]), reshape(seeded_uniform(M*M, 7402), [M, M]), real32)
         c = c+conjg(transpose(c))
@@ -1044,11 +1044,11 @@ contains
     ! values in the same order
     subroutine test_eig
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: a, w, v, r
-        real(real64)         :: core(N, N), q(N, N), x(N, N), measured(3)
-        complex(real64)      :: lam(N), wv(N), vv(N, N), only(N), xc(N, N)
-        integer              :: s, pass
-        logical              :: wide, ok, shaped
+        type(mlx_array) :: a, w, v, r
+        real(real64)    :: core(N, N), q(N, N), x(N, N), measured(3)
+        complex(real64) :: lam(N), wv(N), vv(N, N), only(N), xc(N, N)
+        integer         :: s, pass
+        logical         :: wide, ok, shaped
         write(*,'(a)') 'test_eig'
         core = 0._real64
         core(1:2, 1:2) = reshape([0.5_real64, 2._real64, -2._real64, 0.5_real64], [2, 2])
@@ -1093,10 +1093,10 @@ contains
     subroutine test_solve
         integer, parameter   :: NRHS = 3
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: r
-        real(real64)         :: a(N, N, 2), ain(N, N, 2), b(N, NRHS, 2), bin(N, NRHS, 2), x1(N), x(N, NRHS), xb(N, NRHS, 2), eta
-        integer              :: s, pass, k
-        logical              :: wide, ok, shaped
+        type(mlx_array) :: r
+        real(real64)    :: a(N, N, 2), ain(N, N, 2), b(N, NRHS, 2), bin(N, NRHS, 2), x1(N), x(N, NRHS), xb(N, NRHS, 2), eta
+        integer         :: s, pass, k
+        logical         :: wide, ok, shaped
         write(*,'(a)') 'test_solve'
         seeds = family_seeds()
         do s = 1, size(seeds)
@@ -1131,10 +1131,10 @@ contains
     subroutine test_solve_triangular
         integer, parameter   :: NRHS = 3
         integer, allocatable :: seeds(:)
-        type(mlx_array)      :: r
-        real(real64)         :: l(N, N), lin(N, N), junk(N, N), b(N, NRHS), bin(N, NRHS), x1(N), x(N, NRHS), eta
-        integer              :: s, pass
-        logical              :: wide, ok, shaped
+        type(mlx_array) :: r
+        real(real64)    :: l(N, N), lin(N, N), junk(N, N), b(N, NRHS), bin(N, NRHS), x1(N), x(N, NRHS), eta
+        integer         :: s, pass
+        logical         :: wide, ok, shaped
         write(*,'(a)') 'test_solve_triangular'
         seeds = family_seeds()
         do s = 1, size(seeds)

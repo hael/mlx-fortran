@@ -7,12 +7,12 @@
 ! max(1, the same sum of magnitudes).
 module mlxf_conv_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,            only: mlx_array, mlx_set_default_device, mlx_default_device, reshape, mlx_conv_spec, mlx_conv1d, &
-                           mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, mlx_conv_transpose2d, &
-                           mlx_conv_transpose3d, mlx_from, mlx_to
-use mlxf_test_utils, only: assert_true, test_devices, device_name, judge_error, find_tolerance, family_seeds, &
-                           seeded_uniform, seeded_array, shaped_error, bits_equal
-use mlxf_test_defs,  only: ELEM_CEILING, CONV_TOLERANCES, elem_tolerance
+use mlxf,                          only: mlx_array, mlx_set_default_device, mlx_default_device, reshape, mlx_conv_spec, &
+                                         mlx_conv1d, mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, &
+                                         mlx_conv_transpose2d, mlx_conv_transpose3d, mlx_from, mlx_to
+use mlxf_test_utils,               only: assert_true, test_devices, device_name, judge_error, find_tolerance, &
+                                         family_seeds, seeded_uniform, seeded_array, shaped_error, bits_equal
+use mlxf_test_defs,                only: ELEM_CEILING, CONV_TOLERANCES, elem_tolerance
 implicit none
 private
 public :: run_all_conv_tests
@@ -23,14 +23,14 @@ public :: run_all_conv_tests
 type :: conv_case
     integer :: stride(3) = 1, lo(3) = 0, hi(3) = 0, dil(3) = 1, idil(3) = 1, opad(3) = 0
     integer :: groups = 1
-    logical :: flip = .false.
+    logical :: flip   = .false.
 end type conv_case
 
 contains
 
     subroutine run_all_conv_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all conv tests ****'
         call assert_true(all(CONV_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a convolution is within the ceiling of 64 float32 epsilons')
@@ -78,13 +78,13 @@ contains
     ! idil and padded with zeros, then at each output position the sum over the kernel (reversed with flip) and the
     ! channels of the output channel's group. bound is the same sum of magnitudes
     subroutine conv_reference( x, w, o, y, bound )
-        real(real64),    intent(in)               :: x(:,:,:,:,:), w(:,:,:,:,:)
-        type(conv_case), intent(in)               :: o
-        real(real64),    allocatable, intent(out) :: y(:,:,:,:,:), bound(:,:,:,:,:)
+        real(real64),              intent(in)  :: x(:,:,:,:,:), w(:,:,:,:,:)
+        type(conv_case),           intent(in)  :: o
+        real(real64), allocatable, intent(out) :: y(:,:,:,:,:), bound(:,:,:,:,:)
         real(real64), allocatable :: xp(:,:,:,:,:)
-        real(real64)              :: term
-        integer                   :: ext(3), kk(3), de(3), pe(3), oe(3), j(3), kw(3), p(3), k(3)
-        integer                   :: d, n, oc, cc, g, cg, co, p1, p2, p3, k1, k2, k3
+        real(real64) :: term
+        integer      :: ext(3), kk(3), de(3), pe(3), oe(3), j(3), kw(3), p(3), k(3)
+        integer      :: d, n, oc, cc, g, cg, co, p1, p2, p3, k1, k2, k3
         cg = size(w, 1)
         co = size(w, 5)
         do d = 1, 3
@@ -132,9 +132,9 @@ contains
     ! (i-1)*stride - padding + (k-1)*dilation + 1 where the output reaches, the output's extent being
     ! (extent-1)*stride - 2*padding + dilation*(k-1) + 1 + output padding
     subroutine transpose_reference( x, w, o, y, bound )
-        real(real64),    intent(in)               :: x(:,:,:,:,:), w(:,:,:,:,:)
-        type(conv_case), intent(in)               :: o
-        real(real64),    allocatable, intent(out) :: y(:,:,:,:,:), bound(:,:,:,:,:)
+        real(real64),              intent(in)  :: x(:,:,:,:,:), w(:,:,:,:,:)
+        type(conv_case),           intent(in)  :: o
+        real(real64), allocatable, intent(out) :: y(:,:,:,:,:), bound(:,:,:,:,:)
         real(real64) :: term
         integer      :: ext(3), kk(3), oe(3), t(3), p(3), k(3)
         integer      :: d, n, oc, cc, g, cg, co, p1, p2, p3, k1, k2, k3
@@ -202,7 +202,7 @@ contains
     function operand( x, nsp ) result(a)
         real(real64), intent(in) :: x(:,:,:,:,:)
         integer,      intent(in) :: nsp
-        type(mlx_array)      :: a
+        type(mlx_array) :: a
         integer, allocatable :: sh(:)
         sh = shape(x)
         a = reshape(seeded_array(x, .false.), [sh(:nsp+1), sh(5)])
@@ -214,7 +214,7 @@ contains
         type(mlx_array), intent(in) :: r
         integer,         intent(in) :: nsp
         real(real64),    intent(in) :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)         :: err
+        real(real64) :: err
         integer, allocatable :: sh(:), want(:)
         err = huge(1._real64)
         sh = shape(y)
@@ -234,13 +234,13 @@ contains
 
     ! one spatial dimension: two groups with a stride, a padding and a dilation; and the defaults, without a spec
     subroutine test_conv1d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(4, 11, 1, 1, 2), w(2, 3, 1, 1, 6), wfull(4, 3, 1, 1, 5), err
-        integer                   :: s
+        real(real64) :: x(4, 11, 1, 1, 2), w(2, 3, 1, 1, 6), wfull(4, 3, 1, 1, 5), err
+        integer      :: s
         write(*,'(a)') 'test_conv1d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv1d')
         seeds = family_seeds()
@@ -266,13 +266,13 @@ contains
     ! two spatial dimensions with a stride, a padding and a dilation that differ between W and H; one value for
     ! both dimensions; three groups of one channel; and the defaults, without a spec
     subroutine test_conv2d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(3, 9, 7, 1, 2), w(3, 3, 2, 1, 4), wg(1, 3, 2, 1, 6), err
-        integer                   :: s
+        real(real64) :: x(3, 9, 7, 1, 2), w(3, 3, 2, 1, 4), wg(1, 3, 2, 1, 6), err
+        integer      :: s
         write(*,'(a)') 'test_conv2d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv2d')
         seeds = family_seeds()
@@ -309,13 +309,13 @@ contains
 
     ! three spatial dimensions, each with its own stride, padding and dilation
     subroutine test_conv3d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(2, 6, 5, 4, 2), w(2, 3, 2, 2, 3), err
-        integer                   :: s
+        real(real64) :: x(2, 6, 5, 4, 2), w(2, 3, 2, 2, 3), err
+        integer      :: s
         write(*,'(a)') 'test_conv3d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv3d')
         seeds = family_seeds()
@@ -341,14 +341,14 @@ contains
     ! reversed; one dimension with groups and reversed kernels; three dimensions with the defaults but the padding
     ! after
     subroutine test_conv_general
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x2(3, 6, 5, 1, 2), w2(3, 3, 2, 1, 4), x1(4, 9, 1, 1, 2), w1(2, 3, 1, 1, 4)
-        real(real64)              :: x3(2, 5, 4, 3, 1), w3(2, 2, 2, 2, 3), err
-        integer                   :: s
+        real(real64) :: x2(3, 6, 5, 1, 2), w2(3, 3, 2, 1, 4), x1(4, 9, 1, 1, 2), w1(2, 3, 1, 1, 4)
+        real(real64) :: x3(2, 5, 4, 3, 1), w3(2, 2, 2, 2, 3), err
+        integer      :: s
         write(*,'(a)') 'test_conv_general'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv_general')
         seeds = family_seeds()
@@ -386,13 +386,13 @@ contains
 
     ! one spatial dimension: a stride, a padding, a dilation and an output padding; two groups; the defaults
     subroutine test_conv_transpose1d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(4, 7, 1, 1, 2), w(4, 3, 1, 1, 5), wg(2, 3, 1, 1, 6), err
-        integer                   :: s
+        real(real64) :: x(4, 7, 1, 1, 2), w(4, 3, 1, 1, 5), wg(2, 3, 1, 1, 6), err
+        integer      :: s
         write(*,'(a)') 'test_conv_transpose1d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv_transpose1d')
         seeds = family_seeds()
@@ -422,13 +422,13 @@ contains
 
     ! two spatial dimensions, each with its own stride, padding, dilation and output padding
     subroutine test_conv_transpose2d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(3, 5, 4, 1, 2), w(3, 3, 2, 1, 4), err
-        integer                   :: s
+        real(real64) :: x(3, 5, 4, 1, 2), w(3, 3, 2, 1, 4), err
+        integer      :: s
         write(*,'(a)') 'test_conv_transpose2d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv_transpose2d')
         seeds = family_seeds()
@@ -449,13 +449,13 @@ contains
 
     ! three spatial dimensions, each with its own stride, padding, dilation and output padding
     subroutine test_conv_transpose3d
-        integer,      allocatable :: seeds(:)
-        type(elem_tolerance)      :: tol
-        type(conv_case)           :: o
-        type(mlx_array)           :: r
+        integer, allocatable :: seeds(:)
+        type(elem_tolerance) :: tol
+        type(conv_case)      :: o
+        type(mlx_array)      :: r
         real(real64), allocatable :: y(:,:,:,:,:), bound(:,:,:,:,:)
-        real(real64)              :: x(2, 4, 3, 2, 2), w(2, 3, 2, 2, 3), err
-        integer                   :: s
+        real(real64) :: x(2, 4, 3, 2, 2), w(2, 3, 2, 2, 3), err
+        integer      :: s
         write(*,'(a)') 'test_conv_transpose3d'
         tol = find_tolerance(CONV_TOLERANCES, 'mlx_conv_transpose3d')
         seeds = family_seeds()

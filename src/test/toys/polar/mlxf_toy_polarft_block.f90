@@ -7,11 +7,12 @@
 ! block's entries, nothing else. On the MLX backend the glue queues the block in the parity's workspace and the
 ! entries come back at collection.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
-!$ use omp_lib,     only: omp_get_thread_num, omp_in_parallel
+!$ use omp_lib,                    only: omp_get_thread_num, omp_in_parallel
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
-use mlxf_test_defs, only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, OBJFUN_EUCLID, &
-                          FFTW_MISSING, fftw_rows_spec
-use mlxf_test_fftw, only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, fftw_free_rbuf
+use mlxf_test_defs,                only: POLAR_DIST_MAX, POLAR_DIST_INVALID, POLAR_DIST_VALID, POLAR_ARG_CUTOFF, &
+                                         OBJFUN_EUCLID, FFTW_MISSING, fftw_rows_spec
+use mlxf_test_fftw,                only: fftw_available, fftw_alloc_cbuf, fftw_alloc_rbuf, fftw_free_cbuf, &
+                                         fftw_free_rbuf
 implicit none
 
 ! why the host kernel cannot score a block (block_refusal's codes)
@@ -406,8 +407,8 @@ contains
         real(real32), parameter :: C5 = 8.368721232e-3_real32, C6 = 1.381466398e-3_real32
         ! 1.5 2^23: adding and subtracting it rounds to the nearest integer
         real(real32), parameter :: RND = 12582912._real32
-        real(real32)            :: xc, kf, t, p, s
-        integer                 :: i, k
+        real(real32) :: xc, kf, t, p, s
+        integer      :: i, k
         do i = 1, n
             xc   = merge(XCUT, x(i), x(i) > XCUT)
             kf   = xc * INVLN2 + RND
@@ -427,8 +428,8 @@ contains
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: nthr_team
         character(len=:), allocatable :: msg
-        real(real64)                  :: angle
-        integer                       :: ithr, n1, p, n, st(2)
+        real(real64) :: angle
+        integer      :: ithr, n1, p, n, st(2)
         call kill_block_work(self)
         if( self%l_fft .and. .not. fftw_available() )then
             self%msg = 'polarft_calc%new: refused: l_fft: '//FFTW_MISSING
@@ -493,10 +494,10 @@ contains
 
     pure module function keyed_variate( seed, iptcl, iref ) result(u)
         integer, intent(in) :: seed, iptcl, iref
-        real(real64)              :: u
+        real(real64) :: u
         integer(int64), parameter :: M = 2147483647_int64, A = 48271_int64
-        integer(int64)            :: x
-        integer                   :: i
+        integer(int64) :: x
+        integer        :: i
         x = mod(int(seed, int64) * 1000003_int64 + int(iptcl, int64) * 7919_int64 + int(iref, int64) * 104729_int64, M)
         if( x == 0_int64 ) x = 1_int64
         do i = 1, 4

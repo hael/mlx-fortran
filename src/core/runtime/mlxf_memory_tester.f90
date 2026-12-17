@@ -1,10 +1,10 @@
 !@descr: tests of mlxf_memory: active, peak and cache memory follow an array's life; the limits are set and restored
 module mlxf_memory_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32
-use mlxf,            only: mlx_array, mlx_from, mlx_eval, mlx_synchronize, mlx_active_memory, mlx_peak_memory, &
-                           mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache, mlx_set_memory_limit, &
-                           mlx_set_cache_limit
-use mlxf_test_utils, only: assert_true, assert_int, test_devices
+use mlxf,                          only: mlx_array, mlx_from, mlx_eval, mlx_synchronize, mlx_active_memory, &
+                                         mlx_peak_memory, mlx_reset_peak_memory, mlx_cache_memory, mlx_clear_cache, &
+                                         mlx_set_memory_limit, mlx_set_cache_limit
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices
 implicit none
 private
 
@@ -23,10 +23,10 @@ contains
     ! an array of N float32 holds at least 4 N bytes while it lives; once killed its buffer is cached, and
     ! clearing the cache returns the active memory to where it was
     subroutine test_array_life
-        integer, allocatable      :: devs(:)
+        integer,      allocatable :: devs(:)
         real(real32), allocatable :: x(:)
-        type(mlx_array)           :: a
-        integer(int64)            :: m0, m1, peak
+        type(mlx_array) :: a
+        integer(int64)  :: m0, m1, peak
         write(*,'(A)') 'test_array_life'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -53,8 +53,8 @@ contains
     ! under MLXF_REQUIRE_GPU)
     subroutine test_limits
         integer, allocatable :: devs(:)
-        integer(int64)       :: previous, back
-        integer              :: st
+        integer(int64) :: previous, back
+        integer        :: st
         write(*,'(A)') 'test_limits'
         call test_devices(devs)
         if( size(devs) == 0 ) return

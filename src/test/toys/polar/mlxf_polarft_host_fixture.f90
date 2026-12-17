@@ -9,17 +9,17 @@
 ! same way through eul_prob_tab_neigh, the cells those of PH_NCELLS centres on a spiral of their own.
 module mlxf_polarft_host_fixture
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf_test_defs,              only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PH_NSPACE, PH_PREV_SPAN, &
-                                       PH_NCELLS, PFTC_BLOCK_NB, POLARFT_TAILS, STRATEGY3D_DUP_REFS, &
-                                       STRATEGY3D_ZERO_PTCL, STRATEGY3D_FALLBACK_EVERY, STRATEGY3D_REDUCE, parameters, &
-                                       polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
-                                       strategy3D_fixture, strategy3D_table, oris
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_eul_prob_tab_neigh, only: eul_prob_tab_neigh
-use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
-use mlxf_toy_srchspace_map,      only: srchspace_map
-use mlxf_toy_strategy3D_matcher, only: strategy3D_batch
+use mlxf_test_defs,                only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PH_NSPACE, PH_PREV_SPAN, &
+                                         PH_NCELLS, PFTC_BLOCK_NB, POLARFT_TAILS, STRATEGY3D_DUP_REFS, &
+                                         STRATEGY3D_ZERO_PTCL, STRATEGY3D_FALLBACK_EVERY, STRATEGY3D_REDUCE, &
+                                         parameters, polarft_host_fixture, polarft_host_table, polarft_neigh_table, &
+                                         strategy3D_fixture, strategy3D_table, oris
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_neigh,   only: eul_prob_tab_neigh
+use mlxf_toy_eul_prob_tab_utils,   only: cone_view_dist
+use mlxf_toy_srchspace_map,        only: srchspace_map
+use mlxf_toy_strategy3D_matcher,   only: strategy3D_batch
 implicit none
 
 public :: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, fill_polarft_host_table
@@ -59,8 +59,8 @@ contains
     pure real(real64) function unit_of( seed, a, b, c )
         integer, intent(in) :: seed, a, b, c
         integer(int64), parameter :: M = 2147483647_int64, G = 48271_int64
-        integer(int64)            :: x
-        integer                   :: i
+        integer(int64) :: x
+        integer        :: i
         x = mod(int(seed, int64) * 999983_int64 + int(a, int64) * 7919_int64 + int(b, int64) * 104729_int64 + &
             &int(c, int64) * 1299709_int64, M)
         if( x == 0_int64 ) x = 1_int64
@@ -133,8 +133,8 @@ contains
     subroutine orientations( fx )
         type(polarft_host_fixture), intent(inout) :: fx
         real(real64), parameter :: PI = acos(-1._real64)
-        real(real64)            :: ph, a, d(3), e1(3), e2(3)
-        integer                 :: i, j
+        real(real64) :: ph, a, d(3), e1(3), e2(3)
+        integer      :: i, j
         allocate(fx%prev(3, PH_NPTCLS))
         fx%dirs = spiral(PH_NSPACE)
         do i = 1, PH_NPTCLS
@@ -175,15 +175,15 @@ contains
     subroutine fill_polarft_neigh_table( fx, tab, refuse )
         type(polarft_host_fixture), intent(in)    :: fx
         type(polarft_neigh_table),  intent(inout) :: tab
-        logical,          optional, intent(in)    :: refuse
+        logical, optional,          intent(in)    :: refuse
         type(polarft_calc), target :: pftc
-        type(eul_prob_tab_neigh)   :: drv
-        type(srchspace_map)        :: map
-        type(parameters)           :: params
-        real(real64)               :: centres(3, PH_NCELLS)
-        real                       :: distmat(PH_NCELLS, PH_NSPACE)
-        integer                    :: i, c
-        logical                    :: l_refuse
+        type(eul_prob_tab_neigh) :: drv
+        type(srchspace_map)      :: map
+        type(parameters)         :: params
+        real(real64)             :: centres(3, PH_NCELLS)
+        real                     :: distmat(PH_NCELLS, PH_NSPACE)
+        integer                  :: i, c
+        logical                  :: l_refuse
         l_refuse = .false.
         if( present(refuse) ) l_refuse = refuse
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx)
@@ -278,7 +278,7 @@ contains
         type(parameters),              intent(in)    :: params
         type(polarft_calc),            intent(inout) :: pftc
         character(len=:), allocatable, intent(out)   :: msg
-        logical, optional,             intent(in)    :: grad
+        logical,          optional,    intent(in)    :: grad
         integer :: h, r, i
         msg = ''
         call pftc%new(params, PH_NREFS, [1, PH_NPTCLS], [PH_KFROM, PH_KFROM + PH_NK - 1])
@@ -332,9 +332,9 @@ contains
         type(polarft_host_fixture), intent(in)    :: fx
         type(polarft_host_table),   intent(inout) :: tab
         type(polarft_calc), target :: pftc
-        type(eul_prob_tab)         :: drv
-        type(parameters)           :: params
-        integer                    :: i
+        type(eul_prob_tab) :: drv
+        type(parameters)   :: params
+        integer            :: i
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx, l_fft=tab%l_fft)
         call polarft_host_calc(fx, params, pftc, tab%msg)
         if( len(tab%msg) == 0 )then
@@ -426,9 +426,9 @@ contains
         type(strategy3D_fixture), intent(in)    :: fx
         type(strategy3D_table),   intent(inout) :: tab
         type(polarft_calc), target :: pftc
-        type(strategy3D_batch)     :: bat
-        type(parameters)           :: params
-        integer                    :: i
+        type(strategy3D_batch) :: bat
+        type(parameters)       :: params
+        integer                :: i
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=tab%nthr, l_mlx=tab%l_mlx, &
             &cc_objfun=tab%cc_objfun, npeaks=tab%npeaks)
         tab%os = strategy3D_table_oris(fx)

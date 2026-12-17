@@ -6,21 +6,23 @@
 module mlxf_random
 use, intrinsic :: iso_c_binding,   only: c_int64_t
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32
-use mlxf_c_random,     only: mlxc_random_seed, mlxc_random_key, mlxc_random_split, mlxc_random_split_num, &
-                             mlxc_random_bits, mlxc_random_uniform, mlxc_random_normal, mlxc_random_normal_broadcast, &
-                             mlxc_random_laplace, mlxc_random_gumbel, mlxc_random_truncated_normal, &
-                             mlxc_random_randint, mlxc_random_bernoulli, mlxc_random_multivariate_normal, &
-                             mlxc_random_categorical, mlxc_random_categorical_num_samples, &
-                             mlxc_random_categorical_shape, mlxc_random_permutation, mlxc_random_permutation_arange
-use mlxf_c_signatures, only: mlxc_pair_op, mlxc_random_array_op, mlxc_random_axis_int_op, mlxc_random_axis_op, &
-                             mlxc_random_axis_shape_op, mlxc_random_binary_op, mlxc_random_broadcast_op, &
-                             mlxc_random_float_op, mlxc_random_int_op, mlxc_random_key_op, mlxc_random_shape_op
-use mlxf_defs,         only: MLX_DTYPES, mlxf_random_spec
-use mlxf_array,        only: mlx_array, mlx_is_live
-use mlxf_device,       only: mlxf_require_device
-use mlxf_error,        only: mlxf_check, mlxf_fail
-use mlxf_calls,        only: mlxf_check_dtype, mlxf_int_op, mlxf_one_based
-use mlxf_transfer,     only: mlx_from
+use mlxf_c_random,                 only: mlxc_random_seed, mlxc_random_key, mlxc_random_split, mlxc_random_split_num, &
+                                         mlxc_random_bits, mlxc_random_uniform, mlxc_random_normal, &
+                                         mlxc_random_normal_broadcast, mlxc_random_laplace, mlxc_random_gumbel, &
+                                         mlxc_random_truncated_normal, mlxc_random_randint, mlxc_random_bernoulli, &
+                                         mlxc_random_multivariate_normal, mlxc_random_categorical, &
+                                         mlxc_random_categorical_num_samples, mlxc_random_categorical_shape, &
+                                         mlxc_random_permutation, mlxc_random_permutation_arange
+use mlxf_c_signatures,             only: mlxc_pair_op, mlxc_random_array_op, mlxc_random_axis_int_op, &
+                                         mlxc_random_axis_op, mlxc_random_axis_shape_op, mlxc_random_binary_op, &
+                                         mlxc_random_broadcast_op, mlxc_random_float_op, mlxc_random_int_op, &
+                                         mlxc_random_key_op, mlxc_random_shape_op
+use mlxf_defs,                     only: MLX_DTYPES, mlxf_random_spec
+use mlxf_array,                    only: mlx_array, mlx_is_live
+use mlxf_device,                   only: mlxf_require_device
+use mlxf_error,                    only: mlxf_check, mlxf_fail
+use mlxf_calls,                    only: mlxf_check_dtype, mlxf_int_op, mlxf_one_based
+use mlxf_transfer,                 only: mlx_from
 implicit none
 
 public :: mlx_random_seed, mlx_random_key, mlx_random_split, mlx_random_bits, mlx_random_uniform, mlx_random_normal, &
@@ -203,7 +205,7 @@ contains
 
     ! random bits as unsigned integers of width bytes (1, 2 or 4, the default: uint8, uint16 or uint32)
     function mlx_random_bits( shape, width, key ) result(r)
-        integer,         intent(in)           :: shape(:)
+        integer,                   intent(in) :: shape(:)
         integer,         optional, intent(in) :: width
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, k(1)
@@ -218,7 +220,7 @@ contains
 
     ! uniform samples in [low, high): the bounds are arrays that broadcast to shape, 0 and 1 by default
     function mlx_random_uniform( shape, low, high, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
+        integer,                   intent(in) :: shape(:)
         type(mlx_array), optional, intent(in) :: low, high, key
         integer,         optional, intent(in) :: dtype
         type(mlx_array)        :: r, a(3)
@@ -241,7 +243,7 @@ contains
 
     ! normal samples of mean loc and standard deviation scale, 0 and 1 by default
     function random_normal_scalar( shape, loc, scale, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
+        integer,                   intent(in) :: shape(:)
         real(real32),    optional, intent(in) :: loc, scale
         integer,         optional, intent(in) :: dtype
         type(mlx_array), optional, intent(in) :: key
@@ -259,8 +261,8 @@ contains
     ! An empty handle would reach MLX as an absent parameter, so both are checked here; and MLX does not hold
     ! these two to shape, as it holds the parameters of the other samplers, so the result's shape is checked
     function random_normal_array( shape, loc, scale, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
-        type(mlx_array), intent(in)           :: loc
+        integer,                   intent(in) :: shape(:)
+        type(mlx_array),           intent(in) :: loc
         type(mlx_array), optional, intent(in) :: scale, key
         integer,         optional, intent(in) :: dtype
         type(mlx_array)        :: r, a(3)
@@ -281,7 +283,7 @@ contains
 
     ! Laplace samples of mean loc and scale parameter scale (the variance is 2 scale**2), 0 and 1 by default
     function mlx_random_laplace( shape, loc, scale, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
+        integer,                   intent(in) :: shape(:)
         real(real32),    optional, intent(in) :: loc, scale
         integer,         optional, intent(in) :: dtype
         type(mlx_array), optional, intent(in) :: key
@@ -297,7 +299,7 @@ contains
 
     ! samples of the standard Gumbel distribution
     function mlx_random_gumbel( shape, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
+        integer,                   intent(in) :: shape(:)
         integer,         optional, intent(in) :: dtype
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, k(1)
@@ -312,8 +314,8 @@ contains
 
     ! standard normal samples kept inside [lower, upper], arrays that broadcast to shape
     function mlx_random_truncated_normal( shape, lower, upper, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
-        type(mlx_array), intent(in)           :: lower, upper
+        integer,                   intent(in) :: shape(:)
+        type(mlx_array),           intent(in) :: lower, upper
         integer,         optional, intent(in) :: dtype
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, a(3)
@@ -328,8 +330,8 @@ contains
 
     ! integers drawn uniformly from low to high - 1, arrays that broadcast to shape; int32 by default
     function mlx_random_randint( shape, low, high, dtype, key ) result(r)
-        integer,         intent(in)           :: shape(:)
-        type(mlx_array), intent(in)           :: low, high
+        integer,                   intent(in) :: shape(:)
+        type(mlx_array),           intent(in) :: low, high
         integer,         optional, intent(in) :: dtype
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, a(3)
@@ -346,8 +348,8 @@ contains
 
     ! booleans that are true with probability p, a real array that broadcasts to shape
     function mlx_random_bernoulli( shape, p, key ) result(r)
-        integer,         intent(in)           :: shape(:)
-        type(mlx_array), intent(in)           :: p
+        integer,                   intent(in) :: shape(:)
+        type(mlx_array),           intent(in) :: p
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, a(2)
         type(mlxf_random_spec) :: spec
@@ -362,7 +364,7 @@ contains
     ! shape is the shape of the batch of vectors, the result (n, shape) broadcast with the batches of mean and cov.
     ! MLX takes the root of cov by a singular value decomposition, so the whole draw runs on the CPU's stream
     function mlx_random_multivariate_normal( mean, cov, shape, dtype, key ) result(r)
-        type(mlx_array), intent(in)           :: mean, cov
+        type(mlx_array),           intent(in) :: mean, cov
         integer,         optional, intent(in) :: shape(:), dtype
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, a(3)
@@ -383,7 +385,7 @@ contains
     ! distribution, along a new first dimension; with shape a sample of that Fortran shape, which the other
     ! dimensions of logits broadcast to
     function mlx_random_categorical( logits, dim, num_samples, shape, key ) result(r)
-        type(mlx_array), intent(in)           :: logits
+        type(mlx_array),           intent(in) :: logits
         integer,         optional, intent(in) :: dim, num_samples, shape(:)
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array)        :: r, raw, a(2)
@@ -408,7 +410,7 @@ contains
 
     ! x with its slices along dim in a random order (the last dimension by default, MLX's first axis)
     function random_permutation_array( x, dim, key ) result(r)
-        type(mlx_array), intent(in)           :: x
+        type(mlx_array),           intent(in) :: x
         integer,         optional, intent(in) :: dim
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array) :: r, a(2)
@@ -423,7 +425,7 @@ contains
 
     ! a random permutation of 1 to n, int32
     function random_permutation_count( n, key ) result(r)
-        integer,         intent(in)           :: n
+        integer,                   intent(in) :: n
         type(mlx_array), optional, intent(in) :: key
         type(mlx_array) :: r, raw, k(1)
         call mlxf_require_device('mlx_random_permutation')
@@ -434,7 +436,7 @@ contains
 
     ! a sample's shape and dtype (float32 by default) as the helpers take them
     function sample_spec( shape, dtype ) result(spec)
-        integer, intent(in)           :: shape(:)
+        integer,           intent(in) :: shape(:)
         integer, optional, intent(in) :: dtype
         type(mlxf_random_spec) :: spec
         spec%shape = shape
@@ -444,9 +446,9 @@ contains
     ! the key a sampler hands on: a counted copy of key, or k left empty, which the helpers read as MLX's global
     ! key; a key that is given must be live
     subroutine take_key( k, proc, key )
-        type(mlx_array),  intent(inout)        :: k
-        character(len=*), intent(in)           :: proc
-        type(mlx_array),  optional, intent(in) :: key
+        type(mlx_array),           intent(inout) :: k
+        character(len=*),          intent(in)    :: proc
+        type(mlx_array), optional, intent(in)    :: key
         if( .not. present(key) ) return
         if( .not. mlx_is_live(key) ) call mlxf_fail(proc, 'the key is an empty or stale array')
         k = key

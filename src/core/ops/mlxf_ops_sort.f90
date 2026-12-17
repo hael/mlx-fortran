@@ -19,8 +19,8 @@ contains
 
     ! the elements in ascending order
     function mlx_sort( a, dim ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         call mlxf_enter('mlx_sort')
         if( present(dim) )then
@@ -32,8 +32,8 @@ contains
 
     ! the 1-based positions that sort a in ascending order
     function mlx_argsort( a, dim ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         type(mlx_array) :: idx
         call mlxf_enter('mlx_argsort')
@@ -48,9 +48,9 @@ contains
     ! a rearrangement with the element of sorted position kth in place: no element before it is larger and
     ! none after it smaller; the order inside the two parts is not defined
     function mlx_partition( a, kth, dim ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: kth
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: kth
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         call mlxf_enter('mlx_partition')
         if( kth < 1 ) call mlxf_fail('mlx_partition', 'kth is a position from 1')
@@ -63,9 +63,9 @@ contains
 
     ! the 1-based positions that partition a as mlx_partition does
     function mlx_argpartition( a, kth, dim ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: kth
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: kth
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         type(mlx_array) :: idx
         call mlxf_enter('mlx_argpartition')
@@ -80,9 +80,9 @@ contains
 
     ! the k largest elements, in no defined order
     function mlx_topk( a, k, dim ) result(r)
-        type(mlx_array), intent(in)           :: a
-        integer,         intent(in)           :: k
-        integer,         optional, intent(in) :: dim
+        type(mlx_array),   intent(in) :: a
+        integer,           intent(in) :: k
+        integer, optional, intent(in) :: dim
         type(mlx_array) :: r
         call mlxf_enter('mlx_topk')
         if( present(dim) )then

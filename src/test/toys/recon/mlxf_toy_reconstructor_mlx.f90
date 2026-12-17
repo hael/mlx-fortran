@@ -68,9 +68,9 @@ contains
     end subroutine set_raw_accum_mlx
 
     module subroutine end_accum_mlx( self, rho, status )
-        class(reconstructor), intent(inout)          :: self
-        real(real32),         pointer, intent(inout) :: rho(:,:,:)
-        integer,              intent(out)            :: status
+        class(reconstructor),  intent(inout) :: self
+        real(real32), pointer, intent(inout) :: rho(:,:,:)
+        integer,               intent(out)   :: status
         type(mlx_array) :: v
         status = 1
         select type( ws => self%ws )
@@ -230,9 +230,9 @@ contains
 
     ! a device volume brought to the host as (box, box, box); of size zero when the device form made none
     subroutine volume_to_host( self, yd, y )
-        class(reconstructor), intent(in)               :: self
-        type(mlx_array),      intent(in)               :: yd
-        real(real32),         allocatable, intent(out) :: y(:,:,:)
+        class(reconstructor),      intent(in)  :: self
+        type(mlx_array),           intent(in)  :: yd
+        real(real32), allocatable, intent(out) :: y(:,:,:)
         if( .not. mlx_is_live(yd) )then
             allocate(y(0, 0, 0))
             return
@@ -254,7 +254,7 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: p(self%box, self%box, self%box)
         real(real32), allocatable :: hp(:,:,:)
-        type(mlx_array)           :: pd, hd
+        type(mlx_array) :: pd, hd
         pd = mlx_from(p)
         hd = apply_normal_device(self, pd)
         call volume_to_host(self, hd, hp)
@@ -264,7 +264,7 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: p(self%box, self%box, self%box)
         real(real32), allocatable :: hp(:,:,:)
-        type(mlx_array)           :: pd, hd
+        type(mlx_array) :: pd, hd
         pd = mlx_from(p)
         hd = apply_normal_kernel_device(self, pd)
         call volume_to_host(self, hd, hp)
@@ -274,7 +274,7 @@ contains
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: r(self%box, self%box, self%box)
         real(real32), allocatable :: z(:,:,:)
-        type(mlx_array)           :: rd, zd
+        type(mlx_array) :: rd, zd
         rd = mlx_from(r)
         zd = apply_precond_device(self, rd)
         call volume_to_host(self, zd, z)
@@ -283,8 +283,8 @@ contains
     module function dot_real_volume_mlx( self, a, b ) result(d)
         class(reconstructor), intent(inout) :: self
         real(real32),         intent(in)    :: a(self%box, self%box, self%box), b(self%box, self%box, self%box)
-        real(real64)              :: d
-        type(mlx_array)           :: ad, bd, dd
+        real(real64)    :: d
+        type(mlx_array) :: ad, bd, dd
         real(real32), allocatable :: part(:)
         d  = 0._real64
         ad = mlx_from(a)
@@ -302,11 +302,11 @@ contains
     ! ---- the solve ---------------------------------------------------------------------------------------------------
 
     module subroutine solve_accum_mlx( self, x, options, l_outcome, result )
-        class(reconstructor),     target, intent(inout) :: self
-        real(real32),             intent(inout)         :: x(:,:,:)
-        type(pcg_solver_options), intent(in)            :: options
-        logical,                  intent(in)            :: l_outcome
-        type(pcg_solver_outcome), intent(out)           :: result
+        class(reconstructor), target, intent(inout) :: self
+        real(real32),                 intent(inout) :: x(:,:,:)
+        type(pcg_solver_options),     intent(in)    :: options
+        logical,                      intent(in)    :: l_outcome
+        type(pcg_solver_outcome),     intent(out)   :: result
         type(reconstructor_adapter) :: op
         type(mlx_array)             :: xd, b
         real(real64)                :: t0
@@ -370,8 +370,8 @@ contains
     end subroutine copy_volumes_mlx
 
     module subroutine get_pcg_operator_mlx( self, op )
-        class(reconstructor), target, intent(inout)    :: self
-        class(device_work),   allocatable, intent(out) :: op
+        class(reconstructor), target,      intent(inout) :: self
+        class(device_work),   allocatable, intent(out)   :: op
         type(reconstructor_adapter), allocatable :: adapter
         allocate(adapter)
         adapter%client => self
@@ -439,9 +439,9 @@ contains
     end subroutine set_raw_accum_mlx
 
     module subroutine end_accum_mlx( self, rho, status )
-        class(reconstructor), intent(inout)          :: self
-        real(real32),         pointer, intent(inout) :: rho(:,:,:)
-        integer,              intent(out)            :: status
+        class(reconstructor),  intent(inout) :: self
+        real(real32), pointer, intent(inout) :: rho(:,:,:)
+        integer,               intent(out)   :: status
         nullify(rho)
         status   = 1
         self%msg = NO_MLX
@@ -524,11 +524,11 @@ contains
     end function dot_real_volume_mlx
 
     module subroutine solve_accum_mlx( self, x, options, l_outcome, result )
-        class(reconstructor),     target, intent(inout) :: self
-        real(real32),             intent(inout)         :: x(:,:,:)
-        type(pcg_solver_options), intent(in)            :: options
-        logical,                  intent(in)            :: l_outcome
-        type(pcg_solver_outcome), intent(out)           :: result
+        class(reconstructor), target, intent(inout) :: self
+        real(real32),                 intent(inout) :: x(:,:,:)
+        type(pcg_solver_options),     intent(in)    :: options
+        logical,                      intent(in)    :: l_outcome
+        type(pcg_solver_outcome),     intent(out)   :: result
         self%msg = NO_MLX
     end subroutine solve_accum_mlx
 
@@ -543,8 +543,8 @@ contains
     end subroutine copy_volumes_mlx
 
     module subroutine get_pcg_operator_mlx( self, op )
-        class(reconstructor), target, intent(inout)    :: self
-        class(device_work),   allocatable, intent(out) :: op
+        class(reconstructor), target,      intent(inout) :: self
+        class(device_work),   allocatable, intent(out)   :: op
         self%msg = NO_MLX
     end subroutine get_pcg_operator_mlx
 

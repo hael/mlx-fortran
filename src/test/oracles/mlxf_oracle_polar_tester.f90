@@ -3,9 +3,9 @@
 ! own limit, before any toy is judged against them. Host only: no device is involved.
 module mlxf_oracle_polar_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_polar_objfun,   only: oracle_polar_selfcheck
-use mlxf_oracle_polar_shiftmap, only: oracle_shiftmap_selfcheck
-use mlxf_test_utils,            only: assert_true
+use mlxf_oracle_polar_objfun,      only: oracle_polar_selfcheck
+use mlxf_oracle_polar_shiftmap,    only: oracle_shiftmap_selfcheck
+use mlxf_test_utils,               only: assert_true
 implicit none
 private
 public :: run_all_oracle_polar_tests

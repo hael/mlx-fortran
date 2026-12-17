@@ -11,52 +11,52 @@
 module mlxf_bench_projector
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
-use mlxf,                         only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
-                                        mlx_reset_peak_memory, mlx_synchronize, mlx_active_memory, mlx_cache_memory, &
-                                        MLX_DEVICES
-use mlxf_test_defs,               only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PROJ_TG_DEFAULT, PROJ_TIE_MARGIN, &
-                                        PROJ_BUDGET_B, PROJ_BENCH_ERR, POLAR_ROW_FACTOR, POLAR_CANON_BT, &
-                                        POLAR_CANON_RT, POLARFT_REF_ROUTES, parameters
-use mlxf_toy_polarft_calc,        only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,           only: projector
-use mlxf_toy_projector_pft_batch, only: fproject_polar_batch_opt
-use mlxf_toy_projector_workspace, only: gather_kernel_builds
-use mlxf_oracle_projection,       only: oracle_proj_stencil, oracle_proj_edge_gather, oracle_proj_edge_index
-use mlxf_test_utils,              only: assert_true, digest_bits, wait_for_go_file
-use mlxf_test_random,             only: set_fixed_seed, seeded_random
-use mlxf_test_reduce,             only: nan_maxval
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_peak_memory, &
+                                         mlx_reset_peak_memory, mlx_synchronize, mlx_active_memory, mlx_cache_memory, &
+                                         MLX_DEVICES
+use mlxf_test_defs,                only: OSMPL_PAD_FAC, PROJ_FORMS, PROJ_TILE_DEFAULT, PROJ_TG_DEFAULT, &
+                                         PROJ_TIE_MARGIN, PROJ_BUDGET_B, PROJ_BENCH_ERR, POLAR_ROW_FACTOR, &
+                                         POLAR_CANON_BT, POLAR_CANON_RT, POLARFT_REF_ROUTES, parameters
+use mlxf_toy_polarft_calc,         only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_projector_pft_batch,  only: fproject_polar_batch_opt
+use mlxf_toy_projector_workspace,  only: gather_kernel_builds
+use mlxf_oracle_projection,        only: oracle_proj_stencil, oracle_proj_edge_gather, oracle_proj_edge_index
+use mlxf_test_utils,               only: assert_true, digest_bits, wait_for_go_file
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_reduce,              only: nan_maxval
 implicit none
 private
 
 public :: run_bench_projector
 
 ! the case: the cropped box, its padding, the polar set, the default directions, the sampling distance
-integer,          parameter :: BOX_CROP     = 160
-integer,          parameter :: BOX_PD       = OSMPL_PAD_FAC * BOX_CROP
-integer,          parameter :: PFTSZ        = 182
-integer,          parameter :: KFROM        = 2
-integer,          parameter :: KTO          = 62
-integer,          parameter :: NK           = KTO - KFROM + 1
-integer,          parameter :: NSPACE       = 2500
-real(real32),     parameter :: SMPD         = 2.055_real32 * 180._real32 / 160._real32
+integer,        parameter :: BOX_CROP     = 160
+integer,        parameter :: BOX_PD       = OSMPL_PAD_FAC * BOX_CROP
+integer,        parameter :: PFTSZ        = 182
+integer,        parameter :: KFROM        = 2
+integer,        parameter :: KTO          = 62
+integer,        parameter :: NK           = KTO - KFROM + 1
+integer,        parameter :: NSPACE       = 2500
+real(real32),   parameter :: SMPD         = 2.055_real32 * 180._real32 / 160._real32
 ! the volumes: blobs inside this radius (voxels), their number, widths and amplitudes, the noise of each parity
-real(real64),     parameter :: BLOB_RADIUS  = 58._real64
-integer,          parameter :: NBLOBS       = 48
-real(real64),     parameter :: BLOB_SIG(2)  = [2._real64, 6._real64]
-real(real64),     parameter :: BLOB_AMP(2)  = [0.3_real64, 1._real64]
-real(real64),     parameter :: PARITY_NOISE = 0.05_real64
+real(real64),   parameter :: BLOB_RADIUS  = 58._real64
+integer,        parameter :: NBLOBS       = 48
+real(real64),   parameter :: BLOB_SIG(2)  = [2._real64, 6._real64]
+real(real64),   parameter :: BLOB_AMP(2)  = [0.3_real64, 1._real64]
+real(real64),   parameter :: PARITY_NOISE = 0.05_real64
 ! the accuracy suite's directions: one in every ACC_STRIDE of the spiral
-integer,          parameter :: NACC         = 16
-integer,          parameter :: ACC_STRIDE   = 156
+integer,        parameter :: NACC         = 16
+integer,        parameter :: ACC_STRIDE   = 156
 ! the chain's dense score: particles per parity
-integer,          parameter :: NPTCL_HALF   = 64
+integer,        parameter :: NPTCL_HALF   = 64
 ! the golden angle in degrees
-real(real64),     parameter :: GOLDEN       = 180._real64 * (3._real64 - sqrt(5._real64))
-real(real64),     parameter :: PI           = acos(-1._real64)
+real(real64),   parameter :: GOLDEN       = 180._real64 * (3._real64 - sqrt(5._real64))
+real(real64),   parameter :: PI           = acos(-1._real64)
 ! the transforms' working memory, guessed, for the estimate of a process's device bytes
-real(real64),     parameter :: FFT_WORK_B   = 0.3e9_real64
+real(real64),   parameter :: FFT_WORK_B   = 0.3e9_real64
 ! the digest's starting state
-integer(int64),   parameter :: DIGEST_START = 88172645463325252_int64
+integer(int64), parameter :: DIGEST_START = 88172645463325252_int64
 
 ! the keys each suite reads, blank separated; test and suite belong to the executable
 character(len=*), parameter :: SUITE_KEYS(3) = [character(len=96) :: &
@@ -128,8 +128,8 @@ contains
     function arg_str( key, dflt ) result(val)
         character(len=*), intent(in) :: key, dflt
         character(len=:), allocatable :: val
-        character(len=512)            :: arg
-        integer                       :: i
+        character(len=512) :: arg
+        integer            :: i
         val = dflt
         do i = 1, command_argument_count()
             call get_command_argument(i, arg)
@@ -176,7 +176,7 @@ contains
         character(len=*), intent(in) :: key
         integer,          intent(in) :: dflt
         character(len=:), allocatable :: s
-        integer                       :: ios
+        integer :: ios
         arg_int = dflt
         if( .not. arg_given(key) ) return
         s   = arg_str(key, '')
@@ -234,8 +234,8 @@ contains
         integer, intent(in) :: seed, parity
         real(real32), allocatable :: v(:,:,:)
         real(real64), allocatable :: w(:,:,:)
-        real(real64)              :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3), r2
-        integer                   :: b, i, j, k, lo(3), hi(3), h
+        real(real64) :: c(3, NBLOBS), sig(NBLOBS), amp(NBLOBS), u(5), x(3), r2
+        integer      :: b, i, j, k, lo(3), hi(3), h
         call set_fixed_seed(7919 * seed)
         do b = 1, NBLOBS
             do
@@ -280,8 +280,8 @@ contains
     function spiral( n ) result(rots)
         integer, intent(in) :: n
         real(real32), allocatable :: rots(:,:,:)
-        real(real64)              :: r1(3, 3), r2(3, 3), r21(3, 3), th, ph
-        integer                   :: i
+        real(real64) :: r1(3, 3), r2(3, 3), r21(3, 3), th, ph
+        integer      :: i
         allocate(rots(3, 3, n))
         do i = 1, n
             ph  = modulo(real(i, real64) * GOLDEN, 360._real64) * PI / 180._real64
@@ -409,7 +409,7 @@ contains
         integer,            intent(inout) :: nbad
         real(real32), allocatable :: u(:,:), dists(:,:)
         integer,      allocatable :: irots(:,:), pids(:), refs(:)
-        integer                   :: h, i
+        integer :: h, i
         dig  = DIGEST_START
         refs = [(i, i = 1, nspace)]
         allocate(dists(nspace, NPTCL_HALF), irots(nspace, NPTCL_HALF))
@@ -429,13 +429,13 @@ contains
     ! suite=time (chain false) or suite=chain: a warm-up pass, then the timed passes; one row of bench_projector.tsv
     subroutine bench_time( chain )
         logical, intent(in) :: chain
-        type(bench_config)             :: cfg
-        type(polarft_calc)             :: pftc
+        type(bench_config) :: cfg
+        type(polarft_calc) :: pftc
         type(pass_result), allocatable :: res(:)
-        type(bench_data)               :: dat
-        real(real64)                   :: t0, t1
-        character(len=:),  allocatable :: suite
-        integer                        :: ip, nbad, ibest
+        type(bench_data) :: dat
+        real(real64)     :: t0, t1
+        character(len=:), allocatable :: suite
+        integer :: ip, nbad, ibest
         suite = merge('chain', 'time ', chain)
         write(*,'(a)') '**** bench_projector suite='//trim(suite)//' ****'
         call mlx_set_default_device(MLX_DEVICES%gpu)
@@ -500,11 +500,11 @@ contains
         type(pass_result),  intent(in) :: res(0:)
         integer,            intent(in) :: ibest
         character(len=*), parameter   :: TSV = 'bench_projector.tsv'
-        character(len=1), parameter   :: T = achar(9)
+        character(len=1), parameter   :: T   = achar(9)
         real(real64),     allocatable :: walls(:)
-        real(real64)                  :: samples, wbest, wmed, rep(3)
-        integer                       :: u, np, i, ip
-        logical                       :: l_new
+        real(real64) :: samples, wbest, wmed, rep(3)
+        integer      :: u, np, i, ip
+        logical      :: l_new
         np      = ubound(res, 1)
         samples = 2._real64 * real(cfg%nspace, real64) * real(PFTSZ * NK, real64)
         rep     = -1._real64
@@ -559,18 +559,18 @@ contains
     ! gather on the device's own padded transform (get_cmat) in double precision: a sample's error over the sum of
     ! |w f| of its 27 terms, near ties counted apart; judged against the frozen PROJ_BENCH_ERR's gate
     subroutine bench_accuracy
-        type(bench_config)           :: cfg
-        type(polarft_calc)           :: pftc
-        type(projector)              :: vol, vol_pad
+        type(bench_config) :: cfg
+        type(polarft_calc) :: pftc
+        type(projector)    :: vol, vol_pad
         real(real32),    allocatable :: eul(:,:,:), sel(:,:,:), vols(:,:,:), tmp(:,:)
         complex(real32), allocatable :: cmat(:,:,:), refs(:,:,:)
         complex(real64), allocatable :: p(:,:,:), y(:)
         real(real64),    allocatable :: t(:,:), scale(:), e(:)
         logical,         allocatable :: tie(:)
-        real(real32)                 :: hk(2, PFTSZ, NK)
-        real(real64)                 :: w(3, 3), err
-        integer                      :: h(3, 3), i, j, l, s, c, k, ip, a, ntie
-        character(len=200)           :: line
+        real(real32)       :: hk(2, PFTSZ, NK)
+        real(real64)       :: w(3, 3), err
+        integer            :: h(3, 3), i, j, l, s, c, k, ip, a, ntie
+        character(len=200) :: line
         write(*,'(a)') '**** bench_projector suite=accuracy ****'
         cfg = arg_config()
         if( arg_str('device', 'gpu') == 'cpu' )then
@@ -699,8 +699,8 @@ contains
 
     function precision_mode() result(mode)
         character(len=:), allocatable :: mode
-        character(len=32)             :: v
-        integer                       :: n, st
+        character(len=32) :: v
+        integer           :: n, st
         call get_environment_variable('MLX_ENABLE_TF32', v, n, st)
         mode = 'full'
         if( st == 0 .and. n > 0 .and. trim(v) /= '0' ) mode = 'tf32'

@@ -7,13 +7,14 @@
 module mlxf_oracle_recon_pcg
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_positive_inf, ieee_quiet_nan
-use mlxf_oracle_dft,        only: oracle_dft_3d, oracle_idft_3d, oracle_flat, oracle_rel_error, oracle_finite_or_inf
-use mlxf_oracle_projection, only: oracle_proj_stencil, oracle_proj_matrix, oracle_proj_scatter, oracle_proj_pack, &
-                                  oracle_proj_expand, oracle_proj_fold, oracle_proj_rotation
-use mlxf_oracle_pcg,        only: oracle_pcg_cholesky
-use mlxf_oracle_gridding,   only: oracle_grid_plane, oracle_grid_envelope, oracle_grid_reciprocal, &
-                                  oracle_grid_half_inverse
-use mlxf_test_reduce,       only: nan_maxval, nan_max
+use mlxf_oracle_dft,               only: oracle_dft_3d, oracle_idft_3d, oracle_flat, oracle_rel_error, &
+                                         oracle_finite_or_inf
+use mlxf_oracle_projection,        only: oracle_proj_stencil, oracle_proj_matrix, oracle_proj_scatter, &
+                                         oracle_proj_pack, oracle_proj_expand, oracle_proj_fold, oracle_proj_rotation
+use mlxf_oracle_pcg,               only: oracle_pcg_cholesky
+use mlxf_oracle_gridding,          only: oracle_grid_plane, oracle_grid_envelope, oracle_grid_reciprocal, &
+                                         oracle_grid_half_inverse
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 
 public :: oracle_recon_lattice, oracle_recon_problem, oracle_recon_selfcheck
@@ -21,58 +22,58 @@ public :: oracle_recon_dense_matrices, oracle_recon_support_index, oracle_recon_
           oracle_recon_reference_spectrum
 private
 
-real(real64),             parameter :: PI                   = acos(-1._real64)
-real(real64),             parameter :: TWOPI                = 2._real64 * PI
-complex(real64),          parameter :: CZERO                = (0._real64, 0._real64)
+real(real64),    parameter :: PI                   = acos(-1._real64)
+real(real64),    parameter :: TWOPI                = 2._real64 * PI
+complex(real64), parameter :: CZERO                = (0._real64, 0._real64)
 ! the lattice: the numerator's scale
-real(real64),             parameter :: NUM_SCALE            = 8._real64
+real(real64),    parameter :: NUM_SCALE            = 8._real64
 ! the kernel: its scale, the shells kept beyond n, the floor of the window transform's product
-real(real64),             parameter :: KERNEL_SCALE         = 64._real64
-integer,                  parameter :: KERNEL_CUT           = 3
-real(real64),             parameter :: KERNEL_FLOOR         = 1.e-8_real64
+real(real64),    parameter :: KERNEL_SCALE         = 64._real64
+integer,         parameter :: KERNEL_CUT           = 3
+real(real64),    parameter :: KERNEL_FLOOR         = 1.e-8_real64
 ! the ridge's mean runs over |q| <= n with ceiling(|q| / 2) <= RIDGE_SHELLS
-integer,                  parameter :: RIDGE_SHELLS         = 6
+integer,         parameter :: RIDGE_SHELLS         = 6
 ! the preconditioner: a density below PRE_KEEP of its shell's mean is left out, the others are floored by
 ! PRE_FLOOR of that mean
-real(real64),             parameter :: PRE_KEEP             = 0.1_real64
-real(real64),             parameter :: PRE_FLOOR            = 0.01_real64
+real(real64),    parameter :: PRE_KEEP             = 0.1_real64
+real(real64),    parameter :: PRE_FLOOR            = 0.01_real64
 ! the mask: the soft edge added to the radius, and the least window a start is divided by
-real(real64),             parameter :: EDGE_WIDTH           = 6._real64
-real(real64),             parameter :: START_FLOOR          = 0.1_real64
+real(real64),    parameter :: EDGE_WIDTH           = 6._real64
+real(real64),    parameter :: START_FLOOR          = 0.1_real64
 ! the solve: the reconstruction's rules, the interval of the residual's recomputation, the reasons returned
-real(real64),             parameter :: RTOL_RECON           = 1.e-4_real64
-real(real64),             parameter :: XTOL_RECON           = 1.5e-2_real64
-integer,                  parameter :: MAXITS_RECON         = 50
-integer,                  parameter :: RECOMPUTE_EVERY      = 25
-integer,                  parameter :: REASON_RTOL          = 1
-integer,                  parameter :: REASON_XTOL          = 2
-integer,                  parameter :: REASON_MAXITS        = 3
-integer,                  parameter :: REASON_FIXED         = 4
-integer,                  parameter :: REASON_INDEFINITE    = 5
-integer,                  parameter :: REASON_ZERO_RHS      = 6
-integer,                  parameter :: REASON_FIRST_PRODUCT = 7
+real(real64),    parameter :: RTOL_RECON           = 1.e-4_real64
+real(real64),    parameter :: XTOL_RECON           = 1.5e-2_real64
+integer,         parameter :: MAXITS_RECON         = 50
+integer,         parameter :: RECOMPUTE_EVERY      = 25
+integer,         parameter :: REASON_RTOL          = 1
+integer,         parameter :: REASON_XTOL          = 2
+integer,         parameter :: REASON_MAXITS        = 3
+integer,         parameter :: REASON_FIXED         = 4
+integer,         parameter :: REASON_INDEFINITE    = 5
+integer,         parameter :: REASON_ZERO_RHS      = 6
+integer,         parameter :: REASON_FIRST_PRODUCT = 7
 ! the self-check: the two boxes with their mask radii and the relative ridge; per box and plane, the lattice
 ! voxels a plane touches and those of them that are read; per box, the mask's voxels, the voxels a start is
 ! divided on, the ridge's set, and the full-lattice voxels the kernel's cut keeps
-integer,                  parameter :: N_SMALL              = 4
-integer,                  parameter :: N_LARGE              = 8
-real(real64),             parameter :: MSKRAD(2)            = [1.25_real64, 2.5_real64]
-real(real64),             parameter :: LAMBDA_REL           = 0.05_real64
-integer,                  parameter :: TOUCHED(3, 2)        = reshape([132, 132, 219, 408, 408, 611], [3, 2])
-integer,                  parameter :: TOUCH_READ(3, 2)     = reshape([99, 99, 141, 351, 351, 451], [3, 2])
-integer,                  parameter :: IN_MASK(2)           = [27, 251]
-integer,                  parameter :: IN_START(2)          = [19, 171]
-integer,                  parameter :: IN_RIDGE(2)          = [151, 1151]
-integer,                  parameter :: KEPT_FULL(2)         = [512, 3961]
+integer,         parameter :: N_SMALL              = 4
+integer,         parameter :: N_LARGE              = 8
+real(real64),    parameter :: MSKRAD(2)            = [1.25_real64, 2.5_real64]
+real(real64),    parameter :: LAMBDA_REL           = 0.05_real64
+integer,         parameter :: TOUCHED(3, 2)        = reshape([132, 132, 219, 408, 408, 611], [3, 2])
+integer,         parameter :: TOUCH_READ(3, 2)     = reshape([99, 99, 141, 351, 351, 451], [3, 2])
+integer,         parameter :: IN_MASK(2)           = [27, 251]
+integer,         parameter :: IN_START(2)          = [19, 171]
+integer,         parameter :: IN_RIDGE(2)          = [151, 1151]
+integer,         parameter :: KEPT_FULL(2)         = [512, 3961]
 ! the limits: an operator or a deposit loop against its explicit matrix, a solve iterated to TOL_TIGHT against
 ! the direct solution; the solve at the reconstruction's rtol is held to SOLVE_FACTOR rtol cond
-real(real64),             parameter :: TOL_MATRIX           = 1.e-12_real64
-real(real64),             parameter :: TOL_TIGHT            = 1.e-12_real64
-real(real64),             parameter :: TOL_SOLVE            = 1.e-9_real64
-real(real64),             parameter :: SOLVE_FACTOR         = 10._real64
-integer,                  parameter :: NCHECK               = 21
-integer,                  parameter :: ICHECK_RTOL          = 16
-integer,                  parameter :: LABEL_LEN            = 24
+real(real64),    parameter :: TOL_MATRIX           = 1.e-12_real64
+real(real64),    parameter :: TOL_TIGHT            = 1.e-12_real64
+real(real64),    parameter :: TOL_SOLVE            = 1.e-9_real64
+real(real64),    parameter :: SOLVE_FACTOR         = 10._real64
+integer,         parameter :: NCHECK               = 21
+integer,         parameter :: ICHECK_RTOL          = 16
+integer,         parameter :: LABEL_LEN            = 24
 
 character(len=LABEL_LEN), parameter :: CHECK_NAMES(NCHECK) = [character(len=LABEL_LEN) :: &
     'lattice counts', 'accumulator vs scatter', 'accumulator vs matrix', 'packing', 'packed hermitian', &
@@ -146,7 +147,7 @@ end interface
 ! spectrum on the m-grid, and the ridge
 type, extends(recon_system) :: oracle_recon_problem
     private
-    integer                   :: n = 0
+    integer                   :: n      = 0
     real(real64)              :: lambda = 0._real64
     real(real64), allocatable :: pmask(:,:,:), pwin(:,:,:), env(:,:,:), khat(:,:,:), pre(:,:,:)
     logical                   :: exists = .false.
@@ -209,9 +210,9 @@ contains
         type(oracle_grid_plane),     intent(in)    :: plane
         complex(real64), allocatable :: y(:,:)
         real(real64),    allocatable :: t(:,:), s2(:,:)
-        complex(real64)              :: cs
-        real(real64)                 :: r(3, 3), sh(2), omega, loc(3), w(3, 3), ww, phi, ds
-        integer                      :: tap(3, 3), n, m, nyq, h, k, a, j1, j2, j3, i(3)
+        complex(real64) :: cs
+        real(real64)    :: r(3, 3), sh(2), omega, loc(3), w(3, 3), ww, phi, ds
+        integer         :: tap(3, 3), n, m, nyq, h, k, a, j1, j2, j3, i(3)
         n   = self%n
         m   = 2 * n
         nyq = n / 2
@@ -359,8 +360,8 @@ contains
         real(real64),                intent(in)    :: dens(:,:,:), mskrad, ridge
         logical,                     intent(in)    :: relative
         real(real64), allocatable :: d(:,:,:), psf(:,:,:)
-        real(real64)              :: em(size(dens, 2)), en(size(dens, 2)/2), total
-        integer                   :: n, m, i, i1, i2, i3, q2, cnt
+        real(real64) :: em(size(dens, 2)), en(size(dens, 2)/2), total
+        integer      :: n, m, i, i1, i2, i3, q2, cnt
         call self%kill()
         m      = size(dens, 2)
         n      = m / 2
@@ -690,13 +691,13 @@ contains
     subroutine check_lattice( n, ibox, err )
         integer,      intent(in)    :: n, ibox
         real(real64), intent(inout) :: err(5)
-        type(oracle_grid_plane)      :: plane
-        type(oracle_recon_lattice)   :: three, one
+        type(oracle_grid_plane)    :: plane
+        type(oracle_recon_lattice) :: three, one
         real(real64),    allocatable :: t(:,:), d(:), g(:,:), tc(:,:), s2(:,:), den(:,:,:), pd(:,:,:), ones(:,:)
         complex(real64), allocatable :: a(:), y(:,:), acc(:,:,:), sc(:,:,:), sk(:,:,:), sd(:,:,:), pk(:,:,:), fold(:,:,:)
         logical,         allocatable :: keep(:)
-        real(real64)                 :: phi, omega, c, rot(3, 3)
-        integer                      :: m, nyq, npix, ip, p, h, k, nbad, i1, i2, i3, hw, j2, j3
+        real(real64) :: phi, omega, c, rot(3, 3)
+        integer      :: m, nyq, npix, ip, p, h, k, nbad, i1, i2, i3, hw, j2, j3
         m    = 2 * n
         nyq  = n / 2
         npix = (n + 1)**2
@@ -821,9 +822,9 @@ contains
         real(real64), intent(inout) :: err
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: p(:,:,:), w(:,:,:)
-        real(real64)               :: typed(0:3), maxrad, width, r0
-        integer                    :: ibox, n, nbad, i1, i2, i3, r2
+        real(real64), allocatable :: p(:,:,:), w(:,:,:)
+        real(real64) :: typed(0:3), maxrad, width, r0
+        integer      :: ibox, n, nbad, i1, i2, i3, r2
         nbad  = 0
         typed = [1._real64, 0.75_real64, (cos(PI * (sqrt(2._real64) - 0.5_real64) / 1.5_real64) + 1._real64) / 2._real64, &
                  (cos(PI * (sqrt(3._real64) - 0.5_real64) / 1.5_real64) + 1._real64) / 2._real64]
@@ -875,9 +876,9 @@ contains
         real(real64), intent(inout) :: err(2)
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: dens(:,:,:), khat(:,:,:), psf(:,:,:), drec(:,:,:), got(:), kref(:)
-        real(real64)               :: w(3), em(2*N_LARGE), mu, total, e(4), ref(4)
-        integer                    :: tap(3), ibox, n, m, i, i1, i2, i3, j1, j2, j3, nk, nr, cnt, q2, step, ng
+        real(real64), allocatable :: dens(:,:,:), khat(:,:,:), psf(:,:,:), drec(:,:,:), got(:), kref(:)
+        real(real64) :: w(3), em(2*N_LARGE), mu, total, e(4), ref(4)
+        integer      :: tap(3), ibox, n, m, i, i1, i2, i3, j1, j2, j3, nk, nr, cnt, q2, step, ng
         call oracle_proj_stencil(0._real64, tap, w)
         nk = 0
         nr = 0
@@ -998,10 +999,10 @@ contains
         real(real64), intent(inout) :: err(5)
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: hd(:,:), pd(:,:), ho(:,:), po(:,:), e(:), hs(:,:), xs(:), ev(:)
-        real(real64)               :: minpivot
-        integer,      allocatable  :: idx(:)
-        integer                    :: n, nn, u, nbad
+        real(real64), allocatable :: hd(:,:), pd(:,:), ho(:,:), po(:,:), e(:), hs(:,:), xs(:), ev(:)
+        real(real64) :: minpivot
+        integer, allocatable :: idx(:)
+        integer :: n, nn, u, nbad
         n  = N_SMALL
         nn = n**3
         allocate(hd(nn, nn), pd(nn, nn), ho(nn, nn), po(nn, nn), e(nn))
@@ -1049,8 +1050,8 @@ contains
         real(real64), intent(inout) :: err
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: dens(:,:,:), pre(:,:,:)
-        integer                    :: ibox, n, m, nbad
+        real(real64), allocatable :: dens(:,:,:), pre(:,:,:)
+        integer :: ibox, n, m, nbad
         nbad = 0
         do ibox = 1, 2
             n = merge(N_SMALL, N_LARGE, ibox == 1)
@@ -1083,14 +1084,14 @@ contains
     ! the hand values of its accumulators
     subroutine check_rhs( err )
         real(real64), intent(inout) :: err(:)
-        type(oracle_recon_lattice)   :: lat, single
-        type(oracle_recon_problem)   :: prob
-        type(oracle_grid_plane)      :: plane
+        type(oracle_recon_lattice) :: lat, single
+        type(oracle_recon_problem) :: prob
+        type(oracle_grid_plane)    :: plane
         complex(real64), allocatable :: pk(:,:,:), y(:,:), acc(:,:,:)
         real(real64),    allocatable :: ref(:), ones(:,:), den(:,:,:)
-        complex(real64)              :: a
-        real(real64)                 :: w(3), x(3), mu, ang
-        integer                      :: tap(3), ibox, n, m, i1, i2, i3, j1, j2, j3, u
+        complex(real64) :: a
+        real(real64)    :: w(3), x(3), mu, ang
+        integer         :: tap(3), ibox, n, m, i1, i2, i3, j1, j2, j3, u
         call oracle_proj_stencil(0._real64, tap, w)
         do ibox = 1, 2
             n = merge(N_SMALL, N_LARGE, ibox == 1)
@@ -1212,10 +1213,10 @@ contains
         real(real64), intent(out)   :: limit
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: hd(:,:), pd(:,:), b(:), x(:), hs(:,:), xs(:), ev(:), hist(:)
-        integer,      allocatable  :: idx(:)
-        real(real64)               :: minpivot, res
-        integer                    :: n, nn, info(2), nbad
+        real(real64), allocatable :: hd(:,:), pd(:,:), b(:), x(:), hs(:,:), xs(:), ev(:), hist(:)
+        integer,      allocatable :: idx(:)
+        real(real64) :: minpivot, res
+        integer      :: n, nn, info(2), nbad
         n  = N_SMALL
         nn = n**3
         allocate(hd(nn, nn), pd(nn, nn), b(nn), x(nn))
@@ -1261,9 +1262,9 @@ contains
         real(real64), intent(inout) :: err(:)
         type(oracle_recon_lattice) :: lat
         type(oracle_recon_problem) :: prob
-        real(real64), allocatable  :: u(:), v(:), hu(:), hv(:), p(:), b(:), x(:), hist(:)
-        real(real64)               :: res
-        integer                    :: n, nn, info(2), nbad
+        real(real64), allocatable :: u(:), v(:), hu(:), hv(:), p(:), b(:), x(:), hist(:)
+        real(real64) :: res
+        integer      :: n, nn, info(2), nbad
         n  = N_LARGE
         nn = n**3
         allocate(u(nn), v(nn), hu(nn), hv(nn), p(nn), b(nn), x(nn))
@@ -1306,10 +1307,10 @@ contains
     ! 1, 0.408 and 0.125 of |x|, and x is (1/2, 1/2, 1/2), then (9/10, 3/5, 3/10), then (1, 1/2, 1/3)
     subroutine check_stops( err )
         real(real64), intent(inout) :: err
-        type(dense_system)        :: sys, born
+        type(dense_system) :: sys, born
         real(real64), allocatable :: hist(:)
-        real(real64)              :: b(3), x(3), x2(3), x3(3)
-        integer                   :: info(2), nbad
+        real(real64) :: b(3), x(3), x2(3), x3(3)
+        integer      :: info(2), nbad
         nbad = 0
         b    = 1._real64
         x2   = [0.9_real64, 0.6_real64, 0.3_real64]
@@ -1422,11 +1423,11 @@ contains
     ! its 26th application the reported residual is the changed operator's, at iteration 25 and still at 30
     subroutine check_recompute( err )
         real(real64), intent(inout) :: err
-        integer, parameter        :: NSYS = 80
-        type(dense_system)        :: sys
+        integer, parameter :: NSYS = 80
+        type(dense_system) :: sys
         real(real64), allocatable :: hist(:)
-        real(real64)              :: b(NSYS), x(NSYS), d(NSYS), ref
-        integer                   :: info(2), nbad, i, icase, its(6), napply(6)
+        real(real64) :: b(NSYS), x(NSYS), d(NSYS), ref
+        integer      :: info(2), nbad, i, icase, its(6), napply(6)
         d      = [(real(i, real64), i=1, NSYS)]
         b      = 1._real64
         its    = [24, 25, 30, 50, 25, 30]
@@ -1500,8 +1501,8 @@ contains
         real(real64), intent(out) :: hd(:,:), pd(:,:)
         real(real64), allocatable :: kt(:,:,:), pt(:,:,:), pm(:), ev(:)
         integer,      allocatable :: xs(:,:)
-        real(real64)              :: w(3), c
-        integer                   :: tap(3), n, m, u, v, i1, i2, i3, d1, d2, d3, dx(3)
+        real(real64) :: w(3), c
+        integer      :: tap(3), n, m, u, v, i1, i2, i3, d1, d2, d3, dx(3)
         m = size(khat, 1)
         n = m / 2
         allocate(kt(-(n-1):n-1, -(n-1):n-1, -(n-1):n-1), pt(-(n-1):n-1, -(n-1):n-1, -(n-1):n-1), pm(n**3), ev(n**3), &
@@ -1606,7 +1607,7 @@ contains
     pure function support_index( n ) result(idx)
         integer, intent(in) :: n
         integer, allocatable :: idx(:)
-        integer              :: all(n**3), cnt, u, i1, i2, i3
+        integer :: all(n**3), cnt, u, i1, i2, i3
         cnt = 0
         u   = 0
         do i3 = 1, n

@@ -7,28 +7,29 @@
 ! minimize_in_cell from the cell, and the oracle of the same cell; the team runs them, a search a thread.
 module mlxf_polar_judged_fixture
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-!$ use omp_lib,                  only: omp_get_max_threads, omp_get_thread_num
-use mlxf_test_defs,              only: WORKFLOW_SIZES, WORKFLOW_MATCH_PROJS_NS, WORKFLOW_MATCH_TRS, &
-                                       WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, WORKFLOW_MATCH_SHSIG, &
-                                       JUDGED_SEED, JUDGED_NSEARCH, JUDGED_NEIGH_REFS, JUDGED_REF_CHUNK, &
-                                       JUDGED_LOGP_TOL, JUDGED_PERCENTILE, JUDGED_DENSE, JUDGED_NEIGH, SHIFTMAP_WINDOW, &
-                                       PFTC_BLOCK_NB, POLAR_CONT_MAXITS, OSMPL_PAD_FAC, OBJFUN_EUCLID, parameters, &
-                                       hybrid_fixture_spec, hybrid_fixture, prob_screen, judged_search, &
-                                       judged_measures, oracle_polar_cell_spec, oracle_polar_cell_result, &
-                                       JUDGED_NFORMS, CELL_FORMS, judged_profile, JUDGED_SCREEN_NPTCLS, &
-                                       JUDGED_SCREEN_WINDOW, JUDGED_SCREEN_DISK, JUDGED_SCREEN_DRAWS, &
-                                       judged_screen_counts, WORKFLOW_MATCH_BT, WORKFLOW_MATCH_RT, POLAR_DIST_VALID, &
-                                       prob_dense_entry, prob_refined_entry, polar_cell_batch
-use mlxf_test_random,            only: set_fixed_seed, seeded_random
-use mlxf_test_fftw,              only: fftw_available
-use mlxf_toy_polarft_calc,       only: polarft_calc, vol_pad2ref_pfts_opt
-use mlxf_toy_projector,          only: projector
-use mlxf_toy_eul_prob_tab,       only: eul_prob_tab
-use mlxf_toy_eul_prob_tab_utils, only: posterior_temperature, eulprob_dist_switch, disk_radius_px
-use mlxf_toy_pftc_shsrch_grad,   only: pftc_shsrch_grad
-use mlxf_oracle_hybrid_fixture,  only: hybrid_fixture_make
-use mlxf_oracle_polar_objfun,    only: oracle_polar_pair, oracle_polar_cell_work, oracle_polar_cell, &
-                                       oracle_polar_cell_loss
+!$ use omp_lib,                    only: omp_get_max_threads, omp_get_thread_num
+use mlxf_test_defs,                only: WORKFLOW_SIZES, WORKFLOW_MATCH_PROJS_NS, WORKFLOW_MATCH_TRS, &
+                                         WORKFLOW_MATCH_SHIFT_SIGMA, WORKFLOW_MATCH_SMPD, WORKFLOW_MATCH_SHSIG, &
+                                         JUDGED_SEED, JUDGED_NSEARCH, JUDGED_NEIGH_REFS, JUDGED_REF_CHUNK, &
+                                         JUDGED_LOGP_TOL, JUDGED_PERCENTILE, JUDGED_DENSE, JUDGED_NEIGH, &
+                                         SHIFTMAP_WINDOW, PFTC_BLOCK_NB, POLAR_CONT_MAXITS, OSMPL_PAD_FAC, &
+                                         OBJFUN_EUCLID, parameters, hybrid_fixture_spec, hybrid_fixture, prob_screen, &
+                                         judged_search, judged_measures, oracle_polar_cell_spec, &
+                                         oracle_polar_cell_result, JUDGED_NFORMS, CELL_FORMS, judged_profile, &
+                                         JUDGED_SCREEN_NPTCLS, JUDGED_SCREEN_WINDOW, JUDGED_SCREEN_DISK, &
+                                         JUDGED_SCREEN_DRAWS, judged_screen_counts, WORKFLOW_MATCH_BT, &
+                                         WORKFLOW_MATCH_RT, POLAR_DIST_VALID, prob_dense_entry, prob_refined_entry, &
+                                         polar_cell_batch
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_polarft_calc,         only: polarft_calc, vol_pad2ref_pfts_opt
+use mlxf_toy_projector,            only: projector
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_toy_eul_prob_tab_utils,   only: posterior_temperature, eulprob_dist_switch, disk_radius_px
+use mlxf_toy_pftc_shsrch_grad,     only: pftc_shsrch_grad
+use mlxf_oracle_hybrid_fixture,    only: hybrid_fixture_make
+use mlxf_oracle_polar_objfun,      only: oracle_polar_pair, oracle_polar_cell_work, oracle_polar_cell, &
+                                         oracle_polar_cell_loss
 implicit none
 
 public :: judged_set, judged_measure, judged_screen
@@ -70,18 +71,18 @@ contains
         type(judged_search), allocatable, intent(out) :: searches(:)
         type(judged_profile),             intent(out) :: prof
         character(len=:),    allocatable, intent(out) :: msg
-        type(hybrid_fixture)              :: fx
-        type(parameters)                  :: params
-        type(polarft_calc),       target  :: pftc
-        type(eul_prob_tab)                :: tab
-        type(thread_work),    allocatable :: tw(:)
-        type(fill_rows)                   :: rows
-        complex(real32),      allocatable :: refs(:,:,:)
-        real(real32),         allocatable :: temps(:), dists(:,:), dmin(:,:)
-        integer,              allocatable :: irots(:,:), order(:), col(:)
-        real(real64),         allocatable :: wk(:,:)
-        real(real32)                      :: step
-        integer                           :: iws, n, nk, nd, np, nthr, i, k, h, it, kfrom, kto, nrefs, pftsz
+        type(hybrid_fixture) :: fx
+        type(parameters)     :: params
+        type(polarft_calc), target :: pftc
+        type(eul_prob_tab) :: tab
+        type(thread_work), allocatable :: tw(:)
+        type(fill_rows) :: rows
+        complex(real32), allocatable :: refs(:,:,:)
+        real(real32),    allocatable :: temps(:), dists(:,:), dmin(:,:)
+        integer,         allocatable :: irots(:,:), order(:), col(:)
+        real(real64),    allocatable :: wk(:,:)
+        real(real32) :: step
+        integer      :: iws, n, nk, nd, np, nthr, i, k, h, it, kfrom, kto, nrefs, pftsz
         msg  = ''
         prof = judged_profile()
         iws  = 0
@@ -204,13 +205,13 @@ contains
         ! the row; its seconds are the calling thread's
         subroutine patch_answers()
             type(polarft_calc), target :: pdev
-            type(pftc_shsrch_grad)     :: srch
-            type(polar_cell_batch)     :: cb
-            type(parameters)           :: pd
-            integer,       allocatable :: who(:)
-            integer(int64)             :: cnt, rate
-            real(real64)               :: t0
-            integer                    :: kk, hh, ii, m
+            type(pftc_shsrch_grad) :: srch
+            type(polar_cell_batch) :: cb
+            type(parameters)       :: pd
+            integer, allocatable :: who(:)
+            integer(int64) :: cnt, rate
+            real(real64)   :: t0
+            integer        :: kk, hh, ii, m
             pd       = params
             pd%l_mlx = .true.
             call pdev%new(pd, nrefs, [fx%id(1), fx%id(np)], [kfrom, kto])
@@ -280,21 +281,21 @@ contains
         integer,                       intent(in)  :: seed, grid
         type(judged_screen_counts),    intent(out) :: cnt
         character(len=:), allocatable, intent(out) :: msg
-        type(hybrid_fixture)             :: fx
-        type(parameters)                 :: params, params_h
-        type(polarft_calc),       target :: pdev, phost
-        type(eul_prob_tab)               :: tab
-        type(prob_screen)                :: scr(2)
+        type(hybrid_fixture) :: fx
+        type(parameters)     :: params, params_h
+        type(polarft_calc), target :: pdev, phost
+        type(eul_prob_tab) :: tab
+        type(prob_screen)  :: scr(2)
         complex(real32),          allocatable :: refs(:,:,:)
         real(real32),             allocatable :: temps(:), shsig(:)
         real(real64),             allocatable :: wk(:,:)
         type(prob_dense_entry),   allocatable :: rows(:,:,:)
         type(prob_refined_entry), allocatable :: refd(:)
         type(prob_screen),        allocatable :: scrs(:,:)
-        integer(int64)                   :: nm0, ns0, nm1, ns1, scans(2)
-        real(real64)                     :: secs(3), lm(2), dlp, t
-        integer                          :: iws, n, nk, np, nthr, i, k, h, kfrom, kto, nrefs, pftsz, fill, nref, r, jb
-        logical                          :: l_window
+        integer(int64) :: nm0, ns0, nm1, ns1, scans(2)
+        real(real64)   :: secs(3), lm(2), dlp, t
+        integer        :: iws, n, nk, np, nthr, i, k, h, kfrom, kto, nrefs, pftsz, fill, nref, r, jb
+        logical        :: l_window
         msg = ''
         cnt = judged_screen_counts()
         if( grid /= JUDGED_SCREEN_WINDOW .and. grid /= JUDGED_SCREEN_DISK )then
@@ -480,15 +481,15 @@ contains
     ! the phantom's sections of every reference by the toy's projector (the chain's preparation of a half), projected
     ! JUDGED_REF_CHUNK at a time on a calculator of that many and read while they are staged
     subroutine make_refs( fx, params, refs, msg )
-        type(hybrid_fixture),            intent(in)    :: fx
-        type(parameters),                intent(in)    :: params
-        complex(real32),    allocatable, intent(out)   :: refs(:,:,:)
-        character(len=:),   allocatable, intent(inout) :: msg
-        type(projector)              :: vol, vol_pad
-        type(polarft_calc)           :: pc
-        type(parameters)             :: pp
+        type(hybrid_fixture),          intent(in)    :: fx
+        type(parameters),              intent(in)    :: params
+        complex(real32),  allocatable, intent(out)   :: refs(:,:,:)
+        character(len=:), allocatable, intent(inout) :: msg
+        type(projector)    :: vol, vol_pad
+        type(polarft_calc) :: pc
+        type(parameters)   :: pp
         complex(real32), allocatable :: pft(:,:)
-        integer                      :: n, nrefs, r0, j
+        integer :: n, nrefs, r0, j
         n     = fx%spec%box
         nrefs = fx%spec%nrefs
         if( mod(nrefs, JUDGED_REF_CHUNK) /= 0 )then
@@ -558,8 +559,8 @@ contains
         real(real64), allocatable :: tphys(:)
         real(real32), allocatable :: loss(:), row(:)
         integer,      allocatable :: iref(:), iptcl(:), irot(:), irho(:), ialpha(:), kk(:)
-        real(real64)              :: xy(2), beta, tp
-        integer                   :: i, h, k, m, nd, kscreen, np, j, r, n1
+        real(real64) :: xy(2), beta, tp
+        integer      :: i, h, k, m, nd, kscreen, np, j, r, n1
         nd      = rows%nd
         beta    = rows%beta
         kscreen = pftc%shiftmap_kstop(SHIFTMAP_WINDOW)
@@ -711,10 +712,10 @@ contains
     function judged_measure( s, icase, iform ) result(m)
         type(judged_search), intent(in) :: s(:)
         integer,             intent(in) :: icase, iform
-        type(judged_measures)     :: m
+        type(judged_measures) :: m
         real(real64), allocatable :: d(:)
-        real(real64)              :: lp
-        integer                   :: k, j, idx
+        real(real64) :: lp
+        integer      :: k, j, idx
         m = judged_measures()
         allocate(d(size(s)))
         do k = 1, size(s)

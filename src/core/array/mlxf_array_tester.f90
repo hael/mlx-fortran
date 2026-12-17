@@ -2,19 +2,19 @@
 module mlxf_array_tester
 use, intrinsic :: iso_c_binding,   only: c_bool, c_int, c_f_pointer
 use, intrinsic :: iso_fortran_env, only: int8, int16, int32, int64, real32, real64
-use mlxf_c_array,     only: mlxc_array_ndim, mlxc_array_shape
-use mlxf_c_ops,       only: mlxc_transpose
-use mlxf,             only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, MLX_DTYPES, mlx_from, mlx_to, &
-                            mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, mlx_synchronize, &
-                            mlx_clear_cache, mlx_active_memory, mlx_live_count, mlx_is_live, mlx_last_error, &
-                            mlx_default_device, mlx_set_default_device, exp, sum, sqrt, reshape, transpose, matmul, &
-                            mlx_rfft, mlx_irfft, mlx_built_since_eval, mlx_set_build_limit, mlx_async_eval, &
-                            mlx_from_checked
-use mlxf_registry,    only: registry_stale_releases
-use mlxf_array,       only: mlxf_handle
-use mlxf_calls,       only: mlxf_unary
-use mlxf_test_utils,  only: assert_true, assert_int, bits_equal, test_devices, device_name
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf_c_array,                  only: mlxc_array_ndim, mlxc_array_shape
+use mlxf_c_ops,                    only: mlxc_transpose
+use mlxf,                          only: mlx_array, mlx_function, mlx_compile, MLX_DEVICES, MLX_DTYPES, mlx_from, &
+                                         mlx_to, mlx_to_alloc, mlx_item, mlx_astype, mlx_view, mlx_alloc, mlx_eval, &
+                                         mlx_synchronize, mlx_clear_cache, mlx_active_memory, mlx_live_count, &
+                                         mlx_is_live, mlx_last_error, mlx_default_device, mlx_set_default_device, exp, &
+                                         sum, sqrt, reshape, transpose, matmul, mlx_rfft, mlx_irfft, &
+                                         mlx_built_since_eval, mlx_set_build_limit, mlx_async_eval, mlx_from_checked
+use mlxf_registry,                 only: registry_stale_releases
+use mlxf_array,                    only: mlxf_handle
+use mlxf_calls,                    only: mlxf_unary
+use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, test_devices, device_name
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 private
 
@@ -42,7 +42,7 @@ contains
 
     subroutine run_all_array_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(A)') '**** running all array tests ****'
         call test_devices(devs)
         if( size(devs) == 0 ) return
@@ -78,10 +78,10 @@ contains
     ! integer power, int32 with booleans, the real and complex kinds kept, rank 0 kept; and native integer
     ! expressions unchanged
     subroutine test_integer_scalars
-        type(mlx_array)             :: k, r
+        type(mlx_array) :: k, r
         integer(int64), allocatable :: got(:)
         real(real64),   allocatable :: val(:)
-        integer                     :: n(3), host
+        integer :: n(3), host
         write(*,'(a)') 'test_integer_scalars'
         k = mlx_from([-7, 0, 7])
         call exact(k+2, MLX_DTYPES%int32, [-5_int64, 2_int64, 9_int64], 'int32 + 2')
@@ -136,7 +136,7 @@ contains
             real(real64),     intent(in) :: want(:)
             character(len=*), intent(in) :: label
             real(real32), allocatable :: v32(:)
-            integer                   :: rk
+            integer :: rk
             rk = res%kind()
             allocate(val(size(want)), v32(size(want)))
             if( kind == MLX_DTYPES%float64 )then
@@ -205,11 +205,11 @@ contains
     ! one iteration: every supported form of the handle model
     subroutine leak_body( a, b )
         type(mlx_array), intent(in) :: a, b
-        type(mlx_array)              :: c, d, e, pair(2)
+        type(mlx_array) :: c, d, e, pair(2)
         type(mlx_array), allocatable :: v(:), w(:,:,:)
-        type(plain_holder)           :: p1, p2
-        type(alloc_holder)           :: q1, q2
-        integer                      :: i, j, k
+        type(plain_holder) :: p1, p2
+        type(alloc_holder) :: q1, q2
+        integer            :: i, j, k
         c = exp(a*2.0 + b)
         call mlx_eval(c)
         c = c
@@ -307,12 +307,12 @@ contains
     ! float32 at ranks 0 to 4 and 7: mlx_from, then mlx_to and mlx_to_alloc give back every byte
     subroutine test_identity_real32( dev )
         integer, intent(in) :: dev
-        real(real32)              :: x0, y0, flat(36)
+        real(real32) :: x0, y0, flat(36)
         real(real32), allocatable :: x1(:), y1(:), x2(:,:), y2(:,:), x3(:,:,:), y3(:,:,:), x4(:,:,:,:), y4(:,:,:,:)
         real(real32), allocatable :: x7(:,:,:,:,:,:,:), y7(:,:,:,:,:,:,:)
-        type(mlx_array)           :: a
-        integer(int64)            :: n
-        integer                   :: st, st2, nd
+        type(mlx_array) :: a
+        integer(int64)  :: n
+        integer         :: st, st2, nd
         write(*,'(A)') 'test_identity_real32'
         call set_fixed_seed(11)
         flat = random_r32(36)
@@ -359,24 +359,24 @@ contains
     ! the other five kinds at ranks 0, 2 (3,5) and 3 (3,2,5); float64 on the CPU device only
     subroutine test_identity_kinds( dev )
         integer, intent(in) :: dev
-        integer(int64)               :: bits(30)
-        real(real64)                 :: d0, e0
-        real(real64)                 :: d2(3, 5), d3(3, 2, 5)
-        real(real64),    allocatable :: e2(:,:), e3(:,:,:)
-        complex(real32)              :: c0, f0
-        complex(real32)              :: c2(3, 5), c3(3, 2, 5)
+        integer(int64) :: bits(30)
+        real(real64)   :: d0, e0
+        real(real64)   :: d2(3, 5), d3(3, 2, 5)
+        real(real64), allocatable :: e2(:,:), e3(:,:,:)
+        complex(real32) :: c0, f0
+        complex(real32) :: c2(3, 5), c3(3, 2, 5)
         complex(real32), allocatable :: f2(:,:), f3(:,:,:)
-        integer(int32)               :: i0, j0
-        integer(int32)               :: i2(3, 5), i3(3, 2, 5)
-        integer(int32),  allocatable :: j2(:,:), j3(:,:,:)
-        integer(int64)               :: k0, l0
-        integer(int64)               :: k2(3, 5), k3(3, 2, 5)
-        integer(int64),  allocatable :: l2(:,:), l3(:,:,:)
-        logical(c_bool)              :: b0, g0
-        logical(c_bool)              :: b2(3, 5), b3(3, 2, 5)
+        integer(int32) :: i0, j0
+        integer(int32) :: i2(3, 5), i3(3, 2, 5)
+        integer(int32), allocatable :: j2(:,:), j3(:,:,:)
+        integer(int64) :: k0, l0
+        integer(int64) :: k2(3, 5), k3(3, 2, 5)
+        integer(int64), allocatable :: l2(:,:), l3(:,:,:)
+        logical(c_bool) :: b0, g0
+        logical(c_bool) :: b2(3, 5), b3(3, 2, 5)
         logical(c_bool), allocatable :: g2(:,:), g3(:,:,:)
-        type(mlx_array)              :: a
-        integer                      :: st, s2, s3, dkind
+        type(mlx_array) :: a
+        integer         :: st, s2, s3, dkind
         write(*,'(A)') 'test_identity_kinds'
         call set_fixed_seed(12)
         bits = random_i64(30)
@@ -449,13 +449,13 @@ contains
     ! strided sections in and out (the compiler copies in and out of the contiguous dummies), odd sizes, a
     ! zero-size array, and a never-assigned mlx_array assigned over a live one
     subroutine test_sections_and_empty
-        real(real32)              :: x(7, 6), y(10, 6), empty(0)
+        real(real32) :: x(7, 6), y(10, 6), empty(0)
         real(real32), allocatable :: z(:)
-        type(mlx_array)           :: a, unset
-        integer(int64)            :: n
-        integer, allocatable      :: shp(:)
-        integer                   :: st, live, now
-        logical                   :: held
+        type(mlx_array) :: a, unset
+        integer(int64)  :: n
+        integer, allocatable :: shp(:)
+        integer :: st, live, now
+        logical :: held
         write(*,'(A)') 'test_sections_and_empty'
         call set_fixed_seed(13)
         x = reshape(random_r32(42), [7, 6])
@@ -484,11 +484,11 @@ contains
     ! (3,5) reaches MLX as [5,3]; a transposed view holds the transpose and is no view of Fortran order; mlx_to
     ! copies it into its own shape or a vector of its size, never into another shape of that size
     subroutine test_memory_order
-        real(real32)              :: x(3, 5), y(5, 3), yy(3, 5), flat(15)
-        real(real32), pointer     :: p(:,:)
-        type(mlx_array)           :: a, t
-        integer(c_int), pointer   :: cs(:)
-        integer                   :: st, i, j
+        real(real32) :: x(3, 5), y(5, 3), yy(3, 5), flat(15)
+        real(real32), pointer :: p(:,:)
+        type(mlx_array) :: a, t
+        integer(c_int), pointer :: cs(:)
+        integer :: st, i, j
         write(*,'(A)') 'test_memory_order'
         do j = 1, 5
             do i = 1, 3
@@ -521,11 +521,11 @@ contains
 
     ! a view of an evaluated array survives unrelated evaluations
     subroutine test_view_survives
-        real(real32)          :: x(3, 5), z(16)
+        real(real32) :: x(3, 5), z(16)
         real(real32), pointer :: p(:,:)
-        type(mlx_array)       :: a, b, o
-        integer               :: st, k
-        logical               :: ok
+        type(mlx_array) :: a, b, o
+        integer         :: st, k
+        logical         :: ok
         write(*,'(A)') 'test_view_survives'
         call set_fixed_seed(14)
         x = reshape(random_r32(15), [3, 5])
@@ -553,8 +553,8 @@ contains
         real(real64),     allocatable :: keep64(:,:)
         real(real32),     allocatable :: keep3(:,:,:)
         character(len=:), allocatable :: msg
-        type(mlx_array)               :: a, ca, cb
-        integer                       :: st
+        type(mlx_array) :: a, ca, cb
+        integer         :: st
         write(*,'(A)') 'test_checked_failures'
         x  = 1.0_real32
         x8 = 1.0_real32
@@ -637,18 +637,18 @@ contains
     ! extreme values; their views and their mlx_alloc buffers
     subroutine test_small_integer_kinds( dev )
         integer, intent(in) :: dev
-        integer(int64)               :: bits(30)
-        integer(int8)                :: i0, j0
-        integer(int8)                :: i2(3, 5), i3(3, 2, 5), back8(5)
-        integer(int8),  allocatable  :: j2(:,:), j3(:,:,:)
-        integer(int8),  pointer      :: p8(:,:), v8(:)
-        integer(int16)               :: k0, l0
-        integer(int16)               :: k2(3, 5), k3(3, 2, 5), back(7)
-        integer(int16), allocatable  :: l2(:,:), l3(:,:,:)
-        integer(int16), pointer      :: p16(:,:,:), v16(:)
-        type(mlx_array)              :: a
-        integer                      :: st, s2, s3, dkind, i
-        logical                      :: ok
+        integer(int64) :: bits(30)
+        integer(int8)  :: i0, j0
+        integer(int8)  :: i2(3, 5), i3(3, 2, 5), back8(5)
+        integer(int8), allocatable :: j2(:,:), j3(:,:,:)
+        integer(int8), pointer     :: p8(:,:), v8(:)
+        integer(int16) :: k0, l0
+        integer(int16) :: k2(3, 5), k3(3, 2, 5), back(7)
+        integer(int16), allocatable :: l2(:,:), l3(:,:,:)
+        integer(int16), pointer     :: p16(:,:,:), v16(:)
+        type(mlx_array) :: a
+        integer         :: st, s2, s3, dkind, i
+        logical         :: ok
         write(*,'(A)') 'test_small_integer_kinds'
         call set_fixed_seed(21)
         bits = random_i64(30)
@@ -777,11 +777,11 @@ contains
         integer, intent(in) :: dev
         integer, parameter :: CODES(6) = [MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, &
             &MLX_DTYPES%float16, MLX_DTYPES%bfloat16]
-        type(mlx_array)    :: a, u, b
-        integer(int32)     :: x(5), y(5)
-        real(real32)       :: z(5)
-        integer            :: c, st
-        logical            :: ok
+        type(mlx_array) :: a, u, b
+        integer(int32)  :: x(5), y(5)
+        real(real32)    :: z(5)
+        integer         :: c, st
+        logical         :: ok
         write(*,'(A)') 'test_device_dtypes'
         x = [0, 1, 2, 100, 255]
         a = mlx_from(x)
@@ -836,20 +836,20 @@ contains
     ! one iteration: int8 and int16 in, out, allocated, viewed and borrowed; one element of every kind
     subroutine kind_leak_body( dev )
         integer, intent(in) :: dev
-        type(mlx_array)             :: a, b, u
-        integer(int8)               :: x8(4, 3), y8(4, 3), e8
-        integer(int8),  allocatable :: z8(:,:)
-        integer(int8),  pointer     :: p8(:,:), v8(:)
-        integer(int16)              :: x16(4, 3), y16(4, 3), e16
+        type(mlx_array) :: a, b, u
+        integer(int8)   :: x8(4, 3), y8(4, 3), e8
+        integer(int8), allocatable :: z8(:,:)
+        integer(int8), pointer     :: p8(:,:), v8(:)
+        integer(int16) :: x16(4, 3), y16(4, 3), e16
         integer(int16), allocatable :: z16(:,:)
         integer(int16), pointer     :: p16(:,:), v16(:)
-        real(real32)                :: r4
-        real(real64)                :: r8
-        complex(real32)             :: c4
-        integer(int32)              :: i4
-        integer(int64)              :: i8
-        logical(c_bool)             :: l1
-        integer                     :: st
+        real(real32)    :: r4
+        real(real64)    :: r8
+        complex(real32) :: c4
+        integer(int32)  :: i4
+        integer(int64)  :: i8
+        logical(c_bool) :: l1
+        integer         :: st
         x8 = 3_int8
         x16 = 300_int16
         a = mlx_from(x8)
@@ -892,9 +892,9 @@ contains
             &67104768, 67108864]
         real(real32), pointer     :: view(:)
         real(real32), allocatable :: y(:)
-        type(mlx_array)           :: a
-        integer                   :: k, i, n, st
-        logical                   :: zc, ok
+        type(mlx_array) :: a
+        integer         :: k, i, n, st
+        logical         :: zc, ok
         write(*,'(A)') 'test_zero_copy_table'
         write(*,'(A)') '    bytes      multiple_of_16KiB  zero_copy'
         do k = 1, NSIZES
@@ -1014,26 +1014,26 @@ contains
     ! an array holds the new one, and nothing is left alive
     subroutine test_from_checked( dev )
         integer, intent(in) :: dev
-        real(real32)                 :: x(3, 2, 4), xs, e(0)
-        real(real32),    allocatable :: yt(:,:,:), yc(:,:,:)
-        real(real64)                 :: d(5)
-        real(real64),    allocatable :: dt(:), dc(:)
-        complex(real32)              :: z(4, 3)
+        real(real32) :: x(3, 2, 4), xs, e(0)
+        real(real32), allocatable :: yt(:,:,:), yc(:,:,:)
+        real(real64) :: d(5)
+        real(real64), allocatable :: dt(:), dc(:)
+        complex(real32) :: z(4, 3)
         complex(real32), allocatable :: zt(:,:), zc(:,:)
-        integer(int8)                :: i1(6)
-        integer(int8),   allocatable :: i1t(:), i1c(:)
-        integer(int16)               :: i2(6)
-        integer(int16),  allocatable :: i2t(:), i2c(:)
-        integer(int32)               :: i4(2, 3)
-        integer(int32),  allocatable :: i4t(:,:), i4c(:,:)
-        integer(int64)               :: i8(6), n0, n1, n2
-        integer(int64),  allocatable :: i8t(:), i8c(:)
-        logical(c_bool)              :: l(5)
+        integer(int8) :: i1(6)
+        integer(int8), allocatable :: i1t(:), i1c(:)
+        integer(int16) :: i2(6)
+        integer(int16), allocatable :: i2t(:), i2c(:)
+        integer(int32) :: i4(2, 3)
+        integer(int32), allocatable :: i4t(:,:), i4c(:,:)
+        integer(int64) :: i8(6), n0, n1, n2
+        integer(int64), allocatable :: i8t(:), i8c(:)
+        logical(c_bool) :: l(5)
         logical(c_bool), allocatable :: lt(:), lc(:)
-        type(mlx_array)              :: t, c
-        integer,         allocatable :: shp(:)
-        integer                      :: st, s1, s2, k, live0
-        logical                      :: same
+        type(mlx_array) :: t, c
+        integer, allocatable :: shp(:)
+        integer :: st, s1, s2, k, live0
+        logical :: same
         write(*,'(A)') 'test_from_checked'
         live0 = mlx_live_count()
         x  = reshape([(real(0.25_real64 * real(k, real64) - 1.7_real64, real32), k = 1, 24)], [3, 2, 4])
@@ -1149,7 +1149,7 @@ contains
         type(mlx_array), intent(in) :: t, c
         integer,         intent(in) :: dtype
         integer, allocatable :: st(:), sc(:)
-        integer              :: kt, kc
+        integer :: kt, kc
         kt = t%kind()
         kc = c%kind()
         st = t%shape()
@@ -1162,12 +1162,12 @@ contains
     ! the count of arrays built since the last evaluation: one per operator of two arrays, back to 0 after each call
     ! that evaluates (mlx_eval, mlx_async_eval, mlx_to, mlx_to_alloc, mlx_view, mlx_item)
     subroutine test_built_count
-        type(mlx_array)           :: a, b, c, d
-        real(real32)              :: x(3), y(3), v
+        type(mlx_array) :: a, b, c, d
+        real(real32)    :: x(3), y(3), v
         real(real32), allocatable :: z(:)
         real(real32), pointer     :: p(:)
-        integer(int64)            :: n0, n3
-        integer                   :: st
+        integer(int64) :: n0, n3
+        integer        :: st
         write(*,'(a)') 'test_built_count'
         x = [1._real32, 2._real32, 3._real32]
         a = mlx_from(x)
@@ -1220,11 +1220,11 @@ contains
     ! a limit of 100: 100 operators build without a stop; with the count beyond the limit, adoptions with a status
     ! (a compiled function's trace, its outputs, a failing callback) return their statuses and never stop
     subroutine test_build_limit
-        type(mlx_function)           :: f, g, h
-        type(mlx_array)              :: a, b
+        type(mlx_function) :: f, g, h
+        type(mlx_array)    :: a, b
         type(mlx_array), allocatable :: outputs(:)
-        integer(int64)               :: n3
-        integer                      :: i, previous, st, st2
+        integer(int64) :: n3
+        integer        :: i, previous, st, st2
         write(*,'(a)') 'test_build_limit'
         a = mlx_from([1._real32, 2._real32])
         call mlx_eval(a)
@@ -1250,8 +1250,8 @@ contains
 
     ! returns its input: builds no array of its own
     subroutine identity_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         allocate(outputs(1))
         outputs(1) = inputs(1)
@@ -1260,16 +1260,16 @@ contains
 
     ! fails through its status
     subroutine failing_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         if( size(inputs) < 0 ) allocate(outputs(0))
         status = 1
     end subroutine failing_callback
 
     subroutine leak_callback( inputs, outputs, status )
-        type(mlx_array), intent(in)               :: inputs(:)
-        integer,         intent(out)              :: status
+        type(mlx_array),              intent(in)  :: inputs(:)
+        integer,                      intent(out) :: status
         type(mlx_array), allocatable, intent(out) :: outputs(:)
         allocate(outputs(1))
         outputs(1) = inputs(1)*2._real32+1._real32

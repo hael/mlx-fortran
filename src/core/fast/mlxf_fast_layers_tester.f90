@@ -5,13 +5,15 @@
 module mlxf_fast_layers_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_bool
-use mlxf,             only: mlx_array, mlx_from, mlx_live_count, mlx_set_default_device, mlx_default_device, &
-                            MLX_DEVICES, MLX_DTYPES, mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_rope_spec, &
-                            mlx_scaled_dot_product_attention, mlx_attention_spec, mlx_cross_entropy
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, judge_error, find_tolerance, &
-                            family_seeds, seeded_uniform, seeded_array, shaped_error, metal_check_runs
-use mlxf_test_defs,   only: ELEM_CEILING, FAST_GPU_ROPE, FAST_TOLERANCES, elem_tolerance
-use mlxf_test_reduce, only: nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_live_count, mlx_set_default_device, &
+                                         mlx_default_device, MLX_DEVICES, MLX_DTYPES, mlx_layer_norm, mlx_rms_norm, &
+                                         mlx_rope, mlx_rope_spec, mlx_scaled_dot_product_attention, mlx_attention_spec, &
+                                         mlx_cross_entropy
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, judge_error, &
+                                         find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, &
+                                         metal_check_runs
+use mlxf_test_defs,                only: ELEM_CEILING, FAST_GPU_ROPE, FAST_TOLERANCES, elem_tolerance
+use mlxf_test_reduce,              only: nan_max
 implicit none
 private
 public :: run_all_fast_layers_tests
@@ -25,7 +27,7 @@ contains
 
     subroutine run_all_fast_layers_tests
         integer, allocatable :: devs(:), seeds(:)
-        integer              :: i, s, original, live0
+        integer :: i, s, original, live0
         write(*,'(a)') '**** running all fast_layers tests ****'
         call assert_true(all(FAST_TOLERANCES%f32 <= ELEM_CEILING) .and. FAST_GPU_ROPE <= ELEM_CEILING, &
             &'every frozen float32 tolerance of a fused layer is within the ceiling of 64 float32 epsilons')
@@ -372,10 +374,10 @@ contains
     ! rotated by the angle (t - 1 + offsets(b)) scale / frequency(p), frequency(p) = base**((p-1)/pairs) or the
     ! one given; the pairs are (p, p + pairs), or the neighbours (2p - 1, 2p) when traditional
     function rope_of( x, spec, offsets, freqs ) result(y)
-        real(real64),        intent(in)           :: x(:, :, :)
-        type(mlx_rope_spec), intent(in)           :: spec
-        integer,             intent(in)           :: offsets(:)
-        real(real64),        optional, intent(in) :: freqs(:)
+        real(real64),           intent(in) :: x(:, :, :)
+        type(mlx_rope_spec),    intent(in) :: spec
+        integer,                intent(in) :: offsets(:)
+        real(real64), optional, intent(in) :: freqs(:)
         real(real64) :: y(size(x, 1), size(x, 2), size(x, 3)), theta, c, s, frequency
         integer      :: p, t, b, pairs, i1, i2
         y = x

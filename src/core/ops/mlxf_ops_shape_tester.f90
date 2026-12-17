@@ -3,14 +3,15 @@
 ! elements it took: shapes and values are exact, and each assertion states the Fortran-order convention it checks.
 module mlxf_ops_shape_tester
 use, intrinsic :: iso_fortran_env, only: int32, real32
-use mlxf,            only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DTYPES, &
-                           mlx_astype, reshape, transpose, cshift, mlx_squeeze, mlx_expand_dims, mlx_flatten, &
-                           mlx_unflatten, mlx_broadcast_to, mlx_broadcast_arrays, mlx_tile, mlx_repeat, mlx_pad, &
-                           mlx_flip, mlx_movedim, mlx_swapdims, mlx_concatenate, mlx_stack, mlx_unstack, mlx_split, &
-                           mlx_atleast_1d, mlx_atleast_2d, mlx_atleast_3d, mlx_diag, mlx_diagonal, mlx_trace, mlx_tril, &
-                           mlx_triu, mlx_diff, mlx_as_strided, mlx_number_of_elements, mlx_slice, mlx_permute, &
-                           mlx_take, mlx_take_along_dim
-use mlxf_test_utils, only: assert_true, assert_int, test_devices, device_name, bits_equal
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DTYPES, mlx_astype, reshape, transpose, cshift, mlx_squeeze, &
+                                         mlx_expand_dims, mlx_flatten, mlx_unflatten, mlx_broadcast_to, &
+                                         mlx_broadcast_arrays, mlx_tile, mlx_repeat, mlx_pad, mlx_flip, mlx_movedim, &
+                                         mlx_swapdims, mlx_concatenate, mlx_stack, mlx_unstack, mlx_split, &
+                                         mlx_atleast_1d, mlx_atleast_2d, mlx_atleast_3d, mlx_diag, mlx_diagonal, &
+                                         mlx_trace, mlx_tril, mlx_triu, mlx_diff, mlx_as_strided, &
+                                         mlx_number_of_elements, mlx_slice, mlx_permute, mlx_take, mlx_take_along_dim
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal
 implicit none
 private
 public :: run_all_ops_shape_tests
@@ -21,7 +22,7 @@ contains
 
     subroutine run_all_ops_shape_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all ops_shape tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -59,10 +60,10 @@ contains
         integer,          intent(in) :: wshape(:)
         real(real32),     intent(in) :: wflat(:)
         character(len=*), intent(in) :: label
-        type(mlx_array)      :: flat, f32
-        real(real32)         :: y(size(wflat))
+        type(mlx_array) :: flat, f32
+        real(real32)    :: y(size(wflat))
         integer, allocatable :: got(:)
-        logical              :: same
+        logical :: same
         got = r%shape()
         same = size(got) == size(wshape)
         if( same ) same = all(got == wshape)
@@ -91,10 +92,10 @@ contains
 
     ! squeeze, expand_dims, flatten, unflatten, atleast_*, broadcast_to, broadcast_arrays
     subroutine test_rank_changes
-        type(mlx_array)              :: a, b, r, v, s
+        type(mlx_array) :: a, b, r, v, s
         type(mlx_array), allocatable :: both(:)
-        real(real32)                 :: x(N1, N2, N3), m(N1, N2)
-        integer                      :: j
+        real(real32) :: x(N1, N2, N3), m(N1, N2)
+        integer      :: j
         write(*,'(a)') 'test_rank_changes'
         call fixture(x)
         a = mlx_from(x)
@@ -259,11 +260,11 @@ contains
 
     ! concatenate, stack, unstack, split
     subroutine test_lists
-        type(mlx_array)              :: a, b, c, r
+        type(mlx_array) :: a, b, c, r
         type(mlx_array), allocatable :: parts(:)
-        real(real32)                 :: x(N1, N2, N3), m(N1, N2), q(N1, N2), cat(2*N1, N2)
-        integer                      :: k
-        logical                      :: ok
+        real(real32) :: x(N1, N2, N3), m(N1, N2), q(N1, N2), cat(2*N1, N2)
+        integer      :: k
+        logical      :: ok
         write(*,'(a)') 'test_lists'
         call fixture(x)
         a = mlx_from(x)
@@ -443,13 +444,13 @@ contains
     ! the one-dimension form of mlx_slice against the full form, bit for bit: ranks 1 to 4, every dimension, strides
     ! 1, 2 and -1, the bounds at both ends
     subroutine test_slice_one_dim
-        integer,      parameter   :: EXT(4) = [5, 4, 3, 2]
-        type(mlx_array)           :: a, r1, r2
+        integer, parameter :: EXT(4) = [5, 4, 3, 2]
+        type(mlx_array) :: a, r1, r2
         real(real32), allocatable :: x(:)
         integer,      allocatable :: lo(:), hi(:), st(:)
-        integer                   :: rk, d, e, c, k
-        integer                   :: cl(7), ch(7), cs(7)
-        logical                   :: same
+        integer :: rk, d, e, c, k
+        integer :: cl(7), ch(7), cs(7)
+        logical :: same
         write(*,'(a)') 'test_slice_one_dim'
         do rk = 1, 4
             x = [(real(k, real32) * 0.5_real32, k = 1, product(EXT(1:rk)))]
@@ -496,12 +497,12 @@ contains
 
     ! the examples of the reference for the shapes and sections, each followed by the assertions that hold it
     subroutine test_examples
-        type(mlx_array)              :: a, b, r
+        type(mlx_array) :: a, b, r
         type(mlx_array), allocatable :: parts(:)
-        real(real32)                 :: x(3, 4), y(2, 3, 4), rows(2, 4), cols(3, 2), x43(4, 3), xt(4, 3), &
-                                        p(4, 2, 3), wide(3, 8), stacked(3, 4, 2), left(3, 2), right(3, 2), &
-                                        m(3, 3), low(3, 3), d(3), taken(3, 2), along(1, 4)
-        integer :: i, j
+        real(real32) :: x(3, 4), y(2, 3, 4), rows(2, 4), cols(3, 2), x43(4, 3), xt(4, 3), &
+                        p(4, 2, 3), wide(3, 8), stacked(3, 4, 2), left(3, 2), right(3, 2), &
+                        m(3, 3), low(3, 3), d(3), taken(3, 2), along(1, 4)
+        integer      :: i, j
         write(*,'(a)') 'test_examples'
         x = reshape([(real(i, real32), i = 1, 12)], [3, 4])
         y = reshape([(real(i, real32), i = 1, 24)], [2, 3, 4])

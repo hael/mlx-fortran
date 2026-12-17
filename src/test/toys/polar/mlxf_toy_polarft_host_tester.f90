@@ -6,17 +6,17 @@
 ! table's lines, which scripts/check_toy_offstate.sh compares with the off-state program's.
 module mlxf_toy_polarft_host_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,                      only: mlx_set_default_device, mlx_default_device, mlx_live_count
-use mlxf_test_defs,            only: PH_PFTSZ, PH_NK, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, POLAR_DIST_MAX, &
-                                     POLAR_DIST_INVALID, POLAR_FIXTURE_ERR_CPU, POLAR_FIXTURE_ROT_CPU, &
-                                     POLAR_FIXTURE_ROT_Q, POLAR_ROW_FACTOR, parameters, polar_table_entries, &
-                                     polar_row_check, polarft_host_fixture, polarft_host_table
-use mlxf_toy_polarft_calc,     only: polarft_calc
-use mlxf_toy_eul_prob_tab,     only: eul_prob_tab
-use mlxf_polarft_host_fixture, only: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, &
-                                     fill_polarft_host_table, write_polarft_host_table
-use mlxf_oracle_polar,         only: polar_keyed_u, polar_compare_rows, polar_draws_off
-use mlxf_test_utils,           only: assert_true, assert_int, device_name, bits_equal, test_devices
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, mlx_live_count
+use mlxf_test_defs,                only: PH_PFTSZ, PH_NK, PH_NREFS, PH_NPTCLS, PFTC_BLOCK_NB, POLAR_DIST_MAX, &
+                                         POLAR_DIST_INVALID, POLAR_FIXTURE_ERR_CPU, POLAR_FIXTURE_ROT_CPU, &
+                                         POLAR_FIXTURE_ROT_Q, POLAR_ROW_FACTOR, parameters, polar_table_entries, &
+                                         polar_row_check, polarft_host_fixture, polarft_host_table
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_eul_prob_tab,         only: eul_prob_tab
+use mlxf_polarft_host_fixture,     only: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, &
+                                         fill_polarft_host_table, write_polarft_host_table
+use mlxf_oracle_polar,             only: polar_keyed_u, polar_compare_rows, polar_draws_off
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices
 implicit none
 private
 public :: run_all_polarft_host_tests
@@ -31,8 +31,8 @@ contains
     subroutine run_all_polarft_host_tests
         type(polarft_host_fixture) :: fx
         type(polarft_host_table)   :: host
-        integer, allocatable       :: devs(:)
-        integer                    :: is, id, original, live0
+        integer, allocatable :: devs(:)
+        integer :: is, id, original, live0
         write(*,'(a)') '**** running all polarft_host tests ****'
         live0 = mlx_live_count()
         do is = 1, size(SEEDS)
@@ -117,7 +117,7 @@ contains
         type(polarft_host_table), intent(in) :: tab
         integer,                  intent(in) :: h
         integer, allocatable :: cols(:)
-        integer              :: j
+        integer :: j
         cols = pack([(j, j = 1, size(tab%order))], [(polarft_host_half(tab%order(j)) == h, j = 1, size(tab%order))])
     end function half_columns
 
@@ -143,8 +143,8 @@ contains
         real(real64), allocatable :: dor(:,:,:)
         real(real32), allocatable :: u(:,:)
         integer,      allocatable :: cols(:)
-        character(len=16)         :: label
-        integer                   :: h, b, r
+        character(len=16) :: label
+        integer           :: h, b, r
         write(label,'(a,i0)') 'host seed=', fx%seed
         write(*,'(a)') 'test_oracle '//trim(label)
         do h = 1, 2
@@ -197,12 +197,12 @@ contains
     ! block and the thread a pair meets change nothing
     subroutine test_direct_call( fx )
         type(polarft_host_fixture), intent(in) :: fx
-        type(polarft_host_table)      :: host
-        type(polarft_calc)            :: pftc
+        type(polarft_host_table) :: host
+        type(polarft_calc)       :: pftc
         character(len=:), allocatable :: msg
-        real(real32)                  :: dists(PH_NREFS, 3)
-        integer                       :: irots(PH_NREFS, 3), pids(3), r, b, j
-        logical                       :: same
+        real(real32) :: dists(PH_NREFS, 3)
+        integer      :: irots(PH_NREFS, 3), pids(3), r, b, j
+        logical      :: same
         write(*,'(a)') 'test_direct_call'
         call host_table(fx, 1, .false., host)
         call polarft_host_calc(fx, parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, l_mlx=.false.), pftc, msg)
@@ -226,12 +226,12 @@ contains
     ! a team above the calculator's, a driver whose parameters name the other backend
     subroutine test_refusals( fx )
         type(polarft_host_fixture), intent(in) :: fx
-        type(polarft_calc), target    :: pftc
-        type(eul_prob_tab)            :: drv
-        type(parameters)              :: params
+        type(polarft_calc), target :: pftc
+        type(eul_prob_tab) :: drv
+        type(parameters)   :: params
         character(len=:), allocatable :: msg
-        real(real32)                  :: dists(PH_NREFS, PFTC_BLOCK_NB + 2), temps(PFTC_BLOCK_NB + 2)
-        integer                       :: irots(PH_NREFS, PFTC_BLOCK_NB + 2), pids(PFTC_BLOCK_NB + 2), i, r
+        real(real32) :: dists(PH_NREFS, PFTC_BLOCK_NB + 2), temps(PFTC_BLOCK_NB + 2)
+        integer      :: irots(PH_NREFS, PFTC_BLOCK_NB + 2), pids(PFTC_BLOCK_NB + 2), i, r
         write(*,'(a)') 'test_refusals'
         params = parameters(pftsz=PH_PFTSZ, box=2 * PH_PFTSZ, nthr=2, l_mlx=.false.)
         call polarft_host_calc(fx, params, pftc, msg)
@@ -283,9 +283,9 @@ contains
         type(polarft_host_table)  :: host, mlx
         type(polar_table_entries) :: ent
         type(polar_row_check)     :: chk(2)
-        integer,      allocatable :: cols(:)
-        character(len=24)         :: label
-        integer                   :: h, ndraw
+        integer, allocatable :: cols(:)
+        character(len=24) :: label
+        integer           :: h, ndraw
         write(label,'(a,i0)') device_name(dev)//' seed=', fx%seed
         write(*,'(a)') 'test_branches '//trim(label)
         call host_table(fx, NTEAM, .true., host)

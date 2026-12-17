@@ -8,49 +8,50 @@
 ! host teams; each configuration's digest is written for the comparison of two invocations.
 module mlxf_toy_eul_prob_tab_neigh_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
-use mlxf,                        only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
-use mlxf_test_defs,              only: PH_PFTSZ, PH_NK, PH_NREFS, PH_NSPACE, PH_NPTCLS, PH_PREV_SPAN, POLAR_ROW_FACTOR, &
-                                       POLAR_FIXTURE_ROT_Q, POLAR_SEED_CALIBRATION, POLAR_NEIGH_ERR_CPU, &
-                                       POLAR_NEIGH_ROT_CPU, POLAR_NEIGH_PAIR_ROW_TOL, POLAR_NEIGH_PAIR_ROT, &
-                                       POLARFT_TAILS, POLARFT_TAIL_ROW_TOL, POLARFT_TAIL_ROT_FIX, PH_NCELLS, PH_CONES, &
-                                       PH_NPEAKS, NEIGH_ORDERS, POLAR_DIST_VALID, POLAR_DIST_INVALID, POLAR_DIST_MAX, &
-                                       POLAR_VALID_MARGIN, parameters, polar_table_refs, polar_table_block, &
-                                       polar_table_entries, polar_row_check, polarft_host_fixture, polarft_host_table, &
-                                       polarft_neigh_table, polar_list_entries
-use mlxf_toy_polarft_calc,       only: polarft_calc
-use mlxf_toy_srchspace_map,      only: srchspace_map
-use mlxf_toy_eul_prob_tab_utils, only: cone_view_dist
-use mlxf_polarft_host_fixture,   only: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, &
-                                       fill_polarft_host_table, polarft_host_centres, fill_polarft_neigh_table, &
-                                       write_polarft_neigh_table
-use mlxf_oracle_polar,           only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
-                                       polar_compare_rows, polar_draws_off, polar_memo_rows, polar_draw_row
-use mlxf_oracle_neigh,           only: oracle_neigh_nearest, oracle_neigh_cones, oracle_neigh_cells, &
-                                       oracle_neigh_columns, oracle_neigh_pool, oracle_neigh_cover, &
-                                       oracle_neigh_near_edge
-use mlxf_test_reduce,            only: nan_maxval, nan_max
-use mlxf_toy_polarft_workspace,  only: tail_kernel_builds, pair_kernel_builds
-use mlxf_test_utils,             only: assert_true, assert_int, device_name, bits_equal, test_devices, digest_bits, &
-                                       cpu_matmul_shape_exact
+use mlxf,                          only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
+use mlxf_test_defs,                only: PH_PFTSZ, PH_NK, PH_NREFS, PH_NSPACE, PH_NPTCLS, PH_PREV_SPAN, &
+                                         POLAR_ROW_FACTOR, POLAR_FIXTURE_ROT_Q, POLAR_SEED_CALIBRATION, &
+                                         POLAR_NEIGH_ERR_CPU, POLAR_NEIGH_ROT_CPU, POLAR_NEIGH_PAIR_ROW_TOL, &
+                                         POLAR_NEIGH_PAIR_ROT, POLARFT_TAILS, POLARFT_TAIL_ROW_TOL, &
+                                         POLARFT_TAIL_ROT_FIX, PH_NCELLS, PH_CONES, PH_NPEAKS, NEIGH_ORDERS, &
+                                         POLAR_DIST_VALID, POLAR_DIST_INVALID, POLAR_DIST_MAX, POLAR_VALID_MARGIN, &
+                                         parameters, polar_table_refs, polar_table_block, polar_table_entries, &
+                                         polar_row_check, polarft_host_fixture, polarft_host_table, &
+                                         polarft_neigh_table, polar_list_entries
+use mlxf_toy_polarft_calc,         only: polarft_calc
+use mlxf_toy_srchspace_map,        only: srchspace_map
+use mlxf_toy_eul_prob_tab_utils,   only: cone_view_dist
+use mlxf_polarft_host_fixture,     only: make_polarft_host_fixture, polarft_host_half, polarft_host_calc, &
+                                         fill_polarft_host_table, polarft_host_centres, fill_polarft_neigh_table, &
+                                         write_polarft_neigh_table
+use mlxf_oracle_polar,             only: polar_full_ring, polar_dft_matrix, polar_dft_bins, polar_keyed_u, &
+                                         polar_compare_rows, polar_draws_off, polar_memo_rows, polar_draw_row
+use mlxf_oracle_neigh,             only: oracle_neigh_nearest, oracle_neigh_cones, oracle_neigh_cells, &
+                                         oracle_neigh_columns, oracle_neigh_pool, oracle_neigh_cover, &
+                                         oracle_neigh_near_edge
+use mlxf_test_reduce,              only: nan_maxval, nan_max
+use mlxf_toy_polarft_workspace,    only: tail_kernel_builds, pair_kernel_builds
+use mlxf_test_utils,               only: assert_true, assert_int, device_name, bits_equal, test_devices, digest_bits, &
+                                         cpu_matmul_shape_exact
 implicit none
 private
 public :: run_all_eul_prob_tab_neigh_tests
 
-integer,        parameter :: NROTS = 2 * PH_PFTSZ
-integer,        parameter :: NBINS = PH_PFTSZ + 1
+integer,        parameter :: NROTS            = 2 * PH_PFTSZ
+integer,        parameter :: NBINS            = PH_PFTSZ + 1
 ! the fixture's seeds: the calibration's, then the judged ones
-integer,        parameter :: SEEDS(3) = [1, 2, 3]
+integer,        parameter :: SEEDS(3)         = [1, 2, 3]
 ! the host team the entries are compared across
-integer,        parameter :: NTEAM = 24
+integer,        parameter :: NTEAM            = 24
 ! the digest's start
-integer(int64), parameter :: DIGEST0 = 88172645463325252_int64
+integer(int64), parameter :: DIGEST0          = 88172645463325252_int64
 ! the lists: one reference, two, seven, a sparse list shared by blocks, 23 (two list tiles, the second partial)
 ! and every reference in order (the dense block)
-integer,        parameter :: NLISTS = 6
-integer,        parameter :: LIST_N(NLISTS) = [1, 2, 7, 8, 23, PH_NREFS]
+integer,        parameter :: NLISTS           = 6
+integer,        parameter :: LIST_N(NLISTS)   = [1, 2, 7, 8, 23, PH_NREFS]
 ! the blocks: five particles of the even half (one invalid, a partial particle tile) and twelve of the odd half
 ! (two particle tiles, the second partial)
-integer,        parameter :: NBLOCKS = 2
+integer,        parameter :: NBLOCKS          = 2
 integer,        parameter :: BLOCK_N(NBLOCKS) = [5, 12]
 ! the configurations: the host backend, then the MLX backend's compiled and fused tails
 integer,        parameter :: CFG_HOST = 1, CFG_GRAPH = 2, CFG_METAL = 3
@@ -82,9 +83,9 @@ contains
     subroutine run_all_eul_prob_tab_neigh_tests
         type(polarft_host_fixture) :: fx
         type(neigh_tally)          :: tally
-        integer, allocatable       :: devs(:)
-        integer                    :: is, id, original
-        logical                    :: l_tail, l_pairs
+        integer, allocatable :: devs(:)
+        integer :: is, id, original
+        logical :: l_tail, l_pairs
         write(*,'(a)') '**** running all eul_prob_tab_neigh tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -133,7 +134,7 @@ contains
     function list_of( il ) result(irefs)
         integer, intent(in) :: il
         integer, allocatable :: irefs(:)
-        integer              :: k
+        integer :: k
         select case( il )
             case( 4 )
                 irefs = [(3 + 5 * (k - 1), k = 1, LIST_N(il))]
@@ -148,7 +149,7 @@ contains
     function block_of( ib ) result(pids)
         integer, intent(in) :: ib
         integer, allocatable :: pids(:)
-        integer              :: k
+        integer :: k
         if( ib == 1 )then
             pids = [(2 * k - 1, k = 1, BLOCK_N(ib))]
         else
@@ -217,7 +218,7 @@ contains
         type(polar_table_block), intent(in) :: blk
         integer,                 intent(in) :: irefs(:)
         real(real64), allocatable :: dor(:,:,:)
-        type(polar_table_refs)    :: sub
+        type(polar_table_refs) :: sub
         sub%pftsz   = refs%pftsz
         sub%nk      = refs%nk
         sub%half    = refs%half
@@ -257,7 +258,7 @@ contains
         type(polarft_calc),         intent(inout) :: pftc
         integer,                    intent(in)    :: pids(:), irefs(:)
         real(real32), allocatable :: u(:,:)
-        integer                   :: b, r
+        integer :: b, r
         allocate(u(size(irefs), size(pids)))
         u = 0._real32
         do b = 1, size(pids)
@@ -296,19 +297,19 @@ contains
         type(polarft_host_fixture), intent(in)    :: fx
         integer,                    intent(in)    :: cfg, dev
         type(neigh_tally),          intent(inout) :: tally
-        type(polarft_calc)               :: pftc
-        type(polar_table_refs)           :: refs(2)
-        type(polar_table_block)          :: blk
-        type(polar_table_entries)        :: ent, dense
-        type(polarft_host_table)         :: tab
-        type(polar_row_check)            :: chk, chkd, chkt
-        character(len=:), allocatable    :: msg, label
-        real(real64),     allocatable    :: dor(:,:,:)
-        integer,          allocatable    :: pids(:), irefs(:)
-        integer(int64)                   :: dig
-        integer,          allocatable    :: cols(:)
-        integer                          :: ib, il, ndraw, nbits, h, b
-        logical                          :: l_mlx, l_exact, l_table
+        type(polarft_calc)        :: pftc
+        type(polar_table_refs)    :: refs(2)
+        type(polar_table_block)   :: blk
+        type(polar_table_entries) :: ent, dense
+        type(polarft_host_table)  :: tab
+        type(polar_row_check)     :: chk, chkd, chkt
+        character(len=:), allocatable :: msg, label
+        real(real64),     allocatable :: dor(:,:,:)
+        integer,          allocatable :: pids(:), irefs(:)
+        integer(int64) :: dig
+        integer, allocatable :: cols(:)
+        integer :: ib, il, ndraw, nbits, h, b
+        logical :: l_mlx, l_exact, l_table
         label = config_label(cfg, dev, fx%seed)
         write(*,'(a)') 'test_lists '//label
         l_mlx   = cfg /= CFG_HOST
@@ -419,7 +420,7 @@ contains
     function config_label( cfg, dev, seed ) result(label)
         integer, intent(in) :: cfg, dev, seed
         character(len=:), allocatable :: label
-        character(len=16)             :: s
+        character(len=16) :: s
         write(s,'(a,i0)') ' seed=', seed
         select case( cfg )
             case( CFG_HOST )
@@ -463,9 +464,9 @@ contains
         type(polarft_host_fixture), intent(in)    :: fx
         type(polarft_calc),         intent(inout) :: pftc
         logical,                    intent(in)    :: l_mlx
-        type(polar_table_entries)     :: ent
+        type(polar_table_entries) :: ent
         character(len=:), allocatable :: msg
-        integer                       :: ib, il
+        integer :: ib, il
         dig = DIGEST0
         do ib = 1, NBLOCKS
             do il = 1, NLISTS
@@ -484,8 +485,8 @@ contains
         type(polarft_calc),         intent(inout) :: pftc
         integer,                    intent(in)    :: nslots
         type(polar_table_entries) :: ent(NBLOCKS, NLISTS)
-        integer, allocatable      :: pids(:), irefs(:)
-        integer                   :: ib, il, slot
+        integer, allocatable :: pids(:), irefs(:)
+        integer :: ib, il, slot
         dig = 0_int64
         do il = 1, NLISTS
             irefs = list_of(il)
@@ -600,11 +601,11 @@ contains
     ! degrees of a cone's edge, where float32 and float64 may list differently
     subroutine test_cells( fx )
         type(polarft_host_fixture), intent(in) :: fx
-        type(srchspace_map)  :: map
-        real(real64)         :: centres(3, PH_NCELLS)
-        real                 :: distmat(PH_NCELLS, PH_NSPACE)
+        type(srchspace_map) :: map
+        real(real64)        :: centres(3, PH_NCELLS)
+        real                :: distmat(PH_NCELLS, PH_NSPACE)
         integer, allocatable :: f2s(:), s2f(:), half(:), pcell(:)
-        integer              :: i, c, k
+        integer :: i, c, k
         write(*,'(a,i0)') 'test_cells seed=', fx%seed
         centres = polarft_host_centres()
         do i = 1, PH_NSPACE
@@ -631,11 +632,11 @@ contains
         type(polarft_host_fixture), intent(in) :: fx
         integer,                    intent(in) :: cfg, dev
         logical,                    intent(in) :: l_pairs
-        type(polarft_host_table)      :: dense
-        type(polarft_neigh_table)     :: tab
-        character(len=128)            :: label
-        integer                       :: im, io
-        character(len=8), parameter   :: MODES(3) = [character(len=8) :: 'geom', 'geom', 'state']
+        type(polarft_host_table)  :: dense
+        type(polarft_neigh_table) :: tab
+        character(len=128)        :: label
+        integer                   :: im, io
+        character(len=8), parameter :: MODES(3) = [character(len=8) :: 'geom', 'geom', 'state']
         dense%l_mlx  = cfg /= CFG_HOST
         dense%nthr   = 1
         dense%l_rows = .true.
@@ -765,10 +766,10 @@ contains
         integer,                    intent(in) :: cfg
         character(len=*),           intent(in) :: label
         type(polar_list_entries) :: ol
-        integer, allocatable     :: f2s(:), s2f(:), half(:), pcell(:), cols(:), nbs(:), nrs(:), pool(:), mem(:), cov(:,:)
-        integer(int64)           :: listed
-        integer                  :: j, nh, k, c, s, i, bt, rt, nbad, nreps, m
-        logical                  :: same
+        integer, allocatable :: f2s(:), s2f(:), half(:), pcell(:), cols(:), nbs(:), nrs(:), pool(:), mem(:), cov(:,:)
+        integer(int64) :: listed
+        integer        :: j, nh, k, c, s, i, bt, rt, nbad, nreps, m
+        logical        :: same
         call oracle_view(fx, f2s, s2f, half, pcell)
         cols = oracle_neigh_columns(half, pcell, tab%order)
         call assert_true(all(tab%lst%order == cols), label//': the columns are the oracle''s block order')
@@ -857,8 +858,8 @@ contains
         type(polar_list_entries), intent(in) :: ol
         integer,                  intent(in) :: j0, j1
         integer, allocatable :: u(:)
-        logical              :: mark(PH_NREFS)
-        integer              :: r
+        logical :: mark(PH_NREFS)
+        integer :: r
         mark = .false.
         mark(ol%refs(ol%ptr(j0):ol%ptr(j1 + 1) - 1)) = .true.
         u = pack([(r, r = 1, PH_NREFS)], mark)
@@ -870,7 +871,7 @@ contains
         type(polarft_neigh_table), intent(in) :: tab
         integer,                   intent(in) :: f2s(:), nh, cfg
         integer, allocatable :: cov(:,:), nbs(:), nrs(:)
-        integer              :: k, c, j, j0, j1, m, nmem, q
+        integer :: k, c, j, j0, j1, m, nmem, q
         allocate(nbs(0), nrs(0))
         do k = 1, 2
             j0 = merge(1, nh + 1, k == 1)
@@ -911,12 +912,12 @@ contains
         type(polarft_host_fixture), intent(in) :: fx
         type(polarft_neigh_table),  intent(in) :: tab
         integer,                    intent(in) :: pcell(:)
-        type(polar_table_refs)    :: refs(2)
-        type(polar_table_block)   :: blk
+        type(polar_table_refs)  :: refs(2)
+        type(polar_table_block) :: blk
         real(real64), allocatable :: dor(:,:,:)
-        real(real32)              :: d(size(tab%lst%reps))
-        integer, allocatable      :: pool(:)
-        integer                   :: j, r, pid, irot, ndiff
+        real(real32) :: d(size(tab%lst%reps))
+        integer, allocatable :: pool(:)
+        integer :: j, r, pid, irot, ndiff
         refs(1) = oracle_refs(fx, 1)
         refs(2) = oracle_refs(fx, 2)
         ndiff   = 0
@@ -950,15 +951,15 @@ contains
         type(polarft_host_table),   intent(in) :: dense
         integer,                    intent(in) :: cfg
         character(len=*),           intent(in) :: label
-        type(polar_table_refs)    :: refs(2)
-        type(polar_table_block)   :: blk
+        type(polar_table_refs)  :: refs(2)
+        type(polar_table_block) :: blk
         real(real64), allocatable :: dor(:,:,:)
-        real(real64)              :: err, errt, dmax
-        integer, allocatable      :: lr(:)
+        real(real64) :: err, errt, dmax
+        integer,      allocatable :: lr(:)
         real(real32), allocatable :: ld(:)
         integer,      allocatable :: li(:)
-        integer                   :: j, k, pid, nvalid, nbits, nrot, col, nl
-        logical                   :: l_exact
+        integer :: j, k, pid, nvalid, nbits, nrot, col, nl
+        logical :: l_exact
         refs(1) = oracle_refs(fx, 1)
         refs(2) = oracle_refs(fx, 2)
         l_exact = mlx_default_device() == MLX_DEVICES%cpu .and. cpu_matmul_shape_exact()
@@ -1051,9 +1052,9 @@ contains
         type(polarft_host_fixture), intent(in) :: fx
         logical,                    intent(in) :: l_mlx
         integer,                    intent(in) :: dev
-        type(polarft_calc)            :: pftc
-        type(polar_table_entries)     :: ent
-        type(polarft_neigh_table)     :: tab
+        type(polarft_calc)        :: pftc
+        type(polar_table_entries) :: ent
+        type(polarft_neigh_table) :: tab
         character(len=:), allocatable :: msg, label
         real(real32),     allocatable :: u(:,:)
         integer,          allocatable :: pids(:)

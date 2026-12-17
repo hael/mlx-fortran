@@ -5,12 +5,12 @@
 module mlxf_print
 use, intrinsic :: iso_c_binding,   only: c_bool
 use, intrinsic :: iso_fortran_env, only: output_unit, int8, int16, int32, int64, real32, real64
-use mlxf_defs,            only: MLX_DTYPES, MLX_ERROR_CLASSES
-use mlxf_error,           only: mlxf_report
-use mlxf_device,          only: mlxf_enter
-use mlxf_array,           only: mlx_array, mlx_is_live
-use mlxf_transfer,        only: mlx_to
-use mlxf_ops_elementwise, only: mlx_astype
+use mlxf_defs,                     only: MLX_DTYPES, MLX_ERROR_CLASSES
+use mlxf_error,                    only: mlxf_report
+use mlxf_device,                   only: mlxf_enter
+use mlxf_array,                    only: mlx_array, mlx_is_live
+use mlxf_transfer,                 only: mlx_to
+use mlxf_ops_elementwise,          only: mlx_astype
 implicit none
 
 public :: mlx_print
@@ -21,7 +21,7 @@ integer, parameter :: DEFAULT_LIMIT = 8
 
 ! an array's values on the host, in array element order, in the one kind that holds its dtype exactly
 type :: host_values
-    integer                      :: dtype = 0
+    integer                      :: dtype      = 0
     logical                      :: unsigned64 = .false.
     integer(int64),  allocatable :: i(:)
     real(real32),    allocatable :: r(:)
@@ -40,11 +40,11 @@ contains
         character(len=*), optional, intent(in)  :: name
         integer,          optional, intent(in)  :: unit, limit
         integer,          optional, intent(out) :: status
-        character(len=*), parameter   :: PROC = 'mlx_print'
-        type(host_values)             :: v
-        integer,          allocatable :: shp(:)
-        integer                       :: u, lim, ios
-        logical                       :: opened
+        character(len=*), parameter :: PROC = 'mlx_print'
+        type(host_values) :: v
+        integer, allocatable :: shp(:)
+        integer :: u, lim, ios
+        logical :: opened
         call mlxf_enter(PROC)
         if( present(status) ) status = 0
         u = output_unit
@@ -79,7 +79,7 @@ contains
         integer,                    intent(in) :: dtype, shp(:)
         character(len=*), optional, intent(in) :: name
         character(len=:), allocatable :: line
-        integer                       :: i
+        integer :: i
         line = dtype_name(dtype)//' ('
         do i = 1, size(shp)
             if( i > 1 ) line = line//', '
@@ -94,11 +94,11 @@ contains
         type(mlx_array),   intent(in)    :: a
         type(host_values), intent(inout) :: v
         integer, optional, intent(out)   :: status
-        type(mlx_array)              :: b
-        integer(int8),   allocatable :: i8(:)
-        integer(int16),  allocatable :: i16(:)
-        integer(int32),  allocatable :: i32(:)
-        integer                      :: n
+        type(mlx_array) :: b
+        integer(int8),  allocatable :: i8(:)
+        integer(int16), allocatable :: i16(:)
+        integer(int32), allocatable :: i32(:)
+        integer :: n
         n = int(a%size())
         v%dtype = a%kind()
         if( v%dtype == MLX_DTYPES%bool )then
@@ -153,7 +153,7 @@ contains
         type(host_values), intent(in)  :: v
         integer,           intent(out) :: ios
         character(len=:), allocatable :: line, indent
-        integer                       :: nrow, ncol, nmat, rows, cols, mats, width, i, c, m, j
+        integer :: nrow, ncol, nmat, rows, cols, mats, width, i, c, m, j
         ios = 0
         if( product(shp) == 0 ) return
         nrow = 1
@@ -216,7 +216,7 @@ contains
     function matrix_label( m, shp ) result(line)
         integer, intent(in) :: m, shp(:)
         character(len=:), allocatable :: line
-        integer                       :: d, rest
+        integer :: d, rest
         line = '(:, :'
         rest = m - 1
         do d = 3, size(shp)
@@ -251,7 +251,7 @@ contains
     function real32_text( x ) result(text)
         real(real32), intent(in) :: x
         character(len=:), allocatable :: text
-        character(len=32)             :: buf
+        character(len=32) :: buf
         write(buf, '(ES16.8E2)') x
         text = trim(adjustl(buf))
     end function real32_text
@@ -259,7 +259,7 @@ contains
     function real64_text( x ) result(text)
         real(real64), intent(in) :: x
         character(len=:), allocatable :: text
-        character(len=40)             :: buf
+        character(len=40) :: buf
         write(buf, '(ES26.16E3)') x
         text = trim(adjustl(buf))
     end function real64_text
@@ -267,7 +267,7 @@ contains
     function int_text( i ) result(text)
         integer(int64), intent(in) :: i
         character(len=:), allocatable :: text
-        character(len=24)             :: buf
+        character(len=24) :: buf
         write(buf, '(I0)') i
         text = trim(buf)
     end function int_text
@@ -277,7 +277,7 @@ contains
     function unsigned_text( x ) result(text)
         integer(int64), intent(in) :: x
         character(len=:), allocatable :: text
-        integer(int64)                :: h, q
+        integer(int64) :: h, q
         h = shiftr(x, 1)
         q = h / 5_int64
         text = int_text(q)//int_text(2_int64*(h - 5_int64*q) + iand(x, 1_int64))
@@ -288,7 +288,7 @@ contains
         character(len=:), allocatable :: text
         character(len=9), parameter   :: NAMES(14) = [character(len=9) :: 'bool', 'int32', 'int64', 'float32', &
             &'float64', 'complex64', 'int8', 'int16', 'uint8', 'uint16', 'uint32', 'uint64', 'float16', 'bfloat16']
-        integer                       :: codes(14), k
+        integer :: codes(14), k
         codes = [MLX_DTYPES%bool, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%float32, MLX_DTYPES%float64, &
             &MLX_DTYPES%complex64, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%uint8, MLX_DTYPES%uint16, &
             &MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%float16, MLX_DTYPES%bfloat16]

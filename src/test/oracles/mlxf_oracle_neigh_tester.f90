@@ -3,8 +3,8 @@
 ! limit, before the toy's driver is judged against the oracle. Host only: no device is involved.
 module mlxf_oracle_neigh_tester
 use, intrinsic :: iso_fortran_env, only: real64
-use mlxf_oracle_neigh, only: oracle_neigh_selfcheck
-use mlxf_test_utils,   only: assert_true
+use mlxf_oracle_neigh,             only: oracle_neigh_selfcheck
+use mlxf_test_utils,               only: assert_true
 implicit none
 private
 public :: run_all_oracle_neigh_tests
@@ -14,8 +14,8 @@ contains
     subroutine run_all_oracle_neigh_tests
         character(len=:), allocatable :: labels(:)
         real(real64),     allocatable :: errors(:), limits(:)
-        character(len=160)            :: line
-        integer                       :: i
+        character(len=160) :: line
+        integer            :: i
         write(*,'(a)') '**** running all oracle_neigh tests ****'
         call oracle_neigh_selfcheck(labels, errors, limits)
         do i = 1, size(labels)

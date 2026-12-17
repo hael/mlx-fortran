@@ -4,8 +4,8 @@
 ! k > 0); a pixel within PROJ_TIE_MARGIN of a half-integer coordinate under a plane's rotation carries no data.
 module mlxf_oracle_insert_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf_test_defs,   only: PROJ_TIE_MARGIN, INSERT_PROBE_SEED, probe_case
-use mlxf_test_random, only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: PROJ_TIE_MARGIN, INSERT_PROBE_SEED, probe_case
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
 implicit none
 
 public :: seeded_case
@@ -21,7 +21,7 @@ contains
     function disc_pixels( n ) result(hk)
         integer, intent(in) :: n
         real(real32), allocatable :: hk(:,:)
-        integer                   :: h, k, nyq, s
+        integer :: h, k, nyq, s
         nyq = n / 2
         allocate(hk(2, (n + 1)**2))
         s = 0
@@ -92,10 +92,10 @@ contains
         integer,           intent(in) :: n, np
         logical,           intent(in) :: one
         integer, optional, intent(in) :: seed
-        type(probe_case)          :: cs
-        real(real64)              :: u(3), e(3), r1(3, 3), r2(3, 3), r3(3, 3), r21(3, 3), amp, ws
+        type(probe_case) :: cs
+        real(real64)     :: u(3), e(3), r1(3, 3), r2(3, 3), r3(3, 3), r21(3, 3), amp, ws
         real(real64), allocatable :: re(:,:), im(:,:), qq(:,:)
-        integer                   :: p, h, k, nyq, s0
+        integer :: p, h, k, nyq, s0
         s0 = INSERT_PROBE_SEED
         if( present(seed) ) s0 = seed
         cs%name = name

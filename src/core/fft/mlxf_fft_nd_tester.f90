@@ -6,14 +6,16 @@
 ! whole transform, so an element's own magnitude is no scale for it. The shifts are exact.
 module mlxf_fft_nd_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
-use mlxf,             only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, MLX_DEVICES, &
-                            MLX_DTYPES, MLX_FFT_NORMS, mlx_fft2, mlx_fftn, mlx_ifftn, mlx_rfft2, mlx_irfft2, mlx_rfftn, &
-                            mlx_irfftn, mlx_fftshift, mlx_ifftshift, mlx_fftfreq, mlx_rfftfreq
-use mlxf_test_utils,  only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, find_tolerance
-use mlxf_test_random, only: set_fixed_seed, seeded_random
-use mlxf_test_defs,   only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, FFT_TOLERANCES, FFT_NBATCH, &
-                            elem_tolerance
-use mlxf_test_reduce, only: nan_maxval, nan_max
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_default_device, mlx_default_device, &
+                                         MLX_DEVICES, MLX_DTYPES, MLX_FFT_NORMS, mlx_fft2, mlx_fftn, mlx_ifftn, &
+                                         mlx_rfft2, mlx_irfft2, mlx_rfftn, mlx_irfftn, mlx_fftshift, mlx_ifftshift, &
+                                         mlx_fftfreq, mlx_rfftfreq
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
+                                         find_tolerance
+use mlxf_test_random,              only: set_fixed_seed, seeded_random
+use mlxf_test_defs,                only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, FFT_TOLERANCES, &
+                                         FFT_NBATCH, elem_tolerance
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_fft_nd_tests
@@ -28,11 +30,11 @@ integer, parameter :: T_FORWARD = 1, T_INVERSE = 2, T_REAL = 3, T_REAL_INVERSE =
 ! one way of calling a transform: nd dimensions (0: none given, every dimension of a rank-3 array), the lengths
 ! along them when has_n, and the norm
 type :: fft_form
-    integer :: nd = 0
+    integer :: nd      = 0
     integer :: dims(3) = 0
-    logical :: has_n = .false.
-    integer :: n(3) = 0
-    integer :: norm = 0
+    logical :: has_n   = .false.
+    integer :: n(3)    = 0
+    integer :: norm    = 0
 end type fft_form
 
 ! a transform under test: its public name, what it is, and whether its real input is passed as float64
@@ -52,7 +54,7 @@ contains
 
     subroutine run_all_fft_nd_tests
         integer, allocatable :: devs(:)
-        integer              :: i, original
+        integer :: i, original
         write(*,'(a)') '**** running all fft_nd tests ****'
         call assert_true(all(FFT_TOLERANCES%f32 <= ELEM_CEILING), &
             &'every frozen float32 tolerance of a transform is within the ceiling of 64 float32 epsilons')
@@ -92,8 +94,8 @@ contains
         integer,         intent(in) :: dim, n
         logical,         intent(in) :: inverse
         complex(real64), allocatable :: y(:,:,:,:), xp(:,:,:,:), yp(:,:,:,:)
-        real(real64)                 :: angle, sgn
-        integer                      :: perm(4), sh(4), j, k
+        real(real64) :: angle, sgn
+        integer      :: perm(4), sh(4), j, k
         perm = [1, 2, 3, 4]
         perm(1) = dim
         perm(dim) = 1
@@ -121,8 +123,8 @@ contains
         integer,         intent(in) :: dim, n
         real(real64),    allocatable :: y(:,:,:,:), yp(:,:,:,:)
         complex(real64), allocatable :: sp(:,:,:,:)
-        real(real64)                 :: angle, weight
-        integer                      :: perm(4), sh(4), j, k
+        real(real64) :: angle, weight
+        integer      :: perm(4), sh(4), j, k
         perm = [1, 2, 3, 4]
         perm(1) = dim
         perm(dim) = 1
@@ -146,9 +148,9 @@ contains
     ! three when none is given; the extents when no length is given, and 2*(extent-1) along the half-size
     ! dimension, the first listed, of an inverse real transform
     subroutine form_layout( form, kind, sh, d, lengths )
-        type(fft_form), intent(in)               :: form
-        integer,        intent(in)               :: kind, sh(4)
-        integer,        allocatable, intent(out) :: d(:), lengths(:)
+        type(fft_form),       intent(in)  :: form
+        integer,              intent(in)  :: kind, sh(4)
+        integer, allocatable, intent(out) :: d(:), lengths(:)
         if( form%nd == 0 )then
             d = [1, 2, 3]
         else
@@ -181,7 +183,7 @@ contains
         type(fft_form),  intent(in) :: form
         complex(real64), allocatable :: ref(:,:,:,:), half(:,:,:,:)
         integer,         allocatable :: d(:), lengths(:)
-        integer                      :: k, sh(4), perm(4)
+        integer :: k, sh(4), perm(4)
         call form_layout(form, kind, shape(w), d, lengths)
         ref = w
         do k = 1, size(d)
@@ -207,7 +209,7 @@ contains
         real(real64),    allocatable :: ref(:,:,:,:)
         complex(real64), allocatable :: tmp(:,:,:,:)
         integer,         allocatable :: d(:), lengths(:)
-        integer                      :: k
+        integer :: k
         call form_layout(form, T_REAL_INVERSE, shape(s), d, lengths)
         tmp = s
         do k = 2, size(d)
@@ -221,9 +223,9 @@ contains
         character(len=*), intent(in) :: name
         type(mlx_array),  intent(in) :: a
         type(fft_form),   intent(in) :: form
-        type(mlx_array)      :: r
+        type(mlx_array) :: r
         integer, allocatable :: dims(:), n(:)
-        integer              :: nlengths
+        integer :: nlengths
         nlengths = 3
         if( form%nd > 0 )then
             dims = form%dims(:form%nd)
@@ -254,7 +256,7 @@ contains
         type(form_result), intent(inout) :: res
         complex(real32), allocatable :: got(:)
         integer,         allocatable :: sh(:), want(:)
-        integer                      :: st
+        integer :: st
         sh = r%shape()
         want = shape(ref)
         if( size(sh) == 3 ) want = want(:3)
@@ -319,8 +321,8 @@ contains
         complex(real64),   intent(in)    :: w(:,:,:,:)
         type(fft_form),    intent(in)    :: form
         type(form_result), intent(inout) :: res
-        type(mlx_array)              :: a, r
-        type(fft_form)               :: natural
+        type(mlx_array) :: a, r
+        type(fft_form)  :: natural
         complex(real64), allocatable :: input(:,:,:,:), ref(:,:,:,:)
         select case( c%kind )
             case( T_FORWARD, T_INVERSE )
@@ -413,7 +415,7 @@ contains
     ! lengths, when given, change the half-size dimension only
     subroutine two_dim_forms( forms, inverse )
         type(fft_form), allocatable, intent(out) :: forms(:)
-        logical,        intent(in)               :: inverse
+        logical,                     intent(in)  :: inverse
         allocate(forms(5))
         forms(1) = fft_form(2, [1, 2, 0], .false., [0, 0, 0], MLX_FFT_NORMS%backward)
         forms(2) = fft_form(2, [2, 1, 0], .false., [0, 0, 0], MLX_FFT_NORMS%ortho)
@@ -434,11 +436,11 @@ contains
         integer,           parameter   :: KINDS(6) = [T_FORWARD, T_INVERSE, T_REAL, T_REAL_INVERSE, T_REAL, T_REAL_INVERSE]
         type(fft_form),    allocatable :: forms(:)
         integer,           allocatable :: seeds(:)
-        type(form_result)              :: res
-        type(elem_tolerance)           :: tol
-        real(real64)                   :: x(N1, N2, N3, NB), y(N1, N2, N3, NB)
-        complex(real64)                :: w(N1, N2, N3, NB)
-        integer                        :: c, k
+        type(form_result)    :: res
+        type(elem_tolerance) :: tol
+        real(real64)         :: x(N1, N2, N3, NB), y(N1, N2, N3, NB)
+        complex(real64)      :: w(N1, N2, N3, NB)
+        integer              :: c, k
         write(*,'(a)') 'test_transform_family'
         seeds = family_seeds()
         do k = 1, size(seeds)
@@ -473,15 +475,15 @@ contains
     ! the frequencies of a transform against k/(n d) in real64, for even and odd n and seeded spacings: an error
     ! relative to max(1, |reference|); the order is the transform's, the negative frequencies last
     subroutine test_frequencies
-        integer,      parameter   :: LENGTHS(4) = [1, 8, 9, 64]
-        integer,      allocatable :: seeds(:)
-        type(mlx_array)           :: r
-        type(elem_tolerance)      :: tol_full, tol_half
+        integer, parameter   :: LENGTHS(4) = [1, 8, 9, 64]
+        integer, allocatable :: seeds(:)
+        type(mlx_array)      :: r
+        type(elem_tolerance) :: tol_full, tol_half
         real(real32), allocatable :: got(:)
         real(real64), allocatable :: ref(:)
-        real(real64)              :: u(size(LENGTHS)), d, err_full, err_half
-        integer                   :: k, i, j, n, st
-        logical                   :: shaped
+        real(real64) :: u(size(LENGTHS)), d, err_full, err_half
+        integer      :: k, i, j, n, st
+        logical      :: shaped
         write(*,'(a)') 'test_frequencies'
         tol_full = find_tolerance(FFT_TOLERANCES, 'mlx_fftfreq')
         tol_half = find_tolerance(FFT_TOLERANCES, 'mlx_rfftfreq')

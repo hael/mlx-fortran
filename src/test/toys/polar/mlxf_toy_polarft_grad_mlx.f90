@@ -3,11 +3,11 @@
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_grad_mlx
 #ifdef USE_MLX
 use, intrinsic :: iso_fortran_env, only: int32
-use mlxf,                       only: mlx_array, mlx_clear_cache, mlx_synchronize
-use mlxf_test_defs,             only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, &
-                                      CELL_PATCH_NODES, CELL_PATCH_SEARCHES, polar_cont_resident
-use mlxf_toy_cartft_workspace,  only: cartft_workspace
-use mlxf_toy_polarft_workspace, only: polarft_workspace
+use mlxf,                          only: mlx_array, mlx_clear_cache, mlx_synchronize
+use mlxf_test_defs,                only: POLAR_CONT_SOLVES, POLAR_CONT_TILE_GRAPH, POLAR_CONT_TILE_FUSED, &
+                                         CELL_PATCH_NODES, CELL_PATCH_SEARCHES, polar_cont_resident
+use mlxf_toy_cartft_workspace,     only: cartft_workspace
+use mlxf_toy_polarft_workspace,    only: polarft_workspace
 implicit none
 
 character(len=*), parameter :: WRONG_WORK = 'polarft_calc: refused: the device state is not a polarft_workspace'
@@ -17,10 +17,10 @@ character(len=*), parameter :: NOT_READY  = 'polarft_calc: refused: the referenc
 contains
 
     module subroutine eval_round_mlx( self, rnd, cws, status )
-        class(polarft_calc),          target, intent(inout) :: self
-        type(polar_cont_round),       intent(inout)         :: rnd
-        class(device_work), optional, intent(inout)         :: cws
-        integer,                      intent(out)           :: status
+        class(polarft_calc), target,   intent(inout) :: self
+        type(polar_cont_round),        intent(inout) :: rnd
+        class(device_work),  optional, intent(inout) :: cws
+        integer,                       intent(out)   :: status
         integer :: t0, n, tn
         logical :: all_fused
         status = 1
@@ -74,8 +74,8 @@ contains
     end subroutine eval_round_mlx
 
     module subroutine eval_cell_rows( self, cr )
-        class(polarft_calc),   target, intent(inout) :: self
-        type(polar_cell_rows), intent(inout)         :: cr
+        class(polarft_calc), target, intent(inout) :: self
+        type(polar_cell_rows),       intent(inout) :: cr
         integer :: n, nn, e, i, ieo, t0, tn, status
         n  = size(cr%iptcl)
         nn = size(cr%offset, 2)
@@ -145,12 +145,12 @@ contains
 
     ! the resident data of the evaluations made again when the memos or weights changed since they were made
     subroutine make_current( self, ws, status )
-        class(polarft_calc),     target, intent(inout) :: self
-        type(polarft_workspace),         intent(inout) :: ws
-        integer,                         intent(out)   :: status
+        class(polarft_calc), target, intent(inout) :: self
+        type(polarft_workspace),     intent(inout) :: ws
+        integer,                     intent(out)   :: status
         type(polar_cont_resident) :: res
         real(real32), allocatable :: q(:,:,:)
-        integer                   :: k, kk
+        integer :: k, kk
         status = 0
         if( all(self%cont_gen == [self%ptcl_gen_memo, self%ref_gen, self%wk_gen]) ) return
         res%pftsz     =  self%pftsz
@@ -188,11 +188,11 @@ contains
     ! the cut kernel when the round asks for the fused form and by the graph's gather otherwise, and evaluated; rnd%used
     ! says which form cut the tile, and the tile has that form's size
     subroutine eval_view_tile( self, rnd, t0, cws, status )
-        class(polarft_calc),    target, intent(inout) :: self
-        type(polar_cont_round), intent(inout)         :: rnd
-        integer,                intent(in)            :: t0
-        class(device_work),     intent(inout)         :: cws
-        integer,                intent(out)           :: status
+        class(polarft_calc), target, intent(inout) :: self
+        type(polar_cont_round),      intent(inout) :: rnd
+        integer,                     intent(in)    :: t0
+        class(device_work),          intent(inout) :: cws
+        integer,                     intent(out)   :: status
         type(mlx_array) :: loc, gv(4), inp(3), sd(3)
         status   = 1
         rnd%used = .false.
@@ -247,17 +247,17 @@ character(len=*), parameter :: NO_MLX = 'polarft_calc: refused: built without ML
 contains
 
     module subroutine eval_round_mlx( self, rnd, cws, status )
-        class(polarft_calc),          target, intent(inout) :: self
-        type(polar_cont_round),       intent(inout)         :: rnd
-        class(device_work), optional, intent(inout)         :: cws
-        integer,                      intent(out)           :: status
+        class(polarft_calc), target,   intent(inout) :: self
+        type(polar_cont_round),        intent(inout) :: rnd
+        class(device_work),  optional, intent(inout) :: cws
+        integer,                       intent(out)   :: status
         status   = 1
         self%msg = NO_MLX
     end subroutine eval_round_mlx
 
     module subroutine eval_cell_rows( self, cr )
-        class(polarft_calc),   target, intent(inout) :: self
-        type(polar_cell_rows), intent(inout)         :: cr
+        class(polarft_calc), target, intent(inout) :: self
+        type(polar_cell_rows),       intent(inout) :: cr
         if( allocated(cr%irot) ) deallocate(cr%irot)
         allocate(cr%irot(size(cr%iptcl)))
         cr%irot  = 0

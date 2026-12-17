@@ -54,7 +54,7 @@ contains
         character(len=*), intent(in) :: item
         character(len=*), parameter :: HEAD = ', commit ', EDITED = ' with uncommitted edits'
         integer,          parameter :: NDIGITS = 12
-        integer                     :: last
+        integer :: last
         source_item_ok = item == ', no commit recorded'
         if( source_item_ok ) return
         last = len(HEAD) + NDIGITS

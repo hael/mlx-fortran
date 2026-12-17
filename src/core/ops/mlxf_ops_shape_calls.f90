@@ -1,14 +1,14 @@
 !@descr: the signature helpers of the shape operations: one per C signature class of mlx-c's shape functions
 submodule(mlxf_ops_shape) mlxf_ops_shape_calls
 use, intrinsic :: iso_c_binding, only: c_null_char, c_bool, c_int, c_size_t
-use mlxf_c_array,  only: mlxc_array_new, mlxc_array_free
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: mlxc_array, mlxc_stream, mlxc_vector_array
-use mlxf_c_vector, only: mlxc_vector_array_free, mlxc_vector_array_new
-use mlxf_error,    only: mlxf_check
-use mlxf_device,   only: mlxf_require_device, mlxf_default_stream
-use mlxf_array,    only: mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of
-use mlxf_calls,    only: mlxf_check_dim, mlxf_slice_bounds, mlxf_axes_of, mlxf_check_dtype
+use mlxf_c_array,                only: mlxc_array_new, mlxc_array_free
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_array, mlxc_stream, mlxc_vector_array
+use mlxf_c_vector,               only: mlxc_vector_array_free, mlxc_vector_array_new
+use mlxf_error,                  only: mlxf_check
+use mlxf_device,                 only: mlxf_require_device, mlxf_default_stream
+use mlxf_array,                  only: mlxf_vector_import, mlxf_handle, mlxf_adopt, mlxf_vector_of
+use mlxf_calls,                  only: mlxf_check_dim, mlxf_slice_bounds, mlxf_axes_of, mlxf_check_dtype
 implicit none
 
 contains
@@ -44,12 +44,12 @@ contains
         type(mlx_array),       intent(in)    :: a
         type(mlxf_slice_spec), intent(in)    :: option
         character(len=*),      intent(in)    :: proc
-        type(mlxc_array)            :: ha
+        type(mlxc_array) :: ha
         integer(c_int), allocatable :: b(:,:)
-        integer(c_size_t)           :: n
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        integer(c_size_t) :: n
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)
         call mlxf_slice_bounds(a, option, b, proc)
@@ -308,10 +308,10 @@ contains
         type(mlx_array),       intent(in)    :: a
         type(mlxf_count_spec), intent(in)    :: option
         character(len=*),      intent(in)    :: proc
-        type(mlxc_array)            :: ha
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:)
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)
@@ -329,10 +329,10 @@ contains
     ! the arrays of f(a), in MLX's order, for every int f(mlx_vector_array* res, const mlx_vector_array
     ! inputs, const mlx_stream s)
     module subroutine mlxf_vector_list_op( r, f, a, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_vector_list_op)             :: f
-        type(mlx_array),  intent(in)               :: a(:)
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_vector_list_op)            :: f
+        type(mlx_array),              intent(in)  :: a(:)
+        character(len=*),             intent(in)  :: proc
         type(mlxc_vector_array) :: v
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -356,11 +356,11 @@ contains
     ! the arrays of f(a, option(1), option(2)), the integers as MLX takes them, for every
     ! int f(mlx_vector_array* res, const mlx_array a, int num_splits, int axis, const mlx_stream s)
     module subroutine mlxf_split_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_split_op)                   :: f
-        type(mlx_array),  intent(in)               :: a
-        integer,          intent(in)               :: option(2)
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_split_op)                  :: f
+        type(mlx_array),              intent(in)  :: a
+        integer,                      intent(in)  :: option(2)
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -383,11 +383,11 @@ contains
     ! int f(mlx_vector_array* res, const mlx_array a, const int* indices, size_t indices_num, int axis,
     ! const mlx_stream s)
     module subroutine mlxf_split_sections_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_split_sections_op)          :: f
-        type(mlx_array),  intent(in)               :: a
-        integer,          intent(in)               :: option(:)
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_split_sections_op)         :: f
+        type(mlx_array),              intent(in)  :: a
+        integer,                      intent(in)  :: option(:)
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -410,10 +410,10 @@ contains
     ! the arrays of f(a), in MLX's order, for every int f(mlx_vector_array* res, const mlx_array a,
     ! const mlx_stream s)
     module subroutine mlxf_unstack_op( r, f, a, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_unstack_op)                 :: f
-        type(mlx_array),  intent(in)               :: a
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_unstack_op)                :: f
+        type(mlx_array),              intent(in)  :: a
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s
@@ -435,11 +435,11 @@ contains
     ! the arrays of f(a, option), the axis as MLX takes it, for every int f(mlx_vector_array* res,
     ! const mlx_array a, int axis, const mlx_stream s)
     module subroutine mlxf_unstack_dim_op( r, f, a, option, proc )
-        type(mlx_array),  allocatable, intent(out) :: r(:)
-        procedure(mlxc_unstack_dim_op)             :: f
-        type(mlx_array),  intent(in)               :: a
-        integer,          intent(in)               :: option
-        character(len=*), intent(in)               :: proc
+        type(mlx_array), allocatable, intent(out) :: r(:)
+        procedure(mlxc_unstack_dim_op)            :: f
+        type(mlx_array),              intent(in)  :: a
+        integer,                      intent(in)  :: option
+        character(len=*),             intent(in)  :: proc
         type(mlxc_array)        :: ha
         type(mlxc_vector_array) :: res
         type(mlxc_stream)       :: s

@@ -1,13 +1,13 @@
 !@descr: the signature helpers several operation families share: an option, a dtype, a shape, axes, lists
 submodule(mlxf_calls) mlxf_calls_shaped
 use, intrinsic :: iso_c_binding, only: c_bool, c_size_t
-use mlxf_c_array,  only: mlxc_array_free, mlxc_array_new
-use mlxf_c_stream, only: mlxc_stream_free
-use mlxf_c_types,  only: mlxc_vector_array
-use mlxf_c_vector, only: mlxc_vector_array_free
-use mlxf_error,    only: mlxf_check, mlxf_fail
-use mlxf_device,   only: mlxf_default_stream, mlxf_require_device
-use mlxf_array,    only: mlxf_handle, mlxf_vector_of, mlxf_adopt
+use mlxf_c_array,                only: mlxc_array_free, mlxc_array_new
+use mlxf_c_stream,               only: mlxc_stream_free
+use mlxf_c_types,                only: mlxc_vector_array
+use mlxf_c_vector,               only: mlxc_vector_array_free
+use mlxf_error,                  only: mlxf_check, mlxf_fail
+use mlxf_device,                 only: mlxf_default_stream, mlxf_require_device
+use mlxf_array,                  only: mlxf_handle, mlxf_vector_of, mlxf_adopt
 implicit none
 
 contains
@@ -144,10 +144,10 @@ contains
         type(mlx_array),        intent(in)    :: a
         type(mlxf_reduce_spec), intent(in)    :: option
         character(len=*),       intent(in)    :: proc
-        type(mlxc_array)            :: ha
-        type(mlxc_array)            :: res
-        type(mlxc_stream)           :: s
-        integer(c_int)              :: ierr
+        type(mlxc_array)  :: ha
+        type(mlxc_array)  :: res
+        type(mlxc_stream) :: s
+        integer(c_int)    :: ierr
         integer(c_int), allocatable :: axes(:)
         call mlxf_require_device(proc)
         ha = mlxf_handle(a, proc)

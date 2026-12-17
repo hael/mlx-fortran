@@ -12,23 +12,24 @@
 ! lattice's plane, and (named-only) the walk hands over the reference's bytes at the connected chain's teams.
 module mlxf_toy_reconstructor_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
-use omp_lib,                   only: omp_get_max_threads, omp_set_num_threads
-use mlxf,                      only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_set_default_device, mlx_live_count, &
-                                     mlx_active_memory, mlx_synchronize, mlx_default_device
-use mlxf_test_defs,            only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
-                                     RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
-                                     RECON_PCG_TOLERANCES, FFTW_MISSING, KBWINSZ, PCG_KB_FAST_COEFFS, parameters, &
-                                     fplane_type, ori, sym, recon_fixture_plane
-use mlxf_test_fftw,            only: fftw_available
-use mlxf_toy_device_work,      only: device_work
-use mlxf_toy_reconstructor,    only: reconstructor
-use mlxf_oracle_recon_fixture, only: oracle_recon_fixture_accum, oracle_recon_fixture_plane, &
-                                     oracle_recon_fixture_nplanes
-use mlxf_oracle_recon_pcg,     only: oracle_recon_problem, oracle_recon_dense_matrices, &
-                                     oracle_recon_reference_spectrum, oracle_recon_lattice
-use mlxf_oracle_gridding,      only: oracle_grid_envelope, oracle_grid_reciprocal, oracle_grid_plane
-use mlxf_test_utils,           only: assert_true, device_name, test_devices, family_seeds, seeded_uniform, bits_equal
-use mlxf_test_reduce,          only: nan_maxval, nan_max
+use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
+use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_set_default_device, mlx_live_count, &
+                                         mlx_active_memory, mlx_synchronize, mlx_default_device
+use mlxf_test_defs,                only: RECON_PCG_N_SMALL, RECON_PCG_N_NAMED, RECON_PCG_MSKRAD_SMALL, &
+                                         RECON_PCG_MSKRAD_NAMED, RECON_PCG_PLANES_PER_N, RECON_PCG_LAMBDA_REL, &
+                                         RECON_PCG_TOLERANCES, FFTW_MISSING, KBWINSZ, PCG_KB_FAST_COEFFS, parameters, &
+                                         fplane_type, ori, sym, recon_fixture_plane
+use mlxf_test_fftw,                only: fftw_available
+use mlxf_toy_device_work,          only: device_work
+use mlxf_toy_reconstructor,        only: reconstructor
+use mlxf_oracle_recon_fixture,     only: oracle_recon_fixture_accum, oracle_recon_fixture_plane, &
+                                         oracle_recon_fixture_nplanes
+use mlxf_oracle_recon_pcg,         only: oracle_recon_problem, oracle_recon_dense_matrices, &
+                                         oracle_recon_reference_spectrum, oracle_recon_lattice
+use mlxf_oracle_gridding,          only: oracle_grid_envelope, oracle_grid_reciprocal, oracle_grid_plane
+use mlxf_test_utils,               only: assert_true, device_name, test_devices, family_seeds, seeded_uniform, &
+                                         bits_equal
+use mlxf_test_reduce,              only: nan_maxval, nan_max
 implicit none
 private
 public :: run_all_reconstructor_tests, run_all_reconstructor_n32_tests, run_all_reconstructor_teams_tests
@@ -66,11 +67,11 @@ end type full_accum
 ! the variates of its planes; l_host: the reconstructors of this fixture are made on the host backend; l_accum: they
 ! accumulate the planes themselves (host backend), and the oracle's accumulators are its own in double precision
 type :: recon_fixture
-    integer                      :: n    = 0
-    integer                      :: seed = 0
-    logical                      :: l_host = .false.
+    integer                      :: n       = 0
+    integer                      :: seed    = 0
+    logical                      :: l_host  = .false.
     logical                      :: l_accum = .false.
-    real(real64)                 :: mskrad = 0._real64
+    real(real64)                 :: mskrad  = 0._real64
     real(real64),    allocatable :: u(:)
     complex(real32), allocatable :: b32(:,:,:)
     real(real32),    allocatable :: d32(:,:,:)
@@ -152,19 +153,19 @@ interface
     ! (the partial sums of the lines), each on device vectors and unevaluated
     module function device_apply( rec, x ) result(y)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: x
+        type(mlx_array),             intent(in)    :: x
         type(mlx_array) :: y
     end function device_apply
 
     module function device_precond( rec, r ) result(z)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: r
+        type(mlx_array),             intent(in)    :: r
         type(mlx_array) :: z
     end function device_precond
 
     module function device_dot( rec, a, b ) result(d)
         type(reconstructor), target, intent(inout) :: rec
-        type(mlx_array),     intent(in)            :: a, b
+        type(mlx_array),             intent(in)    :: a, b
         type(mlx_array) :: d
     end function device_dot
 end interface
@@ -173,8 +174,8 @@ contains
 
     subroutine run_all_reconstructor_tests
         integer, allocatable :: devs(:), seeds(:)
-        type(recon_fixture)  :: fx
-        integer              :: is, id, ib, original
+        type(recon_fixture) :: fx
+        integer             :: is, id, ib, original
         write(*,'(a)') '**** running all reconstructor tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -232,8 +233,8 @@ contains
     ! the named-only fixture: n = 32 against the oracle's matrix-free products, on every device
     subroutine run_all_reconstructor_n32_tests
         integer, allocatable :: devs(:), seeds(:)
-        type(recon_fixture)  :: fx
-        integer              :: is, id, original
+        type(recon_fixture) :: fx
+        integer             :: is, id, original
         write(*,'(a)') '**** running all reconstructor_n32 tests ****'
         call test_devices(devs)
         original = mlx_default_device()
@@ -301,9 +302,9 @@ contains
         integer,             intent(in)    :: n
         character(len=*),    intent(in)    :: which
         real(real64),        intent(out)   :: cols(:,:)
-        type(mlx_array)           :: e, outs(NCOLS)
-        real(real32)              :: v(n, n, n), y(n**3)
-        integer                   :: j0, j, nb
+        type(mlx_array) :: e, outs(NCOLS)
+        real(real32)    :: v(n, n, n), y(n**3)
+        integer         :: j0, j, nb
         do j0 = 1, n**3, NCOLS
             nb = min(NCOLS, n**3 - j0 + 1)
             do j = 1, nb
@@ -327,12 +328,12 @@ contains
     ! the product of a host volume by the fixture's route, on the host: the operator's (P H P with a support) or
     ! the preconditioner's; a volume of not-a-number where the route makes none
     subroutine route_product( fx, rec, which, v, y )
-        type(recon_fixture), intent(in)            :: fx
+        type(recon_fixture),         intent(in)    :: fx
         type(reconstructor), target, intent(inout) :: rec
-        character(len=*),    intent(in)            :: which
-        real(real32),        intent(in)            :: v(:,:,:)
-        real(real32),        intent(out)           :: y(:,:,:)
-        type(mlx_array)           :: vd, yd
+        character(len=*),            intent(in)    :: which
+        real(real32),                intent(in)    :: v(:,:,:)
+        real(real32),                intent(out)   :: y(:,:,:)
+        type(mlx_array) :: vd, yd
         real(real32), allocatable :: yh(:,:,:)
         if( fx%l_host )then
             if( which == 'operator' )then
@@ -383,12 +384,12 @@ contains
         type(recon_fixture), intent(in) :: fx
         type(reconstructor)        :: rec
         type(oracle_recon_problem) :: prob
-        real(real32), allocatable  :: supp(:,:,:), khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:)
-        real(real64), allocatable  :: hd(:,:), pd(:,:), hc(:,:), pc(:,:), kref(:,:,:), pref(:,:,:), eref(:,:,:), &
-                                      pmask(:), bref(:)
-        real(real64)               :: err, sym, e1(fx%n)
-        integer                    :: n, m, i, i1, i2, i3, nbad
-        logical,      allocatable  :: inside(:)
+        real(real32), allocatable :: supp(:,:,:), khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:)
+        real(real64), allocatable :: hd(:,:), pd(:,:), hc(:,:), pc(:,:), kref(:,:,:), pref(:,:,:), eref(:,:,:), &
+                                     pmask(:), bref(:)
+        real(real64) :: err, sym, e1(fx%n)
+        integer      :: n, m, i, i1, i2, i3, nbad
+        logical, allocatable :: inside(:)
         n = fx%n
         m = 2 * n
         write(*,'(a,i0,a,a)') 'test_operator_small seed=', fx%seed, ' ', route_name(fx)
@@ -549,12 +550,12 @@ contains
     ! preconditioner's product before end_accum, which is P r
     subroutine test_host_forms( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor)           :: rec
-        type(mlx_array)               :: ud, vd, yd
-        real(real32)                  :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), ref(fx%n, fx%n, fx%n)
-        real(real32)                  :: part(fx%n * fx%n)
-        real(real32),     allocatable :: y(:,:,:), hk(:,:,:)
-        real(real64)                  :: d, dref
+        type(reconstructor) :: rec
+        type(mlx_array)     :: ud, vd, yd
+        real(real32)        :: u(fx%n, fx%n, fx%n), v(fx%n, fx%n, fx%n), ref(fx%n, fx%n, fx%n)
+        real(real32)        :: part(fx%n * fx%n)
+        real(real32), allocatable :: y(:,:,:), hk(:,:,:)
+        real(real64) :: d, dref
         character(len=:), allocatable :: dev
         dev = ' ('//device_name_now()//')'
         write(*,'(a,a)') 'test_host_forms ', device_name_now()
@@ -601,7 +602,7 @@ contains
     ! without FFTW the host backend is refused at new with the missing library's message, and makes no reconstructor
     subroutine test_host_refused( fx )
         type(recon_fixture), intent(in) :: fx
-        type(reconstructor)       :: rec
+        type(reconstructor) :: rec
         real(real32), allocatable :: y(:,:,:)
         write(*,'(a)') 'test_host_refused'
         call rec%new(fx%n, params=parameters(l_mlx=.false.))
@@ -619,11 +620,11 @@ contains
         type(recon_fixture), intent(in) :: fx
         type(reconstructor) :: rec
         class(device_work), allocatable :: op
-        real(real32)        :: u(fx%n, fx%n, fx%n), pu(fx%n, fx%n, fx%n)
-        real(real32)        :: v(fx%n, fx%n, fx%n)
-        real(real32),       allocatable :: y(:,:,:), supp(:,:,:), x1(:,:,:), x2(:,:,:), x3(:,:,:)
-        real(real64)        :: d1, d4, dref
-        integer             :: nthr0
+        real(real32) :: u(fx%n, fx%n, fx%n), pu(fx%n, fx%n, fx%n)
+        real(real32) :: v(fx%n, fx%n, fx%n)
+        real(real32), allocatable :: y(:,:,:), supp(:,:,:), x1(:,:,:), x2(:,:,:), x3(:,:,:)
+        real(real64) :: d1, d4, dref
+        integer      :: nthr0
         write(*,'(a)') 'test_host_backend'
         u = fixed_volume(fx%n, 7)
         call rec%new(fx%n, params=parameters(l_mlx=.false., nthr=0))
@@ -742,22 +743,22 @@ contains
     ! the accumulators' gate), then the batch walk against the oracle and against the reference's bytes
     subroutine test_accum_oracle( n, seed )
         integer, intent(in) :: n, seed
-        type(recon_fixture)            :: fx
-        type(reconstructor)            :: rec
-        type(oracle_recon_lattice)     :: lat
-        type(oracle_grid_plane)        :: plane
-        type(recon_fixture_plane)      :: pl
-        type(full_accum)               :: ref
-        type(sym)                      :: se
+        type(recon_fixture)        :: fx
+        type(reconstructor)        :: rec
+        type(oracle_recon_lattice) :: lat
+        type(oracle_grid_plane)    :: plane
+        type(recon_fixture_plane)  :: pl
+        type(full_accum)           :: ref
+        type(sym)                  :: se
         type(ori),         allocatable :: os(:)
         type(fplane_type), allocatable :: planes(:)
         complex(real32),   allocatable :: b(:,:,:)
         real(real32),      allocatable :: d(:,:,:)
         complex(real64),   allocatable :: bp(:,:,:), bo(:,:,:)
         real(real64),      allocatable :: dp(:,:,:), dor(:,:,:), s2(:,:)
-        real(real64)                   :: e
-        integer                        :: j, hl
-        logical                        :: same
+        real(real64) :: e
+        integer      :: j, hl
+        logical      :: same
         write(*,'(a,i0,a,i0)') 'test_accum_oracle n=', n, ' seed=', seed
         call make_fixture(n, RECON_PCG_MSKRAD_SMALL, seed, fx)
         call accum_fixture(fx)
@@ -830,17 +831,17 @@ contains
     ! given in two calls. The batch in reverse order differs; the walk's refusals
     subroutine test_accum_walk( n )
         integer, intent(in) :: n
-        type(recon_fixture)            :: fx
-        type(reconstructor)            :: rec
-        type(full_accum)               :: ref
-        type(sym)                      :: se
+        type(recon_fixture) :: fx
+        type(reconstructor) :: rec
+        type(full_accum)    :: ref
+        type(sym)           :: se
         type(ori),         allocatable :: os(:)
         type(fplane_type), allocatable :: planes(:)
         complex(real32),   allocatable :: b(:,:,:)
         real(real32),      allocatable :: d(:,:,:)
         integer,           allocatable :: bounds(:)
-        character(len=96)              :: label
-        integer                        :: ipg, it, idx, il, np, nl, lo, hl, nru, idxu, nthr0, chunks(4)
+        character(len=96) :: label
+        integer           :: ipg, it, idx, il, np, nl, lo, hl, nru, idxu, nthr0, chunks(4)
         write(*,'(a,i0)') 'test_accum_walk n=', n
         nthr0 = omp_get_max_threads()
         call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
@@ -1090,15 +1091,15 @@ contains
     ! when the accumulators change. Taken: the full disc h**2 + k**2 <= (n/2)**2, each pixel of it, none beyond
     subroutine test_accum_pixels( n )
         integer, intent(in) :: n
-        type(reconstructor)          :: rec
-        type(oracle_grid_plane)      :: plane
-        type(ori)                    :: os(1)
-        type(fplane_type)            :: pl(1)
+        type(reconstructor)     :: rec
+        type(oracle_grid_plane) :: plane
+        type(ori)               :: os(1)
+        type(fplane_type)       :: pl(1)
         complex(real64), allocatable :: c(:,:)
         real(real64),    allocatable :: q(:,:)
         complex(real32), allocatable :: b(:,:,:)
         real(real32),    allocatable :: d(:,:,:)
-        integer                      :: ip, h, k, r, ntaken, nbeyond, ndisc, nempty
+        integer :: ip, h, k, r, ntaken, nbeyond, ndisc, nempty
         write(*,'(a,i0)') 'test_accum_pixels n=', n
         r = n / 2
         allocate(c(n + 1, n + 1), q(n + 1, n + 1), pl(1)%cmplx_plane(-r:r, -r:0), pl(1)%ctfsq_plane(-r:r, -r:0))
@@ -1159,16 +1160,16 @@ contains
     ! and a particle at a time, give the serial reference's bytes
     subroutine test_accum_teams( n )
         integer, intent(in) :: n
-        type(recon_fixture)            :: fx
-        type(reconstructor)            :: rec
-        type(full_accum)               :: ref
-        type(sym)                      :: se
+        type(recon_fixture) :: fx
+        type(reconstructor) :: rec
+        type(full_accum)    :: ref
+        type(sym)           :: se
         type(ori),         allocatable :: os(:)
         type(fplane_type), allocatable :: planes(:)
         complex(real32),   allocatable :: b(:,:,:)
         real(real32),      allocatable :: d(:,:,:)
-        integer                        :: it, np, nthr0, nru, hl, i
-        character(len=8)               :: t
+        integer          :: it, np, nthr0, nru, hl, i
+        character(len=8) :: t
         write(*,'(a,i0)') 'test_accum_teams n=', n
         nthr0 = omp_get_max_threads()
         call make_fixture(n, RECON_PCG_MSKRAD_SMALL, 1, fx)
@@ -1221,7 +1222,7 @@ contains
     function int_str( i ) result(s)
         integer, intent(in) :: i
         character(len=:), allocatable :: s
-        character(len=16)             :: buf
+        character(len=16) :: buf
         write(buf, '(i0)') i
         s = trim(buf)
     end function int_str
@@ -1234,10 +1235,10 @@ contains
         type(recon_fixture), intent(in) :: fx
         type(reconstructor)        :: rec
         type(oracle_recon_problem) :: prob
-        real(real32), allocatable  :: khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:), y(:,:,:)
-        real(real64), allocatable  :: kref(:,:,:), pref(:,:,:), ref(:)
-        real(real64)               :: err, eop, epc
-        integer                    :: n, m, k
+        real(real32), allocatable :: khat(:,:,:), pre(:,:,:), b(:,:,:), env(:,:,:), invenv(:,:,:), y(:,:,:)
+        real(real64), allocatable :: kref(:,:,:), pref(:,:,:), ref(:)
+        real(real64) :: err, eop, epc
+        integer      :: n, m, k
         n = fx%n
         m = 2 * n
         write(*,'(a,i0,a,a)') 'test_operator_n32 seed=', fx%seed, ' ', route_name(fx)

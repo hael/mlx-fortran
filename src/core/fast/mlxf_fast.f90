@@ -7,36 +7,45 @@
 module mlxf_fast
 use, intrinsic :: iso_c_binding,   only: c_int, c_bool, c_size_t, c_intptr_t, c_null_ptr, c_null_char, c_associated
 use, intrinsic :: iso_fortran_env, only: int64, real32
-use mlxf_c_fast,       only: mlxc_fast_metal_kernel_new, mlxc_fast_metal_kernel_free, mlxc_fast_metal_kernel_apply, &
-                             mlxc_fast_metal_kernel_config_new, mlxc_fast_metal_kernel_config_free, &
-                             mlxc_fast_metal_kernel_config_add_output_arg, mlxc_fast_metal_kernel_config_set_grid, &
-                             mlxc_fast_metal_kernel_config_set_thread_group, &
-                             mlxc_fast_metal_kernel_config_set_init_value, mlxc_fast_metal_kernel_config_set_verbose, &
-                             mlxc_fast_metal_kernel_config_add_template_arg_dtype, &
-                             mlxc_fast_metal_kernel_config_add_template_arg_int, &
-                             mlxc_fast_metal_kernel_config_add_template_arg_bool, mlxc_fast_cuda_kernel_new, &
-                             mlxc_fast_cuda_kernel_free, mlxc_fast_cuda_kernel_apply, mlxc_fast_cuda_kernel_config_new, &
-                             mlxc_fast_cuda_kernel_config_free, mlxc_fast_cuda_kernel_config_add_output_arg, &
-                             mlxc_fast_cuda_kernel_config_set_grid, mlxc_fast_cuda_kernel_config_set_thread_group, &
-                             mlxc_fast_cuda_kernel_config_set_init_value, mlxc_fast_cuda_kernel_config_set_verbose, &
-                             mlxc_fast_cuda_kernel_config_add_template_arg_dtype, &
-                             mlxc_fast_cuda_kernel_config_add_template_arg_int, &
-                             mlxc_fast_cuda_kernel_config_add_template_arg_bool, mlxc_fast_layer_norm, &
-                             mlxc_fast_rms_norm, mlxc_fast_rope, mlxc_fast_rope_dynamic, &
-                             mlxc_fast_scaled_dot_product_attention, mlxc_fast_cross_entropy
-use mlxf_c_signatures, only: mlxc_attention_op, mlxc_layer_norm_op, mlxc_rms_norm_op, mlxc_rope_dynamic_op, &
-                             mlxc_rope_op
-use mlxf_c_stream,     only: mlxc_stream_free
-use mlxf_c_types,      only: mlxc_fast_metal_kernel, mlxc_fast_metal_kernel_config, mlxc_fast_cuda_kernel, &
-                             mlxc_fast_cuda_kernel_config, mlxc_vector_array, mlxc_vector_string, mlxc_stream
-use mlxf_c_vector,     only: mlxc_vector_array_new, mlxc_vector_array_free, mlxc_vector_string_new, &
-                             mlxc_vector_string_append_value, mlxc_vector_string_free
-use mlxf_defs,         only: mlx_custom_kernel_spec, MLX_DTYPES, mlx_rope_spec, mlx_attention_spec, MLX_ERROR_CLASSES
-use mlxf_array,        only: mlx_array, mlx_is_live, mlxf_vector_import, mlxf_vector_export
-use mlxf_device,       only: mlxf_enter, mlxf_require_device, mlxf_default_stream, mlx_cuda_is_available
-use mlxf_error,        only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
-use mlxf_registry,     only: registry_add, registry_retain, registry_release, registry_is_live
-use mlxf_calls,        only: mlxf_binary, mlxf_check_dtype, mlxf_zero_based
+use mlxf_c_fast,                   only: mlxc_fast_metal_kernel_new, mlxc_fast_metal_kernel_free, &
+                                         mlxc_fast_metal_kernel_apply, mlxc_fast_metal_kernel_config_new, &
+                                         mlxc_fast_metal_kernel_config_free, &
+                                         mlxc_fast_metal_kernel_config_add_output_arg, &
+                                         mlxc_fast_metal_kernel_config_set_grid, &
+                                         mlxc_fast_metal_kernel_config_set_thread_group, &
+                                         mlxc_fast_metal_kernel_config_set_init_value, &
+                                         mlxc_fast_metal_kernel_config_set_verbose, &
+                                         mlxc_fast_metal_kernel_config_add_template_arg_dtype, &
+                                         mlxc_fast_metal_kernel_config_add_template_arg_int, &
+                                         mlxc_fast_metal_kernel_config_add_template_arg_bool, &
+                                         mlxc_fast_cuda_kernel_new, mlxc_fast_cuda_kernel_free, &
+                                         mlxc_fast_cuda_kernel_apply, mlxc_fast_cuda_kernel_config_new, &
+                                         mlxc_fast_cuda_kernel_config_free, &
+                                         mlxc_fast_cuda_kernel_config_add_output_arg, &
+                                         mlxc_fast_cuda_kernel_config_set_grid, &
+                                         mlxc_fast_cuda_kernel_config_set_thread_group, &
+                                         mlxc_fast_cuda_kernel_config_set_init_value, &
+                                         mlxc_fast_cuda_kernel_config_set_verbose, &
+                                         mlxc_fast_cuda_kernel_config_add_template_arg_dtype, &
+                                         mlxc_fast_cuda_kernel_config_add_template_arg_int, &
+                                         mlxc_fast_cuda_kernel_config_add_template_arg_bool, mlxc_fast_layer_norm, &
+                                         mlxc_fast_rms_norm, mlxc_fast_rope, mlxc_fast_rope_dynamic, &
+                                         mlxc_fast_scaled_dot_product_attention, mlxc_fast_cross_entropy
+use mlxf_c_signatures,             only: mlxc_attention_op, mlxc_layer_norm_op, mlxc_rms_norm_op, mlxc_rope_dynamic_op, &
+                                         mlxc_rope_op
+use mlxf_c_stream,                 only: mlxc_stream_free
+use mlxf_c_types,                  only: mlxc_fast_metal_kernel, mlxc_fast_metal_kernel_config, mlxc_fast_cuda_kernel, &
+                                         mlxc_fast_cuda_kernel_config, mlxc_vector_array, mlxc_vector_string, &
+                                         mlxc_stream
+use mlxf_c_vector,                 only: mlxc_vector_array_new, mlxc_vector_array_free, mlxc_vector_string_new, &
+                                         mlxc_vector_string_append_value, mlxc_vector_string_free
+use mlxf_defs,                     only: mlx_custom_kernel_spec, MLX_DTYPES, mlx_rope_spec, mlx_attention_spec, &
+                                         MLX_ERROR_CLASSES
+use mlxf_array,                    only: mlx_array, mlx_is_live, mlxf_vector_import, mlxf_vector_export
+use mlxf_device,                   only: mlxf_enter, mlxf_require_device, mlxf_default_stream, mlx_cuda_is_available
+use mlxf_error,                    only: mlxf_check, mlxf_fail, mlxf_report, mlxf_guard_thread
+use mlxf_registry,                 only: registry_add, registry_retain, registry_release, registry_is_live
+use mlxf_calls,                    only: mlxf_binary, mlxf_check_dtype, mlxf_zero_based
 implicit none
 
 public :: mlx_custom_kernel, mlx_layer_norm, mlx_rms_norm, mlx_rope, mlx_scaled_dot_product_attention, mlx_cross_entropy
@@ -124,7 +133,7 @@ contains
     ! x normalised along dimension 1: (x - mean)/sqrt(variance + eps), the mean and the variance (divided by the
     ! extent) taken over dimension 1, then times weight and plus bias, rank-1 arrays of that extent, when given
     function mlx_layer_norm( x, weight, bias, eps ) result(r)
-        type(mlx_array), intent(in)           :: x
+        type(mlx_array),           intent(in) :: x
         type(mlx_array), optional, intent(in) :: weight, bias
         real(real32),    optional, intent(in) :: eps
         type(mlx_array) :: r, a(3)
@@ -141,7 +150,7 @@ contains
     ! x divided by its root mean square along dimension 1, sqrt(mean(x**2) + eps), then times weight, a rank-1
     ! array of that extent, when given
     function mlx_rms_norm( x, weight, eps ) result(r)
-        type(mlx_array), intent(in)           :: x
+        type(mlx_array),           intent(in) :: x
         type(mlx_array), optional, intent(in) :: weight
         real(real32),    optional, intent(in) :: eps
         type(mlx_array) :: r, a(2)
@@ -159,11 +168,11 @@ contains
     ! position counted along dimension 2. offset, an integer array (rank 0, or rank 1 with one value per element
     ! of the last dimension), replaces spec%offset; freqs, one divisor per pair, replaces those of the base
     function mlx_rope( x, spec, offset, freqs ) result(r)
-        type(mlx_array),     intent(in)           :: x
+        type(mlx_array),               intent(in) :: x
         type(mlx_rope_spec), optional, intent(in) :: spec
         type(mlx_array),     optional, intent(in) :: offset, freqs
-        type(mlx_array)      :: r, a(3)
-        type(mlx_rope_spec)  :: options
+        type(mlx_array)     :: r, a(3)
+        type(mlx_rope_spec) :: options
         integer, allocatable :: shape(:)
         call mlxf_require_device('mlx_rope')
         if( present(spec) ) options = spec
@@ -187,12 +196,12 @@ contains
     ! mask(j, i, ...) keeps key j for query i, a real one is added to the scores; it broadcasts to (lk, lq, heads,
     ! batch)
     function mlx_scaled_dot_product_attention( queries, keys, values, spec, mask ) result(r)
-        type(mlx_array),          intent(in)           :: queries, keys, values
+        type(mlx_array),                    intent(in) :: queries, keys, values
         type(mlx_attention_spec), optional, intent(in) :: spec
         type(mlx_array),          optional, intent(in) :: mask
         type(mlx_array)          :: r, a(4)
         type(mlx_attention_spec) :: options
-        integer, allocatable     :: shape(:)
+        integer, allocatable :: shape(:)
         call mlxf_require_device('mlx_scaled_dot_product_attention')
         if( present(spec) )then
             options%causal = spec%causal
@@ -236,9 +245,9 @@ contains
     ! an optional array as an operand: a counted copy, or k left empty, which the helpers pass to MLX as absent;
     ! one that is given must be live
     subroutine take_optional( k, proc, a )
-        type(mlx_array),  intent(inout)        :: k
-        character(len=*), intent(in)           :: proc
-        type(mlx_array),  optional, intent(in) :: a
+        type(mlx_array),           intent(inout) :: k
+        character(len=*),          intent(in)    :: proc
+        type(mlx_array), optional, intent(in)    :: a
         if( .not. present(a) ) return
         if( .not. mlx_is_live(a) ) call mlxf_fail(proc, 'an optional array that is given is empty or stale')
         k = a
@@ -258,10 +267,10 @@ contains
     subroutine custom_kernel_new( self, spec, status )
         class(mlx_custom_kernel),     intent(inout) :: self
         type(mlx_custom_kernel_spec), intent(in)    :: spec
-        integer,      optional,       intent(out)   :: status
+        integer, optional,            intent(out)   :: status
         character(len=*), parameter   :: PROC = 'mlx_custom_kernel new'
         integer,          allocatable :: ranks(:), dtypes(:)
-        logical                       :: cuda, ok
+        logical :: cuda, ok
         call mlxf_enter(PROC)
         call self%kill()
         if( .not. allocated(spec%name) ) call mlxf_fail(PROC, 'the spec has no name')
@@ -289,14 +298,14 @@ contains
     ! the kernel's outputs for inputs, one array per input name in the spec's order, as nodes of the graph on the
     ! default device, which must be the GPU. With status a refusal returns it, outputs unallocated and MLX usable
     subroutine custom_kernel_apply( self, inputs, outputs, status )
-        class(mlx_custom_kernel), intent(in)               :: self
-        type(mlx_array),          intent(in)               :: inputs(:)
-        type(mlx_array),          allocatable, intent(out) :: outputs(:)
-        integer,                  optional, intent(out)    :: status
+        class(mlx_custom_kernel),     intent(in)  :: self
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,         optional,    intent(out) :: status
         character(len=*), parameter :: PROC = 'mlx_custom_kernel apply'
-        type(mlxc_vector_array)     :: vin, vout
-        type(mlxc_stream)           :: s
-        integer                     :: st, cleanup, i
+        type(mlxc_vector_array) :: vin, vout
+        type(mlxc_stream)       :: s
+        integer                 :: st, cleanup, i
         call mlxf_require_device(PROC)
         call require_kernel(self, PROC)
         vin = mlxc_vector_array_new()
@@ -417,9 +426,9 @@ contains
     ! dtype of MLX_DTYPES per output, a positive grid and threadgroup, and a value per template name. Returns each
     ! output's rank and dtype
     subroutine check_spec( spec, ranks, dtypes, proc )
-        type(mlx_custom_kernel_spec), intent(in)               :: spec
-        integer,                      allocatable, intent(out) :: ranks(:), dtypes(:)
-        character(len=*),             intent(in)               :: proc
+        type(mlx_custom_kernel_spec), intent(in)  :: spec
+        integer, allocatable,         intent(out) :: ranks(:), dtypes(:)
+        character(len=*),             intent(in)  :: proc
         integer :: nout, i
         if( .not. allocated(spec%output_names) ) call mlxf_fail(proc, 'the spec names no output')
         nout = size(spec%output_names)
@@ -478,7 +487,7 @@ contains
         type(mlx_custom_kernel_spec), intent(in)  :: spec
         logical,                      intent(in)  :: cuda
         character(len=*),             intent(in)  :: proc
-        integer,      optional,       intent(out) :: status
+        integer, optional,            intent(out) :: status
         logical,                      intent(out) :: ok
         if( present(status) ) status = 0
         if( cuda )then
@@ -497,7 +506,7 @@ contains
         class(mlx_custom_kernel),     intent(inout) :: k
         type(mlx_custom_kernel_spec), intent(in)    :: spec
         character(len=*),             intent(in)    :: proc
-        type(mlxc_vector_string)      :: vin, vout
+        type(mlxc_vector_string) :: vin, vout
         character(len=:), allocatable :: header
         vin = mlxc_vector_string_new()
         if( allocated(spec%input_names) ) call append_names(vin, spec%input_names, proc)
