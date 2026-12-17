@@ -1,0 +1,22 @@
+# What each rule of scripts/house/ still allows: `rule count path`. A count may only fall:
+# scripts/house/check.py --lower writes the counts the tree has reached.
+
+# comment_refs: 25 in 10 files
+comment_refs 6 src/test/bench/mlxf_bench_kernel_forms.f90
+comment_refs 1 src/test/bench/mlxf_bench_polar_table.f90
+comment_refs 5 src/test/bench/mlxf_bench_recon_pcg.f90
+comment_refs 4 src/test/framework/mlxf_test_defs.f90
+comment_refs 1 src/test/toys/polar/mlxf_toy_pftc_shsrch_grad_tester.f90
+comment_refs 3 src/test/toys/polar/mlxf_toy_polarft_shiftmap_tester.f90
+comment_refs 1 src/test/toys/polar/mlxf_toy_strategy3D_tester.f90
+comment_refs 2 src/test/toys/projector/mlxf_toy_projector_tester.f90
+comment_refs 1 src/test/toys/recon/mlxf_toy_reconstructor_tester_solve.f90
+comment_refs 1 test/consumer/mlxf_example_timing.f90
+
+# optional_last: 8 in 6 files
+optional_last 1 src/core/fast/mlxf_fast.f90
+optional_last 1 src/core/ops/mlxf_ops_reduce.f90
+optional_last 1 src/core/ops/mlxf_ops_shape.f90
+optional_last 2 src/test/toys/polar/mlxf_toy_pftc_shsrch_grad.f90
+optional_last 1 src/test/toys/polar/mlxf_toy_polarft_calc.f90
+optional_last 2 src/test/toys/polar/mlxf_toy_polarft_grad_mlx.f90

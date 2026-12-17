@@ -278,7 +278,7 @@ before running it. Use `stop` only in guard members.
 Use a submodule when a tester needs private entities. Keep the interfaces shared
 with the parent in the parent and put their bodies in a submodule. Calling a
 private procedure whose body is in the parent can fail to link with GNU Fortran.
-`scripts/check_submodule_linkage.py` checks this. Keep equivalent branch and
+`scripts/house/check.py submodule_linkage` checks this. Keep equivalent branch and
 assertion coverage when replacing a test.
 
 The `unit_core suite=abi` test checks C and Fortran argument passing, return values,

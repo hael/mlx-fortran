@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rules of CLAUDE.md, the skills and doc/architecture_principles.md that a compiler does not check,
+"""The rules of AGENTS.md, the skills and doc/architecture_principles.md that a compiler does not check,
 over src/, test/ and the CMake files. Adapted from XEMA's scripts/check_rules.py.
 
     scripts/check_rules.py            report every finding, exit 1 if any
@@ -9,14 +9,12 @@ A LEDGER names the files that do not follow a rule yet, with their count and the
 shrink: a file not in it, or a count above its entry, fails, and so does a count BELOW its entry (lower the
 entry in the same change, so the ratchet holds what was gained).
 
+The rules mlx-fortran shares with SIMPLE and XEMA (file and folder descriptions, the forms not written, only-lists,
+visibility, import tiers, comments, argument order, linkage of submodules) are the checks of scripts/house/.
+
 Rules:
-  layout     no `block` construct; no `goto`; no `!>` comment; no `interface operator`/`interface
-             assignment` block (operators are type-bound generics); `if( cond )then`, a blank inside each
-             parenthesis of an `if`'s condition (the skill's layout); a contains inside a procedure (not one of a
-             derived type) has a blank line on each side; a THROW_HARD/THROW_WARN call on one
-             physical line; no typed character constructor of non-literal elements passed straight as an
-             argument (gfortran 15 corrupts the heap; assign it to a local first)
-  inf        every directory holding Fortran has a non-empty <dir>.inf
+  layout     `if( cond )then`, a blank inside each parenthesis of an `if`'s condition (the skill's layout); a
+             contains inside a procedure (not one of a derived type) has a blank line on each side
   size       a library module or submodule file (src/core, src/defs; a tester excepted) has at most MAX_LINES
              lines; SIZE_LEDGER names the files above it, with their count and the reason (a ratchet: lower the
              entry as the file shrinks, delete it below the limit)
@@ -24,9 +22,6 @@ Rules:
              last holds a single name (names fill a line to the 120-column limit; a comment line naming the
              group that follows may stand inside the continuation). PUBLIST_LEDGER names the files not
              packed yet, with their count of single-name lines
-  surface    every library module (src/core) restricts its interface: one `public ::` block and a bare
-             `private`, and no `public` attribute on a declaration (installed .mod files make every public
-             name API)
   cbind      `bind(c, name='mlx_...')` only in the generated layer (build/gen, never in src/)
   libc       a binding to the C library (LIBC_NAMES: strlen, memcpy, ..., rename, lstat, ...) only in
              src/core/runtime/mlxf_libc.f90
@@ -419,14 +414,8 @@ def read(root, rel):
         return h.read()
 
 
-BLOCK = re.compile(r'^\s*(\w+\s*:\s*)?block\s*$', re.I)
-GOTO = re.compile(r'\bgo\s*to\b', re.I)
 IF_OPEN = re.compile(r'^\s*(else\s*)?if\((?!\s)', re.I)
 IF_THEN = re.compile(r'[^\s(]\)\s*then\b', re.I)
-IFACE_OP = re.compile(r'^\s*interface\s+(operator|assignment)\s*\(', re.I)
-THROW = re.compile(r'\bTHROW_(HARD|WARN)\s*\(')
-TYPED_CTOR = re.compile(r'\[\s*character\s*\(\s*(len\s*=\s*)?[^)]*\)\s*::', re.I)
-LITERAL = re.compile(r"('[^']*')+|(\"[^\"]*\")+")
 # a stop statement, also as the action of a one-line if: `if( cond ) error stop 3`
 STOP = re.compile(r'(^\s*|\)\s*)(error\s+)?stop\b|\bTHROW_(HARD|WARN)\b', re.I)
 PRINT = re.compile(r'\bwrite\s*\(\s*(unit\s*=\s*)?(\*|6|0|output_unit|error_unit)\s*[,)]|\bprint\s*(\*|[\'"(]|\w+\s*,)'
@@ -484,46 +473,8 @@ def check_inner_contains(rel, lines, out):
 def check_layout(rel, lines, out):
     for n, raw in enumerate(lines, 1):
         code = code_of(raw)
-        if BLOCK.match(code):
-            out.append('%s:%d: layout: a block construct (declarations at the top; a passage that needs a scope is a procedure)' % (rel, n))
-        if GOTO.search(code):
-            out.append('%s:%d: layout: goto' % (rel, n))
-        if raw.lstrip().startswith('!>') or re.search(r'\s!>', raw):
-            out.append('%s:%d: layout: a !> comment' % (rel, n))
         if IF_OPEN.match(code) or IF_THEN.search(code):
             out.append('%s:%d: layout: write if( cond )then, a blank inside the condition\'s parentheses' % (rel, n))
-        if IFACE_OP.match(code):
-            out.append('%s:%d: layout: an interface operator/assignment block (bind the operator as a type-bound generic)' % (rel, n))
-        if THROW.search(code) and code.rstrip().endswith('&') or re.search(r'\bTHROW_(HARD|WARN)\s*(&\s*)?$', code.rstrip()):
-            out.append('%s:%d: layout: a THROW macro continued over lines (use a named message variable)' % (rel, n))
-
-
-def first_element(text):
-    depth = 0
-    for k, c in enumerate(text):
-        if c in '([':
-            depth += 1
-        elif c in ')]':
-            if depth == 0:
-                return text[:k].strip()
-            depth -= 1
-        elif c == ',' and depth == 0:
-            return text[:k].strip()
-    return text.strip()
-
-
-def check_ctor(rel, codes, out):
-    for n, line in logical_lines(codes):
-        for m in TYPED_CTOR.finditer(line):
-            first = first_element(line[m.end():])
-            if not first or LITERAL.fullmatch(first):
-                continue
-            depth = 0
-            for c in line[:m.start()]:
-                depth += (c == '(') - (c == ')')
-            if depth > 0:
-                out.append('%s:%d: layout: a typed character constructor of non-literal elements passed as an '
-                           'argument (assign it to a local first)' % (rel, n))
 
 
 PUBLIC_HEAD = re.compile(r'^\s*public\s*::', re.I)
@@ -547,43 +498,6 @@ def publist_singles(codes):
         if last:
             inside = False
     return singles
-
-
-def check_inf(root, files, out):
-    for d in sorted(set(os.path.dirname(f) for f in files)):
-        inf = os.path.join(d, os.path.basename(d) + '.inf')
-        path = os.path.join(root, inf)
-        if not os.path.isfile(path) or not read(root, inf).strip():
-            out.append('%s: inf: missing or empty (one line describing the directory)' % inf)
-
-
-def check_surface(rel, lines, out):
-    """a module (not a submodule) under src/core restricts: a public :: block, a bare private, no public attribute"""
-    stmts = statements(lines)
-    if not any(re.match(r'^module\s+\w+$', s, re.I) for s in stmts):
-        return
-    has_private = has_public = False
-    depth = 0
-    for s in stmts:
-        low = s.lower()
-        if re.match(r'^contains\b', low):
-            break
-        if re.match(r'^(abstract\s+)?interface\b', low) or re.match(r'^type\b(?!\s*\()', low):
-            depth += 1
-            continue
-        if re.match(r'^end\s*(interface|type)\b', low):
-            depth -= 1
-            continue
-        if depth:
-            continue
-        if low == 'private':
-            has_private = True
-        elif re.match(r'^public\s*::', low):
-            has_public = True
-        elif '::' in low and re.search(r',\s*public\b', low.split('::', 1)[0]):
-            out.append('%s: surface: a public attribute on a declaration (list it in the public :: block)' % rel)
-    if not (has_private and has_public):
-        out.append('%s: surface: a library module declares one public :: block and a bare private' % rel)
 
 
 def check_cbstop(rel, lines, out):
@@ -2534,7 +2448,6 @@ def main():
         raws = [raw_code(l) for l in lines]
         check_layout(rel, lines, out)
         check_inner_contains(rel, lines, out)
-        check_ctor(rel, codes, out)
         check_cbstop(rel, lines, out)
         check_arity(rel, lines, out, mirrored.get(toy_module(lines)[0], ()) if rel.startswith(TOY_DIR) else ())
         check_ctorcall(rel, lines, api, out)
@@ -2556,7 +2469,6 @@ def main():
         if n and rel != CORE + 'runtime/mlxf_libc.f90':
             libc[rel] = n
         if rel.startswith(CORE) and not rel.endswith('_tester.f90'):
-            check_surface(rel, lines, out)
             for k, c in enumerate(codes, 1):
                 if USE_MLXF.match(c):
                     out.append('%s:%d: reexport: a library module uses mlxf, the user module' % (rel, k))
@@ -2567,7 +2479,6 @@ def main():
         v = module_variables(lines)
         if v:
             state[rel] = len(v)
-    check_inf(root, files, out)
     check_defs(root, files, out)
     check_handles(root, files, out)
     check_entry(root, files, api, out)

@@ -124,7 +124,7 @@ With `FORTLS=ON` (the default), the build installs `fortls` under `build/tools/f
 registers its Claude Code plugin for the checkout. A failed download produces a warning.
 
 If you use Claude Code, keep any local command permissions in `.claude/settings.json`.
-The project conventions are in [CLAUDE.md](../../CLAUDE.md). The same repository rules apply
+The project conventions are in [AGENTS.md](../../AGENTS.md). The same repository rules apply
 when building and testing from a terminal.
 
 ## 5. Unattended runs (arun)

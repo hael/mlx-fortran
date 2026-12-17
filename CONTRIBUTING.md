@@ -14,8 +14,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
   build and install (a failed gate installs nothing); `./recompile.sh` rebuilds incrementally. Pass
   CMake's options as arguments, `./compile_clean.sh -DMLXF_WERROR=ON -DFORTLS=OFF`, to build as the CI does. Zero
   warnings in both.
-- The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`, fifteen
-  entries under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
+- The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`,
+  under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
 - `scripts/check_install.sh BUILD` installs a build and compiles and runs the consumer and the examples of
   `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project, and
   `scripts/check_fetched.sh` has a parent project's build fetch it as a release archive, build it and find it,
@@ -25,10 +25,12 @@ were adopted and why. What is checked is checked by a script, so a change that b
   and fails on any skip or editor side effect. `--allow-dirty` judges the working tree, `--require-tag` the tag.
 - The CI (`.github/workflows/ci.yml`) runs `scripts/ci_cpu_job.sh` against a CPU-only MLX, where the device tests
   run on the CPU, and builds against Homebrew's Metal MLX. It cannot see a GPU; the release gate can.
+  `.github/workflows/static_gate.yml` runs `scripts/check_tree.sh` alone under Python 3.7, the floor of its
+  scripts, in about a minute; the file is the same in SIMPLE and XEMA.
 
 ## The rules and where they are checked
 
-- `scripts/check_rules.py` (in the static gate) holds every rule reading can check: layout, visibility, the
+- `scripts/check_rules.py` (in the static gate) holds the rules of this library that reading can check: the
   generated layer's boundary, the entry guard, ownership traps of gfortran (`ctorcall`, `ctorexpr`), at most five
   dummy arguments, exported constants in `src/defs`, the parity ledger, NaN-safe error reductions (`nanmax`),
   CMake paths (`cmakeroot`), the one setting of the dependency directory (`depsroot`), `-DFORTLS=OFF` downstream
@@ -37,10 +39,16 @@ were adopted and why. What is checked is checked by a script, so a change that b
   assignment of every type that holds a handle (`handle`). `python3 scripts/check_rules.py --list` prints them
   with their ledgers;
   a ledger may only shrink. A new rule comes with its check and a planted violation shown to fail.
-- `scripts/check_test_registry.py`, `check_descr.py`, `check_guide_imports.py`, `check_submodule_linkage.py`,
-  `format_use_blocks.py --check` and `restyle_fortran.py --check --tree` cover the rest. Before handing over, run
-  `scripts/restyle_fortran.py` and `scripts/format_use_blocks.py` on every Fortran file you touched.
+- `scripts/house/check.py all` (in the static gate) holds the rules shared with SIMPLE and XEMA: descriptions, the
+  forms of Fortran not written, only-lists, visibility, import tiers, comments, argument order. `--list` names them.
+  `scripts/house/` is a copy of SIMPLE's and is never edited here; what is this library's own is in
+  `scripts/house_profile.py` and, as allowed findings whose count may only fall, `scripts/house_ledger.txt`.
+- `scripts/check_test_registry.py`, `format_use_blocks.py --check` and `restyle_fortran.py --check --tree` cover
+  the rest. Before handing over, run `scripts/restyle_fortran.py` and `scripts/format_use_blocks.py` on every
+  Fortran file you touched.
 - Python the build or the gate runs uses the standard library and nothing newer than 3.7.
+- `scripts/house/fortran_policy.md` is how Fortran is written in SIMPLE, XEMA and mlx-fortran, and `AGENTS.md` how
+  work is done here, for agents and people alike.
 - The skills in `.github/skills/` are the working summaries: `mlxf-modern-fortran` (how the Fortran is written),
   `mlxf-binding` (adding a wrapper), `mlxf-agent-runs` (agent runs).
 
@@ -48,7 +56,8 @@ were adopted and why. What is checked is checked by a script, so a change that b
 
 - A test can fail, takes its expected value from outside the code under test, names and derives its tolerances,
   and runs on every device `test_devices` returns. It joins its area as a sub-suite (a `run_suite` row of
-  `src/test/framework/mlxf_test_registry.f90`); a new CTest entry needs a reason and raises the budget of 13 (the parity plan's ceiling). A stop that is
+  `src/test/framework/mlxf_test_registry.f90`); a new CTest entry needs a reason and raises `MLXF_CTEST_BUDGET` in
+  `test/CMakeLists.txt`. A stop that is
   the contract is a member of a guard group. The rules: [`doc/policies/test_environment_policy.md`](doc/policies/test_environment_policy.md).
 - A change to the public API follows the parity ledger (`scripts/mlxc_parity.txt`) and the binding contract
   ([`doc/policies/binding_contract_policy.md`](doc/policies/binding_contract_policy.md)), which is the truth on
@@ -60,6 +69,6 @@ were adopted and why. What is checked is checked by a script, so a change that b
 
 ## Policies
 
-[Binding contract](doc/policies/binding_contract_policy.md), [compile time](doc/policies/compile_time_policy.md),
+[Fortran](scripts/house/fortran_policy.md), [binding contract](doc/policies/binding_contract_policy.md), [compile time](doc/policies/compile_time_policy.md),
 [tests](doc/policies/test_environment_policy.md), [toy examples](doc/policies/toy_example_policy.md).
 The library is MIT-licensed; contributions are under the same license.

@@ -6,8 +6,7 @@
     scripts/format_use_blocks.py FILE ...   only these files
 
 The form (skill mlxf-modern-fortran; lifted from XEMA):
-  - within a run of consecutive use statements, `only:` sits in one column;
-    intrinsic statements whose heads reach past it share a column of their own;
+  - within a run of consecutive use statements, `only:` sits in one column (house/declaration_layout.md);
   - a statement wider than WIDTH continues with its names aligned under the
     first imported name;
   - a module used twice in one run is one statement;
@@ -36,7 +35,7 @@ USE_START = re.compile(r'^(\s*)(!\$\s+)?use(\s*,\s*intrinsic\s*::\s*|\s+)(\w+)\s
 
 def sources():
     return sorted(glob.glob(os.path.join(ROOT, 'src', '**', '*.f90'), recursive=True) +
-                  glob.glob(os.path.join(ROOT, 'test', '*.f90')))
+                  glob.glob(os.path.join(ROOT, 'test', '**', '*.f90'), recursive=True))
 
 
 def layer_ranks():
@@ -135,17 +134,13 @@ def emit(run, drop):
             if not u.names:
                 continue
         kept.append(u)
-    # head, comma, one space; intrinsic statements whose heads reach past that column share one of their own
-    plain = [len(u.head()) for u in kept if u.names is not None and not u.intrinsic and not u.omp]
-    intrinsic = [len(u.head()) for u in kept if u.names is not None and u.intrinsic and not u.omp]
-    col_plain = (max(plain) if plain else 0) + 2
-    col_intrinsic = max([col_plain] + [n + 2 for n in intrinsic])
+    heads = [len(u.head()) for u in kept if u.names is not None]
+    col = (max(heads) if heads else 0) + 2          # head, comma, one space
     out = []
     for u in kept:
         if u.names is None:
             out.append(indent + u.head())
             continue
-        col = col_intrinsic if (u.intrinsic and not u.omp) else col_plain
         lead = indent + (u.head() + ', ').ljust(col) + 'only: '
         cont = ' ' * len(lead)
         if u.omp:

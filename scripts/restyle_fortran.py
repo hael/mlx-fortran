@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Bring named Fortran files into the house layout (skill mlxf-modern-fortran: aligned `::`
-and intent columns, named procedure ends) without changing a token. Lifted from XEMA.
+"""Bring named Fortran files into the house layout (skill mlxf-modern-fortran: named
+procedure ends, spacing, blank lines, aligned declarations) without changing a token. Lifted from XEMA.
 
     scripts/restyle_fortran.py FILE ...           rewrite in place
     scripts/restyle_fortran.py --check FILE ...   change nothing; exit 1 if a file would change
@@ -21,15 +21,10 @@ What it does, and nothing else:
     a module-level `contains` has a blank line on each side, and so does a `contains` inside a procedure (not
     one of a derived type, whose type-bound procedures stay as written), and a module-level `end type` or `end interface`
     one after it (except a type followed by a constant of that type);
-  - a run of declarations at one indent has its attribute column and its `::`
-    aligned; dummies and locals align apart; a line much wider than the rest
-    stays out of the alignment so it cannot drag the column right. A run whose
-    `::` already share a column is left as written, and a trailing comment
-    keeps its column.
-  - a parameter's `=` aligns within its run: a run of parameters only is a table, so its names and `=` align too;
-    a full-line comment between parameters keeps the table going, a blank line ends it; a derived type's header
-    is not a declaration. A module-level parameter continued over lines has a blank line above it (above its
-    comments) and below it where a parameter is its neighbour; never two blank lines in a row.
+  - declarations, imports and trailing comments get the layout SIMPLE, XEMA and mlx-fortran share, from
+    house/align_fortran_decls.py (the rule is house/declaration_layout.md). A module-level parameter continued over
+    lines has a blank line above it (above its comments) and below it where a parameter is its neighbour; never two
+    blank lines in a row.
 It never joins, splits or moves a line (the one addition is the blank line between procedures), and never
 looks inside a string, a
 comment, a `!$` line or a preprocessor line. The one re-indentation is
@@ -44,8 +39,10 @@ the original, and every comment is unchanged. Files are named explicitly, or
 """
 import os
 import re
-import statistics
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from house.align_fortran_decls import reformat
 
 PROC = re.compile(
     r'^\s*(?!end\b)((pure|impure|elemental|recursive|module)\s+)*'
@@ -281,17 +278,8 @@ def declaration(line):
     return indent, parts[0], parts[1:], rest.strip(), comment, (len(line) - len(comment)) if comment else 0
 
 
-def is_dummy(d):
-    """a dummy argument's declaration: an intent or value attribute, or a dummy procedure (procedure(iface)
-    without pointer); mlx-fortran's addition to XEMA's intent-only test, so that all dummies align together"""
-    attrs = [a.lower() for a in d[2]]
-    if any(a.startswith('intent') or a == 'value' for a in attrs):
-        return True
-    return d[1].lower().replace(' ', '').startswith('procedure(') and 'pointer' not in attrs
-
-
 def is_parameter(d):
-    """a parameter declaration: its initializers align within their run (see align_declarations)"""
+    """a parameter declaration"""
     return d is not None and any(a.lower() == 'parameter' for a in d[2])
 
 
@@ -315,135 +303,9 @@ def statement_head(lines, k):
     return j, (d[0], d[1], d[2], d[3] + code[len(stripped):], d[4], d[5])
 
 
-def split_initializer(rest):
-    """(name, value) of a parameter's NAME = VALUE, split at the first = outside parentheses; None for a statement
-    that declares more than one entity (a comma outside parentheses and strings) or has no ="""
-    depth, quote, cut = 0, None, -1
-    for i, c in enumerate(rest):
-        if quote:
-            if c == quote:
-                quote = None
-        elif c in '\'"':
-            quote = c
-        elif c in '([':
-            depth += 1
-        elif c in ')]':
-            depth -= 1
-        elif c == ',' and depth == 0 and cut >= 0:
-            return None
-        elif c == '=' and depth == 0 and cut < 0:
-            cut = i
-    if cut < 0:
-        return None
-    return rest[:cut].strip(), rest[cut + 1:].strip()
-
-
 def is_full_comment(line):
     s = line.lstrip()
     return s.startswith('!') and not s.startswith('!$')
-
-
-def align_declarations(lines):
-    """a run of declarations at one indent has its attribute column and its :: aligned; a parameter's name and
-    = align within the run too. Full-line comments between declarations stay inside a run that holds a parameter
-    (a parameter block is one table), and end any other run."""
-    out, i = [], 0
-    while i < len(lines):
-        head = statement_head(lines, i)
-        if head is None:
-            out.append(lines[i])
-            i += 1
-            continue
-        indent, dummy = head[1][0], is_dummy(head[1])
-
-        def same(k):
-            h = statement_head(lines, k)
-            return h is not None and h[1][0] == indent and is_dummy(h[1]) == dummy
-
-        entries, k, last = [], i, i
-        while k < len(lines):
-            h = statement_head(lines, k)
-            if h is not None and same(k):
-                entries.append(('decl', k, h[0], h[1]))
-                last = h[0]
-                k = h[0] + 1
-                continue
-            if is_full_comment(lines[k]):
-                m = k
-                while m < len(lines) and is_full_comment(lines[m]):
-                    m += 1
-                if m < len(lines) and same(m):
-                    entries.extend(('comment', q) for q in range(k, m))
-                    k = m
-                    continue
-            break
-        if not any(e[0] == 'decl' and is_parameter(e[3]) for e in entries):
-            cut = next((e for e in entries if e[0] == 'comment'), None)
-            if cut is not None:
-                entries = entries[:[e[0] for e in entries].index('comment')]
-                last = max(e[2] for e in entries)
-        run = [e for e in entries if e[0] == 'decl']
-        end_line = last + 1
-        # a run whose :: already share a column is somebody's alignment: its :: stay where they are
-        keep = len(run) > 1 and len({lines[e[1]].index('::') for e in run}) == 1
-        # a run of parameters only is a table: their names and = align; in a mixed run the names stay as written
-        table = all(is_parameter(e[3]) and split_initializer(e[3][3]) is not None for e in run)
-        if keep and not any(is_parameter(e[3]) for e in run):
-            out.extend(lines[i:end_line])
-            i = end_line
-            continue
-        specw = max([len(e[3][1]) + 1 for e in run if e[3][2]] or [0])
-        intents = [a for e in run for a in e[3][2][-1:] if a.lower().startswith('intent')]
-        iw = max([len(a) for a in intents] or [0])
-        lefts = []
-        for e in run:
-            d = e[3]
-            if d[2]:
-                attrs = list(d[2])
-                if attrs[-1].lower().startswith('intent') and len(attrs) == 1:
-                    attrs[-1] = attrs[-1].ljust(iw)
-                lefts.append((d[1] + ',').ljust(specw) + ' ' + ', '.join(attrs))
-            else:
-                lefts.append(d[1])
-        widths = [len(x.rstrip()) for x in lefts]
-        limit = statistics.median(widths) + 16
-        col = max([w for w in widths if w <= limit] or [0])
-        inits = [split_initializer(e[3][3]) for e in run if is_parameter(e[3])]
-        names = [len(init[0]) for init in inits if init is not None]
-        nlimit = statistics.median(names) + 16 if names else 0
-        namew = max([w for w in names if w <= nlimit] or [0])
-        widest = {}
-        for e, left in zip(run, lefts):
-            widest[id(e)] = left.rstrip()
-        for entry in entries:
-            if entry[0] == 'comment':
-                out.append(lines[entry[1]])
-                continue
-            _, k, last_k, d = entry
-            left = widest[id(entry)]
-            pad = left.ljust(col) if len(left) <= limit else left
-            init = split_initializer(d[3]) if is_parameter(d) else None
-            if init is not None:
-                name, value = init
-                rest = (name.ljust(namew) if table and len(name) <= nlimit else name) + ' = ' + value
-            else:
-                rest = d[3]
-            if keep:
-                # the :: stay at their column; only a parameter's name and = are set
-                if init is None:
-                    out.append(lines[k])
-                    out.extend(lines[k + 1:last_k + 1])
-                    continue
-                code = lines[k][:lines[k].index('::') + 2] + ' ' + rest
-            else:
-                code = (d[0] + pad + ' :: ' + rest).rstrip()
-            if d[4]:
-                code = code.ljust(d[5]) if len(code) + 2 <= d[5] else code + '  '
-                code += d[4]
-            out.append(code)
-            out.extend(lines[k + 1:last_k + 1])
-        i = end_line
-    return out
 
 
 def parameter_ending_at(lines, k, indent):
@@ -624,11 +486,12 @@ def restyle(text, ends_only=False, case_indent=False):
     elif ends_only:
         new = name_ends(lines)
     else:
-        new = separate_inner_contains(separate_module_blocks(separate_procedures(align_declarations(
-            separate_continued_parameters(space_dummy_lists(name_ends(restyle_spacing(lines))))))))
+        new = separate_inner_contains(separate_module_blocks(separate_procedures(
+            separate_continued_parameters(space_dummy_lists(name_ends(restyle_spacing(lines)))))))
         new = [l if l.strip() else '' for l in new]
         # never two blank lines in a row
         new = [l for k, l in enumerate(new) if l or k == 0 or new[k - 1]]
+        new = reformat('\n'.join(new)).split('\n')
     old_form = [f for f, l in zip(proof_form(lines), lines) if l.strip()]
     new_form = [f for f, l in zip(proof_form(new), new) if l.strip()]
     if old_form != new_form:

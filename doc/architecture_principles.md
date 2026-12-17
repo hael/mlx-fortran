@@ -4,8 +4,8 @@ The register of the house rules mlx-fortran inherits. SIMPLE (`~/src/SIMPLE`, at
 XEMA (`~/src/X`, at `7bd4ac73`) adopted SIMPLE's architecture item by item, added rules where SIMPLE had
 learned the hard way, and checks most of them with scripts. Each item below is **adopt** (as is), **adapt**
 (changed deliberately, with the reason) or **reject** (with the reason). Where SIMPLE and XEMA differ, XEMA's
-later rule is the default unless a library's needs argue otherwise. The binding text is in `CLAUDE.md`, the
-skills and the policies; this register says where each rule came from and why it holds here. When this file
+later rule is the default unless a library's needs argue otherwise. The binding text is in `AGENTS.md`,
+`scripts/house/fortran_policy.md`, the policies and the skills; this register says where each rule came from and why it holds here. When this file
 and a skill disagree, the disagreement is a defect fixed first. Written 2026-11-20 on the owner's condition
 for the first unattended run ("the necessary architectural guidelines imported from SIMPLE and XEMA").
 
@@ -27,12 +27,13 @@ contract and validation requirements are in the
 ## 2. Modules, types and lifecycle
 
 - **Adopt (both): naming and files.** Modules `mlxf_<x>`, file name equals module name, one module or
-  submodule per file, first line `!@descr: <one line>` (`scripts/check_descr.py`). Every directory holding
-  Fortran carries a one-line `<dir>.inf` (`scripts/check_rules.py`, rule `inf`).
+  submodule per file, first line `!@descr: <one line>`. Every directory holding
+  Fortran carries a one-line `<dir>.inf` (both: `scripts/house/check.py descr`).
 - **Adopt (XEMA): a module contains no entity of its own name.** Identifiers are case-insensitive; the
   scaffold's first build failed on `MLXF_VERSION_STRING` against `mlxf_version_string` (2026-11-20). Likewise a
   dummy that differs from an imported constant only in case shadows it: rename on import.
-- **Adapt (XEMA's visibility by majority): every library module restricts.** XEMA writes no visibility
+- **Every library module restricts.** Since 2026-12-17 this is the rule of SIMPLE, XEMA and mlx-fortran. It began
+  here, adapted from XEMA's visibility by majority, which XEMA gave up for it. XEMA wrote no visibility
   statements in a module that exports most of what it holds, relying on every consumer's `use, only:`. A public
   library that installed its `.mod` files would make any public name of any module API; this one installs
   only `mlxf.mod`, and the restriction keeps the internal surface explicit all the same. Every module under
@@ -121,8 +122,10 @@ contract and validation requirements are in the
   units, an invariant, a why). **Adopt (both):** comments are self-contained; no dates, names, measurements,
   narration, review history or citations of plans and sections in code (the owner's rule in SIMPLE). Bare
   paths are allowed only to files in this repository that a reader needs (`doc/compiler_issues/...`).
-- **Adopt (XEMA): layout is checked, not argued.** `scripts/restyle_fortran.py` (aligned attribute and `::`
-  columns, named ends, spacing; token-proof, per file) and `scripts/format_use_blocks.py` (`only:` in one
+- **Adopt (SIMPLE; 2026-12-17): the declaration layout**, `scripts/house/declaration_layout.md`, in place of the one
+  lifted from XEMA.
+- **Adopt (XEMA): layout is checked, not argued.** `scripts/restyle_fortran.py` (the shared declaration layout,
+  named ends, spacing; token-proof, per file) and `scripts/format_use_blocks.py` (`only:` in one
   column, one statement per module per run, module-scope runs ordered by layer: intrinsic, the generated
   `mlxf_c_*`, `src/core`, `src/test`) run on every touched file before handover; the static gate runs the
   use-block check tree-wide.
@@ -148,7 +151,7 @@ contract and validation requirements are in the
 - **Adopt (SIMPLE): no pointer result of a polymorphic type-bound function passed straight as an actual;
   a submodule never calls a private procedure whose body is in its module, plain or separate** (gfortran before
   16 does not link a plain one, gfortran 15 on Linux not a separate one either; a separate module procedure a
-  module and its submodule share has its body in the submodule; `scripts/check_submodule_linkage.py`).
+  module and its submodule share has its body in the submodule; `scripts/house/check.py submodule_linkage`).
 
 ## 4. C interoperability (new here)
 
@@ -271,9 +274,14 @@ the style of the others and checked where reading can check them.
 ## 8. The static gate
 
 - **Adopt (XEMA): `scripts/check_tree.sh`**, every check that needs no compiler, in seconds, run first by
-  `scripts/run_fast_gate.sh`: `check_descr.py`, `check_rules.py` (with ledgers that may only shrink),
-  `check_test_registry.py`, `check_guide_imports.py`, `check_submodule_linkage.py`, `format_use_blocks.py
-  --check`; untracked sources are a warning.
+  `scripts/run_fast_gate.sh`: `house/check.py all`, `check_rules.py` (with ledgers that may only shrink),
+  `check_test_registry.py`, `format_use_blocks.py --check`; untracked sources are a warning.
+- **Adopt (owner, 2026-12-17): one set of checks for SIMPLE, XEMA and mlx-fortran.** `scripts/house/` is the same
+  folder in the three repositories and SIMPLE holds the master copy; the check `house_copy` fails on an edit made
+  here. `scripts/house_profile.py` (the import tiers, what is test code) and `scripts/house_ledger.txt` (findings
+  still allowed, which may only fall) are this library's own. `scripts/house/gate.sh` is the frame of
+  `check_tree.sh` in all three, and `.github/workflows/static_gate.yml`, the same file in all three, runs it on
+  every push under Python 3.7.
 - **Adopt (XEMA): every new rule a reading can check gets its check, with a planted violation shown to fail**
   (SIMPLE's plan standard says the same). Phase 1 added `arity`, `ctorcall` and, under `reexport`, the user
   module naming no `mlxc_` entity; `check_test_registry.py` also holds the guard groups to their CTest
@@ -294,11 +302,15 @@ the style of the others and checked where reading can check them.
 - **Adopt (SIMPLE): plans** in `doc/implementation_notes/{planned,completed,rejected}` by
   `doc/how2s/how2write_agent_plans.md`; policies in `doc/policies/` are the living truth.
 - **Adopt (XEMA): a history lane.** `doc/history/YYYY-MM.md` records owner decisions, delivered batches,
-  negative results and overrides, newest first; rules go to `CLAUDE.md`, the skills and the policies, never to
+  negative results and overrides, newest first; rules go to `AGENTS.md`, the skills and the policies, never to
   the history.
 - **Adapt (XEMA's two areas):** the record agents keep is `doc/` outside `doc/user/`; the pages for library
   users (the README, and from Phase 5 `doc/user/`) are plain language, describe what the library does now, and
   carry no dates, plans or record citations.
+- **Adopt (owner, 2026-12-17): one instruction file.** `AGENTS.md` holds the instructions for every agent and
+  developer; `CLAUDE.md` and `.github/copilot-instructions.md` point to it. Its headings, and the passages between
+  `house` marks, are the same in SIMPLE, XEMA and mlx-fortran, and so is the Fortran policy
+  (`scripts/house/fortran_policy.md`), whose last section lists where the three differ. Check: `instructions`.
 - **Adopt (XEMA): an algorithms section for people.** `doc/algorithms/` (XEMA's `docs/algorithms/`): a README
   that explains the whole method for a reviewer, each section ending in links to one page per stage with its
   mathematics, and why each choice holds, including what was tried and lost. Adapted: the stages are the

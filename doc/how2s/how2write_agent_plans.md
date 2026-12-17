@@ -4,7 +4,7 @@
 > house standard for plans in mlx-fortran too. The record it rests on is SIMPLE's: the plans, notes and
 > policies it names are in the SIMPLE repository. In mlx-fortran, plans live in
 > `doc/implementation_notes/planned/`, the production entries of Phase 0 are the benchmarks and the
-> SIMPLE measurements a plan names, and the layering rules are those of `CLAUDE.md`.
+> SIMPLE measurements a plan names, and the layering rules are those of `AGENTS.md`.
 
 Guidelines for the notes under `doc/implementation_notes/planned/` and
 `doc/refactoring_notes/planned/` that a Claude Code session or an unattended
@@ -39,7 +39,7 @@ The comparison separates cleanly along a few lines.
 | Pre-registered verdict thresholds with a measured calibration control (`multistate_posterior_state_draw`) | Verdicts on three to ten restarts without a decision rule (`pose_marginalization`: "three of seven against two of ten") |
 | A statement of what is reserved for the maintainer, with the artifact to collect (`nano_pipeline_pt`: "the maps are not judged here") | A gate the agent cannot judge left as a gate ("rounder atoms and a cleaner background", `single_pcg_integration`) |
 | Code built and run before a phase is marked done | Phases written without a compiler (`flex_on_simple_machinery` 5-6, `prob_search_speedup`, the stream plans of 5-8 October: "nothing has been compiled or run") |
-| A new rule backed by a gate script (`check_cli_chain.py`, `check_guide_imports.py`) | A rule in a policy only: the compile-time rules were "widely violated with no check" four weeks later; dated comment lines regrew from 5 to about 90 |
+| A new rule backed by a gate script (`check_cli_chain.py`, `house/check.py guide_imports`) | A rule in a policy only: the compile-time rules were "widely violated with no check" four weeks later; dated comment lines regrew from 5 to about 90 |
 
 Two things did not predict survival: the length of the plan and the weight of its
 process. The heaviest record in the set (a frozen contract with twelve acceptance
