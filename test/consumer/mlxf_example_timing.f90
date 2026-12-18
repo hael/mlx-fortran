@@ -1,5 +1,5 @@
 !@descr: timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range, the traces of a compiled function
-! mlxf_example_timing [require-gpu]: the program doc/how2s/how2time.md shows. It prints its times and judges none.
+! mlxf_example_timing [require-gpu]: the program docs/guides/time.md shows. It prints its times and judges none.
 ! It runs on the GPU where one opens, on the CPU device of a CPU-only MLX, and prints SKIP and exits 0 where MLX
 ! cannot allocate (a failure under require-gpu).
 program mlxf_example_timing

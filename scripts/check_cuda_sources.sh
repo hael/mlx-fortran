@@ -13,7 +13,7 @@
 # (mlx/backend/cuda/jit_module.cpp: --device-as-default-execution-space, MLX's device headers, CCCL, the toolkit's
 # headers) for each architecture: compiled, not run. A record that expects no compilation must fail to compile. A
 # failure MLX causes is reported as MLX's only when the same source compiles under a valid function name: a negative
-# integer template argument puts '-' into the name MLX gives the function (doc/collaboration/apple_questions.md,
+# integer template argument puts '-' into the name MLX gives the function (AI_notes/notes/planned/apple_questions.md,
 # item 40), and on a GPU that application fails until MLX changes. The wrapping is MLX 0.32.4's: another MLX, named
 # by mlx= or under the build's mlx-c, is refused until the wrapping here is compared with its source. --plant adds a
 # record expected to compile whose source does not: the check must then fail.

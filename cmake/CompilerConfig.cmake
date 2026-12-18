@@ -2,7 +2,7 @@
 #
 # Compiler policy and flags. GNU Fortran only, floor 14, failing loudly (SIMPLE's and XEMA's policy). Flags are
 # attached to the mlxf_build_flags INTERFACE target, never forced into the cache, so a user or an embedding
-# project keeps its own (XEMA's flag policy). doc/architecture_principles.md, section 6, gives the reasons.
+# project keeps its own (XEMA's flag policy). AI_notes/specification/architecture_principles.md, section 6, gives the reasons.
 # ------------------------------------------------------------------------------
 # Compiler checks
 # ------------------------------------------------------------------------------
@@ -62,7 +62,7 @@ set(_mlxf_fortran_options
     $<$<CONFIG:Debug>:-O0;-g;-fbacktrace;-Wuninitialized;-Wunused>
     # GNU Fortran before 14.3 reports the intrinsic assignment to an unallocated allocatable component of a
     # local variable or function result as a use of the component's uninitialized bounds, wherever one is
-    # written (doc/compiler_issues, issue 7); 14.3 and later do not and keep the warning. After the Debug
+    # written (AI_notes/specification/compiler_issues, issue 7); 14.3 and later do not and keep the warning. After the Debug
     # options, which name it.
     $<$<VERSION_LESS:${CMAKE_Fortran_COMPILER_VERSION},14.3>:-Wno-uninitialized>
     # On macOS the GFortran 16 debug runtime has crashed under pointer and array-temps checks on

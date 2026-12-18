@@ -8,7 +8,7 @@ description: "Use when editing mlx-fortran's Fortran code (src/, test/): the hou
 Read `scripts/house/fortran_policy.md` first: the rules the library shares with SIMPLE and XEMA (modules, exports,
 names, lifecycle, optional arguments, forms not written, comments, OpenMP, compiler traps). This skill adds what is
 the library's own, under the same headings. Where each rule came from and why it holds is
-`doc/architecture_principles.md`; `scripts/check_tree.sh` checks what reading can check.
+`AI_notes/specification/architecture_principles.md`; `scripts/check_tree.sh` checks what reading can check.
 
 ## Files and modules
 
@@ -64,7 +64,7 @@ the library's own, under the same headings. Where each rule came from and why it
 - **gfortran (16.2 and earlier) skips that assignment for allocatable components** when it copies an
   enclosing derived type, and `allocate(source=)` never calls it. A derived type with an allocatable handle
   component (scalar or array) defines its own assignment that assigns those components element by element
-  (the pattern is in `doc/policies/binding_contract_policy.md`), or is never copied by intrinsic assignment.
+  (the pattern is in `docs/reference/binding_contract.md`), or is never copied by intrinsic assignment.
   No `allocate(source=)` or `mold=` on handle types; no array intrinsics (`pack`, `unpack`, `reshape`,
   `spread`, `transpose`, `merge`, `cshift`, `eoshift`) on arrays of handles.
 - **gfortran mis-finalizes three more forms** (also 13.4): never a function reference inside an array
@@ -72,7 +72,7 @@ the library's own, under the same headings. Where each rule came from and why it
   the elements into variables, `call f([a, b])` is fine); never a whole-array assignment of a function result
   to an array of handles (`v = exp(a)` leaks; assign a variable, or element by element); never a
   self-assignment of a derived type holding handles (`w = w` releases its components first). Reproducers:
-  `doc/compiler_issues/`. A defined-operator result inside a constructor (`[a*2.0, b]`) leaks the same way
+  `AI_notes/specification/compiler_issues/`. A defined-operator result inside a constructor (`[a*2.0, b]`) leaks the same way
   (rule `ctorexpr`: an element that refers to a handle is a bare designator); an overlapping section assignment of handles (`v(2:3) = v(1:2)`) stops as stale.
 
 ## Procedures
@@ -122,7 +122,7 @@ the library's own, under the same headings. Where each rule came from and why it
 
 ## Comments
 
-- Rejected alternatives, measurements and dates go to `doc/history/`, never into code.
+- Rejected alternatives, measurements and dates go to `AI_notes/history/`, never into code.
 
 ## OpenMP
 
@@ -166,7 +166,7 @@ the library's own, under the same headings. Where each rule came from and why it
 
 ## Compile time
 
-The rule set is `doc/policies/compile_time_policy.md`: one library target; no per-file compile options;
+The rule set is `AI_notes/policies/compile_time_policy.md`: one library target; no per-file compile options;
 flags only on `mlxf_build_flags`; module-level `use` lines only for what the module itself needs.
 
 ## Warnings

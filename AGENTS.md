@@ -15,32 +15,43 @@ gate fails on an edit made here.
 A policy states the contract the code keeps, this file states how work is done, and a skill is the summary
 for a kind of task. Where a skill differs from the other two, they hold, and the difference is a defect to
 fix first. Where a document differs from the code, find out which is wrong before you change either.
+
+The documentation has two areas, one per reader (`scripts/house/documentation_policy.md`). `AI_notes/` is the
+record the agents keep for each other and the maintainer: `policies/` (the contracts, indexed in its `README.md`),
+`specification/` (the code as built: `architecture_principles.md`, the register of the rules the three share; the
+glossary; the generated code map), `notes/` (one note per piece of work, in `planned/`, `completed/` or `rejected/`)
+and `guides/` (how work is done here). Work that needs a design before code gets one living note with the contract,
+the plan, the review findings and the validation criteria. `docs/` holds the pages for people who use the code,
+review its method or start to contribute; they carry no dates, status or paths into the record. A change users can
+see is written for both: in full in the record, in `docs/` as a user needs it.
 <!-- house:end -->
 
-- `doc/architecture_principles.md`: the register of the house rules taken from SIMPLE and XEMA: what was adopted,
-  adapted or rejected, and why. A disagreement between it and a skill is a defect fixed first.
-- `doc/policies/`: the contracts, with an index in its `README.md`.
-  `binding_contract_policy.md` is the truth on memory order, indices, lifetime and its unsupported uses, data
+- `AI_notes/README.md`: the map of the record. `AI_notes/specification/architecture_principles.md`: the register of
+  the house rules taken from SIMPLE and XEMA: what was adopted, adapted or rejected, and why. A disagreement between
+  it and a skill is a defect fixed first.
+- `AI_notes/policies/`: the contracts, with an index in its `README.md`.
+  `docs/reference/binding_contract.md`, the binding contract, is the truth on memory order, indices, lifetime and its unsupported uses, data
   movement, kinds, errors, devices, threads and precision; `backend_consistency_policy.md` is the shared
   Mac/NVIDIA implementation strategy, the kernel and platform differences it permits, and validation on both.
-- `doc/implementation_notes/{planned,completed,rejected}/`: the plans. The design plan
-  `doc/implementation_notes/completed/mlxf_design.md` holds the binding decisions' history (cited by number), and
-  `doc/implementation_notes/planned/mlxf_roadmap.md` ranks the work to come and names the plan that owns each item
-  (milestone 1 is closed: `doc/implementation_notes/completed/mlxf_milestone1.md`). A design record before code is
-  one living note (contract, plan, rulings, validation, progress) in `planned/`; no parallel specification and plan
+- `AI_notes/notes/`: the plans. The design plan
+  `AI_notes/notes/completed/mlxf_design.md` holds the binding decisions' history (cited by number), and
+  `AI_notes/notes/planned/mlxf_roadmap.md` ranks the work to come and names the plan that owns each item
+  (milestone 1 is closed: `AI_notes/notes/completed/mlxf_milestone1.md`). No parallel specification and plan
   documents.
-- `doc/how2s/how2write_agent_plans.md` (from SIMPLE): how a plan for an agent is written: pinned base, numbered
+- `AI_notes/guides/how2write_agent_plans.md` (from SIMPLE): how a plan for an agent is written: pinned base, numbered
   quantified decisions, an exit per phase, floors tagged by origin and frozen before the run they judge, a file
   table, stop conditions.
-- `doc/history/YYYY-MM.md`: owner decisions, delivered batches, negative results, overrides; newest first.
-- `doc/algorithms/`: the method for people (reviewers, users, the paper): how the binding maps Fortran onto MLX,
-  the reference implementations' algorithms with their measured speed and accuracy, precision and determinism.
-  Plain language, no record labels (rule `humandocs`); a result that moves a measured number updates its page.
-- `doc/collaboration/apple_questions.md`: questions and reports for the MLX team, numbered, with a status; keep only
+- `AI_notes/history/YYYY-MM.md`: owner decisions, delivered batches, negative results, overrides; newest first.
+- `docs/`: the pages for people. `docs/algorithms/` is the method for reviewers, users and the paper: how the
+  binding maps Fortran onto MLX, the reference implementations' algorithms with their measured speed and accuracy,
+  precision and determinism; `docs/guides/` the quickstart and the how-tos; `docs/reference/` the API (generated)
+  and its areas; `docs/release_notes/`. Plain language, no record labels (check `human_docs`); a result that moves
+  a measured number updates its page.
+- `AI_notes/notes/planned/apple_questions.md`: questions and reports for the MLX team, numbered, with a status; keep only
   unresolved material that needs the engineers' input, with concise evidence and reproducers. Resolved items,
   local remedies and development status belong in the owning plan or history, not this outgoing document. Keep
   existing question IDs; do not reuse retired numbers (1 through 44).
-- `doc/code_base_map.md`: every directory and Fortran file with its description, generated by
+- `AI_notes/specification/code_base_map.md`: every directory and Fortran file with its description, generated by
   `scripts/generate_codeoverview.py` from the `!@descr:` lines and the `<dir>.inf` files.
 
 ## Before editing
@@ -55,7 +66,7 @@ fix first. Where a document differs from the code, find out which is wrong befor
    file names.
 <!-- house:end -->
 
-4. Read the register, `doc/policies/binding_contract_policy.md`, and the roadmap with the plan it names for your
+4. Read the register, `docs/reference/binding_contract.md`, and the roadmap with the plan it names for your
    item, together with the decisions of the design plan that plan cites by number.
 
 ## Use the repo skills
@@ -92,8 +103,9 @@ under `src/` is read. Edit the `SKILL.md`, never the importing `CLAUDE.md`; `scr
   (`gen_mlxc_bindings.py`) with its independent prototype list (`list_mlxc_prototypes.py`).
 - `build/gen/`: generated at build time, never edited: the build facts (`mlxf_build_info.inc`) and the `bind(c)`
   layer (`mlxf_c_types`, `mlxf_c_<header>`) generated from the mlx-c headers that are linked.
-- `doc/`: the register, plans, policies, history, how-tos, `compiler_issues/` (reproducers of compiler bugs the
-  library works around).
+- `AI_notes/`: the record: the register, plans, policies, history, the guide to plans, and in
+  `specification/compiler_issues/` the reproducers of compiler bugs the library works around. `docs/`: the pages
+  for people.
 
 ## Working rules
 
@@ -133,7 +145,7 @@ under `src/` is read. Edit the `SKILL.md`, never the importing `CLAUDE.md`; `scr
 
 ### Mac and NVIDIA
 
-- They share the MLX implementation strategy under `doc/policies/backend_consistency_policy.md`. Changes outside
+- They share the MLX implementation strategy under `AI_notes/policies/backend_consistency_policy.md`. Changes outside
   kernels go into the common path and are validated on both backends; the 30 % rule does not authorize a
   platform-specific pipeline fork.
 

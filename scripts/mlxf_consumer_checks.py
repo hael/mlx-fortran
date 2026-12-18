@@ -3,8 +3,8 @@ the consumer checker (scripts/check_consumer.py, installed with the package): on
 file is read (statements, constructors, the handles it declares) and of each lifetime rule.
 
 The rules a consumer's sources are checked against (CONSUMER_RULES), each for a form gfortran 16.2 and earlier
-leaks or corrupts silently (doc/policies/binding_contract_policy.md, section 3, "Unsupported"; the reproducers are
-in doc/compiler_issues/), each finding with the safe spelling:
+leaks or corrupts silently (docs/reference/binding_contract.md, section 3, "Unsupported"; the reproducers are
+in AI_notes/specification/compiler_issues/), each finding with the safe spelling:
 
   ctorcall   a function of mlxf (an mlx_* or mlxf_* name imported from mlxf, a renamed import under its local
              name) referenced inside an array constructor: [a, mlx_from(x)]

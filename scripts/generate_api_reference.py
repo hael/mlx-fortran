@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""generate_api_reference.py -- doc/api_reference.md, the reference of every public name of mlxf, from the source.
+"""generate_api_reference.py -- docs/reference/api_reference.md, the reference of every public name of mlxf, from the source.
 
 The names are rank 2d's inventory (scripts/list_public_api.py: the public statements of src/core/mlxf.f90, in their
 order); each is followed through the `use ..., only:` line of mlxf.f90 that imports it to its module, and there
@@ -12,8 +12,8 @@ line `!@example <name>` to the next `!@endexample`, unindented (the assertions t
 the tester). A name that cannot be followed, a module without a section, or a procedure whose
 declaration is not found fails the generator: the reference never guesses.
 
-usage: scripts/generate_api_reference.py [ROOT]              writes doc/api_reference.md
-       scripts/generate_api_reference.py [ROOT] --check      exit 1 when doc/api_reference.md is not current
+usage: scripts/generate_api_reference.py [ROOT]              writes docs/reference/api_reference.md
+       scripts/generate_api_reference.py [ROOT] --check      exit 1 when docs/reference/api_reference.md is not current
        scripts/generate_api_reference.py [ROOT] --self-test  planted changes: a changed dummy, a removed public
                                                              name, an unknown one, an edited example, must each
                                                              change or fail it
@@ -29,9 +29,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import list_public_api  # noqa: E402
 
-OUT = os.path.join('doc', 'api_reference.md')
+OUT = os.path.join('docs', 'reference', 'api_reference.md')
 MODULE = os.path.join('src', 'core', 'mlxf.f90')
-POLICY = 'policies/binding_contract_policy.md'
+POLICY = 'binding_contract.md'
 # the section of the binding policy that holds each module's contract (GitHub's anchors of its headings)
 MODULE_SECTIONS = {
     'mlxf_defs': ('5. Kinds and scalars', '5-kinds-and-scalars'),

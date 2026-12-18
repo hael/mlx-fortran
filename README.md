@@ -21,7 +21,7 @@ differentiation, FFTs, linear algebra and hand-written GPU kernels. It binds MLX
 [mlx-c](https://github.com/ml-explore/mlx-c), and speaks Fortran, not C: arrays stay column-major, dimensions and
 indices stay 1-based, and `matmul`, `sum` and `exp` keep their names and work on arrays that live on the GPU.
 
-Version 0.1.0 is drafted ([release notes](doc/release_notes/0.1.0.md)) and not yet tagged. The API is still
+Version 0.1.0 is drafted ([release notes](docs/release_notes/0.1.0.md)) and not yet tagged. The API is still
 growing, so expect it to change.
 
 ## Development and support
@@ -61,7 +61,7 @@ end program mlxf_example_first
 ```
 
 MLX's arithmetic is not always Fortran's: integer `/` is true division, `matmul` of integers stops, and scalars are
-weak (a double literal keeps a float32 graph float32). The [quickstart](doc/quickstart.md) lists every difference.
+weak (a double literal keeps a float32 graph float32). The [quickstart](docs/guides/quickstart.md) lists every difference.
 
 ## Getting started
 
@@ -84,8 +84,8 @@ cmake -S test/consumer -B build_examples -Dmlxf_DIR="$PWD/install/lib/cmake/mlxf
 cmake --build build_examples --target mlxf_example_first && build_examples/mlxf_example_first
 ```
 
-[Installed use](doc/how2s/how2use_installed.md) covers linking, precision, errors and costs;
-[development setup](doc/how2s/how2set_up_dev.md) covers Debug builds, the tests, Linux and CUDA.
+[Installed use](docs/guides/use_installed.md) covers linking, precision, errors and costs;
+[development setup](docs/guides/set_up_dev.md) covers Debug builds, the tests, Linux and CUDA.
 
 ## What sets it apart
 
@@ -120,7 +120,7 @@ Fortran intrinsics the library extends keep their names; everything specific to 
 | custom kernels | `mlx_custom_kernel`, from Metal or CUDA source text |
 | devices, memory, errors | `mlx_set_default_device`, `mlx_peak_memory`, `mlx_last_error` |
 
-[Every public name, by area](doc/api_by_area.md); [every signature](doc/api_reference.md).
+[Every public name, by area](docs/reference/api_by_area.md); [every signature](docs/reference/api_reference.md).
 
 ## What the GPU adds
 
@@ -138,10 +138,10 @@ processes. The number is CPU time over GPU time for a whole pass at box 160:
 The CPU route is the miniature's, not SIMPLE, and each column is one machine against its own cores, not one
 machine against another. Where the GPU does not win is recorded too: the insertion of particle planes into the
 Fourier volume gained nothing on a shared Mac GPU (0.83 on the M5 Ultra; that workflow left with SIMPLE's gridding
-reconstructor, [page 7](doc/algorithms/07_projection_and_insertion.md)), and in the polar continuous solves the host is faster on the M5 Ultra except for the view solve at box 160
-([page 14](doc/algorithms/14_polar_continuous_solve.md)). Records: [M2 Ultra](benchmarks/M2_Nov30_26.md),
+reconstructor, [page 7](docs/algorithms/07_projection_and_insertion.md)), and in the polar continuous solves the host is faster on the M5 Ultra except for the view solve at box 160
+([page 14](docs/algorithms/14_polar_continuous_solve.md)). Records: [M2 Ultra](benchmarks/M2_Nov30_26.md),
 [M5 Ultra](benchmarks/M5_Nov29_26.md), [RTX PRO 5000 Blackwell](benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md);
-[what the measurements mean](doc/algorithms/13_cpu_and_gpu.md), stage by stage.
+[what the measurements mean](docs/algorithms/13_cpu_and_gpu.md), stage by stage.
 
 On your machine:
 
@@ -153,7 +153,7 @@ scripts/run_workflow.sh all nparts=3 nthr=10 size=bench   # the M5 Ultra's sizes
 scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB Mac
 ```
 
-[How to run the workflows](doc/how2s/how2run_workflows.md) explains the table this writes and the other sizes.
+[How to run the workflows](docs/guides/run_workflows.md) explains the table this writes and the other sizes.
 
 ## Before relying on it
 
@@ -179,8 +179,8 @@ And four limits:
 - A library built against one MLX stops at its first call in a process that loads another, naming both versions:
   rebuild it against the MLX in use.
 
-The quickstart's [limits](doc/quickstart.md#limits-of-the-present-library-and-what-to-write-instead) give the safe
-spelling of each, and the [binding contract](doc/policies/binding_contract_policy.md) is the full rule set.
+The quickstart's [limits](docs/guides/quickstart.md#limits-of-the-present-library-and-what-to-write-instead) give the safe
+spelling of each, and the [binding contract](docs/reference/binding_contract.md) is the full rule set.
 
 ## Platforms
 
@@ -192,33 +192,33 @@ spelling of each, and the [binding contract](doc/policies/binding_contract_polic
 | Linux x86-64, MLX with CUDA | NVIDIA GPU and CPU | Fast gate 13 of 13 on two RTX PRO 5000 Blackwell hosts (CUDA 13.0, GCC 15.2), with one known defect of MLX 0.32.4 counted apart; workflows recorded |
 
 The Mac and NVIDIA builds share one implementation
-([backend consistency](doc/policies/backend_consistency_policy.md)).
+([backend consistency](AI_notes/policies/backend_consistency_policy.md)).
 
 ## Documentation
 
 | For | Read |
 | --- | --- |
-| a first program, and MLX's differences from Fortran | [quickstart](doc/quickstart.md) |
-| using the installed package: requirements, precision, errors, ownership, threads, costs | [installed use](doc/how2s/how2use_installed.md) |
-| every public signature, with examples for the names where Fortran and MLX differ most | [API reference](doc/api_reference.md) |
-| every public name, by area | [names by area](doc/api_by_area.md) |
-| timing a lazy, asynchronous computation correctly | [how2time](doc/how2s/how2time.md) |
-| the CPU and the GPU compared on your machine | [how2run_workflows](doc/how2s/how2run_workflows.md) |
-| how the binding works and what the GPU kernels achieved, for reviewers | [How mlx-fortran works](doc/algorithms/README.md) |
-| the binding contract | [`binding_contract_policy.md`](doc/policies/binding_contract_policy.md) |
-| using it from SIMPLE, or as a BLAS replacement | [how2use_from_simple](doc/how2s/how2use_from_simple.md), [how2replace_blas](doc/how2s/how2replace_blas.md) |
-| building, testing and contributing | [how2set_up_dev](doc/how2s/how2set_up_dev.md), [contributing](CONTRIBUTING.md) |
-| every directory and Fortran file | [code-base map](doc/code_base_map.md) |
+| a first program, and MLX's differences from Fortran | [quickstart](docs/guides/quickstart.md) |
+| using the installed package: requirements, precision, errors, ownership, threads, costs | [installed use](docs/guides/use_installed.md) |
+| every public signature, with examples for the names where Fortran and MLX differ most | [API reference](docs/reference/api_reference.md) |
+| every public name, by area | [names by area](docs/reference/api_by_area.md) |
+| timing a lazy, asynchronous computation correctly | [timing](docs/guides/time.md) |
+| the CPU and the GPU compared on your machine | [running the workflows](docs/guides/run_workflows.md) |
+| how the binding works and what the GPU kernels achieved, for reviewers | [How mlx-fortran works](docs/algorithms/README.md) |
+| the binding contract | [binding contract](docs/reference/binding_contract.md) |
+| using it from SIMPLE, or as a BLAS replacement | [use from SIMPLE](docs/guides/use_from_simple.md), [replacing BLAS](docs/guides/replace_blas.md) |
+| building, testing and contributing | [development setup](docs/guides/set_up_dev.md), [contributing](CONTRIBUTING.md) |
+| every directory and Fortran file | [code-base map](AI_notes/specification/code_base_map.md) |
 
 ## How it is developed
 
 Most of mlx-fortran's engineering is done by AI coding agents working under rules the maintainer sets
 ([`AGENTS.md`](AGENTS.md) and the skills in [`.github/skills/`](.github/skills/)). The
 house rules are SIMPLE's and XEMA's, adopted item by item in the
-[architecture register](doc/architecture_principles.md), and every rule that reading can check is checked by the
+[architecture register](AI_notes/specification/architecture_principles.md), and every rule that reading can check is checked by the
 static gate before a build starts. The working record, every plan, decision, delivered batch and negative result,
-is kept in [`doc/implementation_notes/`](doc/implementation_notes/README.md) and [`doc/history/`](doc/history/);
-questions and defect reports for the MLX team are in [`doc/collaboration/`](doc/collaboration/apple_questions.md).
+is kept in [`AI_notes/notes/`](AI_notes/notes/README.md) and [`AI_notes/history/`](AI_notes/history/);
+questions and defect reports for the MLX team are in [`apple_questions.md`](AI_notes/notes/planned/apple_questions.md).
 
 ## License
 

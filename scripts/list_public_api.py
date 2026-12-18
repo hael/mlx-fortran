@@ -8,7 +8,7 @@ name removed from mlxf fails the check, and runs --check, so a name added to mlx
 regenerated in the same change. When a release is tagged, --freeze records its names in
 scripts/public_api_released.txt; rule apicompat of scripts/check_rules.py then requires every one of them that
 mlxf no longer has to be listed under "Removed or changed" in the release notes of the version being prepared
-(doc/policies/api_compatibility_policy.md). The file does not exist before the first release.
+(AI_notes/policies/api_compatibility_policy.md). The file does not exist before the first release.
 
 usage: scripts/list_public_api.py [ROOT]            prints the names, one per line
        scripts/list_public_api.py [ROOT] --write    (re)writes test/consumer/mlxf_api_names.f90

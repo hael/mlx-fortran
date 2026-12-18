@@ -3,7 +3,7 @@
 
 Reads the stdout of a `ctest -L fast` run (tee it to a file; see
 scripts/run_fast_gate.sh) and checks the one rule of the fast gate
-(doc/policies/test_environment_policy.md): the whole run
+(AI_notes/policies/test_environment_policy.md): the whole run
 finishes within --budget seconds of real time ("Total Test time (real)" as
 ctest reports it). Budget overruns only warn; failed entries fail the check.
 

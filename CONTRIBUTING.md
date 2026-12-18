@@ -1,7 +1,7 @@
 # Contributing to mlx-fortran
 
 mlx-fortran is a small library with one target, a generated C layer and a hand-written Fortran layer. Its house
-rules come from SIMPLE and XEMA; [`doc/architecture_principles.md`](doc/architecture_principles.md) records which
+rules come from SIMPLE and XEMA; [`AI_notes/specification/architecture_principles.md`](AI_notes/specification/architecture_principles.md) records which
 were adopted and why. What is checked is checked by a script, so a change that breaks a rule fails before review.
 
 ## Build and gates
@@ -9,7 +9,7 @@ were adopted and why. What is checked is checked by a script, so a change that b
 - Toolchain: macOS on Apple silicon, GNU Fortran 14 or newer (tested: 16.2; the CI also runs 15), CMake 3.25+,
   mlx-c as a shared library (`brew install mlx-c`; where none is found the configure builds the pinned pair into
   `.deps` itself, which on a Mac needs Xcode's Metal toolchain), `pkgconf` for the install
-  check. [`doc/how2s/how2set_up_dev.md`](doc/how2s/how2set_up_dev.md) has the details.
+  check. [`docs/guides/set_up_dev.md`](docs/guides/set_up_dev.md) has the details.
 - `./compile_debug.sh` and `./compile_clean.sh` build Debug and Release from scratch, run the fast gate between
   build and install (a failed gate installs nothing); `./recompile.sh` rebuilds incrementally. Pass
   CMake's options as arguments, `./compile_clean.sh -DMLXF_WERROR=ON -DFORTLS=OFF`, to build as the CI does. Zero
@@ -58,17 +58,17 @@ were adopted and why. What is checked is checked by a script, so a change that b
   and runs on every device `test_devices` returns. It joins its area as a sub-suite (a `run_suite` row of
   `src/test/framework/mlxf_test_registry.f90`); a new CTest entry needs a reason and raises `MLXF_CTEST_BUDGET` in
   `test/CMakeLists.txt`. A stop that is
-  the contract is a member of a guard group. The rules: [`doc/policies/test_environment_policy.md`](doc/policies/test_environment_policy.md).
+  the contract is a member of a guard group. The rules: [`AI_notes/policies/test_environment_policy.md`](AI_notes/policies/test_environment_policy.md).
 - A change to the public API follows the parity ledger (`scripts/mlxc_parity.txt`) and the binding contract
-  ([`doc/policies/binding_contract_policy.md`](doc/policies/binding_contract_policy.md)), which is the truth on
+  ([`docs/reference/binding_contract.md`](docs/reference/binding_contract.md)), which is the truth on
   memory order, indices, lifetime, kinds, errors and devices.
-- Work for an agent is a plan in `doc/implementation_notes/planned/` written by
-  [`doc/how2s/how2write_agent_plans.md`](doc/how2s/how2write_agent_plans.md): a pinned base, numbered decisions,
+- Work for an agent is a plan in `AI_notes/notes/planned/` written by
+  [`AI_notes/guides/how2write_agent_plans.md`](AI_notes/guides/how2write_agent_plans.md): a pinned base, numbered decisions,
   an exit per phase, frozen floors, a file table and stop conditions. Decisions and delivered batches go to
-  `doc/history/`; questions for the MLX team to `doc/collaboration/apple_questions.md`.
+  `AI_notes/history/`; questions for the MLX team to `AI_notes/notes/planned/apple_questions.md`.
 
 ## Policies
 
-[Fortran](scripts/house/fortran_policy.md), [binding contract](doc/policies/binding_contract_policy.md), [compile time](doc/policies/compile_time_policy.md),
-[tests](doc/policies/test_environment_policy.md), [toy examples](doc/policies/toy_example_policy.md).
+[Fortran](scripts/house/fortran_policy.md), [binding contract](docs/reference/binding_contract.md), [compile time](AI_notes/policies/compile_time_policy.md),
+[tests](AI_notes/policies/test_environment_policy.md), [toy examples](AI_notes/policies/toy_example_policy.md).
 The library is MIT-licensed; contributions are under the same license.

@@ -18,7 +18,7 @@ Everything that needs the maintainer is collected into one request, made once, b
   too, with its trigger named ("launches when run X is committed").
 - **Every decision carries a recommendation,** and the decisions of all the plans are put to the maintainer
   together. Decisions closed before launch are the ones that survive review
-  (`doc/how2s/how2write_agent_plans.md`, section 1), so this is the moment to get them ruled.
+  (`AI_notes/guides/how2write_agent_plans.md`, section 1), so this is the moment to get them ruled.
 - **One commit request covers the batch.** `arun` copies tracked files only and agents commit only when the
   maintainer asks, so every plan file of the batch is named in one `git add` and one `git commit`, which the
   maintainer pastes or asks the session to run. A run never waits for a commit that could have been in that
@@ -56,7 +56,7 @@ In the turn that the wake-up starts, in this order:
 4. Apply the diff to the checkout with `git apply`, unless a launch from the checkout is still pending (see 5).
 5. Report: what was built and run here, the results, the new (untracked) files by name, and the commit command.
 6. Start what the result unblocked. An optimization the report keeps "For SIMPLE" is applied to SIMPLE's CPU
-   path (`doc/policies/toy_example_policy.md`, section 3): that is next work, in a SIMPLE session, not a question.
+   path (`AI_notes/policies/toy_example_policy.md`, section 3): that is next work, in a SIMPLE session, not a question.
 
 A run that STOPPED: read the stop report; what the plan delegates is ruled in `runs/<run>/rulings.md` and the run
 resumed (`arun resume`); only what the plan reserves goes to the maintainer.
@@ -84,7 +84,7 @@ reasonable orders of work, a finding that can be recorded and returned to, "shal
 - **One run per machine;** `arun launch` refuses a machine that is busy. The M5 is the only machine with a GPU
   and the only one that builds the library; timings need it quiet.
 - **dell2** builds plain Fortran and runs the static gate and the formatters; it cannot build the library or any
-  file that imports it (`doc/implementation_notes/completed/mlxf_dell2_bringup.md`, Progress). **dell** is the
+  file that imports it (`AI_notes/notes/completed/mlxf_dell2_bringup.md`, Progress). **dell** is the
   maintainer's production machine: its first use in a batch is asked for in the sitting of section 1.
 - **The fence reads the plan's `### File table`.** Check it per phase before launch (arun's README, "Starting a
   run", step 3). Its last column is read as the integers found in the cell, or as every phase when the cell

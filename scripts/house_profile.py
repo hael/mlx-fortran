@@ -6,14 +6,15 @@ MASTER_NAME = 'SIMPLE'
 # the folders whose Fortran sources the shared checks read
 FORTRAN_DIRS = ['src', 'test']
 # more folders whose sources, scripts included, need a described <folder>.inf
-DESCRIBED = ['scripts', 'doc/compiler_issues']
+DESCRIBED = ['scripts', 'AI_notes/specification/compiler_issues']
 # a source whose path matches one of these is test code: it may import anything and export as it likes
 TEST_CODE = [r'_tester\.f90$', r'^src/test/', r'^test/']
 # folders whose modules export all they hold: constants and behaviourless types
 PUBLIC_BY_DEFAULT = ['src/defs']
-# the register of the house rules and the folder of the policies (check instructions)
-REGISTER = 'doc/architecture_principles.md'
-POLICIES = 'doc/policies'
+# labels of the record beside the shared ones that a page for people must not carry (check human_docs): the codes
+# of deliverables and rulings, the case labels of the benchmarks; and the names of the notes, which are mlxf_*
+HUMAN_LABELS = [('code', r'\b[KR]\d+\b'), ('case', r'\b2500_\d\b')]
+HUMAN_NOTE_NAMES = True
 # the prefix of the skill names, the documents whose `mlxf-...` must be skills, and names that look like one
 PREFIX = 'mlxf'
 ROUTING = ['CLAUDE.md', 'AGENTS.md', 'CONTRIBUTING.md', '.github']

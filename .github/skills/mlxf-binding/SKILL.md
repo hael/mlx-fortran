@@ -5,7 +5,7 @@ description: "Use when adding or changing a public wrapper of an MLX operation i
 
 # Adding a wrapper to mlx-fortran
 
-The contract is `doc/policies/binding_contract_policy.md`; how the Fortran is written, the skill
+The contract is `docs/reference/binding_contract.md`; how the Fortran is written, the skill
 `mlxf-modern-fortran`. This is the procedure.
 
 ## 1. Is it wanted?
@@ -98,7 +98,7 @@ formatters tree-wide. Debug and Release build with zero warnings and pass the fa
 
 `mlx_function` takes a checked subroutine `(inputs, outputs, status)`, with an allocatable output array.
 Never return an allocatable array of finalizable handles from the callback: GNU Fortran 16.2 frees that
-function result before finalization (reproducer: `doc/compiler_issues/gfortran_finalize_allocatable_array_result.f90`).
+function result before finalization (reproducer: `AI_notes/specification/compiler_issues/gfortran_finalize_allocatable_array_result.f90`).
 The C trampoline imports and exports vectors through `mlxf_array_closure`, checks every status and returns
 it to C; callbacks validate their arguments and return failures, never stop. A new `mlxc_array_new()`
 output handle may have a null context until an mlx-c getter fills it; check the getter status before adoption.

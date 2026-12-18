@@ -6,7 +6,7 @@
 # Installs the configured build BUILD (default build/) into a scratch prefix whose path holds spaces, builds the
 # consumer project CONSUMER (default test/consumer/) against it with only -Dmlxf_DIR= (no MLXC_ROOT: it must find
 # the mlx-c the library was built with, which the package records) and runs its programs (the
-# consumer and the examples of README.md, doc/quickstart.md and doc/how2s/how2time.md), compiles
+# consumer and the examples of README.md, docs/guides/quickstart.md and docs/guides/time.md), compiles
 # CONSUMER/mlxf_api_names.f90, which imports every public name of mlxf (scripts/list_public_api.py --check holds it to src/core/mlxf.f90), runs the
 # installed lifetime checker (self-test, the consumer programs, a planted leak, its path resolved before mlx-c's
 # package can rewrite the prefix), then

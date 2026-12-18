@@ -1,7 +1,7 @@
 # Writing a test in mlx-fortran: the rules in short
 
-The rule set is `doc/policies/test_environment_policy.md` (from SIMPLE's test policy and XEMA's test
-admission rules; `doc/architecture_principles.md`, section 7).
+The rule set is `AI_notes/policies/test_environment_policy.md` (from SIMPLE's test policy and XEMA's test
+admission rules; `AI_notes/specification/architecture_principles.md`, section 7).
 
 ## What a test is
 
@@ -70,7 +70,7 @@ admission rules; `doc/architecture_principles.md`, section 7).
 - CTest runs with `MLX_ENABLE_TF32=0`: full float32 matrix products.
 - An assertion that fails on a CUDA build for a defect of MLX is listed, never loosened or skipped: one line of
   `CUDA_EXPECTED` in `mlxf_test_defs.f90` (suite, message, the stable exception number in
-  `doc/policies/test_environment_policy.md`) and its entry in `XFAIL_LEDGER` of
+  `AI_notes/policies/test_environment_policy.md`) and its entry in `XFAIL_LEDGER` of
   `scripts/check_rules.py` (rule `xfail`). On a CUDA build its failure is printed as `EXPECTED ON CUDA` and not
   counted, and its passing fails until the line is deleted; Metal and CPU-only sessions are unchanged. A line
   enters only with a versioned upstream defect record and the maintainer's word; a rounding miss of the library never does. The

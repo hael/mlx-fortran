@@ -1,10 +1,10 @@
 ---
 name: Performance report
-about: A computation slower than expected, or a timing to compare. doc/how2s/how2time.md shows how to time it.
+about: A computation slower than expected, or a timing to compare. docs/guides/time.md shows how to time it.
 labels: performance
 ---
 
-<!-- Time as doc/how2s/how2time.md shows: evaluate and synchronize inside the clock, one untimed pass first,
+<!-- Time as docs/guides/time.md shows: evaluate and synchronize inside the clock, one untimed pass first,
      repeats so that a sample lasts at least 50 ms, ten samples, the median and the range. -->
 
 **What is slow, and what you expected**

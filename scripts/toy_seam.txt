@@ -1,4 +1,4 @@
-# toy_seam.txt -- the seam ledger of the toys (doc/policies/toy_example_policy.md, "The integration shape").
+# toy_seam.txt -- the seam ledger of the toys (AI_notes/policies/toy_example_policy.md, "The integration shape").
 #
 # One line per mlxf_toy_* file of src/test/toys that is not a tester: the file's stem and its class.
 #     host     a parent, a host submodule or a driver: it imports no MLX name (not mlxf, a generated module or a

@@ -3,12 +3,12 @@
 
 Copied from XEMA (`scripts/generate_codeoverview.py` at 2848f6c, 2026-11-12), which adapted it from SIMPLE's
 scripts/generate_codeoverview.pl; changed here only in the top directories (src, test, scripts), the output
-(doc/code_base_map.md) and the text encodings. Walks the source tree, reads a one-line description from the
+(AI_notes/specification/code_base_map.md) and the text encodings. Walks the source tree, reads a one-line description from the
 first lines of each Fortran file, reads directory descriptions from <dir>/<dir>.inf, and writes a single
 markdown tree. Directories git ignores, or does not track and that hold no Fortran source or .inf, are left out.
 
 Usage:
-    python3 scripts/generate_codeoverview.py            # writes doc/code_base_map.md
+    python3 scripts/generate_codeoverview.py            # writes AI_notes/specification/code_base_map.md
     python3 scripts/generate_codeoverview.py --check    # non-zero if out of date (scripts/check_tree.sh)
     options: --root DIR (default: the repository), --out FILE
 
@@ -171,7 +171,7 @@ def main() -> int:
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
-    out = Path(args.out) if args.out else root / "doc" / "code_base_map.md"
+    out = Path(args.out) if args.out else root / "AI_notes" / "specification" / "code_base_map.md"
     content = build(root)
 
     if args.check:

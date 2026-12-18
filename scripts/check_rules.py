@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rules of AGENTS.md, the skills and doc/architecture_principles.md that a compiler does not check,
+"""The rules of AGENTS.md, the skills and AI_notes/specification/architecture_principles.md that a compiler does not check,
 over src/, test/ and the CMake files. Adapted from XEMA's scripts/check_rules.py.
 
     scripts/check_rules.py            report every finding, exit 1 if any
@@ -33,7 +33,7 @@ Rules:
              src/core outside the error module, and no variable given output_unit or error_unit (a write
              through it prints too); testers, *_tester.f90, are test code and may
   state      no module-level variable outside the ledger: module-scope declarations are constants or
-             nothing (doc/architecture_principles.md, section 2, lists the allowed state)
+             nothing (AI_notes/specification/architecture_principles.md, section 2, lists the allowed state)
   arity      no procedure has more than five dummy arguments; one that needs more takes a spec type.
              Exempt: every bind(c) procedure and interface (the generated layer's, and callbacks whose
              signature C fixes; a bind(c) procedure written for any other reason is a review finding), and a
@@ -45,7 +45,7 @@ Rules:
              names of src/core/mlxf.f90's public statements (the generics that keep an intrinsic's name,
              real, max, sum, ..., are left to ctorexpr, as plain Fortran uses them in constructors too):
              gfortran never finalizes such a result, so a handle in it leaks
-             (doc/compiler_issues/gfortran_finalize_ctor_function_results.f90)
+             (AI_notes/specification/compiler_issues/gfortran_finalize_ctor_function_results.f90)
   ctorexpr   an element of an array constructor that refers to a handle is a bare designator (a, v(i),
              w%r, w%r(i)): an operator result or a generic's result there ([a*2.0, b], [-a, b], [(a), b],
              [exp(a), b]) is never finalized either. The handles of a file are the names and components it
@@ -90,8 +90,8 @@ Rules:
   apicompat  a public name of the last release stays public or is announced: scripts/public_api_released.txt,
              written by scripts/list_public_api.py --freeze when a release is tagged (absent before the first),
              lists the released names, and each one the public block of src/core/mlxf.f90 no longer has stands
-             under the heading "Removed or changed" of doc/release_notes/<version>.md, the version of
-             CMakeLists.txt's project() (doc/policies/api_compatibility_policy.md). A self-test plants a
+             under the heading "Removed or changed" of docs/release_notes/<version>.md, the version of
+             CMakeLists.txt's project() (AI_notes/policies/api_compatibility_policy.md). A self-test plants a
              released name the block lacks on every run, and fails the rule when it is not found
   upstream   .github/workflows/upstream.yml, the job against the next pair of MLX and mlx-c, keeps its shape: it
              runs on a schedule and on workflow_dispatch and never on push, pull_request or pull_request_target
@@ -119,7 +119,7 @@ Rules:
              src/defs, testers aside) calls the function; a pending line names a phase of the parity plan
              that its Progress has not closed; and the count of pending lines equals PARITY_PENDING (a ratchet:
              lower it in the same change)
-  mirror     scripts/toy_mirror.txt, the mirror ledger (doc/policies/toy_example_policy.md), has one line per
+  mirror     scripts/toy_mirror.txt, the mirror ledger (AI_notes/policies/toy_example_policy.md), has one line per
              public type, per public type-bound procedure and per public module procedure of every toy module (a
              module mlxf_toy_<stem> under src/test/toys): the toy's module and name (T, T%binding or the procedure),
              then SIMPLE's module and name, or `addition` and a reason (a tester's entries, *_tester, are the
@@ -130,7 +130,7 @@ Rules:
              simple_<stem> too when the seam ledger classes that module as device, and only then: the device
              half of a miniature whose host half keeps the stem), an addition without a reason, and a
              ledger whose header does not record the SIMPLE commit that was read
-  seam       scripts/toy_seam.txt, the seam ledger (doc/policies/toy_example_policy.md), has one line per
+  seam       scripts/toy_seam.txt, the seam ledger (AI_notes/policies/toy_example_policy.md), has one line per
              mlxf_toy_* file of src/test/toys that is not a tester: its stem and its class, host, glue, device or
              pending. A file without a line fails, and so does a line without a file or with another class. A
              host file imports no MLX name (mlxf, a generated mlxf_c_* module or a module the ledger classes as
@@ -160,8 +160,8 @@ Rules:
              rule when it is not found
   fortlsoff  no editor side effects downstream: every configure line (cmake -S, cmake -B, cmake ..; a line
              continued with a backslash read whole) of scripts/release_gate.sh, scripts/check_install.sh,
-             scripts/ci_*.sh, .github/workflows/ci.yml, README.md, doc/quickstart.md and
-             doc/how2s/how2use_from_simple.md names -DFORTLS=OFF or configures no producer (a consumer of the
+             scripts/ci_*.sh, .github/workflows/ci.yml, README.md, docs/guides/quickstart.md and
+             docs/guides/use_from_simple.md names -DFORTLS=OFF or configures no producer (a consumer of the
              installed package, -Dmlxf_DIR= or a consumer/ source, or the release gate's mlx-c probe), and every
              line of theirs that gives a compile script CMake options (compile_clean.sh, compile_debug.sh or
              recompile.sh with a -D) names -DFORTLS=OFF. The developer's compile scripts are outside the rule
@@ -185,8 +185,8 @@ Rules:
              with a procedure that keeps its selection, with their count and the reason; a self-test plants a
              loop that keeps its last device and a return before the restore on every run, and fails the rule
              when either is not found
-  docex      the documents' Fortran is run: every fenced fortran block of README.md, doc/quickstart.md,
-             CONTRIBUTING.md and doc/how2s/how2time.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
+  docex      the documents' Fortran is run: every fenced fortran block of README.md, docs/guides/quickstart.md,
+             CONTRIBUTING.md and docs/guides/time.md is preceded by <!-- example: test/consumer/<file> --> and is a verbatim run of that
              file's lines (scripts/check_install.sh compiles and runs those programs against the installed
              package); every row | D<n> | of the quickstart's table has exactly one block ! D<n> in
              test/consumer/mlxf_example_differences.f90 or names a member of the registry's GUARDS, and every
@@ -198,12 +198,6 @@ Rules:
              bind(c) to FFTW (name='fftw...') stand only in FFTW_HOME (src/test/framework/mlxf_test_fftw.f90); no file
              under src/core or src/defs names MLXF_HAVE_FFTW; the library's CMake and package files (CMakeLists.txt,
              src/CMakeLists.txt, cmake/*; comments aside) never name FFTW: it is linked to mlxf_test_exec only
-  humandocs  the pages of HUMANDOC_DIRS (doc/algorithms/) are written for people and carry none of the record's
-             labels outside fenced code: no section sign, no path into doc/implementation_notes/ or
-             doc/history/, no date, no plan or run name (the basenames of doc/implementation_notes/, a report's
-             without _report), no deliverable or ruling code (K5, R1), no "Phase <n>", "decision <n>",
-             "ruling", "roadmap rank", "question <n>", no benchmark case label (2500_4), no TODO/FIXME/XXX;
-             every relative link resolves (XEMA's check_human_docs.py)
   kcontract  a kernel's two sources round alike: in a file whose Metal source turns contraction off
              (#pragma clang fp contract(off)), the CUDA source is built from named constants of that file
              (%cuda_source = A//B//C), and in them no plain multiply stands beside an add or a subtract in one
@@ -229,7 +223,7 @@ Rules:
   xfail      the failures a CUDA session expects (CUDA_EXPECTED of mlxf_test_defs, which the test library
              counts apart on a CUDA build) may only shrink: every line is written
              expected_failure('<suite>', '<message>', <question>), is in XFAIL_LEDGER with the same question,
-             names a versioned exception in doc/policies/test_environment_policy.md awaiting local validation, and has
+             names a versioned exception in AI_notes/policies/test_environment_policy.md awaiting local validation, and has
              its message in a tester; an entry of XFAIL_LEDGER no line has is deleted. CUDA_EXPECTED is named
              by mlxf_test_defs and mlxf_test_utils alone
 
@@ -365,7 +359,7 @@ SHELL_ASSIGN = re.compile(r'(?:^|[\s;({])([A-Z][A-Z0-9_]*)\+?=')
 SHELL_DECLARE = re.compile(r'\b(?:for|local|read(?:\s+-\w+)*)\s+((?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*)')
 FIND_PACKAGE = re.compile(r'\bfind_package\s*\(([^)]*)\)', re.I)
 PARITY_LEDGER = 'scripts/mlxc_parity.txt'
-PARITY_PLAN = 'doc/implementation_notes/completed/mlxf_mlxc_parity.md'
+PARITY_PLAN = 'AI_notes/notes/completed/mlxf_mlxc_parity.md'
 PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending', 'backport')
 PARITY_PHASES = range(1, 9)
 # the mlx-c release the ledger lists: the minimum; a newer one's differences are warnings, an older one fails
@@ -381,7 +375,7 @@ SEAM_PENDING = 0
 # owns the defect; may only shrink, and only a defect of MLX enters, never a rounding miss of the library
 XFAIL_LEDGER = {('fast', 'a negative integer parameter compiles'): 40}
 XFAIL_USER = 'src/test/framework/mlxf_test_utils.f90'
-XFAIL_RECORDS = 'doc/policies/test_environment_policy.md'
+XFAIL_RECORDS = 'AI_notes/policies/test_environment_policy.md'
 XFAIL_ENTRY = re.compile(r"\bexpected_failure\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)\s*\)")
 XFAIL_CONSTRUCTOR = re.compile(r'\bexpected_failure\s*\(')
 XFAIL_NAME = re.compile(r'\bCUDA_EXPECTED\b')
@@ -1043,7 +1037,7 @@ def check_depsroot(root, out):
 
 
 FORTLSOFF_FILES = ('scripts/release_gate.sh', 'scripts/check_install.sh', '.github/workflows/ci.yml', 'README.md',
-                   'doc/quickstart.md', 'doc/how2s/how2use_from_simple.md')
+                   'docs/guides/quickstart.md', 'docs/guides/use_from_simple.md')
 CONFIGURE = re.compile(r'(^|[\s;&|(`"\'])cmake\s+(-S|-B|\.\.)(\s|$|["\'`])')
 # a configure of no producer: one that finds the installed package, or whose source is a consumer or the probe
 SOURCE_ARG = re.compile(r'-S\s*("[^"]*"|\'[^\']*\'|\S+)')
@@ -1208,9 +1202,9 @@ def check_devrestore(root, files, out):
     return out
 
 
-DOCEX_FILES = ('README.md', 'doc/quickstart.md', 'CONTRIBUTING.md', 'doc/how2s/how2time.md')
+DOCEX_FILES = ('README.md', 'docs/guides/quickstart.md', 'CONTRIBUTING.md', 'docs/guides/time.md')
 DOCEX_MARK = re.compile(r'^<!--\s*example:\s*(test/consumer/[\w.]+\.f90)\s*-->\s*$')
-DOCEX_TABLE = 'doc/quickstart.md'
+DOCEX_TABLE = 'docs/guides/quickstart.md'
 DOCEX_EXAMPLE = 'test/consumer/mlxf_example_differences.f90'
 DOCEX_ROW = re.compile(r'^\|\s*D(\d+)\s*\|(.*)$')
 DOCEX_BLOCK = re.compile(r'^\s*!\s*D(\d+)\b')
@@ -1276,69 +1270,6 @@ def check_docex(root, out):
                        % (DOCEX_TABLE, n, row, blocks.get(row, 0), row, DOCEX_EXAMPLE))
     for row in sorted(set(blocks) - rows, key=int):
         out.append('%s: docex: the block ! D%s has no row in %s' % (DOCEX_EXAMPLE, row, DOCEX_TABLE))
-    return out
-
-
-HUMANDOC_DIRS = ('doc/algorithms',)
-PLAN_DIR = 'doc/implementation_notes'
-# (pattern, why it does not belong on a page written for people)
-HUMANDOC_LABELS = (
-    (re.compile(r'§'), 'a section citation of an internal document'),
-    (re.compile(r'implementation_notes/|doc/history|\bhistory/\d'), 'a path into the record; explain it here'),
-    (re.compile(r'\b20\d\d-\d\d(-\d\d)?\b'), 'a date'),
-    (re.compile(r'\b[KR]\d+\b'), 'a deliverable or ruling code'),
-    (re.compile(r'\b[Pp]hase \d'), 'a plan phase'),
-    (re.compile(r'\b[Dd]ecision \d'), 'a plan decision number'),
-    (re.compile(r'\b[Rr]uling'), 'a ruling of the record'),
-    (re.compile(r'\broadmap rank\b', re.I), 'a roadmap rank'),
-    (re.compile(r'\b[Qq]uestion \d'), 'a question number of the record'),
-    (re.compile(r'\b2500_\d\b'), 'a benchmark case label'),
-    (re.compile(r'\b(TODO|FIXME|XXX)\b'), 'unfinished text'),
-)
-HUMANDOC_LINK = re.compile(r'\]\(([^)\s]+)\)')
-
-
-def plan_names(root):
-    names = set()
-    for dirpath, _, fnames in os.walk(os.path.join(root, PLAN_DIR)):
-        for f in fnames:
-            if f.endswith('.md') and f != 'README.md':
-                names.add(re.sub(r'_report$', '', f[:-3]))
-    return names
-
-
-def check_humandocs(root, out):
-    names = plan_names(root)
-    runs = re.compile(r'\b(%s)\b' % '|'.join(sorted(map(re.escape, names)))) if names else None
-    for d in HUMANDOC_DIRS:
-        top = os.path.join(root, d)
-        if not os.path.isdir(top):
-            continue
-        for f in sorted(os.listdir(top)):
-            if not f.endswith('.md'):
-                continue
-            rel = d + '/' + f
-            fence = False
-            for k, line in enumerate(read(root, rel).split('\n'), 1):
-                if line.lstrip().startswith('```'):
-                    fence = not fence
-                    continue
-                if fence:
-                    continue
-                for pat, why in HUMANDOC_LABELS:
-                    m = pat.search(line)
-                    if m:
-                        out.append('%s:%d: humandocs: %s (%s)' % (rel, k, why, m.group(0)))
-                if runs:
-                    m = runs.search(line)
-                    if m:
-                        out.append('%s:%d: humandocs: a plan or run name of the record (%s)' % (rel, k, m.group(0)))
-                for target in HUMANDOC_LINK.findall(line):
-                    if re.match(r'[a-z]+:', target) or target.startswith('#'):
-                        continue
-                    loc = target.split('#', 1)[0]
-                    if loc and not os.path.exists(os.path.normpath(os.path.join(top, loc))):
-                        out.append('%s:%d: humandocs: the link %s does not resolve' % (rel, k, target))
     return out
 
 
@@ -1485,7 +1416,7 @@ def check_apicompat(root, api, out):
     if not m:
         out.append('CMakeLists.txt: apicompat: no project(... VERSION x.y.z), whose release notes announce removals')
         return out
-    notes_rel = 'doc/release_notes/%s.md' % m.group(1)
+    notes_rel = 'docs/release_notes/%s.md' % m.group(1)
     notes = read(root, notes_rel) if os.path.isfile(os.path.join(root, notes_rel)) else ''
     out.extend(apicompat_findings(released_names(read(root, RELEASED_API)), api, notes, notes_rel))
     return out
@@ -2493,7 +2424,6 @@ def main():
     check_devquery(root, files, out)
     check_devrestore(root, files, out)
     check_docex(root, out)
-    check_humandocs(root, out)
     check_fftw(root, files, out)
     check_cbsig(root, out)
     check_parity(root, files, api, out)

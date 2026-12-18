@@ -1,7 +1,7 @@
 /* expm1_gpu_probe.c -- the accuracy of MLX's float32 expm1 and exp on the CPU and the GPU stream against libm's
    double-precision expm1 and exp, at arguments from -10 to 9.9. Each column is the error relative to
    max(1, |reference|) in float32 epsilons (2^-23). At MLX 0.32.4 the GPU's expm1 grows from about 20 at
-   x = 0.5 to about 168 at x = 9.9 while its exp stays below 1 (doc/collaboration/apple_questions.md).
+   x = 0.5 to about 168 at x = 9.9 while its exp stays below 1 (AI_notes/notes/planned/apple_questions.md).
 
        P=$(brew --prefix)      (or the mlx-c prefix: MLXC_ROOT, .deps/install)
        clang -std=c11 -Wall scripts/probes/expm1_gpu_probe.c -I$P/include -L$P/lib -lmlxc -lm \

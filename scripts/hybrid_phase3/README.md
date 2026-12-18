@@ -2,7 +2,7 @@
 
 These scripts repeat on another machine (a Mac, or a Linux host with an NVIDIA card) what the M5 measured in Phase 3
 of the hybrid workflow batch
-(`doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_b_report.md`): the connected CPU/GPU chain and the
+(`AI_notes/notes/completed/mlxf_hybrid_workflow_batch_b_report.md`): the connected CPU/GPU chain and the
 standalone workflows' FFTW planning. They are run by hand; the gate does not run them.
 
 ## Run it

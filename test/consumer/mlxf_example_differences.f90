@@ -1,4 +1,4 @@
-!@descr: the dtype-and-result table of doc/quickstart.md: one block per row, each asserting its row and printing D<n>: ok
+!@descr: the dtype-and-result table of docs/guides/quickstart.md: one block per row, each asserting its row and printing D<n>: ok
 ! mlxf_example_differences [require-gpu]: on the GPU when one opens (the float64 rows on the CPU device), on the CPU
 ! of a CPU-only MLX; on Metal or CUDA without a GPU it prints SKIP and exits 0, unless require-gpu is given. A failed row
 ! exits 1. The rows D3 and D15 are stops, the guards guard_matmul_integer and guard_float64_on_gpu.

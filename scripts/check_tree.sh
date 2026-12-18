@@ -9,7 +9,7 @@
 #                               and skills, OpenMP allocatables, linkage of submodules, import tiers, comments that
 #                               cite documents, argument order, the forms not written, only-lists, visibility; the
 #                               profile is house_profile.py, the ledger house_ledger.txt (it may only shrink)
-#   generate_codeoverview.py    --check: doc/code_base_map.md matches the !@descr: lines and the .inf files
+#   generate_codeoverview.py    --check: AI_notes/specification/code_base_map.md matches the !@descr: lines and the .inf files
 #   check_rules.py              the rules reading can check (layout, size, cbind, libc, reexport,
 #                               cbstop, prints, state, arity, ctorcall, ctorexpr, entry, defs, findpkg, mlxpin,
 #                               scriptargs, parity, mirror, nanmax, cmakeroot, depsroot, fortlsoff, devquery,
@@ -22,7 +22,7 @@
 #   check_consumer.py           --self-test: the consumer lifetime checker's planted fixtures, each rule's unsafe
 #                               form found and its safe form clean; then the consumer programs, which must be clean
 #   generate_api_reference.py   --self-test (a changed dummy and a removed public name change the reference, an
-#                               unknown name fails it), then --check: doc/api_reference.md is current
+#                               unknown name fails it), then --check: docs/reference/api_reference.md is current
 # then warns, never fails, about Fortran sources under src/ and test/ that git does not track: the targets
 # glob their sources, so such a file builds here and is missing from a commit. Run restyle_fortran.py on the
 # files you touched to fix what its check reports. scripts/run_fast_gate.sh runs this first.

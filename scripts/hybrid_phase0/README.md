@@ -1,7 +1,7 @@
 # Phase 0 of the hybrid batch, one machine's half
 
 These scripts repeat on another Mac what the M5 measured in Phase 0 of the hybrid workflow batch
-(`doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_a_report.md`, section 6). They are run by hand; the
+(`AI_notes/notes/completed/mlxf_hybrid_workflow_batch_a_report.md`, section 6). They are run by hand; the
 gate does not run them.
 
 ## Run it

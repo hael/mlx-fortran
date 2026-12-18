@@ -8,7 +8,7 @@ implicit none
 private :: int32, int64, real32, real64
 
 ! an assertion that fails on a CUDA build of MLX for a defect of MLX: its suite, its message as the tester writes
-! it, and its stable exception number (doc/policies/test_environment_policy.md; the historical question ID)
+! it, and its stable exception number (AI_notes/policies/test_environment_policy.md; the historical question ID)
 type :: expected_failure
     character(len=32) :: suite    = ''
     character(len=96) :: message  = ''
