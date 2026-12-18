@@ -7,7 +7,7 @@ size), Phase 0's exit not met on this host (a guard member fails at the base), a
 of its three kernels (the third is no longer in the tree).
 Base: mlx-fortran `f0c2ac2` (main), MLX v0.32.4 (`36969c0`), mlx-c v0.8.0 (`a26f2d5`), recipe 1. Supersedes:
 decision 26 of `completed/mlxf_user_aids.md` for CUDA (its ruling for Metal stands). Depends on: nothing
-unvalidated. Consumer: SIMPLE's `doc/implementation_notes/planned/mlx_kernel_disk_cache.md`, which starts after
+unvalidated. Consumer: SIMPLE's `AI_notes/notes/planned/mlx_kernel_disk_cache.md`, which starts after
 Phase 3 here.
 
 ## 1. Why

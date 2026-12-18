@@ -602,7 +602,7 @@ An implementation run adds a specific row before a necessary adjacent edit and r
 | `AI_notes/notes/planned/mlxf_roadmap.md`, `AI_notes/notes/README.md`, `AI_notes/history/` | Priority, index and history: written in the M5 session, never by a run. | controller |
 | `AI_notes/notes/completed/mlxf_hybrid_workflow_batch_a_report.md` (new) | Part A's report: the base, the profiles, the A/A spreads, the handoff table, the transforms' planning, the questions for the hold. | 0 |
 | `AI_notes/notes/completed/mlxf_hybrid_workflow_batch_b_report.md` (new) | Part B's report: the checks before the chain, the chain and its controls, the timing matrix on the M5, the ranking of the stages with P1's and P2's ceilings, the M2's command lines. | 3 |
-| `doc/implementation_notes/completed/mlxf_hybrid_workflow_batch_report.md` (new at delivery) | One final report, with measurements, deviations and remaining work. | 4 |
+| `AI_notes/notes/completed/mlxf_hybrid_workflow_batch_report.md` (new at delivery) | One final report, with measurements, deviations and remaining work. | 4 |
 
 Out of scope: `src/core`, `src/defs`, generated bindings, upstream MLX/FFTW changes, existing oracle formulas,
 accuracy-constant edits, SIMPLE production changes, scientific method/selection changes, PCG solver redesign,

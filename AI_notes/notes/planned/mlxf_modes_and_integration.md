@@ -121,7 +121,7 @@ is the whole bank, which is why it suits a bank of hundreds and not one of 20,00
 
 With every row scored, the dense posterior (`prob`) costs nothing more than a neighbourhood. Replacing the
 stochastic stages by it is a change of method, not of backend: SIMPLE's notes hold the stochastic subset and the
-first-improvement rule to be part of the continuation schedule (`doc/algorithms/solve2d.md`,
+first-improvement rule to be part of the continuation schedule (`docs/algorithms/solve2d.md`,
 `refine2d_class_averaging.md`). It is also an experiment SIMPLE can run today on the CPU. The port reproduces each
 mode's rule (decision 2).
 

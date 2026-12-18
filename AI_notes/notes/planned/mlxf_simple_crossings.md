@@ -155,7 +155,7 @@ Decisions 6 and 11 are ruled (2026-11-29) and say so; the others are recommended
 3. **Every statement about SIMPLE's code in an mlx-fortran report is a crossing.** It names the SIMPLE routine and
    the SIMPLE commit it was read at, enters the ledger as *claimed*, and is called a finding only once SIMPLE has
    measured it. A statement that names no routine does not go into a report.
-4. **The ledger becomes a file with a check.** Section 4 moves to `doc/collaboration/simple_crossings.md` (beside
+4. **The ledger becomes a file with a check.** Section 4 moves to `AI_notes/notes/planned/simple_crossings.md` (beside
    the Apple questions, which have the same shape: numbered, with a state), and rule `crossings` of
    `scripts/check_rules.py` holds its numbering unbroken and its states to the vocabulary, with a planted
    violation shown to fail. SIMPLE's own note of the division (ruled, section 10) points to it. Until the ruling,
@@ -245,13 +245,13 @@ This change, in mlx-fortran:
 | `AI_notes/notes/README.md` | this note's row; the hybrid plan's row |
 | `AI_notes/history/2026-11.md` | the entry |
 
-On the ruling, in mlx-fortran, as one change: `doc/collaboration/simple_crossings.md` (new, section 4 moved),
+On the ruling, in mlx-fortran, as one change: `AI_notes/notes/planned/simple_crossings.md` (new, section 4 moved),
 rule `crossings` in `scripts/check_rules.py` with its planted violation, `scripts/toy_mirror_drift.sh` (new),
 section 5 of the toy policy (a toy run starts with the drift listing; a report's "For SIMPLE" section), a line
 in `CLAUDE.md` under "Where the decisions are", and the machines of section 5 in the skill `mlxf-agent-runs`.
 
 In SIMPLE: SIMPLE's own note of the division, drafted on 2026-11-29 on Hans's instruction as one untracked file,
-`doc/implementation_notes/planned/mlx_fortran_division_of_work.md` (it states SIMPLE's half with nine decisions
+`AI_notes/notes/planned/mlx_fortran_division_of_work.md` (it states SIMPLE's half with nine decisions
 of its own and points to the ledger here). Hans's or a SIMPLE session's: that note's index row; the status line
 of crossing 12; the crossing's number in
 each lift's report.
