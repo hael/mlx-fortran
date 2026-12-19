@@ -210,10 +210,11 @@ set(MLXF_CUDA_LINK_PATH "")
 set(MLXF_CUDA_BUILTINS "")
 set(MLXF_CUDA_TOOLKIT "")
 if(MLXF_MLX_CUDA)
-    # Use the same indirect library search as the C link check, including for an existing MLX.
+    # Use the same indirect library search as the C link check, including for an existing MLX, with the Fortran
+    # compiler's own directories (consumers link with it) ahead of the system's.
     if(NOT CMAKE_CROSSCOMPILING)
         execute_process(COMMAND "${MLXF_PYTHON3}" -I "${PROJECT_SOURCE_DIR}/scripts/cuda_link_path.py"
-                "${_mlxf_mlxc_dir}/libmlx.so"
+                "${_mlxf_mlxc_dir}/libmlx.so" ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES}
             OUTPUT_VARIABLE MLXF_CUDA_LINK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     endif()
     set(_mlxf_toolkit_lib "")

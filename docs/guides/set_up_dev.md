@@ -207,7 +207,9 @@ host without the target GPU, specify the architecture explicitly (`100a` for B20
 
 On Linux, the CUDA build uses `ldd` on `libmlx.so` to find the libraries the system loads.
 This lets a compiler in a Pixi environment link against the host's NVIDIA driver and BLAS
-while keeping the environment's C++ runtime. The CMake target and `pkg-config --static`
+while keeping the environment's C++ runtime. The Fortran compiler's own library directories
+come before the system's, so a program's other libraries from the environment link against
+the environment's copies of what they need. The CMake target and `pkg-config --static`
 supply the link paths automatically. There is no need to add system directories to
 `LD_LIBRARY_PATH`. For runtime kernel compilation, the build also looks for the CUDA
 headers in the toolkit's `targets/<architecture>-linux/include` directory when they

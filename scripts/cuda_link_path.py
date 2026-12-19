@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Link-time search path for the indirect dependencies of a CUDA MLX."""
+"""Link-time search path for the indirect dependencies of a CUDA MLX.
+
+cuda_link_path.py <libmlx.so> [<linker directory>...]: the linker directories are the consumer's compiler's own
+(CMake's implicit link directories).
+"""
 
 import os
 import re
@@ -7,10 +11,13 @@ import subprocess
 import sys
 
 
-def link_path(library, listing):
+def link_path(library, listing, linker_dirs=()):
     # A compiler with a sysroot can miss the system driver and BLAS. The
     # driver's directory can also hold a libstdc++ too old for MLX. Keep
     # the loader's C++ runtime and toolkit ahead of those system libraries.
+    # -rpath-link is read before the linker's own directories, so those come
+    # next: a consumer's other libraries (GLib's PCRE2, libcurl's nghttp2)
+    # resolve to the toolchain's, not to the system's older copies.
     compiler, toolkit, other = [], [], []
     for line in listing.splitlines():
         match = re.match(r'\s*(\S+) => (/.+) \(0x[0-9a-fA-F]+\)\s*$', line)
@@ -24,7 +31,8 @@ def link_path(library, listing):
             toolkit.append(directory)
         else:
             other.append(directory)
-    paths = [os.path.dirname(library)] + compiler + toolkit + other
+    linker = [os.path.normpath(d) for d in linker_dirs if d]
+    paths = [os.path.dirname(library)] + compiler + toolkit + linker + other
     return os.pathsep.join(dict.fromkeys(paths))
 
 
@@ -43,6 +51,11 @@ def self_test():
         actual = link_path('/mlx/lib/libmlx.so', listing + 'libcuda.so.1 => ' + driver)
         if actual != '/mlx/lib:/env/lib:/tool kit/lib:/usr/lib64' + suffix:
             sys.exit('cuda_link_path: unexpected indirect library search order: ' + actual)
+    # The compiler's own directories precede the system's; a directory named
+    # twice keeps its first place.
+    actual = link_path('/mlx/lib/libmlx.so', listing, ['/env/sysroot/lib64', '/env/lib/', '/usr/lib64'])
+    if actual != '/mlx/lib:/env/lib:/tool kit/lib:/env/sysroot/lib64:/usr/lib64':
+        sys.exit('cuda_link_path: the linker directories are not ahead of the system: ' + actual)
 
 
 if __name__ == '__main__':
@@ -50,4 +63,4 @@ if __name__ == '__main__':
         self_test()
     else:
         mlx = os.path.abspath(sys.argv[1])
-        print(link_path(mlx, subprocess.check_output(['ldd', mlx], text=True)))
+        print(link_path(mlx, subprocess.check_output(['ldd', mlx], text=True), sys.argv[2:]))
