@@ -199,6 +199,14 @@ and records the versions and architectures in `.deps/install-cuda/mlxf_deps.txt`
 host without the target GPU, specify the architecture explicitly (`100a` for B200 or GB200,
 `120a` for RTX Blackwell, or `'100a;120a'` for both).
 
+On Linux, the CUDA build uses `ldd` on `libmlx.so` to find the libraries the system loads.
+This lets a compiler in a Pixi environment link against the host's NVIDIA driver and BLAS
+while keeping the environment's C++ runtime. The CMake target and `pkg-config --static`
+supply the link paths automatically. There is no need to add system directories to
+`LD_LIBRARY_PATH`. For runtime kernel compilation, the build also looks for the CUDA
+headers in the toolkit's `targets/<architecture>-linux/include` directory when they
+are absent from `include`.
+
 A host without NVIDIA's `libcuda.so.1` can link a build for inspection by passing both
 `-DMLXC_ROOT="$PWD/.deps/install-cuda"` and
 `-DMLXF_CUDA_STUB_DIR="$PWD/.deps/install-cuda/cuda-stub"` to CMake. This is a build-only setup.

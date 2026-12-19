@@ -206,9 +206,16 @@ endif()
 # The toolkit is the one MLX was built with, read from libmlx.so: the directory of its run path that holds the
 # libnvrtc it needs.
 # ------------------------------------------------------------------------------
+set(MLXF_CUDA_LINK_PATH "")
 set(MLXF_CUDA_BUILTINS "")
 set(MLXF_CUDA_TOOLKIT "")
 if(MLXF_MLX_CUDA)
+    # Use the same indirect library search as the C link check, including for an existing MLX.
+    if(NOT CMAKE_CROSSCOMPILING)
+        execute_process(COMMAND "${MLXF_PYTHON3}" -I "${PROJECT_SOURCE_DIR}/scripts/cuda_link_path.py"
+                "${_mlxf_mlxc_dir}/libmlx.so"
+            OUTPUT_VARIABLE MLXF_CUDA_LINK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    endif()
     set(_mlxf_toolkit_lib "")
     if(_mlxf_dynamic MATCHES "\\[libnvrtc\\.so\\.([0-9]+)\\]")
         set(_mlxf_cuda_major "${CMAKE_MATCH_1}")
@@ -246,10 +253,16 @@ if(MLXF_MLX_CUDA)
         endif()
         get_filename_component(_mlxf_mlx_root "${_mlxf_mlxc_dir}" DIRECTORY)
         get_filename_component(_mlxf_headers "${_mlxf_mlx_root}/../nvidia/${_mlxf_cudart_dir}/include" ABSOLUTE)
+        # Pixi installs the CUDA runtime headers under the target triple.
+        set(_mlxf_cuda_include "${MLXF_CUDA_TOOLKIT}/include")
+        set(_mlxf_target_include "${MLXF_CUDA_TOOLKIT}/targets/${CMAKE_SYSTEM_PROCESSOR}-linux/include")
+        if(NOT EXISTS "${_mlxf_cuda_include}/cuda_bf16.h" AND EXISTS "${_mlxf_target_include}/cuda_bf16.h")
+            set(_mlxf_cuda_include "${_mlxf_target_include}")
+        endif()
         # a link of an earlier configure that names another toolkit (MLX rebuilt with it) is made again
         if(IS_SYMLINK "${_mlxf_headers}")
             file(READ_SYMLINK "${_mlxf_headers}" _mlxf_linked)
-            if(NOT _mlxf_linked STREQUAL "${MLXF_CUDA_TOOLKIT}/include")
+            if(NOT _mlxf_linked STREQUAL "${_mlxf_cuda_include}")
                 file(REMOVE "${_mlxf_headers}")
             endif()
         endif()
@@ -260,10 +273,10 @@ if(MLXF_MLX_CUDA)
             execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${_mlxf_headers_dir}"
                 RESULT_VARIABLE _mlxf_link_status OUTPUT_QUIET ERROR_QUIET)
             if(_mlxf_link_status EQUAL 0)
-                file(CREATE_LINK "${MLXF_CUDA_TOOLKIT}/include" "${_mlxf_headers}" SYMBOLIC RESULT _mlxf_link_status)
+                file(CREATE_LINK "${_mlxf_cuda_include}" "${_mlxf_headers}" SYMBOLIC RESULT _mlxf_link_status)
             endif()
             if(_mlxf_link_status EQUAL 0)
-                message(STATUS "Linked ${_mlxf_headers} to ${MLXF_CUDA_TOOLKIT}/include: MLX reads the CUDA headers "
+                message(STATUS "Linked ${_mlxf_headers} to ${_mlxf_cuda_include}: MLX reads the CUDA headers "
                     "there, and no program needs CUDA_HOME")
             else()
                 message(WARNING "No link could be made at ${_mlxf_headers} (${_mlxf_link_status}): programs need "

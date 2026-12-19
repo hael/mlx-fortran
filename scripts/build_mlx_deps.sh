@@ -58,7 +58,7 @@
 #                own, required where nvidia-smi lists no GPU
 # It stops before configuring when a 12.x toolkit's crt/math_functions.h clashes with glibc 2.41 or newer (the fix
 # is in its message; the toolkit is never edited). libmlx.so finds the toolkit's and cuDNN's libraries through its
-# run path, so only the driver's libcuda.so.1 comes from the system. Without a driver the prefix is build-only: a
+# run path, with the driver and possibly BLAS from the system. Without a driver the prefix is build-only: a
 # link takes libcuda.so.1 from <prefix>/cuda-stub, the toolkit's stub (mlx-fortran: -DMLXF_CUDA_STUB_DIR=<that>).
 # At run time MLX compiles kernels with NVRTC, which reads the toolkit's headers from <prefix>/../nvidia/<cu13, or
 # cuda_runtime for CUDA 12>/include, then from CUDA_HOME (MLX's variable) or /usr/local/cuda, and opens
@@ -592,7 +592,9 @@ cuda_setup() {
 # cuda_link_check: a C program links against the installed mlx-c, the driver's libcuda.so.1 resolved through the
 # toolkit's stub (STUB_DIR, <prefix>/cuda-stub, -rpath-link only) where no driver is installed; linked, never run
 cuda_link_check() {
+    local link_path
     local stub_args=()
+    link_path="$(python3 -I "$ROOT/scripts/cuda_link_path.py" "$PREFIX/lib/libmlx.so")"
     STUB_DIR="$(cd "$PREFIX" && pwd)/cuda-stub"
     rm -rf "$STUB_DIR"
     if [[ $DRIVER -eq 0 ]]; then
@@ -604,7 +606,7 @@ cuda_link_check() {
         '    mlx_version(&s);' '    printf("%s\n", mlx_string_data(s));' '    mlx_string_free(s);' '    return 0;' '}' \
         > "$WORK/link_check.c"
     "$HOST_CC" -std=c11 -I"$PREFIX/include" "$WORK/link_check.c" -o "$WORK/link_check" -L"$PREFIX/lib" -lmlxc \
-        "-Wl,-rpath-link,$PREFIX/lib" ${stub_args[@]+"${stub_args[@]}"} \
+        "-Wl,-rpath-link,$link_path" ${stub_args[@]+"${stub_args[@]}"} \
         || die "a C program does not link against the installed mlx-c ($WORK/link_check.c)"
 }
 
