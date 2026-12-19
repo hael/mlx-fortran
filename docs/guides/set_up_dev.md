@@ -52,9 +52,15 @@ directory than the checkout's `.deps`; a project whose build fetches the library
 ([how2use_from_simple.md](use_from_simple.md)).
 Explicitly select a CPU-only prefix when another mlx-c is already discoverable.
 
+The automatic dependency build uses the Python interpreter CMake selected. If the system
+`python3` is too old, you can select a newer interpreter with
+`./compile_clean.sh -DPython3_EXECUTABLE=/path/to/python3.11`.
+
 You can also run `scripts/build_mlx_deps.sh` directly. It reads the pinned tags from local clones
 if available, or uses the archives in `.deps/downloads`. Pass `mlx=` and `mlxc=` to select other
-clones or archives. Use `prefix=` for the installation and `work=` for scratch space. The script
+clones or archives. It looks for Python 3.7 or newer on `PATH`, including versioned commands
+such as `python3.11`. Use `python=/path/to/python3.11` to select one explicitly.
+Use `prefix=` for the installation and `work=` for scratch space. The script
 recreates its scratch directory on every run. Run it with `--help` for all options.
 
 CMake checks the downloaded archives against the SHA-256 values in `CMakeLists.txt`. MLX's own

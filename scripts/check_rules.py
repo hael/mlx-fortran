@@ -108,7 +108,8 @@ Rules:
              variables of others that SCRIPT_ARGUMENTS lists for the script, each with its owner; a listed
              name the script no longer reads fails too (the list only shrinks). A setting that was a
              variable before is refused when a caller still sets it (scripts/mlxf_former_settings.sh), by
-             name, without an expansion
+             name, without an expansion. The MLX build takes CMake's Python as an argument and must not
+             invoke the system python3 directly
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
              headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
              system's, each only with its include/mlx/c; or the build's prototype list when no header is
@@ -1615,6 +1616,11 @@ def shell_scripts(root):
 
 
 def check_scriptargs(root, out):
+    if '"python=${MLXF_PYTHON3}"' not in read(root, 'cmake/BuildMLX.cmake'):
+        out.append('cmake/BuildMLX.cmake: scriptargs: pass the configured Python to build_mlx_deps.sh')
+    for n, line in enumerate(read(root, 'scripts/build_mlx_deps.sh').splitlines(), 1):
+        if re.search(r'\bpython3\b', re.sub(r'(^|\s)#.*', '', line)):
+            out.append('scripts/build_mlx_deps.sh:%d: scriptargs: use the selected Python for the MLX build' % n)
     rels = shell_scripts(root)
     for rel in sorted(set(SCRIPT_ARGUMENTS) - set(rels)):
         out.append('%s: scriptargs: listed in SCRIPT_ARGUMENTS and not a script of the tree (delete the entry)' % rel)

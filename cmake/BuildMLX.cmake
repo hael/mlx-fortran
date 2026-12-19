@@ -229,7 +229,7 @@ function(mlxf_build_mlx out_prefix)
     execute_process(
         COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" ${_args} "mlx=${_mlx}" "mlxc=${_mlxc}"
             "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=v${MLXF_MLXC_PINNED_VERSION}" "deps=${_deps}"
-            "prefix=${_prefix}"
+            "prefix=${_prefix}" "python=${MLXF_PYTHON3}"
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         RESULT_VARIABLE _status OUTPUT_FILE "${_log}" ERROR_FILE "${_log}")
     if(NOT _status EQUAL 0)

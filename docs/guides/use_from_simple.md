@@ -81,11 +81,22 @@ Embedding instead of installing: a parent project may `add_subdirectory()` the l
 
 ## Fetched by the consumer's own build
 
-A project that provides its dependencies itself takes the library from a release archive, and nobody installs or
-names anything. This is the way SIMPLE's build takes it, as it takes OpenBLAS. At its configure the parent checks
-the archive against the SHA-256 it pins and, unless the recipe written beside its cached install is the present
-one, extracts the archive into its build tree, builds the library with its own compilers and installs it into a
-cache that outlives the build tree; then it finds the package in that prefix and nowhere else:
+With MLX enabled, SIMPLE builds mlx-fortran from its own clone of `main` using SIMPLE's compilers.
+It keeps the installation in `.deps/mlx`. To try a local checkout, including uncommitted edits,
+run these commands from the SIMPLE directory with Pixi.
+
+```bash
+pixi run configure -DSIMPLE_MLXF_SOURCE_DIR="$HOME/src/mlx-fortran"
+pixi run build
+```
+
+The source selection persists in SIMPLE's CMake cache. Pass `-DSIMPLE_MLXF_SOURCE_DIR=` to
+`pixi run configure` to return to the default clone.
+
+### A pinned release
+
+A parent project can also pin a release archive by its SHA-256, verify and extract it at configure time,
+then build and install the library in a persistent cache. The parent finds the package in that prefix.
 
 ```cmake
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${source}" -B "${scratch}" -DCMAKE_BUILD_TYPE=Release

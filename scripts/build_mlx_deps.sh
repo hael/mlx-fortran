@@ -3,7 +3,7 @@
 #
 #   scripts/build_mlx_deps.sh [--cpu-only | --cuda [--cuda-arch LIST]] [--jobs N] [mlx=<clone|archive>]
 #                             [mlxc=<clone|archive>] [mlx_ref=<tag>] [mlxc_ref=<tag>] [prefix=<dir>] [work=<dir>]
-#                             [deps=<dir>] [cudnn=<dir>] [host_cxx=<g++>]
+#                             [deps=<dir>] [python=<interpreter>] [cudnn=<dir>] [host_cxx=<g++>]
 #
 # The configure runs it by itself when a checkout holds no mlx-c (cmake/BuildMLX.cmake, which fetches the
 # archives); by hand it rebuilds a prefix. It takes the pinned tags from clones (git archive: read, never checked
@@ -18,6 +18,7 @@
 #             build that fetched the library points outside the extracted source): where the fetched archives and
 #             the defaults of prefix= and work= lie, and whose prefixes install, install-cuda and install-cpu hold
 #             one build each (below)
+#   python=   Python 3.7 or newer (CMake passes its interpreter, otherwise selected on PATH)
 #   prefix=   install prefix (default <deps>/install; with --cpu-only <deps>/install-cpu)
 #   work=     scratch directory, removed and made anew by every run (default <deps>/work; with --cpu-only
 #             <deps>/work-cpu); a named one is new, empty or an earlier run's, and holds nothing of the
@@ -80,6 +81,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh"
+source "$ROOT/scripts/mlxf_python.sh"
 usage() { sed -n '4,6p' "$0" >&2; exit 1; }
 # the pinned pair: CMakeLists.txt and the CI name the same tags (rule mlxpin)
 MLX_TAG=v0.32.4
@@ -96,6 +98,7 @@ CUDA_ARCH=""
 MLX_SOURCE=""
 MLXC_SOURCE=""
 DEPS=""
+PY=""
 PREFIX=""
 WORK=""
 CUDNN=""
@@ -118,11 +121,12 @@ while [[ $# -gt 0 ]]; do
         mlx_ref=?*) MLX_TAG="${1#*=}" ;;
         mlxc_ref=?*) MLXC_TAG="${1#*=}" ;;
         deps=?*) DEPS="${1#*=}" ;;
+        python=?*) PY="${1#*=}" ;;
         prefix=?*) PREFIX="${1#*=}" ;;
         work=?*) WORK="${1#*=}" ;;
         cudnn=?*) CUDNN="${1#*=}" ;;
         host_cxx=?*) HOST_CXX="${1#*=}" ;;
-        mlx=|mlxc=|mlx_ref=|mlxc_ref=|deps=|prefix=|work=|cudnn=|host_cxx=)
+        mlx=|mlxc=|mlx_ref=|mlxc_ref=|deps=|python=|prefix=|work=|cudnn=|host_cxx=)
             echo "build_mlx_deps.sh: $1 names nothing" >&2; usage ;;
         *) echo "build_mlx_deps.sh: unknown argument: $1" >&2; usage ;;
     esac
@@ -232,12 +236,16 @@ for src in "$MLX_SOURCE" "$MLXC_SOURCE"; do
         exit 1; }
 done
 
+# Resolve the interpreter before the CUDA toolkit changes PATH.
+PY=$(mlxf_python "$PY")
+PY=$(command -v "$PY")
+
 # tag_source SRC REF NAME: the tree of tag REF as $WORK/NAME, its commit in COMMIT; from a clone (git archive) or
 # from GitHub's archive of the tag (top directory NAME-<tag without v>, the commit in its pax header)
 tag_source() {
     local src="$1" ref="$2" name="$3" top commit
     if [[ -f "$src" ]]; then
-        read -r top commit < <(python3 -I -c 'import sys, tarfile
+        read -r top commit < <("$PY" -I -c 'import sys, tarfile
 try:
     t = tarfile.open(sys.argv[1])
     print(t.next().name.split("/")[0], t.pax_headers.get("comment", "-"))
@@ -271,7 +279,7 @@ apply_patches() {
             die "$patch does not apply to $name $ref: nothing is built"
         GIT_CEILING_DIRECTORIES="$WORK" git -C "$WORK/$name" apply --check --reverse "$patch" ||
             die "$patch left $name $ref as it was: nothing is built"
-        sum=$(python3 -I -c 'import hashlib, sys
+        sum=$("$PY" -I -c 'import hashlib, sys
 print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$patch")
         list="$list${list:+, }$(basename "$patch") $sum"
     done
@@ -579,8 +587,7 @@ cuda_setup() {
         die "no NVIDIA GPU on this host (nvidia-smi lists none): name the architectures to build for with" \
             "--cuda-arch: 100a (B200, GB200), 120a (RTX PRO 6000 Blackwell, RTX 50 series) or '100a;120a'"
     fi
-    command -v python3 >/dev/null 2>&1 || die "no python3 to look for NVIDIA's driver (libcuda.so.1) with"
-    if python3 -I -c 'import ctypes; ctypes.CDLL("libcuda.so.1")' >/dev/null 2>&1; then
+    if "$PY" -I -c 'import ctypes; ctypes.CDLL("libcuda.so.1")' >/dev/null 2>&1; then
         DRIVER=1
     else
         DRIVER=0
@@ -594,7 +601,7 @@ cuda_setup() {
 cuda_link_check() {
     local link_path
     local stub_args=()
-    link_path="$(python3 -I "$ROOT/scripts/cuda_link_path.py" "$PREFIX/lib/libmlx.so")"
+    link_path="$("$PY" -I "$ROOT/scripts/cuda_link_path.py" "$PREFIX/lib/libmlx.so")"
     STUB_DIR="$(cd "$PREFIX" && pwd)/cuda-stub"
     rm -rf "$STUB_DIR"
     if [[ $DRIVER -eq 0 ]]; then

@@ -37,8 +37,9 @@ CONSUMER="$(cd "$CONSUMER" && pwd)"
 CACHE="$BUILD/CMakeCache.txt"
 [[ -f "$CACHE" ]] || { echo "check_install: no configured build at $BUILD" >&2; exit 2; }
 FC=$(sed -n 's/^CMAKE_Fortran_COMPILER:[^=]*=//p' "$CACHE")
-LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:PATH=//p' "$CACHE")
-INCDIR=$(sed -n 's/^CMAKE_INSTALL_INCLUDEDIR:PATH=//p' "$CACHE")
+# A parent can pass -DCMAKE_INSTALL_LIBDIR=lib without a type. CMake may keep it as UNINITIALIZED.
+LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:[^=]*=//p' "$CACHE")
+INCDIR=$(sed -n 's/^CMAKE_INSTALL_INCLUDEDIR:[^=]*=//p' "$CACHE")
 PY=$(sed -n 's/^MLXF_PYTHON3:INTERNAL=//p' "$CACHE")
 # mlx-c's prefix, from its package directory <prefix>/share/cmake/MLXC: the installed files name it on purpose
 MLXC_PACKAGE=$(sed -n 's/^MLXC_DIR:PATH=//p' "$CACHE")
@@ -92,7 +93,7 @@ done
 # the installed lifetime checker, run outside the repository on the installed files alone (-I: no script
 # directory, no PYTHONPATH): its self-test, the consumer programs (clean; the consumer build ran it through
 # mlxf_check_lifetime too) and a planted leak, which it must report with its file, line and rule
-DATADIR=$(sed -n 's/^CMAKE_INSTALL_DATADIR:PATH=//p' "$CACHE")
+DATADIR=$(sed -n 's/^CMAKE_INSTALL_DATADIR:[^=]*=//p' "$CACHE")
 CHECKER="$PREFIX/${DATADIR:-share}/mlxf/check_consumer.py"
 [[ -x "$CHECKER" && -f "$(dirname "$CHECKER")/mlxf_consumer_checks.py" ]] || { echo "check_install: the lifetime checker was not installed" >&2; exit 1; }
 (cd "$WORK" && "$PY" -I "$CHECKER" --self-test)
