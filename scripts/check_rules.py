@@ -337,6 +337,7 @@ SCRIPT_ARGUMENTS = {
         'MLXC_ROOT': "CMake's: the package root of mlx-c",
         'PRETTY_NAME': "the system's: /etc/os-release, sourced for the facts",
     },
+    'scripts/house/on_stop.sh': {'CLAUDE_PROJECT_DIR': "Claude Code's: the checkout of the session whose hook this is"},
     'scripts/mlxf_build_jobs.sh': {
         'CMAKE_BUILD_PARALLEL_LEVEL': "CMake's: the build's jobs",
         'NUMBER_OF_PROCESSORS': "Windows's: the processors, where nothing else counts them",

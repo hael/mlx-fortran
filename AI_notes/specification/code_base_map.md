@@ -256,6 +256,7 @@ descriptions come from `<dir>/<dir>.inf`. Regenerate with
 - **scripts/** — the static gate and its checks, the formatters, the build and gate helpers, the generator of the bind(c) layer and its prototype list, the install, embed, off-state, kernel-cache and release checks; patches/ holds the patches of the pinned MLX that the dependency build applies
   - **house/** — the static checks, the Fortran policy and the instruction texts SIMPLE, XEMA and mlx-fortran share; SIMPLE holds the master copy
     - **checks/** — one module per shared check, each with its planted violations
+    - **githooks/** — the git hooks of the Review-before-push line, installed per clone with core.hooksPath
   - **hybrid_phase0/** — the hybrid batch's Phase 0 measurements as one run per machine, by hand: the compared executables, the baseline, the FFTW planner's flag, base against instrumented, the parts' profile, and the tables to carry back
     - `fftw_plan_bench.f90` — a probe by hand: the padded cube's FFTW transform pair, planned with the estimate or measured, timed against FFTW alone
   - **hybrid_phase3/** — the hybrid batch's Phase 3 measurements as one run per machine, by hand: the base and final executables, the standalone workflows' brackets of executables and of FFTW's planning, the connected chain at two process sizes and two PCG counts, its parts' phase, its parts profile with the two ceilings, and the tables to carry back (macOS and Linux)

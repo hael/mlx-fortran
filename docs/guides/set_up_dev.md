@@ -129,9 +129,22 @@ pkg-config metadata, and the consumer lifetime checker. Follow the
 With `FORTLS=ON` (the default), the build installs `fortls` under `build/tools/fortls` and
 registers its Claude Code plugin for the checkout. A failed download produces a warning.
 
-If you use Claude Code, keep any local command permissions in `.claude/settings.json`.
-The project conventions are in [AGENTS.md](../../AGENTS.md). The same repository rules apply
+The tracked `.claude/settings.json` holds what this repository shares with SIMPLE and XEMA: the Git
+commands a session may not run (`git push` among them) and a hook that runs the static gate when a
+session ends a turn on a changed tree. Keep your own command permissions in
+`.claude/settings.local.json`. The project conventions are in [AGENTS.md](../../AGENTS.md), and
+`REVIEW.md` at the top of the repository says what a review weighs. The same repository rules apply
 when building and testing from a terminal.
+
+A session never pushes. When it commits, the commit message ends with the line
+`Review-before-push: none`, or with what you should read before pushing and why.
+`scripts/house/push_review.py list` shows these marks for the commits that are not pushed yet. To
+have git show them when you push, and refuse a session's commit without the line, run once in the
+clone:
+
+```shell
+git config core.hooksPath scripts/house/githooks
+```
 
 ## 5. Unattended runs (arun)
 
