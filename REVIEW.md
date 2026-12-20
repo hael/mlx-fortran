@@ -9,7 +9,7 @@ or end its process, while every test still passes. The rules are in `AGENTS.md`,
 - A wrong translation between Fortran's column-major, 1-based view and MLX's row-major, 0-based one: an axis, a
   reversed shape or `order`, an index or a position, a triangle (binding contract, section 2).
 - A handle leaked, freed twice or copied without its reference, or a pointer view that outlives its owner.
-- An unchecked mlx-c status, a stop inside a procedure C++ calls, a call from inside an OpenMP parallel region.
+- An unchecked mlx-c status, a stop inside a procedure C++ calls, a library call off the initial thread.
 - The Mac and NVIDIA paths diverging outside kernels and platform plumbing (`backend_consistency_policy.md`).
 - A precision or determinism change that no test states, as a quantity that finishes in double moved to float32.
 - A SIMPLE type, constant or name in `src/core/` or `src/defs/`, or an environment variable of the library's own.

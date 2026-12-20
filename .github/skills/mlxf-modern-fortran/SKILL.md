@@ -126,8 +126,8 @@ the library's own, under the same headings. Where each rule came from and why it
 
 ## OpenMP
 
-- MLX graphs are built and evaluated from one thread; public procedures refuse to run inside an OpenMP
-  parallel region.
+- MLX graphs are built and evaluated from one thread, the program's initial thread. It may call the library
+  inside an OpenMP parallel region; a public procedure called from any other thread of a team stops.
 - Test code with OpenMP regions (a CPU consumer in a benchmark): also no allocation, object construction or `class`
   dispatch inside a region.
 

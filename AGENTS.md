@@ -99,7 +99,7 @@ imports the shared Fortran policy and `mlxf-modern-fortran` when a file under `s
 - The Fortran view is Fortran's: column-major arrays, 1-based dimensions, indices and positions. Translating to
   MLX's row-major, 0-based world is the library's job, never the user's.
 - Every call of mlx-c checks its status; MLX's errors never exit the process from inside C++, and a procedure C++
-  calls never stops. No calls into the library from inside an OpenMP parallel region.
+  calls never stops. Only the program's initial thread calls the library, also inside an OpenMP parallel region.
 
 ### Mac and NVIDIA
 

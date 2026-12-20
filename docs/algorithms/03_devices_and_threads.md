@@ -33,13 +33,15 @@ and keeps the common case free of a parameter few programs need.
 
 ## One submitting thread
 
-Graphs are built and evaluated from one thread. Every public procedure opens with an entry check before it
-looks at an operand. In an OpenMP build that check refuses any call made inside a parallel region, at any
-level, a team of one included, and stops the program with a message.
+Graphs are built and evaluated from one thread, the program's initial thread. Every public procedure opens with
+an entry check before it looks at an operand. In an OpenMP build that check refuses a call from any other thread
+of a parallel region, at any level of nesting, and stops the program with a message. The initial thread may call
+the library inside a region, where it is thread 0 of every enclosing level, while the other threads of the team
+do host work.
 
 Why so strict: MLX keeps its default streams and its global random key per thread, so work built on
 another thread would run on other queues and draw from another key than the program expects, and the
-library's registry of handles is shared state. A stop at the first call from a region makes that a visible
+library's registry of handles is shared state. A stop at the first call from another thread makes that a visible
 error instead of a quiet difference.
 
 What an OpenMP program can do, and the reference implementations do:
