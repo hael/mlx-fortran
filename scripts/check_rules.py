@@ -230,6 +230,7 @@ Rules:
 
 Python 3.7 or newer, standard library only; it runs before the compile.
 """
+import functools
 import os
 import re
 import sys
@@ -238,6 +239,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # the lifetime analysis the installed consumer checker shares (scripts/mlxf_consumer_checks.py): one implementation
+from house.check import Context  # noqa: E402
 from mlxf_consumer_checks import (HANDLE_TYPES, HANDLE_DECL, PROC_HEAD, code_of, logical_lines,  # noqa: E402
                                   statements, constructors, split_top, matching, handle_names, handle_functions,
                                   imported_names, ctorcall_findings, ctorexpr_findings)
@@ -425,8 +427,12 @@ USE_MLXF = re.compile(r'^\s*use\s+mlxf\s*(,|$)', re.I)
 PROC_END = re.compile(r'^\s*end\s*(subroutine|function)\b', re.I)
 
 
+@functools.lru_cache(maxsize=None)
 def raw_code(line):
     """the line without its comment, string contents kept (for bind(c, name='...'))"""
+    if '"' not in line and "'" not in line:
+        bang = line.find('!')
+        return line if bang < 0 else line[:bang]
     out, quote = [], None
     for c in line:
         if quote:
@@ -2366,57 +2372,76 @@ def ledger_check(rule, counts, ledger, out):
             out.append('%s: %s: clean now - delete its ledger entry in scripts/check_rules.py' % (rel, rule))
 
 
+def file_handle_functions(rel):
+    return exported_handle_functions(read(ROOT, rel).split('\n'))
+
+
+def file_rules(rel, api, tree_functions, mirrored):
+    """the rules that read one source alone: (its findings in order, {ledger: its count} of the counted ones)"""
+    out, counts, nanmax = [], {}, {}
+    lines = read(ROOT, rel).split('\n')
+    codes = [code_of(l) for l in lines]
+    raws = [raw_code(l) for l in lines]
+    check_layout(rel, lines, out)
+    check_inner_contains(rel, lines, out)
+    check_cbstop(rel, lines, out)
+    check_arity(rel, lines, out, mirrored.get(toy_module(lines)[0], ()) if rel.startswith(TOY_DIR) else ())
+    check_ctorcall(rel, lines, api, out)
+    check_ctorexpr(rel, lines, out, tree_functions)
+    check_nanmax(rel, lines, out, nanmax)
+    if nanmax:
+        counts['nanmax'] = nanmax[rel]
+    check_kcontract(rel, lines, out)
+    check_ownrandom(rel, codes, out)
+    n = len(publist_singles(codes))
+    if n:
+        counts['publist'] = n
+    if (rel.startswith(CORE) or rel.startswith(DEFS)) and not rel.endswith('_tester.f90'):
+        n = len(lines) - (1 if lines and lines[-1] == '' else 0)
+        if n > MAX_LINES:
+            counts['size'] = n
+    n = sum(1 for r in raws if BIND_MLX.search(r))
+    if n:
+        counts['cbind'] = n
+    n = sum(1 for r in raws if BIND_LIBC.search(r))
+    if n and rel != CORE + 'runtime/mlxf_libc.f90':
+        counts['libc'] = n
+    if rel.startswith(CORE) and not rel.endswith('_tester.f90'):
+        for k, c in enumerate(codes, 1):
+            if USE_MLXF.match(c):
+                out.append('%s:%d: reexport: a library module uses mlxf, the user module' % (rel, k))
+        if rel not in PRINT_ALLOWED:
+            n = sum(len(PRINT.findall(c)) for c in codes)
+            if n:
+                counts['prints'] = n
+    v = module_variables(lines)
+    if v:
+        counts['state'] = len(v)
+    return out, counts
+
+
 def main():
     listing = '--list' in sys.argv[1:]
     root = ROOT
     files = sources(root)
     out = []
     cbind, libc, prints, state, nanmax, publist, sizes = {}, {}, {}, {}, {}, {}, {}
+    ledgers = {'cbind': cbind, 'libc': libc, 'prints': prints, 'state': state, 'nanmax': nanmax,
+               'publist': publist, 'size': sizes}
+    # the rules that read one source alone run on several processes
+    spread = Context(root)
     api = public_names(root)
     tree_functions = set()
-    for rel in files:
-        tree_functions |= exported_handle_functions(read(root, rel).split('\n'))
+    for names in spread.map(file_handle_functions, files):
+        tree_functions |= names
     # the user API is ctorcall's (and its generics named after intrinsics also take plain Fortran arguments)
     tree_functions -= api
     check_reexport_mlxc(root, out)
     mirrored = check_mirror(root, files, out)
-    for rel in files:
-        lines = read(root, rel).split('\n')
-        codes = [code_of(l) for l in lines]
-        raws = [raw_code(l) for l in lines]
-        check_layout(rel, lines, out)
-        check_inner_contains(rel, lines, out)
-        check_cbstop(rel, lines, out)
-        check_arity(rel, lines, out, mirrored.get(toy_module(lines)[0], ()) if rel.startswith(TOY_DIR) else ())
-        check_ctorcall(rel, lines, api, out)
-        check_ctorexpr(rel, lines, out, tree_functions)
-        check_nanmax(rel, lines, out, nanmax)
-        check_kcontract(rel, lines, out)
-        check_ownrandom(rel, codes, out)
-        n = len(publist_singles(codes))
-        if n:
-            publist[rel] = n
-        if (rel.startswith(CORE) or rel.startswith(DEFS)) and not rel.endswith('_tester.f90'):
-            n = len(lines) - (1 if lines and lines[-1] == '' else 0)
-            if n > MAX_LINES:
-                sizes[rel] = n
-        n = sum(1 for r in raws if BIND_MLX.search(r))
-        if n:
-            cbind[rel] = n
-        n = sum(1 for r in raws if BIND_LIBC.search(r))
-        if n and rel != CORE + 'runtime/mlxf_libc.f90':
-            libc[rel] = n
-        if rel.startswith(CORE) and not rel.endswith('_tester.f90'):
-            for k, c in enumerate(codes, 1):
-                if USE_MLXF.match(c):
-                    out.append('%s:%d: reexport: a library module uses mlxf, the user module' % (rel, k))
-            if rel not in PRINT_ALLOWED:
-                n = sum(len(PRINT.findall(c)) for c in codes)
-                if n:
-                    prints[rel] = n
-        v = module_variables(lines)
-        if v:
-            state[rel] = len(v)
+    for rel, (found, counts) in zip(files, spread.map(file_rules, files, api, tree_functions, mirrored)):
+        out += found
+        for ledger, n in counts.items():
+            ledgers[ledger][rel] = n
     check_defs(root, files, out)
     check_handles(root, files, out)
     check_entry(root, files, api, out)

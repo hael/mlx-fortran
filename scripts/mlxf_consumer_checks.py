@@ -39,6 +39,7 @@ leaks nothing; mlx_live_count() at run time is the check of record):
 
 Python 3.7 or newer, standard library only.
 """
+import functools
 import re
 
 HANDLE_TYPES = ('mlx_array', 'mlx_function', 'mlx_custom_kernel', 'mlx_grad_function', 'mlx_function_exporter',
@@ -55,8 +56,12 @@ PROC_HEAD = re.compile(r'^\s*(?!end\b)(?:(?:pure|impure|elemental|recursive|modu
                        r'(?:(?:pure|impure|elemental|recursive)\s+)*(subroutine|function)\s+(\w+)', re.I)
 
 
+@functools.lru_cache(maxsize=None)
 def code_of(line):
     """the line without its comment and with string contents blanked"""
+    if '"' not in line and "'" not in line:
+        bang = line.find('!')
+        return line if bang < 0 else line[:bang]
     out, quote = [], None
     for c in line:
         if quote:

@@ -43,6 +43,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from house.align_fortran_decls import reformat
+from house.check import Context
 
 PROC = re.compile(
     r'^\s*(?!end\b)((pure|impure|elemental|recursive|module)\s+)*'
@@ -57,6 +58,10 @@ RELATIONAL = ('==', '/=', '<=', '>=', '=>', '<', '>')
 
 def split_code(line, in_string=None):
     """(segments, comment): segments alternate code and string text, [(is_string, text), ...]"""
+    if in_string is None and '"' not in line and "'" not in line:
+        bang = line.find('!')
+        code = line if bang < 0 else line[:bang]
+        return ([(False, code)] if code else []), ('' if bang < 0 else line[bang:]), None
     segs, cur, quote, i = [], '', in_string, 0
     while i < len(line):
         c = line[i]
@@ -500,6 +505,17 @@ def restyle(text, ends_only=False, case_indent=False):
     return '\n'.join(new)
 
 
+def restyled(path, ends_only, case_indent):
+    """(the new text where it differs, else None; the error) of one file. A pool worker must not raise SystemExit"""
+    with open(path) as fh:
+        text = fh.read()
+    try:
+        new = restyle(text, ends_only, case_indent)
+    except SystemExit as err:
+        return None, f'{path}: {err}'
+    return (new if new != text else None), None
+
+
 def main(argv):
     if '--help' in argv or '-h' in argv:
         print(__doc__)
@@ -522,13 +538,11 @@ def main(argv):
     if not files:
         raise SystemExit(__doc__)
     changed = 0
-    for path in files:
-        text = open(path).read()
-        try:
-            new = restyle(text, ends_only, case_indent)
-        except SystemExit as err:
-            raise SystemExit(f'{path}: {err}')
-        if new != text:
+    # the files are restyled on several processes, and reported and written here in order
+    for path, (new, error) in zip(files, Context(os.getcwd()).map(restyled, files, ends_only, case_indent)):
+        if error:
+            raise SystemExit(error)
+        if new is not None:
             changed += 1
             print(('would restyle: ' if check else 'restyled: ') + path)
             if not check:
