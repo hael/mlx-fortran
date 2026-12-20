@@ -9,7 +9,7 @@ use mlxf,               only: MLXF_HARD_ERROR_STATUS, mlx_metal_is_available
 use mlxf_io_tester,     only: golden_prepare, write_golden_arrays
 use mlxf_export_tester, only: write_golden_functions
 use mlxf_test_registry, only: run_area, list_areas, run_guard, guard_members, guard_need, run_bench
-use mlxf_test_utils,    only: report_summary, gpu_present, cpu_only_mlx
+use mlxf_test_utils,    only: report_summary, gpu_present, cpu_only_mlx, require_gpu
 implicit none
 character(len=256) :: arg, test, suite, guard, golden, part
 integer            :: i
@@ -71,6 +71,7 @@ if( len_trim(test) == 0 .or. trim(test) == 'list' )then
     call list_areas
     stop
 endif
+call require_gpu
 if( index(test, 'bench_') == 1 )then
     call run_bench(test(7:), suite, found)
     if( .not. found )then
@@ -156,15 +157,11 @@ contains
     ! the guard members need a session that allocates: on Metal without a GPU every member would stop for that
     ! reason instead of its own. A CPU-only MLX allocates on the CPU. MLXF_REQUIRE_GPU makes a missing GPU a failure
     logical function session_allocates()
+        call require_gpu
         session_allocates = gpu_present()
         if( session_allocates ) return
-#ifdef MLXF_REQUIRE_GPU
-        write(*,'(A)') 'FAIL: a GPU device can be opened (MLXF_REQUIRE_GPU): none in this session'
-        error stop 1
-#else
         session_allocates = cpu_only_mlx()
         if( .not. session_allocates ) write(*,'(A)') 'SKIP: no GPU device in this session; the guard members are not run'
-#endif
     end function session_allocates
 
     ! a member whose fixture needs the GPU skips on a CPU-only MLX, and one that needs Metal's allocator also on a

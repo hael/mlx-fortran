@@ -49,8 +49,7 @@ contains
         call assert_true(mlx_peak_memory() == mlx_active_memory(), 'a reset peak equals the active memory')
     end subroutine test_array_life
 
-    ! the limits belong to the Metal allocator: without a device there is nothing to set (skipped, or a failure
-    ! under MLXF_REQUIRE_GPU)
+    ! the limits belong to the Metal allocator: without a device there is nothing to set (skipped)
     subroutine test_limits
         integer, allocatable :: devs(:)
         integer(int64) :: previous, back

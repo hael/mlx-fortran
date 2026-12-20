@@ -285,6 +285,30 @@ if(MLXF_MLX_CUDA)
             endif()
         endif()
     endif()
+    # A driver of an older major CUDA release than the one MLX was built with opens no GPU (cudaGetDeviceCount
+    # fails with cudaErrorInsufficientDriver): MLX counts none, and the device tests fail under MLXF_REQUIRE_GPU.
+    # The driver's release is the "CUDA Version" of nvidia-smi's header; without nvidia-smi nothing is said.
+    find_program(MLXF_NVIDIA_SMI nvidia-smi)
+    mark_as_advanced(MLXF_NVIDIA_SMI)
+    if(_mlxf_cuda_major AND MLXF_NVIDIA_SMI AND NOT CMAKE_CROSSCOMPILING)
+        execute_process(COMMAND "${MLXF_NVIDIA_SMI}" OUTPUT_VARIABLE _mlxf_smi RESULT_VARIABLE _mlxf_smi_status
+            ERROR_QUIET)
+        set(_mlxf_driver_cuda "")
+        if(_mlxf_smi_status EQUAL 0 AND _mlxf_smi MATCHES "CUDA Version: *([0-9]+)\\.([0-9]+)")
+            set(_mlxf_driver_cuda "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}")
+            set(_mlxf_driver_major "${CMAKE_MATCH_1}")
+        endif()
+        if(_mlxf_driver_cuda AND _mlxf_driver_major LESS _mlxf_cuda_major)
+            message(WARNING "MLX is a CUDA ${_mlxf_cuda_major} build (${_mlxf_mlxc_dir}/libmlx.so), and this "
+                "machine's NVIDIA driver supports CUDA ${_mlxf_driver_cuda} (nvidia-smi): MLX opens no GPU here. The "
+                "device tests fail under MLXF_REQUIRE_GPU (ON for a CUDA build) and skip without it. To test on this "
+                "machine's CPU, build the suite against a CPU-only MLX:\n"
+                "  scripts/build_mlx_deps.sh --cpu-only\n"
+                "  ./compile_clean.sh -DMLXC_ROOT=${MLXF_DEPS_ROOT}/install-cpu -DMLXF_REQUIRE_GPU=OFF\n"
+                "To test the GPU, install a driver for CUDA ${_mlxf_cuda_major}, or build MLX with a toolkit the "
+                "driver supports (scripts/build_mlx_deps.sh --cuda).")
+        endif()
+    endif()
 endif()
 # libmlxc and libmlx are named @rpath/... when built from source; CMAKE_INSTALL_RPATH_USE_LINK_PATH adds
 # only directories outside the project, and the checkout's .deps/install is inside it, so installed executables get

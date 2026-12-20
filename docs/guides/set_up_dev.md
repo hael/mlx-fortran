@@ -111,7 +111,11 @@ allocates half the GPU's maximum buffer length on each tested device. Check its 
 before using it.
 
 `MLXF_REQUIRE_GPU` defaults to ON on Apple silicon and for a CUDA build. Leave it on when
-validating the GPU. For a CPU-only build on Apple silicon, for example:
+validating the GPU. When no GPU opens, the tests stop before they start with one failure
+that says what the GPU needs and how to build a suite that tests the CPU. A CUDA build
+also warns at configure time when the NVIDIA driver is too old for the CUDA release MLX
+was built with (a CUDA 13 MLX needs a driver whose `nvidia-smi` shows CUDA 13). For a
+CPU-only build, for example:
 
 ```bash
 scripts/build_mlx_deps.sh --cpu-only

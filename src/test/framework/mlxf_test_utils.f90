@@ -21,7 +21,7 @@ public :: bits_equal, test_devices, device_name, gpu_present, cpu_only_mlx, gpu_
 public :: gpu_only_skip, cpu_matmul_shape_exact, metal_check_runs
 public :: judge_error, find_tolerance, family_seeds, seeded_uniform, seeded_array, shaped_error, digest_bits
 public :: checked_error, comparison_report
-public :: wait_for_go_file, expected_question
+public :: wait_for_go_file, expected_question, require_gpu
 
 integer,      parameter :: MSGLEN      = 512
 ! a part process polls for its go file this often (microseconds), and gives up after this many seconds
@@ -29,6 +29,13 @@ integer,      parameter :: GO_POLL_US  = 10000
 real(real64), parameter :: GO_WAIT_MAX = 3600._real64
 ! the neighbours each way along dimension 1 that the record of the worst element keeps
 integer,      parameter :: WINDOW      = 2
+! MLXF_REQUIRE_GPU, a compile definition of mlxf_test_exec (test/CMakeLists.txt): a session that opens no GPU stops
+! before any test
+#ifdef MLXF_REQUIRE_GPU
+logical, parameter :: GPU_REQUIRED = .true.
+#else
+logical, parameter :: GPU_REQUIRED = .false.
+#endif
 
 type :: test_suite_result
     character(len=MSGLEN) :: name      = ''
@@ -107,8 +114,8 @@ contains
     end function bits_equal_c32
 
     ! the devices a test runs on, by the session and device=cpu|gpu|all (default all): with a GPU (Metal or CUDA),
-    ! those asked for; a GPU backend without a GPU, none, since MLX cannot allocate (a skip, or a failure under
-    ! MLXF_REQUIRE_GPU); a CPU-only MLX, the CPU device (device=gpu asks for a GPU-only check, which skips)
+    ! those asked for; a GPU backend without a GPU, none, since MLX cannot allocate (a skip: under MLXF_REQUIRE_GPU
+    ! mlxf_test_exec stops before any test); a CPU-only MLX, the CPU device (device=gpu asks for a GPU-only check)
     subroutine test_devices( devs )
         integer, allocatable, intent(out) :: devs(:)
         character(len=64) :: arg, which
@@ -121,10 +128,9 @@ contains
         allocate(devs(0))
         if( .not. gpu_present() )then
             if( .not. cpu_only_mlx() )then
-                call no_gpu(no_device_skip())
+                write(output_unit,'(A)') no_device_skip()
                 return
             endif
-            call no_gpu('')
             if( trim(which) == 'gpu' )then
                 call gpu_only_skip('device=gpu')
             else
@@ -164,16 +170,15 @@ contains
     end function no_device_skip
 
     ! whether a check that needs the GPU, or Metal's allocator, can run; when it cannot, the skip says why (the
-    ! GPU-only skip on a CPU-only MLX, the no-device skip on Metal or CUDA without a GPU), or MLXF_REQUIRE_GPU fails
+    ! GPU-only skip on a CPU-only MLX, the no-device skip on Metal or CUDA without a GPU)
     logical function gpu_check_runs( what )
         character(len=*), intent(in) :: what
         gpu_check_runs = gpu_present()
         if( gpu_check_runs ) return
         if( cpu_only_mlx() )then
-            call no_gpu('')
             call gpu_only_skip(what)
         else
-            call no_gpu(no_device_skip())
+            write(output_unit,'(A)') no_device_skip()
         endif
     end function gpu_check_runs
 
@@ -187,15 +192,32 @@ contains
         if( .not. metal_check_runs ) write(output_unit,'(A)') '    SKIP: Metal-only check on a CUDA build: '//trim(what)
     end function metal_check_runs
 
-    ! no GPU in this session: a failure under MLXF_REQUIRE_GPU, else the skip line given (none when empty)
-    subroutine no_gpu( skip )
-        character(len=*), intent(in) :: skip
-#ifdef MLXF_REQUIRE_GPU
-        call record_assertion(.false., 'a GPU device can be opened (MLXF_REQUIRE_GPU): none in this session')
-#else
-        if( len_trim(skip) > 0 ) write(output_unit,'(A)') skip
-#endif
-    end subroutine no_gpu
+    ! built with MLXF_REQUIRE_GPU, a session that opens no GPU fails before any test runs, with what a GPU needs on
+    ! this backend and how to build a suite that tests this machine's CPU
+    subroutine require_gpu
+        if( .not. GPU_REQUIRED ) return
+        if( gpu_present() ) return
+        write(output_unit,'(A)') 'FAIL: no GPU device opens in this session, and this test suite was built to '// &
+            &'require one (MLXF_REQUIRE_GPU=ON): no test is run'
+        if( cpu_only_mlx() )then
+            write(output_unit,'(A)') '    This MLX has no GPU backend. Reconfigure without the requirement:'
+            write(output_unit,'(A)') '        ./recompile.sh -DMLXF_REQUIRE_GPU=OFF'
+            error stop 1
+        endif
+        if( mlx_cuda_is_available() )then
+            write(output_unit,'(A)') '    MLX is a CUDA build: the NVIDIA driver must support the CUDA release MLX '// &
+                &'was built with (nvidia-smi''s "CUDA Version"; the configure warns when it does not), and the '// &
+                &'card must be visible to the process (CUDA_VISIBLE_DEVICES).'
+        else if( mlx_metal_is_available() )then
+            write(output_unit,'(A)') '    MLX is a Metal build: the process must reach the GPU (a sandbox can deny it).'
+        endif
+        write(output_unit,'(A)') '    To test on this machine''s CPU, build the suite against a CPU-only MLX, '// &
+            &'from the checkout:'
+        write(output_unit,'(A)') '        scripts/build_mlx_deps.sh --cpu-only'
+        write(output_unit,'(A)') '        ./compile_clean.sh -DMLXC_ROOT="$PWD/.deps/install-cpu" '// &
+            &'-DMLXF_REQUIRE_GPU=OFF'
+        error stop 1
+    end subroutine require_gpu
 
     ! the skip of a check that needs the GPU, on a CPU-only MLX
     subroutine gpu_only_skip( what )

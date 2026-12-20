@@ -54,9 +54,10 @@ admission rules; `AI_notes/specification/architecture_principles.md`, section 7)
 ## Devices
 
 - A test of an operation runs on every device `test_devices(devs)` returns (`mlxf_test_utils`: the
-  `device=` selection, the skip without a GPU, the failure under `MLXF_REQUIRE_GPU`). A GPU is present when
-  `mlx_device_count(MLX_DEVICES%gpu) > 0`; without one a Metal build of MLX cannot allocate on either device, so
-  device tests report a skip, which `MLXF_REQUIRE_GPU` (ON on a development Mac) turns into a failure.
+  `device=` selection, the skip without a GPU). A GPU is present when `mlx_device_count(MLX_DEVICES%gpu) > 0`;
+  without one a Metal or CUDA build of MLX cannot allocate on either device, so device tests report a skip.
+  Under `MLXF_REQUIRE_GPU` (ON on a development Mac and for a CUDA build) `mlxf_test_exec` instead stops before
+  any test (`require_gpu`), with one failure that says what the GPU needs and how to build a CPU-only suite.
   Anything that reaches the Metal allocator (the memory limits too) needs a device. Headless on a Mac:
   `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"` around a `-DMLXF_REQUIRE_GPU=OFF` build.
 - A procedure that selects a device hands back the one it found: `original = mlx_default_device()` before its

@@ -178,7 +178,12 @@ rule checks the first half and records its two exceptions; benchmarks and guard
 members each run in a process of their own and are outside it.
 
 `MLXF_REQUIRE_GPU` turns a missing GPU into a test failure. It defaults to ON on
-Apple silicon and on builds against CUDA MLX. CPU-only CI sets it OFF. A headless
+Apple silicon and on builds against CUDA MLX. CPU-only CI sets it OFF. With it, a
+session that opens no GPU stops `mlxf_test_exec` before any test (`require_gpu` of
+`mlxf_test_utils`): one failure that says what the backend needs and how to build a
+suite that tests the CPU, and the fast gate names it once after the run. On a CUDA
+build the configure warns when the driver's CUDA release (nvidia-smi) is of an older
+major version than the one MLX was built with, since such a driver opens no GPU. A headless
 Metal session can be reproduced with `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"`
 on a build with this option OFF.
 

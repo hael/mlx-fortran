@@ -44,6 +44,11 @@ BUDGET=60
 "$PY" "$ROOT/scripts/ctest_budget.py" "$LOG" --budget "$BUDGET" --quiet
 budget_status=$?
 if [ "$ctest_status" -ne 0 ]; then
+    # built with MLXF_REQUIRE_GPU in a session that opens no GPU: mlxf_test_exec stopped before every test
+    if grep -q '^FAIL: no GPU device opens in this session' "$LAST" 2>/dev/null; then
+        echo "run_fast_gate: no GPU opens in this session and this build requires one (MLXF_REQUIRE_GPU=ON):" \
+            "no test ran; the entries' output says what the GPU needs and how to build a suite that tests the CPU" >&2
+    fi
     echo "run_fast_gate: ctest exited with status $ctest_status" >&2
     exit 1
 fi
