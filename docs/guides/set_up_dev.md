@@ -203,9 +203,11 @@ On RHEL 8, put a Python 3.7 or newer interpreter on your path for scripts run by
 
 ## 8. Linux with CUDA (NVIDIA)
 
-For the pinned pair, use CUDA 12.8, 12.9, or 13.0 and cuDNN 9 for the selected CUDA major. The
-driver must support the toolkit. The dependency script selects a compatible host C++ compiler
-(up to GCC 14 for CUDA 12.x and GCC 15 for CUDA 13.0) independently of mlx-fortran's GNU Fortran.
+For the pinned pair, use CUDA 12.8 or newer up to 13.x, except 13.1, which MLX 0.32.4 refuses, and
+cuDNN 9 for the selected CUDA major. The driver must support the toolkit (CUDA 13 needs driver 580 or
+newer). The dependency script selects a compatible host C++ compiler, the newest GCC that the
+toolkit's `crt/host_config.h` accepts (GCC 14 for CUDA 12.8 and 12.9, GCC 15 for 13.0 and 13.2),
+independently of mlx-fortran's GNU Fortran.
 The tested hardware, driver and software versions are listed in the maintainers' record (the `AI_notes` folder).
 
 On a host with the driver, the first build can discover the toolkit and cuDNN through the shell,

@@ -38,7 +38,7 @@
 # libopenblas-dev or libblas-dev and liblapack-dev).
 # --cuda (Linux) builds MLX with its CUDA backend into <deps>/install-cuda (work: <deps>/work-cuda), MLX and
 # mlx-c with nvcc's host compiler:
-#   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8, 12.9 or 13.0 (MLX 0.32.4 refuses 13.1); unset: CUDA_PATH
+#   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8 or newer up to 13.x but not 13.1 (MLX 0.32.4 refuses it); unset: CUDA_PATH
 #                (NVIDIA's too), then the toolkit of the nvcc on PATH (a loaded module), then /usr/local/cuda,
 #                then the site's (below)
 #   cudnn=       cuDNN 9 for that CUDA (include/, lib/), passed to MLX and mlx-c; not given: the one whose library
@@ -53,8 +53,9 @@
 #                - <root>/cuda/<version> and <root>/cudnn/<version>, where a tool the shell already has sits at
 #                  <root>/<tool>/<version>/bin (a compiler at /apps/gcc/15.2.0/bin)
 #                What was found is printed, and a refusal says what was looked at
-#   host_cxx=    the host compiler, a g++ (default: the newest g++-N or g++ nvcc accepts, GCC 14 for 12.x and 15
-#                for 13.0); the gcc beside it compiles their C
+#   host_cxx=    the host compiler, a g++ (default: the newest g++-N or g++ nvcc accepts, the limit the toolkit's
+#                crt/host_config.h names: GCC 14 for 12.8 and 12.9, 15 for 13.0 and 13.2); the gcc beside it compiles
+#                their C
 #   --cuda-arch  MLX_CUDA_ARCHITECTURES, 100a (B200), 120a (RTX-class Blackwell) or '100a;120a'; default the GPU's
 #                own, required where nvidia-smi lists no GPU
 # It stops before configuring when a 12.x toolkit's crt/math_functions.h clashes with glibc 2.41 or newer (the fix
@@ -65,8 +66,8 @@
 # cuda_runtime for CUDA 12>/include, then from CUDA_HOME (MLX's variable) or /usr/local/cuda, and opens
 # libnvrtc-builtins by name, which the libraries' run path does not serve. mlx-fortran's configure provides both for
 # every program that links it (cmake/Dependencies.cmake: a link to the toolkit's headers at the first place, the
-# builtins as a needed library). Another consumer of this prefix sets CUDA_HOME and puts the toolkit's lib64 on
-# LD_LIBRARY_PATH (or in ld.so.conf).
+# builtins as a needed library). Another consumer of this prefix sets CUDA_HOME and puts the toolkit's library
+# directory (the record's run-time line names it) on LD_LIBRARY_PATH (or in ld.so.conf).
 # On a distribution that keeps OpenBLAS's lapacke.h and cblas.h in /usr/include/openblas (Red Hat's family), where
 # MLX's configure does not look, that directory is added to CMAKE_INCLUDE_PATH (CMake's variable) for the build.
 # mlxf_deps.txt records the toolkit, cuDNN, compiler, architectures, glibc and the driver.
@@ -287,6 +288,46 @@ print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$patch")
 }
 
 # gcc_major CXX: the major version of a GCC driver (fails for anything else)
+# cuda_takes V: whether a --cuda build takes CUDA release V (major.minor): 12.8 or newer up to 13.x, but not 13.1,
+# which MLX 0.32.4's configure refuses (it takes 13.2 and later again)
+cuda_takes() {
+    local major="${1%%.*}" minor="${1#*.}"
+    [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
+    (( (major == 12 && minor >= 8) || (major == 13 && minor != 1) ))
+}
+
+# cuda_rank V: release V as one number for picking the newest (13.2 is 1302)
+cuda_rank() {
+    echo $(( ${1%%.*} * 100 + ${1#*.} ))
+}
+
+# nvcc_gcc_max ROOT: the newest GCC the toolkit's nvcc accepts, as its crt/host_config.h says ("gcc versions later
+# than N are not supported"); fails when no header says it
+nvcc_gcc_max() {
+    local h n
+    for h in "$1/include/crt/host_config.h" "$1"/targets/*/include/crt/host_config.h; do
+        [[ -f "$h" ]] || continue
+        n="$(sed -n 's/.*gcc versions later than \([0-9][0-9]*\) are not supported.*/\1/p' "$h" | head -n 1)"
+        [[ -n "$n" ]] || continue
+        echo "$n"
+        return 0
+    done
+    return 1
+}
+
+# cuda_lib_dir ROOT: the toolkit's library directory, the first of lib64 (NVIDIA's installer), targets/<arch>/lib (a
+# copy without the installer's links, as a site's module may be) and lib (conda-forge's) that holds libcudart.so
+cuda_lib_dir() {
+    local d
+    for d in "$1/lib64" "$1"/targets/*/lib "$1/lib"; do
+        if [[ -e "$d/libcudart.so" ]]; then
+            echo "$d"
+            return 0
+        fi
+    done
+    return 1
+}
+
 gcc_major() {
     local v
     v=$("$1" -dumpfullversion 2>/dev/null) || return 1
@@ -401,7 +442,8 @@ site_looked() {
 # cuda_setup: what a --cuda build takes from the system, checked before anything is configured or removed: the
 # toolkit (CUDA_HOME, CUDA_VERSION, NVCC_LINE), the host compilers (HOST_CXX, HOST_CC), glibc against the toolkit's
 # math header (GLIBC), cuDNN (CUDNN_ARGS, CUDNN_LINE), the architectures (ARCH_ARGS, ARCH_LINE), the driver (DRIVER:
-# 1 when libcuda.so.1 loads) and the run path of the installed libraries (RUNPATH)
+# 1 when libcuda.so.1 loads), the toolkit's library directory (CUDA_LIB) and the run path of the installed libraries
+# (RUNPATH)
 cuda_setup() {
     local gcc_max c major best=-1 asked="$HOST_CXX" hdr decl clash="" minor inc="" lib d dirs re='^[0-9]+[a-z]?(;[0-9]+[a-z]?)*$'
     local v from="CUDA_HOME" named="" other="" searched=0 seen="" label how
@@ -414,7 +456,7 @@ cuda_setup() {
             from="the nvcc on PATH"
         fi
         if [[ -z "$CUDA_HOME" && ! -x /usr/local/cuda/bin/nvcc ]]; then
-            # the site's: the newest release this build takes (12.8, 12.9 and 13.0 compare as 128, 129 and 130).
+            # the site's: the newest release this build takes (cuda_takes; compared by cuda_rank).
             # Every nvcc there is asked, an old one too: it gets no input (the list of candidates is this loop's)
             # and one that fails is passed over
             searched=1
@@ -429,15 +471,16 @@ cuda_setup() {
                 fi
                 v="$("$d/bin/nvcc" --version < /dev/null 2>/dev/null \
                     | sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p' | head -n 1 || true)"
-                case "$v" in
-                    12.8|12.9|13.0) ;;
-                    "") seen="$seen"$'\n'"    $d: its nvcc names no release"
-                        continue ;;
-                    *)  seen="$seen"$'\n'"    $d: CUDA $v, not one this build takes"
-                        continue ;;
-                esac
-                if [[ ${v/./} -gt $best ]]; then
-                    best=${v/./}
+                if [[ -z "$v" ]]; then
+                    seen="$seen"$'\n'"    $d: its nvcc names no release"
+                    continue
+                fi
+                if ! cuda_takes "$v"; then
+                    seen="$seen"$'\n'"    $d: CUDA $v, not one this build takes"
+                    continue
+                fi
+                if [[ $(cuda_rank "$v") -gt $best ]]; then
+                    best=$(cuda_rank "$v")
                     CUDA_HOME="$d"
                     from="$how; CUDA_HOME names another"
                 fi
@@ -454,18 +497,16 @@ cuda_setup() {
         die "no CUDA toolkit found (no nvcc in $CUDA_HOME/bin; looked at CUDA_HOME," \
             "CUDA_PATH, the nvcc on PATH, /usr/local/cuda, the site's modules cuda/<version> and" \
             "<root>/cuda/<version> beside the tools on PATH): load the site's CUDA module or set CUDA_HOME to the" \
-            "toolkit (12.8, 12.9 or 13.0)"
+            "toolkit (12.8 or newer up to 13.x, not 13.1)"
     fi
     CUDA_HOME="$(cd "$CUDA_HOME" && pwd -P)"
     echo "build_mlx_deps.sh: CUDA toolkit $CUDA_HOME ($from)"
     NVCC_LINE="$("$CUDA_HOME/bin/nvcc" --version | grep 'release' || true)"
     CUDA_VERSION="$(sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p' <<< "$NVCC_LINE")"
-    case "$CUDA_VERSION" in
-        12.8|12.9) gcc_max=14 ;;
-        13.0) gcc_max=15 ;;
-        *) die "CUDA ${CUDA_VERSION:-of unknown version} in $CUDA_HOME: --cuda takes 12.8, 12.9 or 13.0" \
-               "(Blackwell needs 12.8 or newer; MLX 0.32.4 refuses 13.1)" ;;
-    esac
+    cuda_takes "$CUDA_VERSION" || die "CUDA ${CUDA_VERSION:-of unknown version} in $CUDA_HOME: --cuda takes 12.8 or" \
+        "newer up to 13.x, not 13.1 (Blackwell needs 12.8 or newer; MLX 0.32.4 refuses 13.1)"
+    gcc_max="$(nvcc_gcc_max "$CUDA_HOME")" || die "CUDA $CUDA_VERSION in $CUDA_HOME: no crt/host_config.h names" \
+        "the newest GCC its nvcc accepts"
     if [[ -n "$asked" ]]; then
         command -v "$asked" >/dev/null 2>&1 || die "host_cxx=$asked: not found"
         major=$(gcc_major "$asked") || die "host_cxx=$asked: not a GCC driver (g++ or g++-N)"
@@ -587,13 +628,15 @@ cuda_setup() {
         die "no NVIDIA GPU on this host (nvidia-smi lists none): name the architectures to build for with" \
             "--cuda-arch: 100a (B200, GB200), 120a (RTX PRO 6000 Blackwell, RTX 50 series) or '100a;120a'"
     fi
+    CUDA_LIB="$(cuda_lib_dir "$CUDA_HOME")" || die "no libcudart.so in the toolkit $CUDA_HOME (lib64, targets/*/lib" \
+        "or lib): not a complete CUDA toolkit"
     if "$PY" -I -c 'import ctypes; ctypes.CDLL("libcuda.so.1")' >/dev/null 2>&1; then
         DRIVER=1
     else
         DRIVER=0
-        [[ -f "$CUDA_HOME/lib64/stubs/libcuda.so" ]] || die "no NVIDIA driver here and no stub $CUDA_HOME/lib64/stubs/libcuda.so to link through"
+        [[ -f "$CUDA_LIB/stubs/libcuda.so" ]] || die "no NVIDIA driver here and no stub $CUDA_LIB/stubs/libcuda.so to link through"
     fi
-    RUNPATH="\$ORIGIN;$CUDA_HOME/lib64${CUDNN:+;$lib}"
+    RUNPATH="\$ORIGIN;$CUDA_LIB${CUDNN:+;$lib}"
 }
 
 # cuda_link_check: a C program links against the installed mlx-c, the driver's libcuda.so.1 resolved through the
@@ -606,7 +649,7 @@ cuda_link_check() {
     rm -rf "$STUB_DIR"
     if [[ $DRIVER -eq 0 ]]; then
         mkdir -p "$STUB_DIR"
-        ln -s "$CUDA_HOME/lib64/stubs/libcuda.so" "$STUB_DIR/libcuda.so.1"
+        ln -s "$CUDA_LIB/stubs/libcuda.so" "$STUB_DIR/libcuda.so.1"
         stub_args=("-Wl,-rpath-link,$STUB_DIR")
     fi
     printf '%s\n' '#include <stdio.h>' '#include "mlx/c/mlx.h"' 'int main(void) {' '    mlx_string s = mlx_string_new();' \
@@ -702,7 +745,7 @@ cmake --install "$WORK/build-mlx-c"
         fi
         echo "run time: libmlx.so runs with RUNPATH $RUNPATH; NVRTC's headers and builtins are provided by" \
             "mlx-fortran's configure for the programs it links (another consumer: CUDA_HOME, MLX's variable, and" \
-            "$CUDA_HOME/lib64 on LD_LIBRARY_PATH)"
+            "$CUDA_LIB on LD_LIBRARY_PATH)"
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) on Linux $(uname -m) with $("$HOST_CXX" --version | head -n 1)"
     else
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) on Linux $(uname -m) with $(g++ --version | head -n 1)"

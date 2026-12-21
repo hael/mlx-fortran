@@ -200,7 +200,7 @@ function(mlxf_build_mlx out_prefix)
         set(_prefix "${_deps}/install-cuda")
         set(_args --cuda)
         string(CONCAT _needs
-            "  A CUDA build needs the toolkit (12.8, 12.9 or 13.0), cuDNN 9 for it and a g++ that nvcc accepts. They\n"
+            "  A CUDA build needs the toolkit (12.8 to 13.x, not 13.1), cuDNN 9 for it and a g++ that nvcc accepts. They\n"
             "  are taken from loaded modules (the nvcc on PATH, the cuDNN on LD_LIBRARY_PATH), from the system, from\n"
             "  the site's modules cuda/<version> and cudnn/<version> under MODULEPATH without loading them, or from\n"
             "  <root>/cuda/<version> and <root>/cudnn/<version> beside a tool already on PATH\n"
