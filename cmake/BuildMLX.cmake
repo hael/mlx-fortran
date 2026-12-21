@@ -20,11 +20,14 @@
 # to remove .deps. With MLXF_BUILD_MLX=OFF nothing is built and the prefix is taken as it is, with a warning.
 # ------------------------------------------------------------------------------
 
-# What every refusal ends with.
-string(CONCAT _MLXF_BUILD_MLX_OTHER_WAYS
-    "  Other ways to provide mlx-c (then ./compile_clean.sh again):\n"
-    "    an mlx-c installed elsewhere:   MLXC_ROOT=<prefix holding share/cmake/MLXC> ./compile_clean.sh\n"
-    "    no automatic build:             ./compile_clean.sh -DMLXF_BUILD_MLX=OFF\n")
+# What every refusal ends with; nothing with MLXF_OWN_MLX, where the build's own MLX is the only way.
+set(_MLXF_BUILD_MLX_OTHER_WAYS "")
+if(NOT MLXF_OWN_MLX)
+    string(CONCAT _MLXF_BUILD_MLX_OTHER_WAYS
+        "  Other ways to provide mlx-c (then ./compile_clean.sh again):\n"
+        "    an mlx-c installed elsewhere:   MLXC_ROOT=<prefix holding share/cmake/MLXC> ./compile_clean.sh\n"
+        "    no automatic build:             ./compile_clean.sh -DMLXF_BUILD_MLX=OFF\n")
+endif()
 
 # mlxf_fetch_archive(<repo> <version> <sha256> <variable>): GitHub's archive of tag v<version> of ml-explore/<repo>
 # as .deps/downloads/<repo>-<version>.tar.gz, its path in <variable>. A file already there with the pinned sum is
@@ -164,7 +167,17 @@ function(mlxf_build_mlx out_prefix)
         endif()
         execute_process(COMMAND xcrun -sdk macosx metal --version
             RESULT_VARIABLE _metal_status OUTPUT_QUIET ERROR_QUIET)
-        if(NOT _metal_status EQUAL 0)
+        if(NOT _metal_status EQUAL 0 AND MLXF_OWN_MLX)
+            message(FATAL_ERROR
+                "================================================================================\n"
+                "  mlx-fortran builds its own MLX ${MLXF_MLX_PINNED_VERSION} with Metal here (MLXF_OWN_MLX). ${_none}, and\n"
+                "  Xcode's Metal compiler is not installed (xcrun -sdk macosx metal). Install Xcode (the App Store),\n"
+                "  open it once, select it and download its Metal toolchain:\n"
+                "    sudo xcode-select -s /Applications/Xcode.app/Contents/Developer\n"
+                "    xcodebuild -downloadComponent MetalToolchain\n"
+                "  and build again: the configure builds MLX into ${_deps} by itself, once.\n"
+                "================================================================================\n")
+        elseif(NOT _metal_status EQUAL 0)
             message(FATAL_ERROR
                 "================================================================================\n"
                 "  mlx-fortran needs mlx-c (the C API of MLX). ${_none}, and this Mac cannot build MLX itself:\n"

@@ -36,6 +36,10 @@ set(MLXF_MLXC_PINNED_SHA256 ea6251d37968ec3a7975982d2eb38b008ee2a6bfa75bee1132ca
 set(MLXF_BUILD_MLX ON CACHE STRING
     "No mlx-c found: build the pinned MLX and mlx-c into .deps (ON: the machine's backend; CPU: CPU-only; OFF: stop)")
 set_property(CACHE MLXF_BUILD_MLX PROPERTY STRINGS ON CPU OFF)
+# Only the build's own MLX, for a consumer that pins every library it links (SIMPLE): the search for mlx-c leaves out
+# MLXC_ROOT and the system's prefixes (Homebrew's among them), so the pinned MLX and mlx-c in MLXF_DEPS_ROOT are taken,
+# or built when absent, on every platform alike (cmake/Dependencies.cmake).
+option(MLXF_OWN_MLX "Take only the MLX and mlx-c built into MLXF_DEPS_ROOT, never an mlx-c installed elsewhere" OFF)
 # The dependency directory: where the build keeps its own MLX and mlx-c (the prefixes install, install-cuda and
 # install-cpu), the archives it fetched (downloads), the scratch and the logs of their build, and off macOS the
 # tests' temporary files. The checkout's .deps by default. A build that fetches the library as a release archive

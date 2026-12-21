@@ -36,6 +36,7 @@ installation it chose.
 | No mlx-c installation | Run the normal build. CMake downloads and verifies the pinned archives and builds the dependencies. |
 | A machine without access to a GPU | Run `scripts/build_mlx_deps.sh --cpu-only`, then explicitly select `.deps/install-cpu` and pass `-DMLXF_REQUIRE_GPU=OFF`. |
 | An environment that must use preinstalled libraries | Pass `-DMLXF_BUILD_MLX=OFF` to disable automatic dependency builds. |
+| A project that pins every library it links | Pass `-DMLXF_OWN_MLX=ON`: only the pinned build in the dependency directory is taken, built when absent; `MLXC_ROOT`, Homebrew and other system prefixes are ignored. |
 
 For a Metal source build, install Xcode, select its developer directory, and run
 `xcodebuild -downloadComponent MetalToolchain`. Command Line Tools suffice for using the Homebrew

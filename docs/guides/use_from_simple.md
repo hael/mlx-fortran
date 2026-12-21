@@ -113,8 +113,9 @@ target_link_libraries(my_application PRIVATE mlxf::mlxf)
   archives it fetched for them, and their logs. In a checkout it is `.deps`; an extracted archive goes with the
   build tree, so the parent names a directory of its own (for SIMPLE, under its `.deps`) and MLX is built once.
 - The library searches for mlx-c as a checkout does (`MLXC_ROOT`, the dependency directory's own builds,
-  Homebrew's, a build of its own when there is none), and the installed package leads the parent to the one it
-  took. The parent's programs get mlx-c, OpenMP and, with a CUDA MLX, what the toolkit needs at the link from
+  Homebrew's, a build of its own when there is none), unless the parent sets `MLXF_OWN_MLX`: then it takes only
+  the dependency directory's own builds and builds the pinned pair when there is none, on every platform (SIMPLE
+  sets it unless `MLXC_ROOT` names an mlx-c). The installed package leads the parent to the one it took. The parent's programs get mlx-c, OpenMP and, with a CUDA MLX, what the toolkit needs at the link from
   the target.
 - The library in Release without tests builds in about ten seconds; MLX itself, where it must be built, in one
   to about ten minutes by its backend, once.

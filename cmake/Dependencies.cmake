@@ -26,7 +26,8 @@ set(MLXF_PYTHON3 "${Python3_EXECUTABLE}" CACHE INTERNAL "Python of the build scr
 # names). A build where all of that finds nothing
 # builds the pinned MLX and mlx-c itself into the prefix of the backend the machine has (cmake/BuildMLX.cmake; SIMPLE's
 # and XEMA's way with OpenBLAS), unless MLXC_ROOT names a place (which then holds nothing: an error of the name) or
-# MLXF_BUILD_MLX is OFF.
+# MLXF_BUILD_MLX is OFF. With MLXF_OWN_MLX ON only the build's own prefixes are searched: MLXC_ROOT, the default
+# prefixes and an MLXC_DIR an earlier configure cached from elsewhere are left out, and a miss builds.
 # ------------------------------------------------------------------------------
 # mlx-c's MLXCConfig.cmake (0.8.0) calls find_package_handle_standard_args(MLX_C ...) inside the package MLXC,
 # which makes CMake print a developer warning on every configure. FPHSA_NAME_MISMATCHED acknowledges that one
@@ -63,6 +64,24 @@ set(_mlxf_named OFF)
 if(MLXC_ROOT OR NOT "$ENV{MLXC_ROOT}" STREQUAL "")
     set(_mlxf_named ON)
 endif()
+# MLXF_OWN_MLX: the own prefixes alone (NO_DEFAULT_PATH keeps HINTS and drops everything else, MLXC_ROOT included)
+set(_mlxf_search "")
+if(MLXF_OWN_MLX)
+    set(_mlxf_search NO_DEFAULT_PATH)
+    if(_mlxf_named)
+        message(WARNING "MLXF_OWN_MLX is ON: MLXC_ROOT is ignored; the MLX built into ${MLXF_DEPS_ROOT} is taken.")
+        set(_mlxf_named OFF)
+    endif()
+    if(MLXC_DIR)
+        file(REAL_PATH "${MLXC_DIR}" _mlxf_cached)
+        file(REAL_PATH "${MLXF_DEPS_ROOT}" _mlxf_deps_real)
+        string(FIND "${_mlxf_cached}/" "${_mlxf_deps_real}/" _mlxf_at)
+        if(NOT _mlxf_at EQUAL 0)
+            message(STATUS "MLXF_OWN_MLX is ON: leaving out the mlx-c an earlier configure found at ${MLXC_DIR}")
+            unset(MLXC_DIR CACHE)
+        endif()
+    endif()
+endif()
 if(NOT _mlxf_named)
     if(APPLE AND EXISTS "${MLXF_DEPS_ROOT}/install/share/cmake/MLXC")
         mlxf_refresh_prefix("${MLXF_DEPS_ROOT}/install" metal)
@@ -72,16 +91,16 @@ if(NOT _mlxf_named)
     endif()
 endif()
 set(FPHSA_NAME_MISMATCHED TRUE)
-find_package(MLXC CONFIG QUIET HINTS ${_mlxf_own})
+find_package(MLXC CONFIG QUIET HINTS ${_mlxf_own} ${_mlxf_search})
 if(NOT MLXC_FOUND AND NOT MLXC_DIR)
     if(NOT _mlxf_named AND EXISTS "${MLXF_DEPS_ROOT}/install-cpu/share/cmake/MLXC")
         mlxf_refresh_prefix("${MLXF_DEPS_ROOT}/install-cpu" cpu)
     endif()
-    find_package(MLXC CONFIG QUIET HINTS "${MLXF_DEPS_ROOT}/install-cpu")
+    find_package(MLXC CONFIG QUIET HINTS "${MLXF_DEPS_ROOT}/install-cpu" ${_mlxf_search})
 endif()
 if(NOT MLXC_FOUND AND NOT MLXC_DIR AND NOT _mlxf_named AND MLXF_BUILD_MLX)
     mlxf_build_mlx(_mlxf_built)
-    find_package(MLXC CONFIG QUIET HINTS "${_mlxf_built}")
+    find_package(MLXC CONFIG QUIET HINTS "${_mlxf_built}" ${_mlxf_search})
     if(NOT MLXC_FOUND AND NOT MLXC_DIR)
         message(FATAL_ERROR "MLX and mlx-c were built into ${_mlxf_built}, which holds no share/cmake/MLXC: see "
             "${MLXF_DEPS_ROOT}/build_mlx_*.log")
@@ -96,7 +115,16 @@ if(NOT MLXC_FOUND AND MLXC_DIR)
         "  ${MLXC_NOT_FOUND_MESSAGE}\n"
         "Reinstall that mlx-c (brew reinstall mlx-c, or scripts/build_mlx_deps.sh), or point MLXC_ROOT at another.")
 endif()
-if(NOT MLXC_FOUND)
+if(NOT MLXC_FOUND AND MLXF_OWN_MLX)
+    # only the build's own was searched, and MLXF_BUILD_MLX OFF kept it from being built
+    message(FATAL_ERROR
+        "================================================================================\n"
+        "  mlx-fortran takes only its own MLX here (MLXF_OWN_MLX), and ${MLXF_DEPS_ROOT} holds none.\n"
+        "  Build it: reconfigure with MLXF_BUILD_MLX ON (its default), which fetches and builds the pinned\n"
+        "  MLX ${MLXF_MLX_PINNED_VERSION} and mlx-c ${MLXF_MLXC_PINNED_VERSION} there once (macOS: Xcode's Metal toolchain;\n"
+        "  Linux: the CUDA toolkit and cuDNN 9 with an NVIDIA GPU).\n"
+        "================================================================================\n")
+elseif(NOT MLXC_FOUND)
     if(MLXC_ROOT)
         set(_mlxf_root "MLXC_ROOT=${MLXC_ROOT}: no share/cmake/MLXC under it")
     elseif(DEFINED ENV{MLXC_ROOT})
