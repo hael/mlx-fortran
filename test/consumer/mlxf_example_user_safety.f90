@@ -3,15 +3,41 @@
 ! avoids it, or a protection the library now gives, and checks the result; runs on the GPU where one opens (float64 on the CPU device), on the CPU device
 ! of a CPU-only MLX, and prints SKIP where MLX cannot allocate (a failure under require-gpu). It writes and removes
 ! a file in the current directory.
+! A module callback needs no executable stack with GNU Fortran on Linux.
+module mlxf_example_user_safety_callback
+use mlxf, only: mlx_array, mlx_from, log, merge, sum
+implicit none
+private
+public :: masked_log_sum
+
+contains
+
+    ! sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.)): the logarithm of the positive elements, its argument masked
+    subroutine masked_log_sum( inputs, outputs, status )
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: outputs(:)
+        integer,                      intent(out) :: status
+        type(mlx_array) :: safe
+        status = 1
+        if( size(inputs) /= 1 ) return
+        safe = merge(inputs(1), mlx_from(1.), inputs(1) > 0.)
+        allocate(outputs(1))
+        outputs(1) = sum(merge(log(safe), mlx_from(0.), inputs(1) > 0.))
+        status = 0
+    end subroutine masked_log_sum
+
+end module mlxf_example_user_safety_callback
+
 program mlxf_example_user_safety
-use, intrinsic :: iso_fortran_env, only: real32, real64, int32
-use, intrinsic :: iso_c_binding,   only: c_bool
-use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_mean, mlx_take, &
-                                         mlx_concatenate, mlx_check_indices, mlx_save_safetensors, mlx_live_count, &
-                                         mlx_last_error, mlx_device_count, mlx_metal_is_available, &
-                                         mlx_cuda_is_available, mlx_set_default_device, MLX_DEVICES, exp, abs, all, &
-                                         maxval, norm2, mlx_zeros, reshape, mlx_function, mlx_grad_function, &
-                                         mlx_value_and_grad, log, merge, sum
+use, intrinsic :: iso_fortran_env,     only: real32, real64, int32
+use, intrinsic :: iso_c_binding,       only: c_bool
+use mlxf_example_user_safety_callback, only: masked_log_sum
+use mlxf,                              only: mlx_array, mlx_from, mlx_to, mlx_item, mlx_eval, mlx_mean, mlx_take, &
+                                             mlx_concatenate, mlx_check_indices, mlx_save_safetensors, mlx_live_count, &
+                                             mlx_last_error, mlx_device_count, mlx_metal_is_available, &
+                                             mlx_cuda_is_available, mlx_set_default_device, MLX_DEVICES, exp, abs, all, &
+                                             maxval, norm2, mlx_zeros, reshape, mlx_function, mlx_grad_function, &
+                                             mlx_value_and_grad
 implicit none
 type(mlx_array) :: k, m, x, t, c, ix, v(2), w(1)
 type(mlx_array), allocatable :: outs(:), grads(:)
@@ -127,20 +153,6 @@ if( mlx_live_count() /= n0 ) error stop 'mlxf_example_user_safety: handles left 
 write(*,'(a)') 'mlxf_example_user_safety: passed'
 
 contains
-
-    ! sum(merge(log(merge(x, 1., x > 0.)), 0., x > 0.)): the logarithm of the positive elements, its argument masked
-    subroutine masked_log_sum( inputs, outputs, status )
-        type(mlx_array),              intent(in)  :: inputs(:)
-        type(mlx_array), allocatable, intent(out) :: outputs(:)
-        integer,                      intent(out) :: status
-        type(mlx_array) :: safe
-        status = 1
-        if( size(inputs) /= 1 ) return
-        safe = merge(inputs(1), mlx_from(1.), inputs(1) > 0.)
-        allocate(outputs(1))
-        outputs(1) = sum(merge(log(safe), mlx_from(0.), inputs(1) > 0.))
-        status = 0
-    end subroutine masked_log_sum
 
     subroutine remove_file( name )
         character(len=*), intent(in) :: name

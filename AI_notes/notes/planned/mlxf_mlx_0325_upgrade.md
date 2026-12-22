@@ -1,14 +1,14 @@
 # Qualifying MLX 0.32.5 and mlx-c 3a68346
 
-Status, 2026-12-21. **Reopened for qualification** (Hans). SIMPLE now requests the managed pair on
-Mac and Linux. The previous deferral assumed an extra build requirement for SIMPLE on Macs.
-The shipped pair remains MLX 0.32.4 and mlx-c v0.8.0. See [progress](#progress) for the checks run.
+Status, 2026-12-21. **The working pin is MLX 0.32.5 and mlx-c `3a68346` for M5 testing.**
+Hans requested the update on main so he can pull and test on the M5 Ultra. Phase 1 at
+`e4a4296` is the 0.32.4 baseline. See [progress](#progress) for the results and open checks.
 
 Planned 2026-12-20 at mlx-fortran `9089786`. [Roadmap](mlxf_roadmap.md) rank 2w, decision 28.
 Owns the dependency upgrade left open by [the Apple review](mlxf_user_hardening.md#2026-11-30--apple-review-follow-up-delivered-codex).
 Use the project's own pinned MLX and mlx-c for development, benchmarks and SIMPLE production builds.
-Qualify the pair independently of Homebrew's release schedule. The shipping pin stays in place until
-the candidate passes on Metal and Blackwell.
+Qualify the pair independently of Homebrew's release schedule. The 2026-12-21 decision
+below puts the M5 check after the push to main.
 
 ## 1. What changed since the deferral
 
@@ -142,7 +142,7 @@ CPU-only tests and the consumer check on this candidate. The Homebrew GPU runs u
 Interactive Codex sessions own the work. The M5 Ultra session prepares each phase and consolidates
 the evidence. A session on the Linux RTX PRO 5000 Blackwell (`sm_120a`, CUDA 13.0 baseline) runs
 the CUDA checks for each phase against the same source snapshot. Use the M5 Ultra for macOS CPU
-and Metal, the Blackwell host for Linux CPU-only and CUDA. The M2 Ultra supplied historical evidence.
+and Metal, the Blackwell host for Linux CPU-only and CUDA. The M2 Ultra also runs the clean build and release gate before the M5 handoff.
 No unattended run is scheduled.
 
 ### 0. Establish the control
@@ -230,10 +230,10 @@ Change only a patch in a fixture and show the key changes. Plant stale refs, a b
 and a stale patch. Show an old managed prefix refreshes once, a matching one is reused and an
 external one is untouched.
 
-Repeat section 4's correctness checks through default fetch and the installed package. Reuse the
-timing record from Phase 2. Promote the pin, recipe, patch and exception changes together in a
-second implementation commit only after all required checks pass. Record the tested pair, logs,
-remaining risks and affected user documentation. Preserve Phase 1 on any failure.
+Repeat section 4's correctness checks through default fetch and the installed package.
+Keep the pin, recipe, patch and exception changes together. Hans deferred paired timings
+and requested M2 verification before pushing the update for the M5 test. Record the
+tested pair, logs, remaining risks and affected user documentation.
 
 ### 4. Verify the SIMPLE build
 
@@ -305,6 +305,7 @@ to make the candidate pass.
 | 1 | `scripts/gen_mlxc_bindings.py`, `cmake/mlxfConfig.cmake.in`, `CMakeLists.txt`, `scripts/check_install.sh` | Feature detection, ABI and relocation |
 | 1 | `src/core/runtime/mlxf_device.f90`, `mlxf_version.f90` and their testers, `scripts/mlxc_parity.txt` | Optional diagnostics |
 | 2 | `scripts/patches/`, `scripts/check_cuda_sources.sh`, `src/test/framework/mlxf_test_defs.f90`, `scripts/check_rules.py`, test environment policy | Cache, CUDA compilation and exception 40 |
+| 2 | `cmake/MLXCIdentity.cmake`, `test/consumer/`, `test/mlxf_test_exec.f90`, `mlxf_kernel_cache_tester.f90`, `scripts/check_kernel_cache.py` | Linux library layout, example callbacks and cache preflight |
 | 2–3 | `CMakeLists.txt`, `cmake/BuildMLX.cmake`, `scripts/build_mlx_deps.sh`, `scripts/check_rules.py`, `.github/workflows/{ci,upstream}.yml` | Verified pair, recipe and distribution |
 | 1, 3, 4 | Architecture register, binding contract, setup and SIMPLE guides, release notes | Selection, prerequisites, supported pair and ABI limits |
 | 1, 4 | `scripts/check_fetched.sh` and SIMPLE's existing Pixi build | Old and new parent recipes, cache migration and loaded paths |
@@ -505,3 +506,254 @@ Release passed 16/16 in 36.40 s, installed into `build/`, and passed the install
 and examples with the GPU required. Debug reused the new prefix and passed 16/16 in 61.97 s.
 Both opened one GPU with no skips and passed the static gate. The CI selection check was run
 locally. The hosted workflow was not dispatched.
+
+### 2026-12-21 — Phase 2 on the M3 Pro
+
+Base `e4a429617b90de4489cbd2891668751e5e00cb8e`. The unpublished checkout is
+`/Users/elmlundho/src/mlx-fortran/.deps/mlxf_0325_candidate`. Its sibling
+`qualification_0325/` holds logs, differential probes and the local patch. Both are ignored.
+Rechecked the two archive hashes, commit comments and all entries in the Pixi table above.
+Built from the local clones at the section 1 refs. The mlx-c package version remains 0.8.0.
+Both prefixes record recipe 3, attention arity 11 and patch SHA-256
+`51557b671293135c45f2b42f8bbcafa53f3aed4d7ffcf4d3c2a9545eaaad9ca8`.
+The pin check rejected shortened refs in CMake, the dependency script and CI, and a changed
+package version. Cold automatic fetching and the CI checkout by commit remain Phase 3 work.
+
+**Regression controls.** In a scratch executable, changing only the candidate version guards in
+the three testers to 0.32.4 produced five failures in unit_ops and two in unit_linalg. They were
+the positive exponential tail and the three relative precision checks, the ordinary GPU expm1
+bound, and the two devices' exact transposed convolution checks. The released pair keeps its
+existing allowances. The new tests use the existing suites and check the extent before reading
+the convolution result.
+
+**Deployment target.** Matching mlx-c to MLX's default 26.7.5 removed the dependency warning
+but moved it to Fortran links targeting 26.0. The fetched parent rejected the warning. A trial
+at 26.0 caused MLX to omit NAX kernels, which require a target of at least 26.2. Exclude that
+trial. Keep MLX's host default and use its Mach-O minimum for mlx-c. For the verified Metal pair,
+read that minimum from mlx-c for default CMake links and pkg-config. Leave explicit CMake
+deployment targets and external control builds alone. Both libraries passed signature checks.
+
+**Numerical comparison.** The probes used one thread and `MLX_ENABLE_TF32=0`. Loader traces
+identified the intended libraries. The CPU control reproduced the Pixi table. In both pairs
+the Metal C and Fortran expm1 probes agreed. For float32 input 9.89999962, the worst on each
+pair, the double reference was 19929.362835398777. The control gave 19929.7617, scaled error
+2.00148572e−5 (167.90 epsilons). The candidate gave 19929.3633, scaled error 2.23715744e−8
+(0.188 epsilons). At 0.5 the errors were 19.56 and 0.059 epsilons. The control failed the
+ordinary 4.768371582e−7 bound and the candidate passed. On CPU and Metal the control gave
+shape (1,4,1) with [4,3,6,4]. The candidate gave (1,6,1) with [2,4,3,6,4,8], zero error.
+
+**CUDA source review only.** The new generator caches the source and its hash. The emitted
+CUDA signature and NVRTC flags are unchanged. The common template suffix replaces a minus
+sign with an underscore. All 16 recorded sources wrapped locally, including
+`custom_kernel_mlxf_test_template_float__2_f`. The checker retains `--plant` and no longer
+retries an invalid name. The patch still opts in to disk writes only for a named cache.
+No CUDA code was compiled or executed on this Mac. This first snapshot retained exception 40
+and its ledger pending the Blackwell run below.
+
+**Reproduction and CPU checks.** Applied `qualification_0325/phase2.patch` (SHA-256
+`4748bb3ff1b1aea95d09786bca075f6fb9e1e4ff767d92baf140eb6905c6252d`) to a fresh local
+clone at the Phase 1 commit in `qualification_0325/final/`. Verified the resulting files
+against the candidate. The Metal prefix is a copy of the original signed build with NAX
+kernels included. The default candidate build and the replay both selected the intended
+libraries with Homebrew present. An explicit 27.0 consumer target stayed at 27.0.
+The managed CPU selection rejected a control prefix. An explicit control prefix still
+configured with ten arguments and without the candidate link option.
+
+GNU Fortran 16.2.0, CMake 4.5.1 and FFTW 3.3.11. Generation gave 675 interfaces and the seven
+expected exclusions. CPU Debug and Release passed 16/16 in 65.69 s and 43.03 s, including
+both golden directories and the random key and split checks. Both installed checks passed.
+On CPU and Metal, the two matching installed consumers each loaded the correct libraries.
+Both crossed configurations failed at discovery with an attention ABI mismatch. Debug and
+Release probes gave identical numerical output, including the CPU values in the Pixi table.
+The repeated runtime report gave CUDA targets `[]` on both builds, Metal NAX unknown on
+CPU-only and false with the M3 Pro GPU.
+
+**Metal and workflows.** The replay passed `scripts/release_gate.sh --allow-dirty --jobs 10`
+in 496 s with no compiler or linker warnings. Each build passed 16/16 with one GPU
+(`applegpu_g15s`) and zero skips. The installed examples, embedded parent, fetched archive,
+editable source parent, toys without MLX and side-effect checks passed. Release took 44.11 s
+in CTest. Concurrent builds pushed Debug to 94.00 s against the unchanged 90 s budget.
+Repeating the same Debug gate alone passed 16/16 in 58.43 s with one GPU and zero skips
+(`qualification_0325/solo-debug.gate`).
+
+All eight Release comparisons passed with `mode=agree size=small nthr=8` and TF32 disabled.
+The complete reports for match, reproject, pose, pcg, shift, joint, view and hybrid matched
+their Phase 1 controls byte for byte, including the existing IEEE overflow flag notices.
+The match comparison covered 18 million pairs. The largest row difference was 6.091e−7
+against a bound of 9.589e−7. Logs are in `qualification_0325/agree/`, `final.gate`,
+`verified.cpu.Debug`, `verified.cpu.Release` and the two `abi.*.log` files.
+
+At this point the designated M5 Ultra, Linux CPU, Blackwell and paired timing runs remained
+open. The installed and fetched parent fixtures exercise mlx-fortran. The full SIMPLE Pixi
+build belongs to Phase 4. Keep the shipping pair unchanged until the promotion criteria hold.
+
+### 2026-12-21 — Phase 2 on RTX PRO 5000 Blackwell
+
+Transferred snapshots over SSH to a separate directory on the card host. The control came
+from `e4a4296`. The candidate started from the M3 Pro replay above. The local evidence is in
+`.deps/qualification_0325/blackwell/`. The final candidate patch against `e4a4296` is
+`phase2-blackwell.patch` (SHA-256 `0fbf40569060a3dd5bb6e00187f59be8c460149f778367c2b9fb87b7d19eaa7f`).
+Replayed the patch on a fresh archive and compared all 600 regular files with the Mac source
+and the Linux copy. The skills symlink also matched. The two patches in this directory are
+alternatives against the same base. `linux-control.patch` contains only the three Linux fixes
+below and their policy clarification. It retains the original pins, recipe and exception.
+
+**Control findings.** The original GPU-required control failed only the cache test (15/16).
+The device preflight initialised MLX before the two first-call fixtures could set the directory.
+Those fixtures now call the same preflight immediately after cache setup. Both still failed
+with the GPU hidden. A missing directory now gives a failed check with its path. The control
+with this change passed all 33 default cache checks and the Debug fast gate.
+
+On RHEL 8.10 the CPU-only pair installed under `lib64` and the managed prefix check looked
+under `lib`. The candidate searches both and verifies MLX beside the resolved mlx-c inside
+the same prefix. The installed timing and user safety examples triggered executable stack
+warnings with GNU Fortran. Both callbacks are now module procedures in their example files.
+
+**Toolchains.** The baseline used GNU 15.2.1, CUDA 13.0.88, cuDNN 9.14.0 and driver 580.105.08.
+One GPU opened as `sm_120`. The candidate reported targets `[sm_120a,compute_120a]`, Metal NAX
+unknown. TF32 was off. A 13.1 version fixture was refused before compilation. The toolkit
+headers gave GCC ceilings of 14, 15, 15 and 16 for CUDA 12.8, 13.0, 13.2 and 13.5 respectively.
+Only 13.0 and 13.5 were built. The second build used a copy of SIMPLE's locked Pixi CUDA
+environment, CUDA 13.5.79, cuDNN 9.26.0 and its own GNU 15.3.0. SIMPLE's preflight had
+selected the site's GNU 16.2.0. This tests the dependencies and mlx-fortran, leaving the
+full SIMPLE build for Phase 4.
+
+**Exception 40.** On 0.32.4 the assertion returned 1 as expected (92 checks). With the
+exception still listed, 0.32.5 ran 94 checks including the two value checks and reported
+`a negative integer parameter compiles: passes on CUDA, delete its line of CUDA_EXPECTED (MLX exception 40)`.
+Only then were the expected array and ledger emptied and the candidate policy updated.
+The static check accepted the empty list and rejected a planted stale entry.
+
+**Differential probes.** On CUDA the control gave shape (1,4,1) with [4,3,6,4] and the
+candidate gave (1,6,1) with [2,4,3,6,4,8], zero error. For float32 expm1 both CUDA pairs
+already passed at 0.5 and 9.89999962 (0.059 and 0.188 epsilons). The latter was the worst
+case on both, 19929.3633 against 19929.362835398777, scaled error 2.23715744e−8. The
+observed expm1 improvement was on Metal.
+
+**Cache.** The CUDA 13.0 Release run passed 49 checks in 75 processes, including all ten
+six-process races. Cold and warm results matched and the warm file was unchanged. NVRTC
+rejected only the planted invalid source for both targets (2 of 34 compilations).
+
+**Builds and consumers.** The first Linux build combined Pixi's FFTW and OpenMP libraries
+with the system compiler. CMake warned about the runtime search path. RHEL's pkgconf 1.4.2
+also lost the spaces in the install fixture. Rebuilt with pkg-config 0.29.2 from Pixi and
+`PKG_CONFIG_LIBDIR=/usr/lib64/pkgconfig:/usr/share/pkgconfig` for system FFTW. The tests
+retained the space-containing prefix. Upstream MLX emitted C++20 shared pointer atomic
+deprecation warnings with GCC 15. The Pixi dependency build also warned about a duplicate
+nvcc host compiler option. The project kept warnings as errors.
+
+The CUDA 13.0 gate passed, including the four named suites and all 16 recorded kernels
+under NVRTC for `sm_100a` and `sm_120a`. Only the latter was exercised on hardware.
+Both separate Debug and Release invocations of `fast` passed 94 ordinary checks. Both
+matched installed CUDA consumers loaded their own libraries. Both crossed configurations
+were rejected with an attention ABI mismatch. The locked Pixi 13.5 Release build passed
+16/16 and the installed GPU checks. The separate control patch passed CUDA Release 16/16
+and the installed GPU checks.
+
+The Linux candidate CPU-only Debug and Release runs passed 16/16 with installed consumers
+and generated 675 interfaces with seven exclusions. On Linux CPU the control rounded
+exp(−94.8) to zero instead of 6.7434651211919005e−42. The maximum relative errors for
+sin and cos were 4.983317106315965e−6 and 1.8668191206562174e−6 at the same input.
+The candidate matched the double reference exactly on the seven inputs for all three
+operations. The CPU transposed convolution results matched the CUDA results above.
+
+**Mac recheck.** The candidate M3 Pro release gate passed again in 348 s with one GPU,
+zero skips, no compiler or linker warnings, both installed checks and the parent fixtures.
+Debug passed 16/16 in 59.12 s and Release in 33.90 s. Mac CPU-only Debug and Release
+passed 16/16 in 53.38 s and 32.07 s and passed installation. The separate control patch
+also passed Metal Debug and Release 16/16 and both installed checks.
+
+The clean Linux CUDA Debug and Release gates each counted 14,993 assertions, zero expected
+failures and 11 skips, all explicitly Metal-only. Both passed 16/16 and both installed
+checks. CTest took 143.81 s and 88.25 s. Linux CPU-only took 121.61 s and 75.96 s. Pixi
+CUDA Release took 135.24 s. These concurrent runs exceeded the 90 s Debug and 60 s Release
+budgets. The limits are unchanged. The clean project builds and examples had no compiler,
+linker or CMake warnings. The Linux CPU control also passed 16/16 in both modes after the
+layout and callback fixes. Both CPU ABI matches passed and both crosses were rejected.
+
+**Reproject.** The first CUDA 13.0 run used Pixi FFTW and passed seven of eight agreement
+checks. Reproject had one GPU sample outside the gate among 6,907,962 judged samples.
+Repeated the control and candidate twice with system FFTW. Swapped only the FFTW shared
+libraries for each executable in a separate process, retaining system OpenMP. Verified
+the loaded paths. The locked CUDA 13.5 Pixi executable reproduced the second result.
+
+| FFTW used by the test | MLX | CPU error | GPU error | Largest CPU/GPU difference | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| System 3.3.5 | Both | 8.110e−6 | 2.975e−5 | 2.835e−5 | One sample at the recorded CUDA ceiling |
+| Pixi 3.3.11 | Both | 8.129e−6 | 2.997e−5 | 2.919e−5 | One sample over the ceiling |
+
+The independent stencil's limit is 2.903e−5. The workflow returns failure in both cases.
+The card script records the first result as `apart` and the second as `failed`. The change
+followed the FFTW build with MLX held fixed. The Pixi result remains open. Neither the
+limit nor the recorded ceiling was changed. A repeat should record the loaded FFTW library
+and version alongside MLX before comparing CUDA errors between hosts.
+
+**Card check.** Ran `scripts/cuda_session.sh tier=check` on the Release executable of
+each CUDA 13.0 gate with `nthr=8`. In the system FFTW run, match, pose, pcg, shift, joint,
+view and hybrid passed. Reproject was recorded apart. Match checked 18 million pairs with
+maximum row difference 3.802e−7 against 9.589e−7. The four GPU accuracy suites (polar,
+projector, cartft and PCG) and the six kernel comparisons passed in both runs. The polar
+tail matched the compiled graph on seeds 2 and 3, including all 96 rotations per seed.
+After workspace resize, fused gather differed from the graph by 1.78814e−7 against
+3.006e−6. The refusal tests deliberately exercised the graph and list fallbacks for
+the tail, gather, pose and pair list.
+
+The final system run recorded 30 steps OK, reproject apart, and one skip. The multi-part
+tail comparison requires the E3 scaling run outside `tier=check`. The built-in E6 kernel
+comparisons executed both forms of the tail, gather, pair list and pose. The pair list
+ratio was 1.166 in this run and 1.762 in the earlier run, on opposite sides of 1.30.
+Concurrent work and different test libraries make these unsuitable for a performance
+decision. No kernel selection changed. The local `blackwell/evidence.tgz` checksum matched
+the remote copy (`bf1cff9387a434f9f5eb590dec938ce442e7f22bb3d2a6950a82cc70d6f70d88`).
+See `evidence/clean-check/steps.tsv` for the system run and `evidence/check/steps.tsv`
+for the earlier run. Both scripts returned zero. Individual workflow rows carry the
+accuracy result.
+
+**Before the M5 handoff.** Hans deferred the separate two-version workflow timing sweep. The M5 Ultra run
+and the Pixi reproject result remain open. The control retained 0.32.4 and exception 40.
+The Linux control fixes were checked independently. Consider recording the FFTW version
+and path in the CUDA session facts so that a test dependency change is visible in future
+comparisons. No change to the benchmark thresholds or the shipping pins was made.
+
+### 2026-12-21 — Distribution and M5 handoff
+
+Hans requested a direct update on main so he can pull, test and fix on the M5 Ultra.
+Test the build first on the M2 Ultra. This changes the order of verification and
+leaves the separate timing sweep deferred. It does not change any numerical bound.
+
+The local Phase 2 copy intentionally refused the automatic build. Reproduced that
+refusal with an empty dependency directory. The automatic build now selects the MLX tag
+archive and the full mlx-c commit archive with separate cache names. The two CPU CI jobs
+fetch the commit directly, check both resolved commits and include both refs, the build
+script and the patch files in their cache keys. Pinned Metal CI uses the default fetch
+without a dependency cache. Weekly comparison uses the two resolved commits.
+
+On M3 Pro a copy of the recipe 2 prefix refreshed once. The Release configure reused
+the Debug dependency build. Both recorded recipe 3, Metal, verified yes and 11 attention
+arguments. The exact CI fetch commands resolved the two expected commits. All 994 MLX
+and 139 mlx-c files in the downloaded archives matched git archive of those commits.
+An explicit 0.32.4 prefix remained unverified and unchanged. A bad archive checksum
+was rejected. A patch-only edit changed the cache input and invalidated the managed
+record. The static gate caught a truncated commit, stale script, CI and downloader refs,
+a branch checkout of the commit and missing dependency cache inputs. Logs are under
+`.deps/qualification_0325/m5-push/`. Hosted CI and the full SIMPLE build remain separate
+checks.
+
+Both weekly jobs recognised the two matching commits and identified either changed
+commit in local fixtures. The dependency script rejected an archive whose top directory
+named the right mlx-c commit but whose recorded commit was different. The macOS CPU
+CI script used the freshly fetched Git objects. Debug and Release passed 16/16 in
+53.14 s and 30.21 s, including the installed consumer checks. The M3 Pro Metal fast
+gates passed 16/16 in 65.19 s and 37.38 s. Both installed checks opened the GPU.
+
+**M2 Ultra.** On macOS 26.7.3, GNU Fortran 16.2.0 and CMake 4.2.1, the system selected
+the standalone Command Line Tools. Plain `xcrun` could not find Metal. A clean build
+in a private copy found Xcode and downloaded the exact source pair automatically.
+`./compile_clean.sh --jobs 16 -DMLXF_WERROR=ON -DFORTLS=OFF -DMLXF_REQUIRE_GPU=ON`
+passed 16/16 in 44.46 s. All eight small Release CPU and Metal workflow comparisons
+passed at eight threads with TF32 off. The largest match row difference was 7.431e−7
+against 9.589e−7 over 18 million pairs. Reproject's GPU error was 1.728e−5 against
+2.903e−5. The Blackwell result with Pixi FFTW remains open.
+
+The M2 release gate's Debug and Release builds passed 16/16 in 68.67 s and
+38.15 s. Both opened one Metal GPU (`applegpu_g14d`) with zero skips.

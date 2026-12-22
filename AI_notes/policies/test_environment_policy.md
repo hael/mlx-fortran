@@ -181,9 +181,12 @@ members each run in a process of their own and are outside it.
 
 `MLXF_REQUIRE_GPU` turns a missing GPU into a test failure. It defaults to ON on
 Apple silicon and on builds against CUDA MLX. CPU-only CI sets it OFF. With it, a
-session that opens no GPU stops `mlxf_test_exec` before any test (`require_gpu` of
+session that opens no GPU stops `mlxf_test_exec` at preflight (`require_gpu` of
 `mlxf_test_utils`): one failure that says what the backend needs and how to build a
-suite that tests the CPU, and the fast gate names it once after the run. On a CUDA
+suite that tests the CPU, and the fast gate names it once after the run. Preflight runs
+before dispatch except in the two named first-call fixtures `kernel_cache_call` and
+`kernel_cache_env`. They call the same preflight immediately after cache setup because
+the device query initialises MLX and would invalidate the first-call check. On a CUDA
 build the configure warns when the driver's CUDA release (nvidia-smi) is of an older
 major version than the one MLX was built with, since such a driver opens no GPU. A headless
 Metal session can be reproduced with `sandbox-exec -p "(version 1)(allow default)(deny iokit-open)"`
@@ -218,13 +221,12 @@ entry in this policy.
 ### CUDA exception 40
 
 Affected MLX: 0.32.4.
-Upstream fix: 0.32.5, [PR 4568](https://github.com/ml-explore/mlx/pull/4568), confirmed in source.
-Local status: pending validation.
+Upstream fix: 0.32.5, [PR 4568](https://github.com/ml-explore/mlx/pull/4568).
+Local status: closed for MLX 0.32.5 on RTX PRO 5000 Blackwell with CUDA 13.0.
 
-The `fast` assertion `a negative integer parameter compiles` fails because MLX 0.32.4
-builds an invalid CUDA kernel name from a negative template argument. Retain the
-entry until the assertion passes on Blackwell with the upgraded dependency. Then
-remove the `CUDA_EXPECTED` row and its `XFAIL_LEDGER` entry together.
+The control failed `a negative integer parameter compiles` as listed. The candidate produced
+the unexpected-pass diagnostic and reached both value checks. The pinned pair has no expected
+CUDA failures. The historical 0.32.4 control kept its original exception.
 
 ## 5. Where a test goes
 

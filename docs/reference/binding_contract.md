@@ -290,11 +290,11 @@ float32 bounds for these operations. CPU float64 `sqrt` meets the bound
 The CPU float64 fixes for `exp`, `sin`, and `cos` landed in MLX 0.32.5.
 [Upstream PR 4789](https://github.com/ml-explore/mlx/pull/4789)
 
-In MLX 0.32.4, GPU float32 `mlx_expm1` loses accuracy as its argument grows.
+In MLX 0.32.4, Metal float32 `mlx_expm1` loses accuracy as its argument grows.
 The error divided by `max(1, abs(expm1(x)))` was about 20 float32 epsilons
 at 0.5 and 168 at 10, compared with less than one on the CPU. Use the CPU
 if that GPU error exceeds your accuracy budget. The fix in MLX 0.32.5
-was verified on M2 Ultra. [Upstream PR 4780](https://github.com/ml-explore/mlx/pull/4780)
+was verified on M2 Ultra and M3 Pro. Both versions passed this check on CUDA. [Upstream PR 4780](https://github.com/ml-explore/mlx/pull/4780)
 
 Building a float64 operation on the GPU stops. Use the CPU device for float64
 and check the operation's precision at your MLX version.
@@ -1180,7 +1180,8 @@ grid clips it) fails the evaluation too. CUDA clips the block to the grid withou
 
 MLX 0.32.4 on CUDA cannot compile a negative integer template argument
 because the generated kernel name contains a minus sign. Pass the value
-as an input or use a shifted constant. The test suite counts this case as a known, versioned exception on CUDA.
+as an input or use a shifted constant on that version. The pinned MLX 0.32.5 handles
+negative integer template arguments directly, verified on Blackwell.
 
 An empty or stale kernel stops in `apply`, as an empty array stops an operation.
 
@@ -1233,7 +1234,7 @@ call mlx_set_kernel_cache_dir('/opt/myprogram/mlx_kernels', status=st)
   kernel in milliseconds.
 
 The entries are written by the MLX that `scripts/build_mlx_deps.sh` builds, which applies
-`scripts/patches/mlx-v0.32.4-kernel-cache.patch`. Another CUDA build of MLX reads the directory
+`scripts/patches/mlx-v0.32.5-kernel-cache.patch`. Another CUDA build of MLX reads the directory
 and writes no custom kernel to it. The CTest entry `kernel_cache` runs
 `scripts/check_kernel_cache.py`, which holds these statements across processes.
 

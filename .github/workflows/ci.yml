@@ -6,10 +6,9 @@ on:
   workflow_dispatch:
 
 env:
-  # the workflow's own names for the pinned pair, the defaults of scripts/build_mlx_deps.sh (rule mlxpin): the tags
-  # the clones are made at; a new tag is a new cache key
-  MLX_TAG: v0.32.4
-  MLXC_TAG: v0.8.0
+  # Pin the MLX tag and the mlx-c commit independently of the package version. Both enter the cache keys.
+  MLX_TAG: v0.32.5
+  MLXC_REF: 3a6834635226a4c3d72135ade8a5cbc8fd2cfd76
 
 jobs:
   # The hosted runners are virtual machines and open no Metal device, where a Metal build of MLX cannot allocate on
@@ -43,13 +42,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_REF }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
 
-      - name: Clone MLX and mlx-c at the pinned tags
+      - name: Fetch the MLX tag and mlx-c commit
         if: steps.mlx-cache.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --branch "$MLX_TAG" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
-          git clone --depth 1 --branch "$MLXC_TAG" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          test "$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)" = "$(sed -n 's/^set(MLXF_MLX_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)"
+          git init -q "$RUNNER_TEMP/mlx-c"
+          git -C "$RUNNER_TEMP/mlx-c" fetch --depth 1 https://github.com/ml-explore/mlx-c.git "$MLXC_REF"
+          test "$(git -C "$RUNNER_TEMP/mlx-c" rev-parse FETCH_HEAD)" = "$MLXC_REF"
 
       - name: CPU-only job (scripts/ci_cpu_job.sh)
         run: scripts/ci_cpu_job.sh ${{ matrix.build }} ${{ matrix.compiler }} mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c"
@@ -85,13 +87,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_REF }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
 
-      - name: Clone MLX and mlx-c at the pinned tags
+      - name: Fetch the MLX tag and mlx-c commit
         if: steps.mlx-cache.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --branch "$MLX_TAG" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
-          git clone --depth 1 --branch "$MLXC_TAG" https://github.com/ml-explore/mlx-c.git "$RUNNER_TEMP/mlx-c"
+          test "$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)" = "$(sed -n 's/^set(MLXF_MLX_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)"
+          git init -q "$RUNNER_TEMP/mlx-c"
+          git -C "$RUNNER_TEMP/mlx-c" fetch --depth 1 https://github.com/ml-explore/mlx-c.git "$MLXC_REF"
+          test "$(git -C "$RUNNER_TEMP/mlx-c" rev-parse FETCH_HEAD)" = "$MLXC_REF"
 
       - name: Linux job (scripts/ci_linux_job.sh)
         run: scripts/ci_linux_job.sh ${{ matrix.build }} ${{ matrix.compiler }} mlx="$RUNNER_TEMP/mlx" mlxc="$RUNNER_TEMP/mlx-c"

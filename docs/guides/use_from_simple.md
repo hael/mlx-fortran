@@ -7,7 +7,8 @@ installation details and the notes for an integration in SIMPLE.
 Build with GNU Fortran 14 or newer and CMake 3.25 or newer, with shared mlx-c available as described in
 [the setup guide](set_up_dev.md). The installed package records its producing compiler ID and full
 version, the mlx-c version and the scaled dot-product attention signature.
-`find_package(mlxf)` checks all three. Two builds reporting 0.8.0 can have different argument lists.
+`find_package(mlxf)` checks all three. The managed mlx-c commit `3a68346` takes 11 arguments and the
+v0.8.0 tag takes 10. Both report 0.8.0.
 Rebuild mlx-fortran when changing the compiler or mlx-c build. `mlxf.pc` reports version numbers
 (`fortran_compiler_version`, `mlxc_version`) and cannot check the headers.
 The examples pass `-DFORTLS=OFF` to keep the source tree and editor settings untouched.

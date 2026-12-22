@@ -14,7 +14,7 @@ use mlxf_libc,                     only: c_file_info, c_mkdir, c_chmod, c_symlin
 use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, &
                                          mlx_last_error, mlx_last_error_class, mlx_cuda_is_available, &
                                          mlx_set_kernel_cache_dir, mlx_kernel_cache_dir, MLX_ERROR_CLASSES
-use mlxf_test_utils,               only: assert_true, assert_int, gpu_check_runs
+use mlxf_test_utils,               only: assert_true, assert_int, gpu_check_runs, require_gpu
 implicit none
 private
 public :: run_all_kernel_cache_k_tests, run_all_kernel_cache_k2_tests, run_all_kernel_cache_call_tests, &
@@ -135,6 +135,7 @@ contains
         if( c_geteuid() /= 0 ) call mlx_set_kernel_cache_dir('/', status=st_foreign)
         before = mlx_kernel_cache_dir()
         call mlx_set_kernel_cache_dir(made//'//', status=st_made)
+        call require_gpu
         after = mlx_kernel_cache_dir()
         cuda = mlx_cuda_is_available()
         call mlx_set_kernel_cache_dir(base//'/late', status=st_late)
@@ -177,6 +178,7 @@ contains
         call assert_true(index(base, '/') == 1, 'the driver left the absolute path of the working directory in '//BASE_FILE)
         if( index(base, '/') /= 1 ) return
         call mlx_set_kernel_cache_dir(base//'/other', status=st)
+        call require_gpu
         dir  = mlx_kernel_cache_dir()
         cuda = mlx_cuda_is_available()
         call assert_int(0, st, 'the call is accepted when the environment names a directory')

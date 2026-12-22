@@ -3,7 +3,7 @@ name: Upstream (the next MLX and mlx-c, tested before they are the pin)
 # Weekly and on a manual dispatch, never on a push or a pull request: the tree against the pair upstream has that day,
 # mlx-c's default branch and the MLX tag its CMakeLists.txt names. Each job runs the job script of its system, as
 # ci.yml's jobs do, with mlx_ref= and mlxc_ref= naming that pair; where it is the pinned one (CMakeLists.txt's
-# MLXF_MLX_PINNED_VERSION and MLXF_MLXC_PINNED_VERSION) the job says so in its summary and ends. A failed job writes
+# MLXF_MLX_COMMIT and MLXF_MLXC_COMMIT) the job says so in its summary and ends. A failed job writes
 # its part of the report (the two commits, the stage, the failed entries and assertions as scripts/ci_annotate.sh
 # words them); the job report then opens the issue "Upstream MLX: the fast gate fails", or comments on it when it is
 # open, once a run. Debug, the newer compiler of ci.yml's matrix, CPU-only, no cache: every run builds the pair afresh.
@@ -44,10 +44,10 @@ jobs:
           git clone --quiet --depth 1 --branch "$mlx_ref" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
           mlx_commit=$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)
           pinned_mlx=v$(sed -n 's/^set(MLXF_MLX_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
-          pinned_mlxc=v$(sed -n 's/^set(MLXF_MLXC_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
-          pinned_mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --verify --quiet "$pinned_mlxc^{commit}" || true)
+          pinned_mlx_commit=$(sed -n 's/^set(MLXF_MLX_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc=$(sed -n 's/^set(MLXF_MLXC_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)
           pinned=false
-          if [ "$mlx_ref" = "$pinned_mlx" ] && [ "$mlxc_commit" = "$pinned_mlxc_commit" ]; then pinned=true; fi
+          if [ "$mlx_commit" = "$pinned_mlx_commit" ] && [ "$mlxc_commit" = "$pinned_mlxc" ]; then pinned=true; fi
           {
             echo "mlx_ref=$mlx_ref"
             echo "mlx_commit=$mlx_commit"
@@ -143,10 +143,10 @@ jobs:
           git clone --quiet --depth 1 --branch "$mlx_ref" https://github.com/ml-explore/mlx.git "$RUNNER_TEMP/mlx"
           mlx_commit=$(git -C "$RUNNER_TEMP/mlx" rev-parse HEAD)
           pinned_mlx=v$(sed -n 's/^set(MLXF_MLX_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
-          pinned_mlxc=v$(sed -n 's/^set(MLXF_MLXC_PINNED_VERSION \([0-9.]*\))$/\1/p' CMakeLists.txt)
-          pinned_mlxc_commit=$(git -C "$RUNNER_TEMP/mlx-c" rev-parse --verify --quiet "$pinned_mlxc^{commit}" || true)
+          pinned_mlx_commit=$(sed -n 's/^set(MLXF_MLX_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)
+          pinned_mlxc=$(sed -n 's/^set(MLXF_MLXC_COMMIT \([0-9a-f]*\))$/\1/p' CMakeLists.txt)
           pinned=false
-          if [ "$mlx_ref" = "$pinned_mlx" ] && [ "$mlxc_commit" = "$pinned_mlxc_commit" ]; then pinned=true; fi
+          if [ "$mlx_commit" = "$pinned_mlx_commit" ] && [ "$mlxc_commit" = "$pinned_mlxc" ]; then pinned=true; fi
           {
             echo "mlx_ref=$mlx_ref"
             echo "mlx_commit=$mlx_commit"

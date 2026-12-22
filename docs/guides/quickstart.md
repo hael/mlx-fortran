@@ -48,9 +48,8 @@ default-integer scalar (`k + 1`, `2 * k`, `k > 0`) they keep their kind, exactly
 
 ## Limits of the present library, and what to write instead
 
-These are behaviours of the library as it is today (MLX 0.32.4, mlx-c 0.8.0, GNU Fortran 16.2), measured on both
-devices; rows marked fixed say what the library now does, and for the others, until their fixes land, the spelling
-in the last column is the safe one. Each row is a
+These examples run on both devices with MLX 0.32.5 and mlx-c 0.8.0. Rows marked fixed
+describe the current protection. The last column gives the safe spelling. Each row is a
 block `! S<n>` of [`test/consumer/mlxf_example_user_safety.f90`](../../test/consumer/mlxf_example_user_safety.f90),
 which the consumer check compiles and runs against the installed package.
 

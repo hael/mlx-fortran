@@ -12,7 +12,7 @@ SIMPLE-specific integration notes stay in [how2use_from_simple.md](use_from_simp
 | | supported | not supported |
 | --- | --- | --- |
 | compiler | GNU Fortran 14 or newer; a consumer uses **the exact compiler version** the library was built with (the package refuses another: "mlxf Fortran compiler mismatch") | other compilers (ifx, flang, LFortran): CMake refuses them |
-| MLX | **shared** mlx-c, exactly the release the library was built with (0.8.0 with MLX 0.32.4 today; "mlxf mlx-c mismatch" otherwise) | a static `libmlxc`, another mlx-c release |
+| MLX | **shared** mlx-c matching the build, including the attention ABI (pinned commit `3a68346`, version 0.8.0, MLX 0.32.5) | a static `libmlxc`, another mlx-c release |
 | platform | macOS on Apple silicon with Metal (the GPU and the CPU device); a CPU-only MLX build (the CPU device alone) | other platforms |
 | threads | **one thread** builds and evaluates graphs; with OpenMP (on by default) every library call from a thread of a parallel region other than the program's initial thread, at any level, stops | calls from several threads: another host thread (pthreads, GCD, C++) is not detected |
 | build | CMake 3.25 or newer, or pkg-config | |

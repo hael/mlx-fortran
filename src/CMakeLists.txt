@@ -65,6 +65,9 @@ add_custom_command(TARGET mlxf POST_BUILD
             "${MLXF_PUBLIC_MODULE_DIR}/mlxf.mod"
     VERBATIM)
 target_link_libraries(mlxf PUBLIC mlxc)
+if(MLXF_MACOS_LINK_OPTION AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    target_link_options(mlxf INTERFACE "$<BUILD_INTERFACE:${MLXF_MACOS_LINK_OPTION}>")
+endif()
 # The final executable resolves mlx-c's indirect libraries, including in an installed consumer.
 if(MLXF_CUDA_LINK_PATH)
     target_link_options(mlxf INTERFACE "LINKER:-rpath-link,${MLXF_CUDA_LINK_PATH}")

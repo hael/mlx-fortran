@@ -11,8 +11,9 @@ use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_de
                                          mlx_sign, mlx_sigmoid, mlx_square, mlx_reciprocal, mlx_rsqrt, mlx_expm1, &
                                          mlx_log1p, mlx_log2, mlx_erfinv, mlx_degrees, mlx_radians, mlx_stop_gradient, &
                                          mlx_copy, atan2, modulo, min, max, mlx_logaddexp, mlx_floor_divide, &
-                                         mlx_divmod, mlx_clip, mlx_nan_to_num, mlx_astype
-use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, shaped_error
+                                         mlx_divmod, mlx_clip, mlx_nan_to_num, mlx_astype, mlx_runtime_version
+use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, shaped_error, &
+                                         find_tolerance
 use mlxf_test_random,              only: set_fixed_seed, seeded_random
 use mlxf_test_defs,                only: ELEM_NPOINTS, ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_TOLERANCES, &
                                          ELEM_CEILING, ELEM_GPU_EXPM1, elem_tolerance
@@ -81,6 +82,9 @@ contains
             call mlx_set_default_device(devs(i))
             write(*,'(a)') '  on the '//device_name(devs(i))
             call test_unary_family
+            if( devs(i) == MLX_DEVICES%gpu )then
+                if( mlx_runtime_version() == '0.32.5' ) call test_gpu_expm1
+            endif
             call test_binary_family
             call test_weak_scalars
             call test_math_conventions
@@ -88,6 +92,23 @@ contains
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_ops_math_tests
+
+    ! The same float32 inputs as scripts/probes/expm1_gpu_probe.c, judged without the old GPU allowance.
+    subroutine test_gpu_expm1
+        real(real32), parameter :: X(*) = [-10., -5., -1., -0.25, -1.e-3, 1.e-6, 1.e-3, 0.25, &
+            &0.5, 1., 2., 3., 5., 8., 9.9]
+        real(real64)         :: ref(size(X))
+        type(elem_tolerance) :: tol
+        type(mlx_array)      :: r
+        integer              :: i
+        do i = 1, size(X)
+            ref(i) = expm1_of(real(X(i), real64))
+        end do
+        tol = find_tolerance(ELEM_TOLERANCES, 'mlx_expm1')
+        r = mlx_expm1(mlx_from(X))
+        call assert_int(MLX_DTYPES%float32, r%kind(), 'GPU expm1 keeps float32')
+        call assert_true(rel_error(r, ref) <= tol%f32, 'GPU expm1 within the ordinary float32 tolerance')
+    end subroutine test_gpu_expm1
 
     ! the seeds every family runs: the calibration seed, then the judged ones
     function family_seeds() result(seeds)

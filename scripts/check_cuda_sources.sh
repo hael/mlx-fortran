@@ -7,14 +7,13 @@
 # BUILD's mlxf_test_exec writes one record per kernel application of the tests (test=unit_fast suite=kernel_sources
 # records=<dir>: the spec, and the dtypes and ranks of its inputs). Any build whose mlxf_test_exec runs here serves (on
 # a host without NVIDIA's driver, the CPU-only one: the records need no GPU). Each CUDA source is wrapped as MLX
-# 0.32.4 wraps it (mlx/backend/cuda/custom_kernel.cpp: the function named as MLX names it, inputs as const T*, the
+# 0.32.5 wraps it (mlx/backend/cuda/custom_kernel.cpp: the function named as MLX names it, inputs as const T*, the
 # shape, strides and rank of an input whose names the source uses, outputs as T*, templates as constexpr locals and
 # using aliases, cooperative_groups as cg) and compiled with NVRTC as MLX compiles it at run time
 # (mlx/backend/cuda/jit_module.cpp: --device-as-default-execution-space, MLX's device headers, CCCL, the toolkit's
-# headers) for each architecture: compiled, not run. A record that expects no compilation must fail to compile. A
-# failure MLX causes is reported as MLX's only when the same source compiles under a valid function name: a negative
-# integer template argument puts '-' into the name MLX gives the function (AI_notes/notes/planned/apple_questions.md,
-# item 40), and on a GPU that application fails until MLX changes. The wrapping is MLX 0.32.4's: another MLX, named
+# headers) for each architecture: compiled, not run. A record that expects no compilation must fail to compile. The
+# template suffix follows mlx/backend/common/custom_kernel.cpp, including its treatment of negative integers.
+# The wrapping is MLX 0.32.5's: another MLX, named
 # by mlx= or under the build's mlx-c, is refused until the wrapping here is compared with its source. --plant adds a
 # record expected to compile whose source does not: the check must then fail.
 #   mlx=     MLX's source tree at the pinned tag, or GitHub's archive of the tag (the configure keeps it as
@@ -25,7 +24,7 @@
 # MLX's CCCL (include/cccl, absent from a CPU-only prefix: then the toolkit's) and mlx-c's dtype codes come from the
 # mlx-c BUILD was configured with. Python 3.7, standard library only.
 set -euo pipefail
-WRAPPED_MLX=0.32.4
+WRAPPED_MLX=0.32.5
 BUILD=""
 PLANT=0
 MLX_SOURCE=""
@@ -79,7 +78,7 @@ CCCL="$MLXC_PREFIX/include/cccl"
 [[ -d "$CCCL" ]] || CCCL=""
 LD_LIBRARY_PATH="$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 -I - "$WORK/records" "$NVRTC" \
     "$MLX_TREE" "$MLXC_PREFIX" "$CCCL" "$CUDA_HOME" "$ARCHS" "$PLANT" <<'PYEOF'
-"""Wraps every record's CUDA source as MLX 0.32.4 does and compiles it with NVRTC; prints one line per record and
+"""Wraps every record's CUDA source as MLX 0.32.5 does and compiles it with NVRTC; prints one line per record and
 architecture, and exits 1 when a record does not end as it expects."""
 import ctypes
 import glob
@@ -139,11 +138,11 @@ def parse(path):
 
 
 def template_hash(templates):
-    # MLX's template_arguments_hash (CUDA): "_<int>", "_t"/"_f", "_<type string>", nothing removed
+    # Negative integers have a second underscore for the sign, as in MLX template_arguments_hash.
     out = ''
     for kind, _, value in templates:
         if kind == 'int':
-            out += '_%d' % int(value)
+            out += '_' + str(int(value)).replace('-', '_')
         elif kind == 'bool':
             out += '_t' if value == 'T' else '_f'
         else:
@@ -222,15 +221,6 @@ for rec in recs:
             bad = ok
         elif ok:
             verdict, bad = 'compiled', False
-        elif '-' in func:
-            valid = re.sub(r'[^A-Za-z0-9_]', '_', func)
-            ok2, log2 = compile_source(wrap(rec, valid), valid, arch)
-            if ok2:
-                verdict = ("MLX's: the name MLX gives the function, %s, is not an identifier (apple_questions.md, "
-                           "item 40), so this application fails on a CUDA GPU; the source compiles as %s" % (func, valid))
-                bad = False
-            else:
-                verdict, bad, log = 'FAILED to compile', True, log2
         else:
             verdict, bad = 'FAILED to compile', True
         failed += bad

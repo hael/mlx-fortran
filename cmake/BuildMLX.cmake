@@ -1,7 +1,7 @@
 # cmake/BuildMLX.cmake
 #
 # mlxf_build_mlx(<kind> <reason>): the managed backend. Fetches GitHub's archives of the pinned
-# tags of MLX and mlx-c into downloads/ of the dependency directory (MLXF_DEPS_ROOT, the checkout's .deps unless a
+# refs of MLX and mlx-c into downloads/ of the dependency directory (MLXF_DEPS_ROOT, the checkout's .deps unless a
 # build that fetched the library names another; written .deps below), checks them against the pinned SHA-256, and
 # builds them with scripts/build_mlx_deps.sh into the selected backend prefix:
 #   macOS                          Metal      .deps/install       (needs Xcode's Metal compiler)
@@ -28,14 +28,19 @@ if(NOT MLXF_OWN_MLX)
         "    no automatic build:             ./compile_clean.sh -DMLXF_BUILD_MLX=OFF\n")
 endif()
 
-# mlxf_fetch_archive(<repo> <version> <sha256> <variable>): GitHub's archive of tag v<version> of ml-explore/<repo>
-# as .deps/downloads/<repo>-<version>.tar.gz, its path in <variable>. A file already there with the pinned sum is
-# taken as it is (kept from an earlier build, or placed by hand on a host that cannot download); anything else is
-# fetched again, and a download that does not have the pinned sum is deleted and refused.
-function(mlxf_fetch_archive repo version sha256 out_file)
+# Keep the tag archive and the commit archive separate even when two mlx-c
+# sources report the same package version. Reuse only a byte-for-byte match.
+function(mlxf_fetch_archive repo ref sha256 out_file)
     set(_dir "${MLXF_DEPS_ROOT}/downloads")
-    set(_file "${_dir}/${repo}-${version}.tar.gz")
-    set(_url "https://github.com/ml-explore/${repo}/archive/refs/tags/v${version}.tar.gz")
+    if(ref MATCHES "^v([0-9.]+)$")
+        set(_name "${CMAKE_MATCH_1}")
+        set(_path "refs/tags/${ref}")
+    else()
+        set(_name "${ref}")
+        set(_path "${ref}")
+    endif()
+    set(_file "${_dir}/${repo}-${_name}.tar.gz")
+    set(_url "https://github.com/ml-explore/${repo}/archive/${_path}.tar.gz")
     set(_there "")
     if(EXISTS "${_file}")
         file(SHA256 "${_file}" _have)
@@ -54,7 +59,7 @@ function(mlxf_fetch_archive repo version sha256 out_file)
         file(REMOVE "${_file}.part")
         message(FATAL_ERROR
             "================================================================================\n"
-            "  MLX is built for this checkout here, and the archive of ${repo} ${version} to build it from could not be fetched:\n"
+            "  MLX is built for this checkout here, and the archive of ${repo} ${ref} to build it from could not be fetched:\n"
             "    ${_url}\n"
             "    ${_reason}\n"
             "${_there}"
@@ -70,12 +75,12 @@ function(mlxf_fetch_archive repo version sha256 out_file)
         file(REMOVE "${_file}.part")
         message(FATAL_ERROR
             "================================================================================\n"
-            "  The archive of ${repo} ${version} that was fetched is not the pinned one, and nothing is built from it:\n"
+            "  The archive of ${repo} ${ref} that was fetched is not the pinned one, and nothing is built from it:\n"
             "    ${_url}\n"
             "    SHA-256 fetched: ${_have}\n"
             "    SHA-256 pinned:  ${sha256}   (CMakeLists.txt)\n"
-            "  Either the download was altered on its way or GitHub made the archive of the tag anew; the pin is\n"
-            "  changed only after the new archive's tree is compared with the tag.\n"
+            "  Either the download was altered on its way or GitHub made the archive anew; the pin is\n"
+            "  changed only after the new archive's tree is compared with the source commit.\n"
             "${_MLXF_BUILD_MLX_OTHER_WAYS}"
             "================================================================================\n")
     endif()
@@ -83,8 +88,8 @@ function(mlxf_fetch_archive repo version sha256 out_file)
     set(${out_file} "${_file}" PARENT_SCOPE)
 endfunction()
 
-# Compare the resolved commits as well as the tags. A recipe 2 prefix from before
-# attention was recorded can still be used in place after checking its header.
+# Compare each source ref and its resolved commit. The build requests mlx-c by
+# commit, so the two fields for mlx-c coincide. Recipe 3 requires a recorded ABI.
 function(mlxf_prefix_reason prefix kind out_reason)
     mlxf_attention("${prefix}/include/mlx/c/fast.h" _arity)
     mlxf_identity("${prefix}" "${_arity}" _identity)
@@ -103,10 +108,10 @@ function(mlxf_prefix_reason prefix kind out_reason)
         set(_digest none)
     endif()
     string(CONCAT _expected "${kind}|v${MLXF_MLX_PINNED_VERSION} ${MLXF_MLX_COMMIT}|"
-        "v${MLXF_MLXC_PINNED_VERSION} ${MLXF_MLXC_COMMIT}|${_recipe}|${_digest}|")
+        "${MLXF_MLXC_COMMIT} ${MLXF_MLXC_COMMIT}|${_recipe}|${_digest}|")
     set(_why "")
-    if(NOT _identity STREQUAL "${_expected}10" AND NOT _identity STREQUAL "${_expected}legacy-10")
-        set(_why "missing or incompatible mlxf_deps.txt or attention header (expected ${_expected}10, got '${_identity}')")
+    if(NOT _identity STREQUAL "${_expected}11")
+        set(_why "missing or incompatible mlxf_deps.txt or attention header (expected ${_expected}11, got '${_identity}')")
     endif()
     set(${out_reason} "${_why}" PARENT_SCOPE)
 endfunction()
@@ -180,15 +185,15 @@ function(mlxf_build_mlx _kind _again)
         message(STATUS "The checkout's own MLX in ${_prefix} is not the build the checkout pins: ${_again}. "
             "Building MLX ${MLXF_MLX_PINNED_VERSION} and mlx-c ${MLXF_MLXC_PINNED_VERSION} (${_label}) there again")
     endif()
-    mlxf_fetch_archive(mlx "${MLXF_MLX_PINNED_VERSION}" "${MLXF_MLX_PINNED_SHA256}" _mlx)
-    mlxf_fetch_archive(mlx-c "${MLXF_MLXC_PINNED_VERSION}" "${MLXF_MLXC_PINNED_SHA256}" _mlxc)
+    mlxf_fetch_archive(mlx "v${MLXF_MLX_PINNED_VERSION}" "${MLXF_MLX_PINNED_SHA256}" _mlx)
+    mlxf_fetch_archive(mlx-c "${MLXF_MLXC_COMMIT}" "${MLXF_MLXC_PINNED_SHA256}" _mlxc)
     set(_log "${_deps}/build_mlx_${_kind}.log")
     message(STATUS "  building, once and for several minutes (about ten with CUDA); log: ${_log}")
-    # the script's settings are its arguments: the fetched archives, the pinned tags, the dependency directory (its
+    # the script's settings are its arguments: the fetched archives, the pinned refs, the dependency directory (its
     # scratch, and the prefixes it keeps to one build) and the prefix that is searched
     execute_process(
         COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" ${_args} "mlx=${_mlx}" "mlxc=${_mlxc}"
-            "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=v${MLXF_MLXC_PINNED_VERSION}" "deps=${_deps}"
+            "mlx_ref=v${MLXF_MLX_PINNED_VERSION}" "mlxc_ref=${MLXF_MLXC_COMMIT}" "deps=${_deps}"
             "prefix=${_prefix}" "python=${MLXF_PYTHON3}"
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
         RESULT_VARIABLE _status OUTPUT_FILE "${_log}" ERROR_FILE "${_log}")

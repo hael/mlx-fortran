@@ -71,7 +71,9 @@ if( len_trim(test) == 0 .or. trim(test) == 'list' )then
     call list_areas
     stop
 endif
-call require_gpu
+! The two first-call fixtures must set the kernel cache before the GPU query initialises MLX.
+! They call require_gpu themselves immediately after the cache setup.
+if( test /= 'unit_core' .or. (suite /= 'kernel_cache_call' .and. suite /= 'kernel_cache_env') ) call require_gpu
 if( index(test, 'bench_') == 1 )then
     call run_bench(test(7:), suite, found)
     if( .not. found )then

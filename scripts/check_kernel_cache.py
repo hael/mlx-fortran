@@ -180,6 +180,8 @@ def gives(member, reference, what):
 
 def whole_after(directory, what):
     """the check that the directory holds one whole entry of the probe and no temporary file"""
+    if not os.path.isdir(directory):
+        return False, what, 'missing cache directory: ' + directory
     names = entries(directory)
     ok = len(names) == 1 and names[0].startswith(PROBE) and not temporaries(directory)
     ok = ok and split_entry(read(os.path.join(directory, names[0]))) is not None

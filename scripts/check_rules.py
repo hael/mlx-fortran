@@ -79,10 +79,12 @@ Rules:
              searched and how to install it (SIMPLE's and XEMA's policy), never with CMake's own message
   mlxpin     the pair of MLX and mlx-c the configure builds for a checkout that holds none is pinned in
              CMakeLists.txt (MLXF_MLX_PINNED_VERSION, MLXF_MLXC_PINNED_VERSION, each with the SHA-256 of
-             GitHub's archive and the full commit of its tag), and the other places that name the pair name
-             the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
+             GitHub's archive and the full commit of its source), and the other places that name the pair name
+             the same refs: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_REF, which mlx_ref= and
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
-             hand, the CI's and the configure's are one pair; and the script names its recipe in one line
+             hand, the CI's and the configure's are one pair. The downloader uses the mlx-c commit, CI
+             cannot name it as a branch and the dependency keys include the refs, recipe and patches.
+             The script names its recipe in one line
              RECIPE=<number>, which the configure compares with the record of a checkout's own prefix; and
              every file under scripts/patches is a patch of the pinned MLX, mlx-<pinned tag>-<name>.patch,
              since the script applies the pinned tag's patches and no others: one left from an earlier pin
@@ -379,7 +381,7 @@ SEAM_CLASSES = ('host', 'glue', 'device', 'pending')
 SEAM_PENDING = 0
 # the failures a CUDA session expects (rule xfail): suite and message, with the stable upstream exception ID that
 # owns the defect; may only shrink, and only a defect of MLX enters, never a rounding miss of the library
-XFAIL_LEDGER = {('fast', 'a negative integer parameter compiles'): 40}
+XFAIL_LEDGER = {}
 XFAIL_USER = 'src/test/framework/mlxf_test_utils.f90'
 XFAIL_RECORDS = 'AI_notes/policies/test_environment_policy.md'
 XFAIL_ENTRY = re.compile(r"\bexpected_failure\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)\s*\)")
@@ -1337,14 +1339,28 @@ def check_mlxpin(root, out):
     cmake = read(root, 'CMakeLists.txt')
     script = read(root, 'scripts/build_mlx_deps.sh')
     ci = read(root, '.github/workflows/ci.yml')
-    for key, ref in (('MLX', 'MLX_TAG'), ('MLXC', 'MLXC_TAG')):
+    build = read(root, 'cmake/BuildMLX.cmake')
+    if ('mlxf_fetch_archive(mlx-c "${MLXF_MLXC_COMMIT}"' not in build or
+            'mlxc_ref=${MLXF_MLXC_COMMIT}' not in build):
+        out.append('cmake/BuildMLX.cmake: mlxpin: download and build mlx-c by its full source commit')
+    if re.search(r'--branch[=\s]+["\']?\$\{?MLXC_REF\b', ci):
+        out.append('.github/workflows/ci.yml: mlxpin: a commit cannot be cloned as a branch')
+    for key in re.findall(r'^\s*key: (mlx-.*)$', ci, re.M):
+        for item in ('env.MLX_TAG', 'env.MLXC_REF', 'scripts/build_mlx_deps.sh', 'scripts/patches/**'):
+            if item not in key:
+                out.append('.github/workflows/ci.yml: mlxpin: dependency cache key omits ' + item)
+    for key, ref in (('MLX', 'MLX_TAG'), ('MLXC', 'MLXC_REF')):
         m = re.search(r'^set\(MLXF_%s_PINNED_VERSION ([\d.]+)\)$' % key, cmake, re.M)
         if not m:
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_VERSION <version>)' % key)
             continue
-        tag = 'v' + m.group(1)
-        if not re.search(r'^set\(MLXF_%s_COMMIT [0-9a-f]{40}\)$' % key, cmake, re.M):
-            out.append('CMakeLists.txt: mlxpin: missing full MLXF_%s_COMMIT for %s' % (key, tag))
+        commits = re.findall(r'^set\(MLXF_%s_COMMIT ([0-9a-f]{40})\)$' % key, cmake, re.M)
+        if len(commits) != 1:
+            out.append('CMakeLists.txt: mlxpin: expected one full MLXF_%s_COMMIT' % key)
+            continue
+        if key == 'MLXC' and m.group(1) != PARITY_MLXC_VERSION:
+            out.append('CMakeLists.txt: mlxpin: mlx-c package version differs from the parity ledger')
+        tag = 'v' + m.group(1) if key == 'MLX' else commits[0]
         if not re.search(r'^set\(MLXF_%s_PINNED_SHA256 [0-9a-f]{64}\)$' % key, cmake, re.M):
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_SHA256 <64 hexadecimal digits>), the sum of '
                        "GitHub's archive of %s" % (key, tag))
@@ -1353,7 +1369,7 @@ def check_mlxpin(root, out):
                 ('.github/workflows/ci.yml', ci, r'^  %s: (\S+)$' % ref)):
             found = re.findall(pattern, text, re.M)
             if found != [tag]:
-                out.append('%s: mlxpin: %s is %s, and CMakeLists.txt pins %s (MLXF_%s_PINNED_VERSION): one pair '
+                out.append('%s: mlxpin: %s is %s, and CMakeLists.txt pins %s for %s: one pair '
                            'everywhere' % (rel, ref, ', '.join(found) or 'not set in the expected form', tag, key))
     if len(re.findall(r'^RECIPE=\d+$', script, re.M)) != 1:
         out.append('scripts/build_mlx_deps.sh: mlxpin: the recipe is one line RECIPE=<number> (the configure reads '

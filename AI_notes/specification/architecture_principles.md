@@ -218,7 +218,8 @@ the style of the others and checked where reading can check them.
   that was there is removed when the new MLX is built and not before (XEMA removes first), because a CUDA build
   can fail on the site's toolkit and the old one still runs; and an old recipe 2 record without
   the attention arity works in place after checking the actual header. Relocation needs both complete records.
-  `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI. The
+  `check_rules.py` (`mlxpin`) holds the source refs together in CMake, the script and CI.
+  Select mlx-c by full commit because its package version can describe two attention ABIs. The
   script's settings are arguments (`key=value`, as the workflow driver's), and so are every script's: none of
   the root's or of `scripts/` reads an environment variable of its own, only those of others, each listed with
   its owner (`scriptargs`); the compile scripts take CMake's options in CMake's own form (`-D<option>=<value>`).

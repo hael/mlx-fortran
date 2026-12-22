@@ -11,7 +11,7 @@
 ![Backends](https://img.shields.io/badge/backends-Metal%20%7C%20CUDA%20%7C%20CPU-blue)
 ![Compiler](https://img.shields.io/badge/compiler-gfortran%20%E2%89%A5%2014-orange)
 ![Language](https://img.shields.io/badge/language-modern%20Fortran-734f96)
-![MLX](https://img.shields.io/badge/MLX-0.32.4%20%2F%20mlx--c%200.8.0-black)
+![MLX](https://img.shields.io/badge/MLX-0.32.5%20%2F%20mlx--c%200.8.0-black)
 ![Version](https://img.shields.io/badge/version-0.1.0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -67,7 +67,8 @@ weak (a double literal keeps a float32 graph float32). The [quickstart](docs/gui
 
 Use CMake 3.25+ and GNU Fortran 14+. On a Mac, install the build tools with
 `brew install gcc cmake pkgconf fftw` and install Xcode with the Metal Toolchain for the first build.
-CMake builds the pinned shared MLX 0.32.4 and mlx-c 0.8.0 once and reuses them.
+CMake builds MLX 0.32.5 and [mlx-c at `3a68346`](https://github.com/ml-explore/mlx-c/commit/3a6834635226a4c3d72135ade8a5cbc8fd2cfd76)
+as shared libraries and reuses them. That commit reports package version 0.8.0.
 For CPU only, pass `-DMLXF_BUILD_MLX=CPU -DMLXF_REQUIRE_GPU=OFF`. To use a compatible Homebrew pair,
 pass `-DMLXC_ROOT="$(brew --prefix)"`. See [dependency selection](docs/guides/set_up_dev.md#2-mlx-and-mlx-c).
 
@@ -94,7 +95,7 @@ cmake --build build_examples --target mlxf_example_first && build_examples/mlxf_
 - **Fortran's view, without a transpose.** Column-major order of a shape is row-major order of the reversed shape,
   so the library reverses shapes and translates indices, and moves no element to do it. `mlx_alloc` and `mlx_view`
   share memory with Fortran without a copy.
-- **All of mlx-c.** The C layer is generated at build time from the headers that are linked: 673 interfaces for 680
+- **All of mlx-c.** The C layer is generated at build time from the headers that are linked: 675 interfaces for 682
   names, 7 skipped with a reason, checked against an independent list and, for the ABI, by an echo probe. In
   Fortran 403 mlx-c functions are public and none is pending.
 - **Handles that behave like values.** `type(mlx_array)` is reference-counted by assignment and finalization, and
@@ -188,10 +189,10 @@ spelling of each, and the [binding contract](docs/reference/binding_contract.md)
 
 | Platform | Device | State |
 | --- | --- | --- |
-| macOS on Apple silicon, MLX with Metal | GPU and CPU | The reference: a release needs `scripts/release_gate.sh` here, with the GPU required (passed on the M5 Ultra and the M2 Ultra) |
+| macOS on Apple silicon, MLX with Metal | GPU and CPU | The release gate requires a GPU. The 0.32.5 pair passed the fast gate on M2 Ultra and M3 Pro. |
 | macOS on Apple silicon, MLX without Metal | CPU | The fast gate and the installed-consumer check in CI |
 | Linux x86-64, MLX CPU-only | CPU | The fast gate and the installed-consumer check in CI |
-| Linux x86-64, MLX with CUDA | NVIDIA GPU and CPU | Fast gate 13 of 13 on two RTX PRO 5000 Blackwell hosts (CUDA 13.0, GCC 15.2), with one known defect of MLX 0.32.4 counted apart; workflows recorded |
+| Linux x86-64, MLX with CUDA | NVIDIA GPU and CPU | Fast gate 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. The separate reproject comparison still misses its bound on one sample. |
 
 The Mac and NVIDIA builds share one implementation
 ([backend consistency](AI_notes/policies/backend_consistency_policy.md)).

@@ -26,15 +26,13 @@ option(MLXF_DEBUG_TRAPS  "Debug build: trap invalid, zero and overflow; initiali
 # MLXF_REQUIRE_GPU is declared after the dependencies, whose CUDA build of MLX makes it default ON
 # The mlx-c release the hand-written layer is written against; another one configures with a warning.
 set(MLXF_MLXC_PINNED_VERSION 0.8.0)
-# The MLX that mlx-c release pins, and the SHA-256 of GitHub's archives of the two tags
-# (https://github.com/ml-explore/<repo>/archive/refs/tags/v<version>.tar.gz): what the configure fetches and builds
-# when a checkout holds no mlx-c (cmake/BuildMLX.cmake). A sum changes only with its version, after the new
-# archive's tree is compared with the tag; scripts/build_mlx_deps.sh and the CI name the same tags (rule mlxpin).
-set(MLXF_MLX_PINNED_VERSION 0.32.4)
-set(MLXF_MLX_COMMIT 36969c094354086e15d2a327a9c50feb20b9cf11)
-set(MLXF_MLXC_COMMIT a26f2d584a14ec619ae8db9a09be03becd47598a)
-set(MLXF_MLX_PINNED_SHA256 0276db8d7bf1af8db6d4ae25c7c550abea4d5b3b6a16207610a5d4a0c19fe1a0)
-set(MLXF_MLXC_PINNED_SHA256 ea6251d37968ec3a7975982d2eb38b008ee2a6bfa75bee1132cae178a39765e2)
+# Qualify the MLX tag with a specific mlx-c commit. Its package version alone cannot identify the ABI.
+# Archive digests cover the MLX tag and the full mlx-c commit.
+set(MLXF_MLX_PINNED_VERSION 0.32.5)
+set(MLXF_MLX_COMMIT cfc675e9e59cb6ee29a647cf8fe87ef844eff879)
+set(MLXF_MLXC_COMMIT 3a6834635226a4c3d72135ade8a5cbc8fd2cfd76)
+set(MLXF_MLX_PINNED_SHA256 b318f8763a31c9eb66b38e378ae2655e6c9874a51d1ef03aa7c4de4ab977c5af)
+set(MLXF_MLXC_PINNED_SHA256 a68e9e5a81ef6444801d5b19523db6418dbe0e9900124902036859ce5ac494f6)
 set(MLXF_BUILD_MLX ON CACHE STRING
     "MLX selection (ON: pinned native backend; CPU: pinned CPU-only; OFF: installed only)")
 set_property(CACHE MLXF_BUILD_MLX PROPERTY STRINGS ON CPU OFF)

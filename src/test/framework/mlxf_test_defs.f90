@@ -17,8 +17,7 @@ end type expected_failure
 
 ! the failures a CUDA session expects, one line an assertion. Only a defect of MLX with its versioned record enters, never
 ! a rounding miss of the library; a listed assertion that passes is a failure, so the list only shrinks
-type(expected_failure), parameter :: CUDA_EXPECTED(*) = [ &
-    &expected_failure('fast', 'a negative integer parameter compiles', 40)]
+type(expected_failure), parameter :: CUDA_EXPECTED(*) = [expected_failure ::]
 
 ! the small user-cost fixtures' float32 rounding allowance, relative to max(1, abs(host reference))
 real(real64), parameter :: USER_COST_TOL = real(1.e-5_real32, real64)

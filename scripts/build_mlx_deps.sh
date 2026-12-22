@@ -1,20 +1,20 @@
 #!/bin/bash
-# scripts/build_mlx_deps.sh -- build MLX and mlx-c as shared libraries into .deps/install from the pinned tags.
+# scripts/build_mlx_deps.sh -- build MLX and mlx-c as shared libraries into .deps/install from the pinned refs.
 #
 #   scripts/build_mlx_deps.sh [--cpu-only | --cuda [--cuda-arch LIST]] [--jobs N] [mlx=<clone|archive>]
-#                             [mlxc=<clone|archive>] [mlx_ref=<tag>] [mlxc_ref=<tag>] [prefix=<dir>] [work=<dir>]
+#                             [mlxc=<clone|archive>] [mlx_ref=<tag>] [mlxc_ref=<ref>] [prefix=<dir>] [work=<dir>]
 #                             [deps=<dir>] [python=<interpreter>] [cudnn=<dir>] [host_cxx=<g++>]
 #   scripts/build_mlx_deps.sh --check-metal    # check the compiler without fetching or building
 #
 # The configure runs it by itself when a checkout holds no mlx-c (cmake/BuildMLX.cmake, which fetches the
-# archives); by hand it rebuilds a prefix. It takes the pinned tags from clones (git archive: read, never checked
-# out or changed) or from GitHub's archives of the tags, builds them with Apple's clang, and installs both under
+# archives); by hand it rebuilds a prefix. It takes the pinned refs from clones (git archive: read, never checked
+# out or changed) or from GitHub's archives of the refs, builds them with Apple's clang, and installs both under
 # one prefix that cmake/Dependencies.cmake searches. Homebrew's mlx-c (brew install mlx-c) is the alternative.
-#   mlx=      clone of ml-explore/mlx   or the archive of its tag    mlx_ref=   tag (default v0.32.4)
-#   mlxc=     clone of ml-explore/mlx-c or the archive of its tag    mlxc_ref=  tag (default v0.8.0)
+#   mlx=      clone of ml-explore/mlx   or the archive of its tag    mlx_ref=   tag (default v0.32.5)
+#   mlxc=     clone of ml-explore/mlx-c or a commit archive        mlxc_ref=  source commit (package 0.8.0)
 #             defaults: ~/src/mlx and ~/src/mlx-c where they are clones, else the archives the configure fetched,
-#             <deps>/downloads/mlx-<version>.tar.gz and mlx-c-<version>.tar.gz
-#             (https://github.com/ml-explore/<repo>/archive/refs/tags/<tag>.tar.gz; the header's commit is recorded)
+#             <deps>/downloads/mlx-<version>.tar.gz and mlx-c-<commit>.tar.gz
+#             (https://github.com/ml-explore/<repo>/archive/<ref>.tar.gz; the header's commit is recorded)
 #   deps=     the dependency directory (default <repo>/.deps; the configure passes its MLXF_DEPS_ROOT, which a
 #             build that fetched the library points outside the extracted source): where the fetched archives and
 #             the defaults of prefix= and work= lie, and whose prefixes install, install-cuda and install-cpu hold
@@ -31,7 +31,7 @@
 # and are named where they act: CUDA_HOME and CUDA_PATH (NVIDIA's), LD_LIBRARY_PATH (the loader's), MODULEPATH,
 # MODULES_CMD and LMOD_CMD (the site's module system's), CMAKE_BUILD_PARALLEL_LEVEL and CMAKE_INCLUDE_PATH (CMake's).
 # --cpu-only builds MLX without the Metal backend (MLX_BUILD_METAL=OFF): no Xcode, no GPU; it allocates on the CPU.
-# mlx-c v0.8.0 pins MLX v0.32.4 in its own CMakeLists.txt, hence the default pair. MLX's configure
+# The pinned mlx-c commit still reports 0.8.0. Use its source ref to select the attention ABI. The MLX configure step
 # fetches its own dependencies (metal-cpp, json, fmt) and needs the network, and the Metal toolchain unless
 # --cpu-only.
 # On Linux MLX is built CPU-only (--cpu-only is implied) with GCC (gcc and g++ on PATH), the libraries find each
@@ -39,7 +39,7 @@
 # libopenblas-dev or libblas-dev and liblapack-dev).
 # --cuda (Linux) builds MLX with its CUDA backend into <deps>/install-cuda (work: <deps>/work-cuda), MLX and
 # mlx-c with nvcc's host compiler:
-#   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8 or newer up to 13.x but not 13.1 (MLX 0.32.4 refuses it); unset: CUDA_PATH
+#   CUDA_HOME    NVIDIA's variable: the toolkit, 12.8 or newer up to 13.x but not 13.1 (MLX 0.32.5 refuses it); unset: CUDA_PATH
 #                (NVIDIA's too), then the toolkit of the nvcc on PATH (a loaded module), then /usr/local/cuda,
 #                then the site's (below)
 #   cudnn=       cuDNN 9 for that CUDA (include/, lib/), passed to MLX and mlx-c; not given: the one whose library
@@ -106,14 +106,14 @@ if [[ $# -eq 1 && $1 == --check-metal ]]; then
     exit 0
 fi
 
-# the pinned pair: CMakeLists.txt and the CI name the same tags (rule mlxpin)
-MLX_TAG=v0.32.4
-MLXC_TAG=v0.8.0
+# the pinned pair: CMakeLists.txt and the CI name the same refs (rule mlxpin)
+MLX_TAG=v0.32.5
+MLXC_REF=3a6834635226a4c3d72135ade8a5cbc8fd2cfd76
 # the recipe: raised by one in the change that makes this script build something else into a prefix (a flag of
 # MLX's or mlx-c's configure, the run path, what is installed, a patch of MLX's source), so that every checkout's
 # prefix is built again
-RECIPE=2
-PINNED_PAIR="$MLX_TAG $MLXC_TAG"
+RECIPE=3
+PINNED_PAIR="$MLX_TAG $MLXC_REF"
 JOBS=""
 CPU_ONLY=0
 CUDA=0
@@ -142,7 +142,7 @@ while [[ $# -gt 0 ]]; do
         mlx=?*) MLX_SOURCE="${1#*=}" ;;
         mlxc=?*) MLXC_SOURCE="${1#*=}" ;;
         mlx_ref=?*) MLX_TAG="${1#*=}" ;;
-        mlxc_ref=?*) MLXC_TAG="${1#*=}" ;;
+        mlxc_ref=?*) MLXC_REF="${1#*=}" ;;
         deps=?*) DEPS="${1#*=}" ;;
         python=?*) PY="${1#*=}" ;;
         prefix=?*) PREFIX="${1#*=}" ;;
@@ -165,7 +165,7 @@ fi
 if [[ $CUDA -eq 0 && -n "$CUDNN$HOST_CXX" ]]; then
     echo "build_mlx_deps.sh: cudnn= and host_cxx= need --cuda" >&2; exit 1
 fi
-for ref in "$MLX_TAG" "$MLXC_TAG"; do
+for ref in "$MLX_TAG" "$MLXC_REF"; do
     [[ "$ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || {
         echo "build_mlx_deps.sh: $ref is not a tag (mlx_ref=, mlxc_ref=)" >&2; exit 1; }
 done
@@ -198,7 +198,7 @@ default_source() {
     fi
 }
 [[ -n "$MLX_SOURCE" ]] || MLX_SOURCE="$(default_source mlx "$MLX_TAG")"
-[[ -n "$MLXC_SOURCE" ]] || MLXC_SOURCE="$(default_source mlx-c "$MLXC_TAG")"
+[[ -n "$MLXC_SOURCE" ]] || MLXC_SOURCE="$(default_source mlx-c "$MLXC_REF")"
 MLX_SOURCE="$(absolute "$MLX_SOURCE")"
 MLXC_SOURCE="$(absolute "$MLXC_SOURCE")"
 if [[ $CUDA -eq 1 ]]; then
@@ -251,7 +251,7 @@ fi
 for src in "$MLX_SOURCE" "$MLXC_SOURCE"; do
     [[ -f "$src" ]] && continue
     git -C "$src" rev-parse --git-dir >/dev/null 2>&1 || {
-        echo "build_mlx_deps.sh: $src is neither a git clone nor an archive of the tag: a build of the checkout" \
+        echo "build_mlx_deps.sh: $src is neither a git clone nor an archive of the ref: a build of the checkout" \
             "fetches the archives by itself (./compile_clean.sh); by hand, name them with mlx= and mlxc=" >&2
         exit 1; }
 done
@@ -260,9 +260,9 @@ done
 PY=$(mlxf_python "$PY")
 PY=$(command -v "$PY")
 
-# tag_source SRC REF NAME: the tree of tag REF as $WORK/NAME, its commit in COMMIT; from a clone (git archive) or
-# from GitHub's archive of the tag (top directory NAME-<tag without v>, the commit in its pax header)
-tag_source() {
+# extract_source SRC REF NAME: the tree of REF as $WORK/NAME, its commit in COMMIT; from a clone (git archive) or
+# from GitHub's archive (top directory NAME-<commit or tag without v>, the commit in its pax header)
+extract_source() {
     local src="$1" ref="$2" name="$3" top commit
     if [[ -f "$src" ]]; then
         read -r top commit < <("$PY" -I -c 'import sys, tarfile
@@ -275,6 +275,9 @@ except Exception:
             echo "build_mlx_deps.sh: $src is not GitHub's archive of $name $ref" \
                 "(top directory $top, commit $commit)" >&2
             exit 1; }
+        if [[ "$ref" =~ ^[0-9a-f]{40}$ && "$ref" != "$commit" ]]; then
+            die "$name archive has commit $commit, expected $ref"
+        fi
         mkdir -p "$WORK/$name"
         tar -xzf "$src" -C "$WORK/$name" --strip-components=1
     else
@@ -308,7 +311,7 @@ print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$patch")
 
 # gcc_major CXX: the major version of a GCC driver (fails for anything else)
 # cuda_takes V: whether a --cuda build takes CUDA release V (major.minor): 12.8 or newer up to 13.x, but not 13.1,
-# which MLX 0.32.4's configure refuses (it takes 13.2 and later again)
+# which MLX 0.32.5's configure refuses (it takes 13.2 and later again)
 cuda_takes() {
     local major="${1%%.*}" minor="${1#*.}"
     [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 1
@@ -523,7 +526,7 @@ cuda_setup() {
     NVCC_LINE="$("$CUDA_HOME/bin/nvcc" --version | grep 'release' || true)"
     CUDA_VERSION="$(sed -n 's/.*release \([0-9][0-9]*\.[0-9][0-9]*\),.*/\1/p' <<< "$NVCC_LINE")"
     cuda_takes "$CUDA_VERSION" || die "CUDA ${CUDA_VERSION:-of unknown version} in $CUDA_HOME: --cuda takes 12.8 or" \
-        "newer up to 13.x, not 13.1 (Blackwell needs 12.8 or newer; MLX 0.32.4 refuses 13.1)"
+        "newer up to 13.x, not 13.1 (Blackwell needs 12.8 or newer; MLX 0.32.5 refuses 13.1)"
     gcc_max="$(nvcc_gcc_max "$CUDA_HOME")" || die "CUDA $CUDA_VERSION in $CUDA_HOME: no crt/host_config.h names" \
         "the newest GCC its nvcc accepts"
     if [[ -n "$asked" ]]; then
@@ -689,16 +692,17 @@ fi
 rm -rf "$WORK"
 mkdir -p "$WORK" "$PREFIX"
 : > "$WORK/$WORK_MARK"
-tag_source "$MLX_SOURCE" "$MLX_TAG" mlx
+extract_source "$MLX_SOURCE" "$MLX_TAG" mlx
 MLX_COMMIT="$COMMIT"
 apply_patches mlx "$MLX_TAG"
-tag_source "$MLXC_SOURCE" "$MLXC_TAG" mlx-c
+extract_source "$MLXC_SOURCE" "$MLXC_REF" mlx-c
 MLXC_COMMIT="$COMMIT"
 if [[ $OS == Darwin ]]; then
     # MLX and mlx-c are C++ built with Apple's clang, whatever CC and CXX say (the Fortran side uses gcc).
     COMPILER_ARGS=(-DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++)
     MLX_ARGS=(-DMLX_BUILD_METAL="$METAL")
-    PLATFORM_ARGS=()
+    # Link with the final run paths. Editing them during installation invalidates Mach-O signatures.
+    PLATFORM_ARGS=(-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
 else
     # OpenBLAS's lapacke.h and cblas.h where Red Hat's family installs them, which MLX's configure does not search
     if [[ ! -f /usr/include/lapacke.h && -f /usr/include/openblas/lapacke.h ]]; then
@@ -735,6 +739,12 @@ if [[ "$PREFIX" == "$DEPS/install$KIND" ]]; then
     mkdir -p "$PREFIX"
 fi
 cmake --install "$WORK/build-mlx"
+if [[ $OS == Darwin && $METAL == ON ]]; then
+    # Keep MLX's deployment target for NAX and build the C wrapper for the same system.
+    minos=$(/usr/bin/otool -l "$PREFIX/lib/libmlx.dylib" | awk '$1=="minos" && !seen++ {print $2}')
+    [[ -n "$minos" ]] || die "cannot read the macOS deployment target of libmlx.dylib"
+    MLXC_ARGS=("-DCMAKE_OSX_DEPLOYMENT_TARGET=$minos")
+fi
 cmake -S "$WORK/mlx-c" -B "$WORK/build-mlx-c" "${BUILD_ARGS[@]}" \
     -DMLX_C_USE_SYSTEM_MLX=ON -DMLX_C_BUILD_EXAMPLES=OFF -DCMAKE_PREFIX_PATH="$PREFIX" \
     ${MLXC_ARGS[@]+"${MLXC_ARGS[@]}"}
@@ -746,7 +756,7 @@ ATTENTION=$(cmake "-DHEADER=$PREFIX/include/mlx/c/fast.h" -P "$ROOT/cmake/MLXCId
 
 {
     echo "MLX   $MLX_TAG  $MLX_COMMIT"
-    echo "mlx-c $MLXC_TAG $MLXC_COMMIT"
+    echo "mlx-c $MLXC_REF $MLXC_COMMIT"
     echo "Metal $METAL"
     echo "recipe $RECIPE"
     echo "patches $PATCHES"
@@ -780,8 +790,8 @@ elif [[ "$PREFIX" != "$DEPS/install$KIND" ]]; then
     echo "build_mlx_deps.sh: installed into $PREFIX; mlx-fortran: MLXC_ROOT=$PREFIX"
 else
     echo "build_mlx_deps.sh: installed into $PREFIX (found by cmake/Dependencies.cmake)"
-    if [[ "$MLX_TAG $MLXC_TAG" != "$PINNED_PAIR" ]]; then
-        echo "build_mlx_deps.sh: $MLX_TAG and $MLXC_TAG are not the pinned pair ($PINNED_PAIR), and this prefix is" \
+    if [[ "$MLX_TAG $MLXC_REF" != "$PINNED_PAIR" ]]; then
+        echo "build_mlx_deps.sh: $MLX_TAG and $MLXC_REF are not the pinned pair ($PINNED_PAIR), and this prefix is" \
             "the checkout's: its next configure builds the pinned pair there again. A build to keep goes to a" \
             "prefix= elsewhere, named to the configure by MLXC_ROOT"
     fi

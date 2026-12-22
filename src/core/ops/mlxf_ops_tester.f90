@@ -6,7 +6,7 @@ use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_de
                                          MLX_DEVICES, MLX_DTYPES, exp, sqrt, real, aimag, conjg, cmplx, merge, max, &
                                          reshape, transpose, sum, minval, minloc, mlx_astype, mlx_permute, mlx_slice, &
                                          mlx_concatenate, mlx_take_along_dim, mlx_logsumexp, mlx_cumsum, mlx_zeros, &
-                                         mlx_arange, mlx_take, mlx_bitcast
+                                         mlx_arange, mlx_take, mlx_bitcast, sin, cos, mlx_runtime_version
 use mlxf_test_utils,               only: assert_true, assert_int, bits_equal, test_devices, device_name
 implicit none
 private
@@ -464,6 +464,7 @@ contains
         call assert_int(MLX_DTYPES%float32, kind, 'real32 scalar plus integer array gives float32')
         if( kind == MLX_DTYPES%float32 ) call check_exact(r, [1.25_real32, 2.25_real32, 3.25_real32], 'real plus integer values')
         if( mlx_default_device() /= MLX_DEVICES%cpu ) return
+        if( mlx_runtime_version() == '0.32.5' ) call test_unary_precision
         x = [0.1d0, 0.3d0, 0.7d0, 0.9d0, 0.12d0, 0.34d0]
         y = [0.27d0, 0.63d0, 0.81d0, 0.56d0, 0.43d0, 0.19d0]
         a = mlx_from(x)
@@ -484,6 +485,27 @@ contains
         call assert_int(MLX_DTYPES%float32, kind, 'real(real64 array) returns default real')
         if( kind == MLX_DTYPES%float32 ) call check_exact(r, real(x, real32), 'real real64 rounding follows Fortran')
     end subroutine test_real_conversion_and_precision
+
+    ! MLX 0.32.4 rounds these operations through float32. Use a purely relative bound even in the tail.
+    subroutine test_unary_precision
+        real(real64), parameter :: X(*) = [-94.8d0, -20.d0, -1.d0, 0.3d0, 1.d0, 2.5d0, 10.d0]
+        type(mlx_array) :: a, r
+        real(real64)    :: y(size(X))
+        a = mlx_from(X)
+        r = exp(a)
+        call assert_int(MLX_DTYPES%float64, r%kind(), 'CPU exp keeps float64')
+        if( r%kind() == MLX_DTYPES%float64 )then
+            call mlx_to(y, r)
+            call assert_true(y(1) > 0.d0, 'CPU exp(-94.8) stays positive')
+            call assert_true(all(abs(y-exp(X)) <= 1.d-12*exp(X)), 'CPU float64 exp relative precision')
+        endif
+        r = sin(a)
+        call assert_int(MLX_DTYPES%float64, r%kind(), 'CPU sin keeps float64')
+        call check_values(r, sin(X), 1.d-12*abs(sin(X)), 'CPU float64 sin relative precision')
+        r = cos(a)
+        call assert_int(MLX_DTYPES%float64, r%kind(), 'CPU cos keeps float64')
+        call check_values(r, cos(X), 1.d-12*abs(cos(X)), 'CPU float64 cos relative precision')
+    end subroutine test_unary_precision
 
     ! mlx_take gathers whole slices at 1-based indices and puts the indices' shape in place of the dimension;
     ! mlx_bitcast reads the bytes as another dtype, scaling the first Fortran dimension by the item sizes

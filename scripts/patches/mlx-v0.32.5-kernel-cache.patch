@@ -1,4 +1,4 @@
-MLX v0.32.4: a file cache for the CUDA kernels compiled from custom kernel sources
+MLX v0.32.5: a file cache for the CUDA kernels compiled from custom kernel sources
 
 Applied by scripts/build_mlx_deps.sh to the tree of the pinned tag (git apply, from the tree's root).
 

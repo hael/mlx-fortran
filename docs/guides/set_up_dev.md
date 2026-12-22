@@ -24,7 +24,9 @@ the host transforms in the toys and workflows. It is an optional dependency of t
 
 ## 2. MLX and mlx-c
 
-This checkout pins MLX **0.32.4** and mlx-c **0.8.0**. CMake needs the shared mlx-c library and its
+This checkout pins MLX **0.32.5** and mlx-c commit `3a6834635226a4c3d72135ade8a5cbc8fd2cfd76`.
+The commit and the older v0.8.0 tag both report **0.8.0**. The commit uses the 11-argument
+attention call. Rebuild installed consumers when changing pairs. CMake needs the shared mlx-c library and its
 package configuration. By default it reuses or builds the pinned pair for the native backend.
 Missing build tools stop the configure. The configure log and `build/mlxf_dependencies.txt` show
 the selected paths, backend, attention argument count and whether the pair matches the pin.
@@ -60,7 +62,7 @@ The automatic dependency build uses the Python interpreter CMake selected. If th
 `python3` is too old, you can select a newer interpreter with
 `./compile_clean.sh -DPython3_EXECUTABLE=/path/to/python3.11`.
 
-You can also run `scripts/build_mlx_deps.sh` directly. It reads the pinned tags from local clones
+You can also run `scripts/build_mlx_deps.sh` directly. It reads the pinned refs from local clones
 if available, or uses the archives in `.deps/downloads`. Pass `mlx=` and `mlxc=` to select other
 clones or archives. It looks for Python 3.7 or newer on `PATH`, including versioned commands
 such as `python3.11`. Use `python=/path/to/python3.11` to select one explicitly.
@@ -69,14 +71,14 @@ recreates its scratch directory on every run. Run it with `--help` for all optio
 
 CMake checks the downloaded archives against the SHA-256 values in `CMakeLists.txt`. MLX's own
 configure step can still need network access for its dependencies. Later builds reuse the
-installation as long as its `mlxf_deps.txt` records the pinned tags, backend, and build recipe.
+installation as long as its `mlxf_deps.txt` records the pinned refs, backend, and build recipe.
 The script applies the patches of the pinned MLX tag in `scripts/patches/` and lists them, with
 their checksums, in the same record.
 When the record is missing or out of date, CMake rebuilds the prefix and replaces it after a
 successful build. To try a different pair, set `mlx_ref=` and `mlxc_ref=` with a separate `prefix=`,
 then select that prefix with `MLXC_ROOT`.
 
-When updating the project pin, compare the archive trees with their tags before recording the
+When updating the project pin, compare the archive trees with their source commits before recording the
 new checksums. Update CMake, the dependency script, and CI together. The static gate checks that
 they agree.
 
@@ -208,7 +210,7 @@ On RHEL 8, put a Python 3.7 or newer interpreter on your path for scripts run by
 
 ## 8. Linux with CUDA (NVIDIA)
 
-For the pinned pair, use CUDA 12.8 or newer up to 13.x, except 13.1, which MLX 0.32.4 refuses, and
+For the pinned pair, use CUDA 12.8 or newer up to 13.x, except 13.1, which MLX 0.32.5 refuses, and
 cuDNN 9 for the selected CUDA major. The driver must support the toolkit (CUDA 13 needs driver 580 or
 newer). The dependency script selects a compatible host C++ compiler, the newest GCC that the
 toolkit's `crt/host_config.h` accepts (GCC 14 for CUDA 12.8 and 12.9, GCC 15 for 13.0 and 13.2),
@@ -256,5 +258,6 @@ names: CTest names `.deps/tmp/kernel_cache`, and a program calls `mlx_set_kernel
 ([binding contract](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)).
 Remove the directory to time a cold start.
 
-The test policy in the maintainers' record (the `AI_notes` folder) names the versioned
-expected failure and the checks that still await a run on the card.
+The pinned CUDA build has no expected test failures. The separate reproject workflow
+comparison can still miss its bound on one sample on Blackwell. Record the FFTW build
+when comparing results. The error differed between system and Pixi FFTW on the same host.

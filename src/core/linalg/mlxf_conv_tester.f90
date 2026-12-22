@@ -9,7 +9,8 @@ module mlxf_conv_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                          only: mlx_array, mlx_set_default_device, mlx_default_device, reshape, mlx_conv_spec, &
                                          mlx_conv1d, mlx_conv2d, mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d, &
-                                         mlx_conv_transpose2d, mlx_conv_transpose3d, mlx_from, mlx_to
+                                         mlx_conv_transpose2d, mlx_conv_transpose3d, mlx_from, mlx_to, &
+                                         mlx_runtime_version, MLX_DTYPES
 use mlxf_test_utils,               only: assert_true, test_devices, device_name, judge_error, find_tolerance, &
                                          family_seeds, seeded_uniform, seeded_array, shaped_error, bits_equal
 use mlxf_test_defs,                only: ELEM_CEILING, CONV_TOLERANCES, elem_tolerance
@@ -418,6 +419,18 @@ contains
             err = max(err, conv_error(r, 1, y, bound))
             call judge(err, tol, seeds(s))
         end do
+        ! With padding as wide as the kernel MLX 0.32.4 returned four elements instead of six.
+        if( mlx_runtime_version() == '0.32.5' )then
+            o = conv_case()
+            o%stride(1) = 2
+            o%lo(1) = 2
+            x(1, :5, 1, 1, 1) = [1.d0, 2.d0, 3.d0, 4.d0, 5.d0]
+            w(1, :2, 1, 1, 1) = [1.d0, 2.d0]
+            call transpose_reference(x(:1, :5, :, :, :1), w(:1, :2, :, :, :1), o, y, bound)
+            r = mlx_conv_transpose1d(operand(x(:1, :5, :, :, :1), 1), operand(w(:1, :2, :, :, :1), 1), spec_of(o, 1, 't'))
+            call assert_true(r%kind() == MLX_DTYPES%float32, 'excess padding keeps float32')
+            call assert_true(conv_error(r, 1, y, bound) <= 0.d0, 'excess padding gives six exact values')
+        endif
     end subroutine test_conv_transpose1d
 
     ! two spatial dimensions, each with its own stride, padding, dilation and output padding

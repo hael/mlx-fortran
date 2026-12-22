@@ -277,6 +277,19 @@ if(MLXF_MLX_CUDA)
         endif()
     endif()
 endif()
+# GNU Fortran links for the major OS release. Lowering MLX to that target can drop NAX
+# kernels. Use the actual minimum of the pinned Metal library for default consumer links.
+set(MLXF_MACOS_LINK_OPTION "")
+if(APPLE AND _verified AND _backend STREQUAL "metal")
+    execute_process(COMMAND /usr/bin/otool -l "${MLXF_MLXC_LIBRARY}" OUTPUT_VARIABLE _load_commands
+        COMMAND_ERROR_IS_FATAL ANY)
+    if(NOT _load_commands MATCHES "minos +([0-9.]+)")
+        message(FATAL_ERROR "Cannot read the macOS deployment target of ${MLXF_MLXC_LIBRARY}")
+    endif()
+    if(CMAKE_MATCH_1 VERSION_GREATER MLXF_MACOS_TARGET)
+        set(MLXF_MACOS_LINK_OPTION "-mmacosx-version-min=${CMAKE_MATCH_1}")
+    endif()
+endif()
 # libmlxc and libmlx are named @rpath/... when built from source; CMAKE_INSTALL_RPATH_USE_LINK_PATH adds
 # only directories outside the project, and the checkout's .deps/install is inside it, so installed executables get
 # the mlx-c library directory explicitly (dyld searches the executable's rpaths for libmlx too).

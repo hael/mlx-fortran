@@ -2,8 +2,32 @@
 ! mlxf_example_timing [require-gpu]: the program docs/guides/time.md shows. It prints its times and judges none.
 ! It runs on the GPU where one opens, on the CPU device of a CPU-only MLX, and prints SKIP and exits 0 where MLX
 ! cannot allocate (a failure under require-gpu).
+! A module callback needs no executable stack with GNU Fortran on Linux.
+module mlxf_example_timing_callback
+use mlxf, only: mlx_array, matmul, exp
+implicit none
+private
+public :: exp_product
+
+contains
+
+    ! the function the compiled form traces: exp(matmul(x, x)) of its one input
+    subroutine exp_product( inputs, results, status )
+        type(mlx_array),              intent(in)  :: inputs(:)
+        type(mlx_array), allocatable, intent(out) :: results(:)
+        integer,                      intent(out) :: status
+        status = 1
+        if( size(inputs) /= 1 ) return
+        allocate(results(1))
+        results(1) = exp(matmul(inputs(1), inputs(1)))
+        status = 0
+    end subroutine exp_product
+
+end module mlxf_example_timing_callback
+
 program mlxf_example_timing
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
+use mlxf_example_timing_callback,  only: exp_product
 use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_synchronize, matmul, exp, &
                                          mlx_peak_memory, mlx_reset_peak_memory, mlxf_runtime_description, &
                                          mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, &
@@ -94,18 +118,6 @@ write(*,'(a,i0,a,i0)') '  traces of the compiled function before and after its l
 if( traces_after /= traces_before ) write(*,'(a)') '  the loop timed a trace: apply once more before the clock'
 
 contains
-
-    ! the function the compiled form traces: exp(matmul(x, x)) of its one input
-    subroutine exp_product( inputs, results, status )
-        type(mlx_array),              intent(in)  :: inputs(:)
-        type(mlx_array), allocatable, intent(out) :: results(:)
-        integer,                      intent(out) :: status
-        status = 1
-        if( size(inputs) /= 1 ) return
-        allocate(results(1))
-        results(1) = exp(matmul(inputs(1), inputs(1)))
-        status = 0
-    end subroutine exp_product
 
     ! the wall clock in seconds
     function now() result(s)
