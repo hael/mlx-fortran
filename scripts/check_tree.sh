@@ -26,8 +26,9 @@
 #   generate_api_reference.py   --self-test (a changed dummy and a removed public name change the reference, an
 #                               unknown name fails it), then --check: docs/reference/api_reference.md is current
 # then warns, never fails, about Fortran sources under src/ and test/ that git does not track: the targets
-# glob their sources, so such a file builds here and is missing from a commit. Run restyle_fortran.py on the
-# files you touched to fix what its check reports. scripts/run_fast_gate.sh runs this first.
+# glob their sources, so such a file builds here and is missing from a commit. It warns the same way about pages
+# and scripts under docs, AI_notes, scripts and benchmarks. Run restyle_fortran.py on the files you touched to
+# fix what its check reports. scripts/run_fast_gate.sh runs this first.
 . "$(dirname "$0")/house/gate.sh"
 gate_start "$@"
 gate_run scripts/house/check.py all
