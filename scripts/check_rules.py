@@ -199,7 +199,8 @@ Rules:
   fftw       FFTW is test code's, behind one module: a name of FFTW's single-precision API (fftwf_...) and a
              bind(c) to FFTW (name='fftw...') stand only in FFTW_HOME (src/test/framework/mlxf_test_fftw.f90); no file
              under src/core or src/defs names MLXF_HAVE_FFTW; the library's CMake and package files (CMakeLists.txt,
-             src/CMakeLists.txt, cmake/*; comments aside) never name FFTW: it is linked to mlxf_test_exec only
+             src/CMakeLists.txt, cmake/*; comments aside) never name FFTW: it is linked to mlxf_test_exec only.
+             Pixi builds the pinned source with fast math disabled.
   kcontract  a kernel's two sources round alike: in a file whose Metal source turns contraction off
              (#pragma clang fp contract(off)), the CUDA source is built from named constants of that file
              (%cuda_source = A//B//C), and in them no plain multiply stands beside an add or a subtract in one
@@ -939,7 +940,18 @@ HAVE_FFTW = re.compile(r'\bMLXF_HAVE_FFTW\b')
 LIBRARY_CMAKE = ('CMakeLists.txt', 'src/CMakeLists.txt')
 
 
+def strict_fftw_recipe(text):
+    code = re.sub(r'#.*', '', text)
+    return ('set(flags "-O3 -fno-fast-math")' in code and '"CFLAGS=${flags}"' in code
+            and 'URL_HASH "SHA256=${hash}"' in code and not re.search(r'-(ffast-math|Ofast)\b', code))
+
+
 def check_fftw(root, files, out):
+    recipe = read(root, 'test/PinnedFFTW.cmake')
+    if not strict_fftw_recipe(recipe) or 'build_pinned_fftw("${MLXF_DEPS_ROOT}" fftw3f)' not in read(root, 'test/CMakeLists.txt'):
+        out.append('test: fftw: build the pinned Pixi FFTW with -fno-fast-math')
+    if strict_fftw_recipe(recipe.replace('-fno-fast-math', '-ffast-math')):
+        out.append('scripts/check_rules.py: fftw: did not reject the planted fast-math build')
     for rel in files:
         lines = read(root, rel).split('\n')
         for k, line in enumerate(lines, 1):

@@ -757,3 +757,105 @@ against 9.589e−7 over 18 million pairs. Reproject's GPU error was 1.728e−5 a
 
 The M2 release gate's Debug and Release builds passed 16/16 in 68.67 s and
 38.15 s. Both opened one Metal GPU (`applegpu_g14d`) with zero skips.
+
+### 2026-12-21 — Why Pixi changes the Blackwell reproject report
+
+**Finding.** The locked Pixi FFTW build uses `-ffast-math`. This moves the CPU
+reference enough to change the CUDA session classification. All 6,912,000 GPU
+outputs were byte-identical across the swap. Both runs failed the strict test at
+half 2, direction 962, shell 23 (index 22), angular sample 37. This point is outside
+the near-tie mask.
+
+**Control.** On george-box, instrumented a private copy of `2401386` to capture the
+inputs, spectra, projections and reference values. Ran the same Release executable
+with CUDA 13.0, TF32 off, seed 3000 and
+`test=bench_workflow suite=reproject mode=agree size=small nthr=8`. Only the
+single-precision FFTW and FFTW threads libraries changed. System 3.3.5 and Pixi
+3.3.11 (`nompi_ha3e756b_102`) chose the same eight-thread estimate plan. Each
+produced the same spectra at one and eight threads.
+
+Rebuilt FFTW 3.3.11 twice from the source verified against the Pixi recipe's SHA-256,
+using GCC 15.2.1 with identical options except for fast math. Repeated the workflow
+with each build. All six captured files per run matched the indicated installation
+byte for byte, including both host spectra and the full set of reference values.
+
+| FFTW 3.3.11 build | Matches | Maximum GPU error against the workflow reference | CUDA session rule |
+| --- | --- | ---: | --- |
+| `-fno-fast-math` | System | 2.97470625e−5 | `apart` |
+| `-ffast-math` | Pixi | 2.99654878e−5 | `failed` |
+
+**Independent check.** `sample_scales` in `mlxf_bench_workflow_reproject.f90`
+evaluates the stencil in double precision on the host's single-precision padded
+FFT. At the miss, changing FFTW moved that complex reference by 1.216e−11 in
+absolute terms. Holding the system scale fixed still gave 2.99654787e−5 with the
+Pixi reference. Recomputed the padded FFT from the original volumes in double
+precision and evaluated the stencil independently. A direct long-double Fourier
+sum for the 27 frequencies at the miss agreed with the resulting projection to
+6.33e−20 absolute. The original mask excluded 4,038 near ties.
+
+| Compared with the double FFT and stencil | Error at the miss | Maximum over 6,907,962 judged samples | Above 2.903226544e−5 |
+| --- | ---: | ---: | ---: |
+| System CPU projection | 6.022e−6 | 8.311e−6 | 0 |
+| Pixi CPU projection | 4.645e−6 | 9.392e−6 | 0 |
+| GPU FFT with double stencil | 2.859e−5 | 2.859e−5 | 0 |
+| Full GPU projection | 3.021e−5 | 3.021e−5 | 1 |
+
+**Where the error enters.** A standalone cuFFT replay of MLX's three one-dimensional
+transforms matched both GPU spectra byte for byte. At the miss, performing the first
+one, two or three axes in single precision and the remaining work in double gave
+errors of 1.600e−6, 2.883e−6 and 2.859e−5 respectively. The last axis has strong
+cancellation. Across the 27 taps the weighted sum of input magnitudes was 804 times
+the weighted sum of output magnitudes. The GPU projection differed from the double
+stencil on its own GPU spectrum by 2.213e−6 there and at most 8.119e−6 overall.
+The combined rounding crosses the bound at one point.
+
+**Decision.** Keep Pixi and the existing gate. The FFTW build explains the difference
+in reported errors. Changing it would leave the underlying CUDA miss in place.
+Keep the 2.975e−5 ceiling for `apart` under the third ruling in
+[`mlxf_cuda_blackwell.md`](mlxf_cuda_blackwell.md). For future card comparisons
+record the loaded FFTW paths, `fftwf_version` and `fftwf_cc` alongside MLX. The
+version alone cannot distinguish these two builds.
+
+Local evidence is under `.deps/qualification_0325/blackwell/reproject.DUTNRxF4/`.
+See `instrumentation.patch` and `evidence/{verify-ab.log,analysis.log,cufft-detail.log}`.
+The timing sweep remains deferred.
+
+### 2026-12-21 — Pixi FFTW default
+
+The maintainer chose to exclude fast math from the FFTW build. Setting application
+flags cannot change the arithmetic in a precompiled FFTW. In Pixi the test executable
+now uses the pinned FFTW 3.3.11 source, compiled by the selected C compiler with
+`-O3 -fno-fast-math`, pthreads and the platform SIMD codelets. SIMPLE also builds
+double precision. Each project can build independently. Keep `test/PinnedFFTW.cmake`
+identical to SIMPLE's `cmake/PinnedFFTW.cmake`. Library-only consumers acquire no FFTW
+dependency. Outside Pixi the installed-library search is unchanged.
+
+The host's curl uses the site's trusted certificates. CMake verifies the release
+SHA-256 before extraction. The compiled archives are keyed by source digest, target
+system, compiler, flags and configure options. Linking by absolute archive path also
+works with the previous Pixi binary still present. A clean build with the new SIMPLE
+lock has no packaged FFTW. The test driver respects Pixi's compiler selection. On
+macOS the environment's Fortran driver already supplies the runtime search path,
+so the test and consumer probes omit GFortran's additional default paths.
+
+**Validation.** Both static gates rejected a planted `-ffast-math` recipe. A corrupt
+tarball stopped the build before extraction. The native Mac configure still selected
+Homebrew. The embedded and fetched parents passed with tests off. A scratch Pixi
+compiler under the source root tripped the consumer path check. Kept that assertion
+and used a separate source export. On Linux the consumer ran under a private
+executable temporary directory because the host mounts `/tmp` with no execution.
+
+The Blackwell Debug and Release gates passed 16/16 with MLX 0.32.5 and the installed
+consumers opened the GPU. The new build reproduced the system-reference result
+for reproject with the previous packaged FFTW present. CPU error was 8.110e−6,
+GPU error 2.975e−5 and the largest route difference 2.835e−5. One sample still fails
+the strict assertion and meets the existing `apart` rule. On the M3 Pro, reproject
+passed at 1.887e−5 GPU error. The separate timing sweep remains deferred.
+
+The M3 Pro Debug and Release gates passed 16/16 with the verified 0.32.5 pin.
+Both installed consumers opened Metal. The final driver option removed duplicate
+runtime paths from the CMake and pkg-config probes. The reproject run reported
+`IEEE_OVERFLOW_FLAG` at exit, as did the earlier unmodified executable linked
+against Homebrew FFTW on the same Mac. The isolated FFTW suite passed all 66
+checks without that note. Both installed-parent checks and the native configure
+passed. Logs are under `.deps/fftw-check/`, with the Blackwell results in `linux/`.

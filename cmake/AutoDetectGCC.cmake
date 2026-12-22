@@ -4,6 +4,10 @@
 # Auto-detect a suitable GCC/GFortran toolchain if user has not set
 # CMAKE_*_COMPILER explicitly. Must be included BEFORE project(...).
 # If a compiler is already set (via cache or -D on command line), don't touch it
+# Pixi activates its C and Fortran compilers together. Let project() honour them.
+if(DEFINED ENV{PIXI_PROJECT_ROOT} AND NOT "$ENV{FC}" STREQUAL "")
+    return()
+endif()
 if(DEFINED CMAKE_Fortran_COMPILER AND NOT CMAKE_Fortran_COMPILER STREQUAL "")
     message(STATUS "AutoDetectGCC: CMAKE_Fortran_COMPILER already set to ${CMAKE_Fortran_COMPILER}")
     return()

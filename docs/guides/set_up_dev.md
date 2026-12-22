@@ -7,7 +7,8 @@ For a program that uses an existing installation, see [Use the installed library
 ## 1. Toolchain
 
 You need CMake 3.25 or later, GNU Fortran 14 or later, and Python 3.7 or later. The compile scripts
-select the newest versioned GNU Fortran on your path. On Apple silicon, install the command line
+select the newest versioned GNU Fortran on your path. In Pixi they respect the environment's
+Fortran compiler when it sets `FC`. On Apple silicon, install the command line
 tools and use GNU Fortran 15 or newer for the full test suite. GNU Fortran 14.4 builds the library on
 macOS, but has known problems compiling and linking some testers. GNU Fortran 14.3 has passed the
 suite on Linux.
@@ -21,6 +22,12 @@ brew install gcc cmake pkgconf fftw
 
 `pkgconf` supplies `pkg-config` for the installed-consumer check. Single-precision FFTW enables
 the host transforms in the toys and workflows. It is an optional dependency of the test executable.
+
+Inside Pixi, test builds compile FFTW 3.3.11 with `-O3 -fno-fast-math` and link its single-precision
+and pthreads archives directly. The first build needs curl and access to www.fftw.org. For an
+offline build, place `fftw-3.3.11.tar.gz` in `downloads/` under `MLXF_DEPS_ROOT` (default `.deps/`).
+The build verifies the archive's SHA-256 and reuses the compiled libraries across clean builds.
+Outside Pixi, the existing FFTW search applies. With `-DBUILD_TESTS=OFF` no FFTW is needed.
 
 ## 2. MLX and mlx-c
 
@@ -260,4 +267,4 @@ Remove the directory to time a cold start.
 
 The pinned CUDA build has no expected test failures. The separate reproject workflow
 comparison can still miss its bound on one sample on Blackwell. Record the FFTW build
-when comparing results. The error differed between system and Pixi FFTW on the same host.
+when comparing results. Fast math in a prebuilt FFTW can shift the CPU reference for this check.

@@ -41,6 +41,7 @@ FC=$(sed -n 's/^CMAKE_Fortran_COMPILER:[^=]*=//p' "$CACHE")
 LIBDIR=$(sed -n 's/^CMAKE_INSTALL_LIBDIR:[^=]*=//p' "$CACHE")
 INCDIR=$(sed -n 's/^CMAKE_INSTALL_INCLUDEDIR:[^=]*=//p' "$CACHE")
 PY=$(sed -n 's/^MLXF_PYTHON3:INTERNAL=//p' "$CACHE")
+DRIVER_FLAG=$(sed -n 's/^MLXF_TEST_DRIVER_FLAG:INTERNAL=//p' "$CACHE")
 # mlx-c's prefix, from its package directory <prefix>/share/cmake/MLXC: the installed files name it on purpose
 MLXC_PACKAGE=$(sed -n 's/^MLXC_DIR:PATH=//p' "$CACHE")
 MLXC_PREFIX="${MLXC_PACKAGE%/share/cmake/MLXC}"
@@ -65,6 +66,7 @@ cp "$CONSUMER/CMakeLists.txt" "$CONSUMER"/*.f90 "$WORK/consumer/"
 # names mlx-c to the consumer (a MLXC_ROOT of the caller's is taken out of its environment): the package leads it
 # to the one the library was built with, also where CMake's search would find another first
 env -u MLXC_ROOT cmake -S "$WORK/consumer" -B "$WORK/consumer build" \
+    ${DRIVER_FLAG:+"-DCMAKE_EXE_LINKER_FLAGS=$DRIVER_FLAG"} \
     "-DCMAKE_Fortran_COMPILER=$FC" "-Dmlxf_DIR=$PACKAGE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 CONSUMER_MLXC=$(sed -n 's/^MLXC_DIR:PATH=//p' "$WORK/consumer build/CMakeCache.txt")
 if [[ "$CONSUMER_MLXC" != "$MLXC_PACKAGE" ]]; then
@@ -197,13 +199,13 @@ refused mlx-c mlxf_MLXC_VERSION "mlxf mlx-c mismatch: built with 0.0.0-incompati
 refused attention _mlxf_expected_arity 'mlxf mlx-c attention ABI mismatch' 'rebuild mlxf'
 # mlx-c ships no .pc file; mlxf.pc carries its shared link dependency, its version and optional OpenMP flags.
 PKG_CONFIG_PATH="$PREFIX/$LIBDIR/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
-    "$PY" - "$FC" "$WORK" "$PREFIX" "$INCDIR" "$MLXC_BUILT" "${GPU_ARGS[@]+"${GPU_ARGS[@]}"}" <<'PY'
+    "$PY" - "$FC" "$WORK" "$PREFIX" "$INCDIR" "$MLXC_BUILT" "$DRIVER_FLAG" "${GPU_ARGS[@]+"${GPU_ARGS[@]}"}" <<'PY'
 from pathlib import Path
 import os
 import shlex
 import subprocess
 import sys
-compiler, work, prefix, incdir, mlxc = sys.argv[1:6]
+compiler, work, prefix, incdir, mlxc, driver_flag = sys.argv[1:7]
 flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', '--libs', '--static', 'mlxf'], text=True))
 assert '-lmlxf' in flags and '-lmlxc' in flags, flags
 recorded = subprocess.check_output(['pkg-config', '--variable=mlxc_version', 'mlxf'], text=True).strip()
@@ -212,8 +214,9 @@ assert recorded == mlxc, (recorded, mlxc)
 want = Path(prefix, incdir, 'mlxf').resolve()
 assert any(f.startswith('-I') and Path(f[2:]).resolve() == want for f in flags), (flags, str(want))
 print('pkg-config:', flags, 'mlxc_version=' + recorded, flush=True)
-subprocess.run([compiler, str(Path(work) / 'consumer/mlxf_consumer.f90')] + flags + ['-o', str(Path(work) / 'pkg consumer')], check=True, cwd=work)
-subprocess.run([str(Path(work) / 'pkg consumer')] + sys.argv[6:], check=True, cwd=work,
+driver = [compiler, driver_flag] if driver_flag else [compiler]
+subprocess.run(driver + [str(Path(work) / 'consumer/mlxf_consumer.f90')] + flags + ['-o', str(Path(work) / 'pkg consumer')], check=True, cwd=work)
+subprocess.run([str(Path(work) / 'pkg consumer')] + sys.argv[7:], check=True, cwd=work,
                env=dict(os.environ, MLX_ENABLE_TF32='0', OMP_NUM_THREADS='1', OMP_THREAD_LIMIT='4', OMP_WAIT_POLICY='PASSIVE'))
 PY
 echo "check_install: passed (consumer and examples${GPU_ARGS[*]:+ (require-gpu)}, lifetime checker, isolation, compiler, mlx-c and attention ABI refusals, private modules, pkg-config)"
