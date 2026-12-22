@@ -9,7 +9,7 @@ is written; the checks `doc_layout` and `human_docs` hold it.
 
 | Folder | Holds |
 | --- | --- |
-| [policies/](policies/README.md) | the contracts the code keeps beside the binding contract (which is a page for users, [`docs/reference/binding_contract.md`](../docs/reference/binding_contract.md)): backend consistency, API compatibility, compile time, tests, toy examples |
+| [policies/](policies/README.md) | the contracts the code keeps beside the binding contract (which is a page for users, [`docs/reference/binding_contract.md`](../docs/reference/binding_contract.md)): backend consistency, API compatibility, compile time and tests |
 | [specification/](specification/) | the code as built: [the register](specification/architecture_principles.md) of the rules taken from SIMPLE and XEMA, the generated [code map](specification/code_base_map.md), and in `compiler_issues/` the reproducers of the compiler defects the library works around |
 | [notes/](notes/README.md) | one note per piece of work, in `planned/`, `completed/` or `rejected/`: the plans, their reports, the [roadmap](notes/planned/mlxf_roadmap.md), the [questions for the MLX team](notes/planned/apple_questions.md) |
 | [guides/](guides/how2write_agent_plans.md) | how a plan for an agent is written (SIMPLE's guide) |

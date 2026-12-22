@@ -36,12 +36,8 @@ The interface is a subroutine with an `intent(out)` allocatable list, not a func
 because GNU Fortran 16.2 frees an allocatable array result of a finalizable type before finalizing it when
 the result is passed straight on as an argument.
 
-**What compilation bought.** In the polar matching of [page 6](06_polar_matching.md), the last stage of the
-dense score (about twenty array operations over a tile's rows) is a compiled function; it is the reference
-form there. In isolation `exp(x)*2 + 1` on 4096 values took 142 µs compiled against 157 µs direct on the GPU.
-Compiling does not pay for a function applied once: the first application in a fresh process took 140 ms. In
-the PCG reconstruction a compiled iteration was bounded by measurement at 1.13 to 1.19 times the driver's speed,
-below the 1.30 a second form must earn, and was not written ([page 9](09_pcg_reconstruction.md)).
+Measure the first call separately from repeated calls. The [timing guide](../guides/time.md)
+explains how to include deferred work in the measurement.
 
 ## Custom kernels
 
@@ -51,10 +47,9 @@ name, its source, the names of its input and output buffers, the launch grid and
 Fortran shapes and kinds, template parameters, and switches (an initial value for the outputs, atomic outputs,
 whether a strided input is copied first). MLX writes the function's signature; the source is its body.
 
-**A kernel is for a measured bottleneck.** It runs on the GPU only, so the graph form of the same computation
-stays: it is the CPU path and the reference against which the kernel is judged. In this repository a kernel
-is kept only when it makes the whole workload, not the kernel alone, more than 30 % faster
-([page 5](05_reference_implementations.md)).
+A custom kernel requires a GPU. Keep a reference calculation for accuracy checks and
+select a CPU implementation explicitly if the program must also run without a GPU.
+[SIMPLE's projector](../guides/simple_gpu.md) shows how to separate those choices from callers.
 
 **One spec, two backends.** The record has a Metal source and a CUDA source; the kernel takes the one of the
 backend MLX was built with. A kernel that gains a CUDA source changes nothing else, so a program written for
@@ -73,8 +68,7 @@ reference implementations pass 1-based values and the source subtracts 1.
 
 ### Facts measured through the wrapper
 
-These were measured with MLX 0.32.4 on the M5 Ultra, by dedicated probes and by the kernels of the reference
-implementations. Each one decides how a kernel is written.
+These measurements come from earlier Metal experiments with MLX 0.32.4 on the M5 Ultra.
 
 - **Math mode.** Kernels built through mlx-c run in MLX's default safe mode. A compensated sum is honoured, not
   optimised away. `metal::precise::exp` is within one unit in the last place of the correctly rounded value and

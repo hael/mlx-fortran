@@ -66,7 +66,7 @@ are in the test-only scientific kernels and their checks, not in the installed `
 
 ### F1 — Reject nonfinite PCG histories before reducing their errors
 
-**Location:** [mlxf_toy_reconstructor_pcg_tester_solve.f90](../../../src/test/toys/recon/mlxf_toy_reconstructor_tester_solve.f90),
+**Location:** [mlxf_toy_reconstructor_pcg_tester_solve.f90](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/recon/mlxf_toy_reconstructor_tester_solve.f90),
 `history_errors`, lines 126–133; related enforcement in
 [check_rules.py](../../../scripts/check_rules.py), lines 958–971.
 
@@ -102,8 +102,8 @@ shared-helper fix should be retained; it correctly rejects the original review's
 
 ### F2 — Preserve reference provenance when changing routes
 
-**Locations:** [mlxf_toy_polarft_core.f90](../../../src/test/toys/polar/mlxf_toy_polarft_core.f90), `set_ref_route`,
-lines 217–232; [mlxf_toy_polarft_memo.f90](../../../src/test/toys/polar/mlxf_toy_polarft_memo.f90), `memoize_refs` and
+**Locations:** [mlxf_toy_polarft_core.f90](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/polar/mlxf_toy_polarft_core.f90), `set_ref_route`,
+lines 217–232; [mlxf_toy_polarft_memo.f90](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/polar/mlxf_toy_polarft_memo.f90), `memoize_refs` and
 `memoize_ref_bins`, lines 298–321 and 348–380.
 
 Once `memoize_refs` clears `l_refs_pending`, `set_ref_route(host)` accepts a switch from the device route.
@@ -133,7 +133,7 @@ sections are pending, but not a switch after they have been memoized.
 
 ### F3 — Include volume size in the fused gather's specialization key
 
-**Location:** [mlxf_toy_projector_workspace.f90](../../../src/test/toys/projector/mlxf_toy_projector_workspace.f90),
+**Location:** [mlxf_toy_projector_workspace.f90](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/projector/mlxf_toy_projector_workspace.f90),
 `transform`, lines 125–130, and `fused_tile`/`gather_spec`, lines 394–417.
 
 The cached kernel is keyed by `[npts, tn, tg]`, but `gather_spec` also specializes it with `E = m + 5` and
@@ -165,7 +165,7 @@ form. An explicit refusal of resizing would also prevent silent wrong results if
 
 ### F4 — Synchronize before comparing active memory in the PCG lifecycle test
 
-**Location:** [mlxf_toy_reconstructor_pcg_tester.f90](../../../src/test/toys/recon/mlxf_toy_reconstructor_tester.f90),
+**Location:** [mlxf_toy_reconstructor_pcg_tester.f90](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/recon/mlxf_toy_reconstructor_tester.f90),
 `test_lifecycle`, lines 395–415.
 
 The test copies the result, kills the reconstructor and output, then immediately samples

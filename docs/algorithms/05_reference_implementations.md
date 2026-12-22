@@ -1,12 +1,13 @@
 # 5. The reference implementations and how they are judged
 
-The library offers general array operations. To learn what those operations are worth on real science, the
-repository carries worked GPU implementations of the computations that dominate the cryo-EM package SIMPLE,
-for which the library was started. They are **reference implementations in the test tree, not library API:**
-they live under [`src/test/toys/`](../../src/test/toys/), compile only into the test executable, and import
-the public `mlxf` module as any user program does. No SIMPLE type, name or constant enters the library. In the
-code they are called toys; this page says what they are, how each is judged against an independent
-double-precision reference, and how a faster form earns its place. Pages 6 to 10 give the algorithms.
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
+The prototypes tested whether general array operations could accelerate the calculations
+that dominate SIMPLE. They used the public `mlxf` module from a separate test executable.
+This study describes how each prototype was judged against an independent double-precision
+reference and how a faster form earned its place. Pages 6 to 10 give the algorithms.
 
 ## Four families
 
@@ -48,7 +49,7 @@ them with measured bytes.
 ## Independent references in double precision
 
 Each kernel is judged against an **oracle**: plain Fortran in double precision under
-[`src/test/oracles/`](../../src/test/oracles/), written from the mathematics, sharing no index, weight or
+[`src/test/oracles/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/oracles), written from the mathematics, sharing no index, weight or
 layout code with the implementation it judges. The oracles compute what SIMPLE computes by the most direct
 route available: direct DFTs instead of FFTs, explicit matrices and Cholesky factorisations for the PCG
 problem, the B-spline gather and its derivatives by central differences for the pose objective.

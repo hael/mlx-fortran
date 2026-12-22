@@ -150,7 +150,7 @@ Each is recorded in the plan's Progress under the phase named.
 - **Planned notes that name the old PCG names**, not edited by the ruling (the notes' index is the controller's):
   - `AI_notes/notes/README.md`: `reconstructor_pcg` (1).
   - `planned/mlxf_cuda_blackwell.md`: `mlxf_toy_reconstructor_pcg` (1), `reconstructor_pcg_n32` (1).
-  - `planned/mlxf_hybrid_workflow_batch.md`: `mlxf_toy_reconstructor_pcg` (5), `_mlx` (1), `_tester` (3),
+  - `completed/mlxf_hybrid_workflow_batch.md`: `mlxf_toy_reconstructor_pcg` (5), `_mlx` (1), `_tester` (3),
     `_tester_solve` (1), `_workspace` (1), `reconstructor_pcg` (7), `reconstructor_pcg_n32` (3),
     `reconstructor_pcg_teams` (2), `reconstructor_pcg_workspace` (1).
   - `planned/mlxf_modes_and_integration.md`: `simple_reconstructor_pcg` (1).

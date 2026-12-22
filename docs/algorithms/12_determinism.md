@@ -1,5 +1,9 @@
 # 12. Determinism and repeatability
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 SIMPLE's CPU code gives the same result at any thread count: its reconstruction's accumulation gives each thread
 its own range of the lattice and keeps one order of additions, and its reductions run in a fixed order. A GPU port that gives different bits on every run
 would make every later comparison (a regression test, a change of tile size, a second machine) a statistical

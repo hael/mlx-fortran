@@ -1,12 +1,16 @@
 # 6. Polar matching
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 SIMPLE's probabilistic orientation search compares every particle image with every reference projection
 over all in-plane rotations, and draws each pair's rotation from its posterior; its classic strategies score the
 same pairs and reduce them across references instead (the best pair, the best few, or the first improvement). The
 computation is done in polar coordinates of the images' Fourier transforms, where an in-plane rotation is a cyclic
 shift. This page gives the mathematics, how the work is laid out on the GPU, what stays on the host, how it is
 judged, and what was measured. The implementation is the calculator `polarft_calc` and its drivers under
-[`src/test/toys/polar/`](../../src/test/toys/polar/).
+[`src/test/toys/polar/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/polar).
 
 ## What it computes
 

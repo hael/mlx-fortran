@@ -1,6 +1,6 @@
 #!/bin/bash
 # scripts/ci_linux_job.sh -- one Linux CI job: the tree against a CPU-only MLX, its fast gate, the installed consumer,
-# the library inside a parent project and the toys without MLX.
+# and the library added to or fetched by a parent project.
 #
 #   scripts/ci_linux_job.sh BUILD_TYPE FORTRAN_COMPILER [--jobs N] [mlx=<clone|archive>] [mlxc=<clone|archive>]
 #                           [mlx_ref=<ref>] [mlxc_ref=<ref>]          (BUILD_TYPE Debug or Release)
@@ -14,9 +14,7 @@
 # scripts/check_install.sh. Then what scripts/release_gate.sh adds on a Mac and no other Linux job runs:
 # scripts/check_embed.sh (the library inside a parent project, built with add_subdirectory),
 # scripts/check_fetched.sh (the tree as a release archive that a parent project's build fetches and builds, then
-# as a source directory it refreshes at every build) and
-# scripts/check_toy_offstate.sh (the toys' host files in Debug and Release without MLX), whose table must equal
-# the job's mlxf_test_exec's byte for byte in a Release job (--exec). MLX's CPU backend compiles the kernels of
+# as a source directory it refreshes at every build). MLX's CPU backend compiles the kernels of
 # compiled graphs with g++ at run time and caches them under TMPDIR. Exit 0 when every part passes.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --jobs|-j) shift; JOBS_ARGS=(--jobs "${1:-}") ;;
         --jobs=*) JOBS_ARGS=(--jobs "${1#*=}") ;;
-        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         mlx=?*|mlxc=?*|mlx_ref=?*|mlxc_ref=?*) DEPS_ARGS+=("$1") ;;
         -*|*=*) echo "ci_linux_job: unknown argument: $1 (see --help)" >&2; exit 2 ;;
         *) positional+=("$1") ;;
@@ -59,18 +57,10 @@ if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
     failed=1
     tail -n 40 "${B}_fetched.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the library fetched by a parent project failed"
 fi
-echo "==== the toys without MLX (check_toy_offstate.sh)"
-offstate=(--fc "$FC")
-[[ "$TYPE" == Release ]] && offstate+=(--exec "$B/test/mlxf_test_exec")
-"$ROOT/scripts/check_toy_offstate.sh" "${offstate[@]}" ${JOBS_ARGS[@]+"${JOBS_ARGS[@]}"} 2>&1 | tee "${B}_offstate.log"
-if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
-    failed=1
-    tail -n 40 "${B}_offstate.log" | ci_annotate "ci_linux_job $TYPE $FC_NAME - the toys without MLX failed"
-fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo ""
-        echo "Linux: the library inside a parent project, fetched by one, and the toys without MLX $([[ $failed -eq 0 ]] && echo passed || echo FAILED)."
+        echo "Linux: the library added to and fetched by a parent project $([[ $failed -eq 0 ]] && echo passed || echo FAILED)."
     } >> "$GITHUB_STEP_SUMMARY"
 fi
 if [[ $failed -ne 0 ]]; then

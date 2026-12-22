@@ -111,7 +111,7 @@ imports the shared Fortran policy and `mlxf-modern-fortran` when a file under `s
 
 - The library reads no environment variable of its own. MLX's are MLX's: the library reads `MLX_ENABLE_TF32` and
   `MLX_PTX_CACHE_DIR` to describe the run, and sets the latter in `mlx_set_kernel_cache_dir`.
-- A script's settings are its arguments (`key=value`, as `scripts/run_workflow.sh`; CMake's options as
+- A script's settings are its arguments (`key=value`, as `scripts/work_visit.sh`; CMake's options as
   `-D<option>=<value>` to the compile scripts); no script reads an environment variable of its own, and the
   variables of others a script may read are listed in rule `scriptargs`.
 

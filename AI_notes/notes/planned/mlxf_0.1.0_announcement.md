@@ -1,6 +1,6 @@
 # mlx-fortran 0.1.0: the announcement
 
-Draft of 2026-12-03, refreshed on 2026-12-22 against `6e1ed6b`. For Hans to review. Unposted. It follows
+Draft of 2026-12-03, refreshed on 2026-12-22 after prototype retirement. For Hans to review. Unposted. It follows
 [the publication plan](mlxf_publication.md)'s section 12: every statement below is
 one the README or [the release notes](../../../docs/release_notes/0.1.0.md) make, and its section 12.2 says why some tempting ones are absent.
 
@@ -8,7 +8,7 @@ Before either post goes up:
 
 - The tag and the GitHub release exist, and `[DOI]` below is replaced by Zenodo's.
 - The numbers and the sentence on CUDA are read again against the README and the release notes of the commit
-  that was tagged. Confirm the pin, GPU checks and separate workflow qualification.
+  that was tagged. Confirm the pin, GPU checks and application links.
 - The engineers Hans is in contact with at Apple have read the text (the plan's decision 15). The sentence on
   the collaboration is the README's and names them.
 - The thread of 2023 linked from the first post is opened and read; it was found in a search, not read in full.
@@ -76,29 +76,14 @@ end program mlxf_example_first
   a graph or copying results back to handle errors in your program.
 - **MLX's function transforms, from Fortran.** A Fortran callback becomes a function that MLX compiles
   (`mlx_compile`) and differentiates (`mlx_value_and_grad`, `mlx_vjp`, `mlx_jvp`).
-- **Custom GPU kernels** from Metal or CUDA source text (`mlx_custom_kernel`). The kernels in the repository each
-  keep a graph form as their reference and fallback.
+- **Custom GPU kernels** from Metal or CUDA source text (`mlx_custom_kernel`). A single specification can
+  include sources for both GPU backends.
 - Operators and elementwise functions, shape and indexing, reductions, sorting, linear algebra, convolutions,
   Fourier transforms in one to n dimensions, random numbers and files (`.npy`, safetensors, GGUF).
 
-**What the GPU adds, measured.** The library was started for [SIMPLE](https://github.com/hael/SIMPLE), a cryo-EM
-package, and the repository carries miniatures of SIMPLE's heaviest computations. We ran four workflows on
-the CPU with OpenMP and FFTW and on the GPU with the same number of processes. Each number is CPU time divided
-by GPU time for one pass at box 160 with `MLX_ENABLE_TF32=0`.
-
-| Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
-| --- | --- | --- | --- |
-| `match`: the dense table of particles against references | 10.6 | 13.4 | 19.4 |
-| `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
-| `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
-| `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-
-How to read it:
-
-- Each column compares a miniature's OpenMP implementation with its GPU route on the same machine.
-  The headings give processes × threads. These ratios measure the miniatures alone.
-- An earlier insertion experiment ran faster on the CPU of both Macs. That workflow has since retired.
-- The original measurements are in `benchmarks/`. Use `scripts/run_workflow.sh` for a comparison on your machine.
+[SIMPLE](https://github.com/hael/SIMPLE-Cryo) uses mlx-fortran for cryo-EM.
+Follow [the application code](https://github.com/hael/mlx-fortran/blob/main/docs/guides/simple_gpu.md)
+from particle preparation through matching and reconstruction.
 
 **What to know before relying on it.**
 
@@ -111,8 +96,8 @@ How to read it:
   safe spelling of each, and an installed checker reports the forms it can see in your sources.
 - Build and evaluate graphs from the program's initial thread, including inside OpenMP regions.
 - The reference platform is macOS on Apple silicon with Metal. CPU-only builds run on macOS and Linux x86-64.
-  The fast suite passed 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. One sample exceeds
-  its error bound in the separate `reproject` comparison.
+  The binding tests passed on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5.
+  The new FFT energy check has yet to run on CUDA.
 
 **Trying it.** Use GNU Fortran 14 or newer and CMake 3.25 or newer. On a Mac, install the tools with
 `brew install gcc cmake pkgconf` and install Xcode with the Metal Toolchain. The default build fetches
@@ -165,25 +150,14 @@ How it sits on MLX:
 - **One MLX per build.** The library checks MLX's version at its first call and stops, naming both versions, in
   a process whose MLX is not the one it was built against (MLX 0.32.5 and mlx-c `3a68346` by default).
 
-It was started for [SIMPLE](https://github.com/hael/SIMPLE), a cryo-EM package. Miniatures of SIMPLE's heaviest
-computations run in the repository against double-precision references, and we timed four workflows
-on the CPU with OpenMP and FFTW and on the GPU with the same number of processes. Each number is CPU time
-divided by GPU time for one pass at box 160 with `MLX_ENABLE_TF32=0`.
-
-| Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
-| --- | --- | --- | --- |
-| `match`: the dense table of particles against references | 10.6 | 13.4 | 19.4 |
-| `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
-| `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
-| `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-
-Each column compares a miniature's OpenMP implementation with its GPU route on the same machine.
-The earlier particle insertion experiment was faster on the CPU of both Macs. The records are in `benchmarks/`.
+[SIMPLE](https://github.com/hael/SIMPLE-Cryo) uses mlx-fortran for cryo-EM.
+Follow [the application code](https://github.com/hael/mlx-fortran/blob/main/docs/guides/simple_gpu.md)
+from particle preparation through matching and reconstruction.
 
 The reference platform is macOS on Apple silicon with Metal. CPU-only builds run on macOS and Linux x86-64.
-The fast suite passed 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. The separate `reproject`
-comparison still misses its bound on one sample. The API is growing. Use the CPU device for float64
-and build with GNU Fortran 14 or newer.
+The binding tests passed on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5.
+The new FFT energy check has yet to run on CUDA.
+The API is growing. Use the CPU device for float64 and build with GNU Fortran 14 or newer.
 
 Development of mlx-fortran is a collaboration between the Elmlund lab at the National Institutes of Health (NIH)
 and Samy Bengio and co-workers at Apple. It is supported by the Anthropic AI for Science program.
@@ -194,6 +168,6 @@ and Samy Bengio and co-workers at Apple. It is supported by the Anthropic AI for
 
 - The fluid dynamics and the molecular dynamics: no code is chosen and nothing is measured.
 - Any comparison of a Mac with the NVIDIA card, and any single figure for "the speedup".
-- SIMPLE's own speed: the baselines above are the miniatures'.
+- SIMPLE's speed depends on the dataset, build and route. The prototype measurements are historical.
 - "Legacy Fortran", "zero-copy" without its limits, and grids beyond a discrete card's memory: not shown yet.
 - The paper and its venue: announced with the preprint.

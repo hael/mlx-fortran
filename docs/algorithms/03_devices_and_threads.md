@@ -2,8 +2,7 @@
 
 MLX runs an operation on its CPU device or its GPU device. A Fortran program that uses the library is
 usually also an OpenMP program, and the cryo-EM code it was written for runs as several processes that
-share one GPU. This page explains the rules that make the three levels safe, and what was measured about
-sharing.
+share one GPU. This page explains the rules that make the three levels safe.
 
 ## Devices
 
@@ -44,14 +43,11 @@ another thread would run on other queues and draw from another key than the prog
 library's registry of handles is shared state. A stop at the first call from another thread makes that a visible
 error instead of a quiet difference.
 
-What an OpenMP program can do, and the reference implementations do:
+For an OpenMP program, separate preparation from submission.
 
-- run host work in parallel regions on data the library has copied out, or on host arrays it will hand in
-  later (the particle slots of [page 8](08_pose_refinement.md) are filled by a team; the upload is one serial
-  step at the next evaluation);
-- run the host half of an iteration in parallel and the device half serially: the lockstep pose refinement
-  advances every particle's solver on the team, then evaluates all their trial poses in one call from the
-  submitting thread;
+- Have the team prepare disjoint regions of ordinary Fortran arrays.
+- Synchronise before the initial thread submits the batch. Wait for evaluation and copy-out
+  before workers use the result.
 - copy derived types that hold *empty* handles inside a region (the assignment and release of empty handles
   touch no shared state).
 
@@ -61,31 +57,12 @@ stops a worker thread. On the initial thread the release can invalidate the orig
 
 ## Processes that share one GPU
 
-SIMPLE runs a refinement as `nparts` part processes, each with a team of OpenMP threads, all on one machine
-(on the M5 Ultra, for example, 3 × 10 or 6 × 5 threads). With the library each part is its own MLX process,
-and all of them submit to the one GPU. This decides how the reference implementations are timed and judged:
+Each process owns its own handles, queued work and buffer cache. Budget memory across
+all processes on the device. Time the full pass through the slowest process, including
+host work competing for memory bandwidth. A single-process rate cannot predict that time.
 
-- **Each benchmark runs alone and as 3 and 6 simultaneous processes,** started together on a "go" file, and
-  reports the total rate, the rate per process, the time from the go to the last process's exit, and one
-  process's memory, which multiplies by the number of parts.
-- **The time to the last exit is the honest measure when processes share a GPU.** Summing per-process median
-  rates counts shared GPU time more than once when the processes drift apart. This was measured: in three
-  processes of the largest polar case, one process finished 5 to 6 s ahead of the other two in every attempt,
-  and the summed per-process rate of the graph form exceeded what one GPU delivered to one process.
-- **Gains across parts are linear speedup** for SIMPLE, and memory is bought or the number of parts lowered:
-  memory per process is reported for every kernel and never used as a reason to reject a faster form.
-- The PCG reconstruction is the exception: it runs in SIMPLE's master process between iterations, while the
-  parts are idle, so it is timed alone.
-
-What sharing gave, measured on the M5 Ultra:
-
-| Workload | Total rate at 3 processes over 1 | At 6 over 1 |
-| --- | --- | --- |
-| Pose refinement, graph form (GPU saturated) | 1.19 to 1.20 | 1.06 to 1.11 |
-| Pose refinement, fused kernel | 1.59 to 1.66 | 1.88 to 1.96 |
-
-A concurrent 30-thread memory-streaming load on the CPU slowed the dense polar score on the GPU by 18 %: the
-CPU and the GPU share memory bandwidth, and standalone rates overstate what the GPU adds to busy cores.
+[SIMPLE's route selection and memory budget](../guides/simple_gpu.md#decide-what-runs-on-the-gpu)
+show one application of these constraints.
 
 ## Where to read the rules in full
 

@@ -10,8 +10,8 @@ use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_set_de
                                          MLX_DEVICES, MLX_DTYPES, MLX_FFT_NORMS, mlx_fft2, mlx_fftn, mlx_ifftn, &
                                          mlx_rfft2, mlx_irfft2, mlx_rfftn, mlx_irfftn, mlx_fftshift, mlx_ifftshift, &
                                          mlx_fftfreq, mlx_rfftfreq
-use mlxf_test_utils,               only: assert_true, assert_int, test_devices, device_name, bits_equal, judge_error, &
-                                         find_tolerance
+use mlxf_test_utils,               only: assert_true, assert_int, assert_double, test_devices, device_name, bits_equal, &
+                                         judge_error, find_tolerance
 use mlxf_test_random,              only: set_fixed_seed, seeded_random
 use mlxf_test_defs,                only: ELEM_SEED_CALIBRATION, ELEM_SEEDS_JUDGED, ELEM_CEILING, FFT_TOLERANCES, &
                                          FFT_NBATCH, elem_tolerance
@@ -68,6 +68,7 @@ contains
             call test_frequencies
             call test_shifts
             call test_transform_conventions
+            call test_packed_energy
         end do
         call mlx_set_default_device(original)
     end subroutine run_all_fft_nd_tests
@@ -115,6 +116,37 @@ contains
         y = reshape(yp, sh, order=perm)
     end function dft_lines
 
+    ! Only DC and an even length's Nyquist plane have no omitted conjugate plane.
+    pure real(real64) function frequency_weight( k, n )
+        integer, intent(in) :: k, n
+        frequency_weight = 2
+        if( k == 1 .or. 2*(k-1) == n ) frequency_weight = 1
+    end function frequency_weight
+
+    ! Parseval on the stored half spectrum checks normalisation independently of the inverse.
+    subroutine test_packed_energy
+        type(mlx_array) :: a, spectrum
+        real(real64)    :: x(N1, N2, N3, 1), expected, energy
+        real(real32)    :: v(N1, N2, N3)
+        complex(real32) :: packed(H1+1, N2, N3)
+        integer         :: k, n
+        write(*,'(a)') 'test_packed_energy'
+        call draw(x, 7002)
+        v = real(x(:, :, :, 1), real32)
+        do n = N1-1, N1
+            a = mlx_from(v(:n, :, :))
+            spectrum = mlx_rfftn(a)
+            call mlx_to(packed(:n/2+1, :, :), spectrum)
+            expected = real(n*N2*N3, real64)*sum(real(v(:n, :, :), real64)**2)
+            energy = 0
+            do k = 1, n/2+1
+                energy = energy+frequency_weight(k, n)*sum(abs(cmplx(packed(k, :, :), kind=real64))**2)
+            end do
+            call assert_double(expected, energy, ELEM_CEILING*expected, &
+                &'mlx_rfftn preserves weighted spectral energy for '//merge('even', 'odd ', mod(n, 2) == 0)//' lengths')
+        end do
+    end subroutine test_packed_energy
+
     ! the real lines of length n whose half spectra are the lines of s along dimension dim, unscaled: the half
     ! spectrum is truncated or zero-padded to n/2+1 frequencies, the positive ones count twice, and the imaginary
     ! parts of the zero and the Nyquist frequency do not enter
@@ -134,8 +166,7 @@ contains
         yp = 0
         do j = 1, n
             do k = 1, min(n/2+1, size(sp, 1))
-                weight = 2
-                if( k == 1 .or. 2*(k-1) == n ) weight = 1
+                weight = frequency_weight(k, n)
                 angle = 2*acos(-1.d0)*real(modulo((j-1)*(k-1), n), real64)/real(n, real64)
                 yp(j, :, :, :) = yp(j, :, :, :)+weight*real(sp(k, :, :, :)*cmplx(cos(angle), sin(angle), real64), real64)
             end do

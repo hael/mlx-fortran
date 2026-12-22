@@ -2,7 +2,7 @@
 
 Run `mlxf_hybrid_b`, on the M5 Ultra, 2026-12-02 from 21:51 EST, unattended. Base `871e045` (K9's three parts, the
 toys' catch-up, the user aids and the safeguards). The plan is
-[mlxf_hybrid_workflow_batch.md](../planned/mlxf_hybrid_workflow_batch.md); its Progress section (the entry of
+[mlxf_hybrid_workflow_batch.md](mlxf_hybrid_workflow_batch.md); its Progress section (the entry of
 2026-12-02, steps 1 to 10) holds the detail and every log path. Evidence is under
 `/Users/hael/agent_runs/mlxf_hybrid_b/scratch/keep` (written `keep/` below). The phase's diff is
 `/Users/hael/agent_runs/mlxf_hybrid_b/review/phase_3.diff`. Nothing is committed.

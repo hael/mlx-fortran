@@ -5,9 +5,9 @@ common implementation; NVIDIA-specific optimization is not a separate pipeline o
 track. Metal and CUDA kernels implement the same operations through MLX's custom-kernel interface.
 
 This policy records Hans's direction of 2026-11-30 and makes the roadmap's MLX-centric decision 19 explicit.
-It applies to the library, the toys, their workflows and the integration design carried to SIMPLE. It does
-not change the [binding contract](../../docs/reference/binding_contract.md), the [toy mirror rule](toy_example_policy.md)
-or the [test requirements](test_environment_policy.md).
+It applies to the library, its tests and benchmarks alongside the
+[binding contract](../../docs/reference/binding_contract.md) and [test requirements](test_environment_policy.md).
+[SIMPLE](https://github.com/hael/SIMPLE-Cryo/blob/master/AI_notes/policies/mlx_backend_policy.md) owns application integration.
 
 ## 1. What stays shared
 

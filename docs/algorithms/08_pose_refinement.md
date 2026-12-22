@@ -1,5 +1,9 @@
 # 8. Continuous pose refinement
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 After the discrete search of [page 6](06_polar_matching.md), SIMPLE polishes each particle's orientation and
 shift continuously, by a damped Gauss-Newton solve on five parameters. Every trial pose costs one pass over
 the particle's band of the Fourier plane: at each pixel a 27-voxel gather from the reference with its three
@@ -8,7 +12,7 @@ one particle through its whole solve. On the GPU the natural unit is the opposit
 in one launch. This page explains how the solve was inverted to allow that, with every decision kept in
 double precision on the host. The implementation is the calculator `cartft_calc`, the optimizer
 `cartft_pose_opt` and the solver `mlxf_toy_lm_solver` under
-[`src/test/toys/cartft/`](../../src/test/toys/cartft/).
+[`src/test/toys/cartft/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/cartft).
 
 ## What one evaluation computes
 

@@ -4,8 +4,9 @@ Status, 2026-12-22. **Three visits complete.** Start with the [third report](../
 and the rulings at the end of this note. The visit instructions and results below describe MLX 0.32.4.
 For the current CUDA checks, see [the upgrade](mlxf_mlx_0325_upgrade.md) and the
 [test policy](../../policies/test_environment_policy.md). Exception 40 closed on MLX 0.32.5.
-The separate `reproject` comparison still misses its strict bound on one sample.
-Disposition of the remaining visit follow-ups is open under roadmap decisions 22 and 23.
+The earlier reprojection comparison missed its strict bound on one sample.
+Application measurements and visit steps for the prototypes ended at `443c8c0`.
+Use `scripts/cuda_session.sh --gate` for library qualification. The old step lists below are historical.
 
 Original brief, 2026-11-29: planned, written in the M5 session for a Claude Code session on one of the Blackwell machines at
 work, with Hans there (Hans, 2026-11-29: "write an independent doc for Claude running on the machines with the
@@ -217,7 +218,7 @@ third when the two differ by more than the workflow driver's allowed spread.
 
 ## 4. Not in this session
 
-- The connected CPU/hybrid chain of [the hybrid batch](mlxf_hybrid_workflow_batch.md): it is not built yet. Its run
+- The connected CPU/hybrid chain of [the hybrid batch](../completed/mlxf_hybrid_workflow_batch.md): it is not built yet. Its run
   on the card is the next visit's first item.
 - NVIDIA hosts with Grace CPUs, multi-GPU work, NCCL, CUDA 13.1, other GPU generations.
 - Any change to a graph form, a toy's algorithm, a public name or a timing gate, unless Hans rules it there
@@ -746,7 +747,7 @@ recommended, open to his read.
 
 28. **The connected chain on the card, and the two ceilings read there** (added 2026-12-03 in the M5 session;
     Hans: "I am not sure we should be optimizing based on the old M2. What about the Blackwell? That is more
-    important than the M2", then "Yes, amend"; [the hybrid plan](mlxf_hybrid_workflow_batch.md)'s decision 38
+    important than the M2", then "Yes, amend"; [the hybrid plan](../completed/mlxf_hybrid_workflow_batch.md)'s decision 38
     puts this host in the M2's place for its bars). Section 4 called the chain's run on the card "the next
     visit's first item"; Part B built the chain and it is on `main`. **It has never run on a card.**
     - *When.* After decision 27's items (a) to (f), which are its correctness (the version check, the fused pose

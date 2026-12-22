@@ -1,5 +1,9 @@
 # 9. The PCG reconstruction
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 SIMPLE can reconstruct the 3D map by solving the regularised normal equations of reconstruction with
 preconditioned conjugate gradients (PCG). Every step of the solve is a 3D Fourier transform, element-wise work
 or a reduction, on volumes that never need to leave the GPU, and only a few scalars per iteration matter to
@@ -7,7 +11,7 @@ the host. It is the computation the library's design fits most directly, and the
 double precision on the GPU had to be answered first, because SIMPLE forms its inner products and step sizes in
 double. This page gives the operator, the solve, the split between host and device, and the measurements. The
 implementation is `reconstructor` and the engine `pcg_solve` under
-[`src/test/toys/recon/`](../../src/test/toys/recon/).
+[`src/test/toys/recon/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/recon).
 
 Why it matters: in one recorded SIMPLE refinement (37,502 particles at box 240, on another machine) the PCG
 assemblies summed to 940 s of 3,929 s.

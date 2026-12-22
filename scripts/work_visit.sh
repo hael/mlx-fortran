@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/work_visit.sh -- a visit at work in one command: the card's session on a Linux host with an NVIDIA card,
-# the gates on a Mac (the plan mlxf_cuda_blackwell.md, section 11).
+# the binding gates on a Mac.
 #
 #   scripts/work_visit.sh [out=<dir>] [build=yes|no] [plan=no|yes]
 #
@@ -9,8 +9,7 @@
 #   build  ./compile_clean.sh from scratch (build=no keeps build/ as it is);
 #   check  the card check: scripts/cuda_session.sh on build/'s Release tree, its directory out=/check; a failed
 #          build or gate stops the visit here;
-#   rows   scripts/cuda_session.sh steps=fetched,rows on the same tree, its directory out=/rows: the library as a
-#          parent project's build takes it, and the joint search's forms on the card.
+#   fetched  check the library as fetched by a parent build on the same host.
 # macOS (the M2: gates only, nothing timed), every output under out= (default
 # $HOME/mlxf_evidence/m2_gates/<date>_<time>):
 #   clean  ./compile_clean.sh; debug ./compile_debug.sh; release scripts/release_gate.sh; each runs whatever the
@@ -63,7 +62,7 @@ step() {
     shift
     if [[ $PLAN == yes ]]; then
         echo "  $name: $*"
-        if [[ $name == check || $name == rows ]] && [[ -x "$EXE" ]]; then
+        if [[ $name == check || $name == fetched ]] && [[ -x "$EXE" ]]; then
             (cd "$ROOT" && "$@" --plan) 2>&1 | sed 's/^/      /'
         fi
         return 0
@@ -102,7 +101,7 @@ if [[ $SITE == card ]]; then
         finish
     fi
     step check "${CLEAN[@]}" scripts/cuda_session.sh --out "$OUT/check" release="$ROOT/build" || finish
-    step rows "${CLEAN[@]}" scripts/cuda_session.sh --out "$OUT/rows" release="$ROOT/build" steps=fetched,rows
+    step fetched "${CLEAN[@]}" scripts/cuda_session.sh --out "$OUT/fetched" release="$ROOT/build" steps=fetched
 else
     step clean "${CLEAN[@]}" ./compile_clean.sh
     step debug "${CLEAN[@]}" ./compile_debug.sh

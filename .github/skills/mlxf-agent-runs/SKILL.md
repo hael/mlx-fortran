@@ -55,8 +55,9 @@ In the turn that the wake-up starts, in this order:
 3. Read the diff for what the plan reserves for the maintainer (the API read at a hold, a default) and list it.
 4. Apply the diff to the checkout with `git apply`, unless a launch from the checkout is still pending (see 5).
 5. Report: what was built and run here, the results, the new (untracked) files by name, and the commit command.
-6. Start what the result unblocked. An optimization the report keeps "For SIMPLE" is applied to SIMPLE's CPU
-   path (`AI_notes/policies/toy_example_policy.md`, section 3): that is next work, in a SIMPLE session, not a question.
+6. Start what the result unblocked. Work on application algorithms, performance and real-data
+   checks belongs in SIMPLE. Follow the [current owners](../../../AI_notes/notes/completed/mlxf_toy_retirement.md#work-in-simple).
+   Reproduce binding defects here with small fixtures in the relevant suite.
 
 A run that STOPPED: read the stop report; what the plan delegates is ruled in `runs/<run>/rulings.md` and the run
 resumed (`arun resume`); only what the plan reserves goes to the maintainer.
@@ -90,12 +91,11 @@ reasonable orders of work, a finding that can be recorded and returned to, "shal
   run", step 3). Its last column is read as the integers found in the cell, or as every phase when the cell
   holds the word `each`: write phases as digits separated by commas. "1 to 4" gives phases 1 and 4, and "all"
   gives none. List every phase with the fence before the commit the launch copies, and check that a phase that
-  may remove a part's code can edit every file the part's earlier phases touched (parents, lifecycle, fixture,
-  `test/CMakeLists.txt`, the off-state program).
+  may remove code can edit every file its earlier phases touched, including the suite registry,
+  tests and `test/CMakeLists.txt`.
 - **A phase that may remove what it builds** (a candidate judged and removed, a device form below 1.30) saves
   the phase-start text of every file it touches before its first edit (`scratch/keep/phase_start/<phase>/`) and
-  restores from it. Rebuilding that text from the session's edits and checking it against the driver's hashes
-  (Phases 22 and 23 of `mlxf_fill_bc`) costs time and can miss an edit.
+  restores from it. Reconstructing the original text from a diff can miss an edit.
 - **The mirror** (`runs/<run>/live/`) answers "how is the run doing" without ssh; it is not a wake-up.
 
 ## 6. The end of every turn in a batch

@@ -7,7 +7,7 @@ the roadmap's rank 0b. The maintainer told the batch to proceed, so decisions 1 
 parity's Phases 2 and 3 and of this note (the run records its HEAD); the code this note was checked against is
 `dc3f5d7` with run `mlxf_parity`'s diff applied. SIMPLE is read at `d354efee2`. Supersedes: none. Depends on:
 the roadmap's decisions 11 and 12 (validated: ruled, 2026-11-24);
-[the toy-example policy](../../policies/toy_example_policy.md) (validated: ruled, 2026-11-24; its ledger and
+[the toy-example policy](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/AI_notes/policies/toy_example_policy.md) (validated: ruled, 2026-11-24; its ledger and
 rule do not exist yet); milestone 1's kernels and benchmark (validated: yes, run `mlxf_m1_m5`, and rebuilt on
 the base above on 2026-11-24: `unit_kernels` 993 checks, Debug and Release, no warning).
 

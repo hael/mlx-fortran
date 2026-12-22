@@ -1,5 +1,9 @@
 # 14. The polar continuous solve
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 After the discrete search, SIMPLE can refine a particle's pose without leaving the polar representation: it cuts a
 central section out of the Cartesian reference at the trial orientation, resamples it on the particle's polar grid,
 and compares the two as a sum over the samples. Three solves use it: the shift alone (two unknowns, at a fixed
@@ -9,8 +13,8 @@ solver `lm` was 1.53 to 4.20 times slower there. The toys run all three solves w
 particle through its whole solve on one thread; it stops on L-BFGS-B's tolerances, so its answers agree with
 SIMPLE's to that stop and its costs do not. This page explains how the toys do the same solves on the host and on the GPU, how the GPU
 route advances many solves in step, what the two routes measured, and what that says about where the GPU pays.
-The code is the polar toys under [`src/test/toys/polar/`](../../src/test/toys/polar/) and the benchmark
-[`src/test/bench/mlxf_bench_polar_solve.f90`](../../src/test/bench/mlxf_bench_polar_solve.f90).
+The code is the polar toys under [`src/test/toys/polar/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/polar) and the benchmark
+[`src/test/bench/mlxf_bench_polar_solve.f90`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/bench/mlxf_bench_polar_solve.f90).
 
 ## What one evaluation computes
 

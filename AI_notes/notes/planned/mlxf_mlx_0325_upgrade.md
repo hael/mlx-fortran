@@ -2,13 +2,38 @@
 
 Status, 2026-12-22. **MLX 0.32.5 and mlx-c `3a68346` are the default** in `2401386`.
 M2 Ultra, M3 Pro, Linux CPU and Blackwell have fast-gate evidence below. Exception 40
-closed on Blackwell. With [pinned Pixi FFTW](#2026-12-21--pixi-fftw-default) the one
-`reproject` sample again meets the existing `apart` rule and still misses the strict bound.
-Keep both results visible. The timing sweep is deferred. Check the M5 Ultra Metal matrix,
-hosted jobs after the GGUF fix and full SIMPLE integration separately. The M5 CPU-only
-and targeted I/O checks at the end of this note cover only part of that work.
+closed on Blackwell. The [old FFTW comparison](#2026-12-21--pixi-fftw-default)
+remains historical evidence, including the one reprojection miss. Workflow checks,
+timings and FFTW requirements below applied before [retirement](../completed/mlxf_toy_retirement.md).
+Qualify current builds with the binding gates and installed consumers. Check the M5 Ultra
+Metal matrix, hosted jobs after the GGUF fix and full SIMPLE integration separately.
 
-**Handoff, 2026-12-21.**
+### Benchmark overflow investigation
+
+**M3 Pro check complete, 2026-12-22.** Both manual benchmarks reported
+`IEEE_OVERFLOW_FLAG` at exit before and after [toy retirement](../completed/mlxf_toy_retirement.md).
+The flag also appeared on rejection of a retired benchmark name, before any calculation.
+In the GPU-required Release build, `require_gpu` calls `mlx_device_count` via `gpu_present`
+before benchmark dispatch, even for `device=cpu`.
+
+A temporary test driver read and cleared the calling thread's overflow flag immediately
+before and after `require_gpu`, then read it again after `run_bench`. Each run started in a
+fresh process with MLX 0.32.5, mlx-c `3a68346`, one OpenMP thread and `MLX_ENABLE_TF32=0`.
+
+| Run | Before device query | After device query | After benchmark |
+| --- | --- | --- | --- |
+| `bench_blas suite=crossover nmax=32`, CPU and Metal separately | Clear | Set | Clear |
+| `bench_user_costs suite=costs`, CPU and Metal separately | Clear | Set | Clear |
+
+The user-cost checks passed 159/159 on each device. The BLAS run measures timings and
+has no assertions. Neither benchmark raised the flag again on the calling thread.
+This agrees with the [M2 investigation](../completed/mlxf_user_hardening_report.md#deferred-follow-ups-and-documented-limits)
+and the [Metal-only control](../../history/2026-11.md#2026-11-30). Normal builds leave the flag
+untouched. The maintainer qualifying the next MLX version should repeat this probe if the
+symptom changes or a numerical check fails.
+
+### Handoff, 2026-12-21
+
 Hans requested the update on main so he can pull and test on the M5 Ultra. Phase 1 at
 `e4a4296` is the 0.32.4 baseline. See [progress](#progress) for the results and open checks.
 

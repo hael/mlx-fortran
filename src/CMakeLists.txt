@@ -3,7 +3,7 @@
 # The one library target, mlxf. Sources are globbed; CONFIGURE_DEPENDS reruns cmake when a file under
 # src/ is added or removed. Test-only sources (src/test/ and every *_tester.f90) are never part of the
 # library: test/CMakeLists.txt compiles them into mlxf_test_exec, so that the installed library holds no
-# test, kernel or benchmark code and a test-only dependency (FFTW for a benchmark) never reaches it.
+# test or benchmark code. Only the BLAS benchmark links the host BLAS directly.
 
 # The C helpers of src/core (the lstat of mlxf_libc) are library sources too; src/test's C, the ABI probe, is
 # compiled by test/CMakeLists.txt.

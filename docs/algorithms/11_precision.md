@@ -1,5 +1,9 @@
 # 11. Precision: float32 work on the GPU against double-precision references
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 MLX refuses float64 operations on the GPU. On the CPU, [precision depends on the operation](../reference/binding_contract.md#storage-dtype-and-calculation-precision).
 For example, MLX 0.32.5 computes float64 `exp`, `sin` and `cos` to double precision, while FFTs still
 use float32 and complex64. Scientific codes such as SIMPLE need double precision for particular

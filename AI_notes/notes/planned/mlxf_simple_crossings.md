@@ -5,7 +5,7 @@ Status, 2026-12-22. **Reference for transfers to SIMPLE.** The toy phase ended w
 and particle flows in `3a1a91f19` and `5a218c85d`. It closed its counterpart on 2026-12-21
 (`0e5d81669`, `AI_notes/notes/completed/mlx_fortran_division_of_work.md`). New GPU work follows
 SIMPLE's `AI_notes/guides/how2port_to_gpu.md`. Its device code and tests live there.
-The library, its general API and its existing test fixtures remain here.
+The [retirement record](../completed/mlxf_toy_retirement.md) lists current owners and binding tests.
 Use [roadmap](mlxf_roadmap.md) decision 28 for dependency selection. Section 4 records the transfers
 at their original bases. The other proposals below remain unapproved.
 
@@ -249,7 +249,7 @@ This change, in mlx-fortran:
 | File | What |
 | --- | --- |
 | `AI_notes/notes/planned/mlxf_simple_crossings.md` | this note (new) |
-| `AI_notes/notes/planned/mlxf_hybrid_workflow_batch.md` | its decisions 15 to 20 and the evidence of the M5 session |
+| `AI_notes/notes/completed/mlxf_hybrid_workflow_batch.md` | its decisions 15 to 20 and the evidence of the M5 session |
 | `AI_notes/notes/planned/mlxf_roadmap.md` | rank 2k's row; a row for this note |
 | `AI_notes/notes/README.md` | this note's row; the hybrid plan's row |
 | `AI_notes/history/2026-11.md` | the entry |

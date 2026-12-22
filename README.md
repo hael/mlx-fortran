@@ -68,7 +68,7 @@ this example and compares the arithmetic.
 
 Use CMake 3.25+, Python 3.7+ and GNU Fortran 14+ (15+ for the full test suite on macOS).
 On a Mac, install the build tools with
-`brew install gcc cmake pkgconf fftw` and install Xcode with the Metal Toolchain for the first build.
+`brew install gcc cmake pkgconf` and install Xcode with the Metal Toolchain for the first build.
 CMake builds MLX 0.32.5 and [mlx-c at `3a68346`](https://github.com/ml-explore/mlx-c/commit/3a6834635226a4c3d72135ade8a5cbc8fd2cfd76)
 as shared libraries and reuses them. The commit and the older mlx-c 0.8.0 tag report the same version
 but have different attention signatures. Keep the pair used to build the library.
@@ -104,11 +104,10 @@ cmake --build build_examples --target mlxf_example_first && build_examples/mlxf_
   Fortran 402 mlx-c functions are public and none is pending.
 - **Handles that behave like values.** `type(mlx_array)` is reference-counted by assignment and finalization, and
   MLX's C++ exceptions never cross into Fortran.
-- **One code, three backends.** Metal on a Mac, MLX's CUDA backend on an NVIDIA GPU, or the CPU alone. Only the
-  source text of a hand-written kernel differs, and every kernel has a graph form as its reference and fallback.
-- **Measured on real science.** Miniatures of the heaviest computations of
-  [SIMPLE](https://github.com/hael/SIMPLE), the cryo-EM package it was started for, run on the GPU against
-  double-precision references.
+- **One interface for CPU, Metal and CUDA.** A custom kernel can supply source for each GPU
+  backend in one specification. The application chooses how to handle an unavailable device.
+- **Used in cryo-EM.** [SIMPLE's GPU implementation](docs/guides/simple_gpu.md) shows how
+  a Fortran program uses the binding for matching, projection and reconstruction.
 
 ## What is in it
 
@@ -129,38 +128,16 @@ Fortran intrinsics the library extends keep their names; everything specific to 
 
 [Every public name, by area](docs/reference/api_by_area.md); [every signature](docs/reference/api_reference.md).
 
-## What the GPU adds
+## Measuring GPU performance
 
-The table compares four SIMPLE workflows at box 160, each run with `nparts` processes of `nthr` threads.
-The CPU route uses Fortran with OpenMP and FFTW. On the GPU route the same processes share one GPU.
-Each entry is the CPU time divided by the GPU time for a whole pass of the miniature.
+The cost of submitting work matters for small operations. Compare
+[batched and individual matrix products](docs/guides/replace_blas.md) or
+[measure evaluation, transfers and compiled callbacks](docs/guides/time.md)
+on the devices available to your program.
 
-| Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
-| --- | --- | --- | --- |
-| `match`: the dense table of particles against references | 10.6 | 13.4 | 19.4 |
-| `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
-| `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
-| `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-
-The CPU route is the miniature's, not SIMPLE, and each column is one machine against its own cores, not one
-machine against another. Where the GPU does not win is recorded too: the insertion of particle planes into the
-Fourier volume gained nothing on a shared Mac GPU (0.83 on the M5 Ultra; that workflow left with SIMPLE's gridding
-reconstructor, [page 7](docs/algorithms/07_projection_and_insertion.md)), and in the polar continuous solves the host is faster on the M5 Ultra except for the view solve at box 160
-([page 14](docs/algorithms/14_polar_continuous_solve.md)). Records: [M2 Ultra](benchmarks/M2_Nov30_26.md),
-[M5 Ultra](benchmarks/M5_Nov29_26.md), [RTX PRO 5000 Blackwell](benchmarks/NVIDIARTXPRO5000Blackwell_Nov29_26.md);
-[what the measurements mean](docs/algorithms/13_cpu_and_gpu.md), stage by stage.
-
-On your machine:
-
-```bash
-brew install fftw                          # FFTW in single precision, for the CPU route (test executable only)
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DFORTLS=OFF
-cmake --build build -j && cmake --install build
-scripts/run_workflow.sh all nparts=3 nthr=10 size=bench   # the M5 Ultra's sizes (box 160)
-scripts/run_workflow.sh all nparts=2 nthr=4 size=small    # box 64, for a 16 GB Mac
-```
-
-[How to run the workflows](docs/guides/run_workflows.md) explains the table this writes and the other sizes.
+For an application example, follow [a particle through SIMPLE](docs/guides/simple_gpu.md).
+The [earlier experiments](docs/algorithms/13_cpu_and_gpu.md) compare prototype CPU and GPU
+implementations. SIMPLE now owns the production code, tests and performance measurements.
 
 ## Before relying on it
 
@@ -196,7 +173,7 @@ spelling of each, and the [binding contract](docs/reference/binding_contract.md)
 | macOS on Apple silicon, MLX with Metal | GPU and CPU | The release gate requires a GPU. The 0.32.5 pair passed the fast gate on M2 Ultra and M3 Pro. |
 | macOS on Apple silicon, MLX without Metal | CPU | The fast gate and the installed-consumer check in CI |
 | Linux x86-64, MLX CPU-only | CPU | The fast gate and the installed-consumer check in CI |
-| Linux x86-64, MLX with CUDA | NVIDIA GPU and CPU | Fast gate 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. The separate reproject comparison still misses its bound on one sample. |
+| Linux x86-64, MLX with CUDA | NVIDIA GPU and CPU | The binding tests passed on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. The new FFT energy check has yet to run on CUDA. |
 
 The Mac and NVIDIA builds share one implementation
 ([backend consistency](AI_notes/policies/backend_consistency_policy.md)).
@@ -210,8 +187,8 @@ The Mac and NVIDIA builds share one implementation
 | every public signature, with examples for the names where Fortran and MLX differ most | [API reference](docs/reference/api_reference.md) |
 | every public name, by area | [names by area](docs/reference/api_by_area.md) |
 | timing a lazy, asynchronous computation correctly | [timing](docs/guides/time.md) |
-| the CPU and the GPU compared on your machine | [running the workflows](docs/guides/run_workflows.md) |
-| how the binding works and what the GPU kernels achieved, for reviewers | [How mlx-fortran works](docs/algorithms/README.md) |
+| GPU application code and current development | [using the GPU in SIMPLE](docs/guides/simple_gpu.md) |
+| how the binding works and the numerical studies behind it | [How mlx-fortran works](docs/algorithms/README.md) |
 | the binding contract | [binding contract](docs/reference/binding_contract.md) |
 | using it from SIMPLE, or as a BLAS replacement | [use from SIMPLE](docs/guides/use_from_simple.md), [replacing BLAS](docs/guides/replace_blas.md) |
 | building, testing and contributing | [development setup](docs/guides/set_up_dev.md), [contributing](CONTRIBUTING.md) |
@@ -230,4 +207,4 @@ questions and defect reports for the MLX team are in [`apple_questions.md`](AI_n
 ## License
 
 MIT, as MLX and mlx-c. See [`LICENSE`](LICENSE). mlx-fortran was started for
-[SIMPLE](https://github.com/hael/SIMPLE); it does not depend on it.
+[SIMPLE](https://github.com/hael/SIMPLE-Cryo); it does not depend on it.

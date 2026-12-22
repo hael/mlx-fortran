@@ -12,13 +12,14 @@
 #   generate_codeoverview.py    --check: AI_notes/specification/code_base_map.md matches the !@descr: lines and the .inf files
 #   check_rules.py              the rules reading can check (layout, size, cbind, libc, reexport,
 #                               cbstop, prints, state, arity, ctorcall, ctorexpr, entry, defs, findpkg, mlxpin,
-#                               scriptargs, parity, mirror, nanmax, cmakeroot, depsroot, fortlsoff, devquery,
+#                               scriptargs, parity, nanmax, cmakeroot, depsroot, fortlsoff, devquery,
 #                               devrestore, docex, docsync, cbsig, handle), with ledgers
 #                               that may only shrink
 #   check_test_registry.py      the suite registry, the testers and the CTest areas agree
 #   format_use_blocks.py        the one form of every use block, tree-wide
 #   restyle_fortran.py --check  the house layout of every Fortran file under src/ and test/, tree-wide
 #   cuda_link_path.py          the indirect library search with a driver or a build-only stub
+#   check_cuda_session.sh      the CUDA driver's step selection without a CUDA installation
 #   ctest_budget.py --self-test the fast gate's transcript check on complete, failed and truncated runs
 #   check_consumer.py           --self-test: the consumer lifetime checker's planted fixtures, each rule's unsafe
 #                               form found and its safe form clean; then the consumer programs, which must be clean
@@ -36,6 +37,7 @@ gate_run scripts/check_test_registry.py .
 gate_run scripts/format_use_blocks.py --check
 gate_run scripts/restyle_fortran.py --check --tree
 gate_run scripts/cuda_link_path.py --self-test
+bash scripts/check_cuda_session.sh || exit 1
 gate_run scripts/ctest_budget.py --self-test
 gate_run scripts/check_consumer.py --self-test
 gate_run scripts/check_consumer.py test/consumer/*.f90

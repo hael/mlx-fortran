@@ -17,8 +17,7 @@ Operators never evaluate on their own. A graph is evaluated by:
 `mlx_synchronize()` waits for everything queued on the devices.
 
 **The overlap pattern.** From one thread, queue block n + 1 with `mlx_async_eval`, copy out block n, and let
-the CPU consume it while the GPU works. The polar matching of [page 6](06_polar_matching.md) runs exactly so,
-with one or two blocks in flight.
+the CPU consume it while the GPU works. Keep the number of queued blocks bounded.
 
 **A graph keeps everything it has not evaluated.** Every intermediate, and every scalar operand (each a buffer
 of its own), stays alive until the graph runs. A loop `a = a*0.999 + 0.001` repeated 300,000 times without
@@ -54,11 +53,6 @@ ways across, and the choice is about copies, not transfers:
   allowed only until the array is first passed to the library, because a lazy graph may read the buffer at any
   later evaluation.
 
-The views are what make host work cheap in the reference implementations: the PCG reconstruction forms its
-double-precision yardstick of an inner product by reading the device's vectors through views
-([page 9](09_pcg_reconstruction.md)), and the density statistics of its assembly run over a view of the
-device's array.
-
 The same lifetime rules apply on a discrete GPU. In the Blackwell tests, `mlx_alloc` copied the input
 buffer. Reading through a pointer can still trigger a [device transfer](../reference/binding_contract.md#transfers-on-cuda)
 even when the Fortran code makes no copy.
@@ -87,9 +81,7 @@ What follows from it:
 - Read many elements with one copy, never with `mlx_item` in a loop.
 - `mlx_alloc` saves a copy only when the data are produced into its buffer, not when a host array must be
   copied into it anyway.
-- A host wait inside a pipeline of large work is cheap: in the PCG solve the evaluation and copy of a vector
-  of 25,600 to 65,536 partial sums costs 0.16 to 0.17 ms, under 1 % of an iteration
-  ([page 9](09_pcg_reconstruction.md)).
+- Measure the effect of a host wait on the entire loop. A small copy can force a long queue to finish.
 
 ## Memory
 
@@ -98,10 +90,8 @@ for the memory and the buffer cache. Over-subscribing unified memory does not fa
 from the measured peak and a budget, not by catching failures. One buffer beyond the device's maximum length
 fails the evaluation with a status, and MLX stays usable.
 
-Two measured surprises shape the reference implementations. MLX's GPU Fourier transforms need much working
-memory: one forward and inverse pair at 512³ peaks at 6.0e9 bytes, and the PCG solve at that size at 1.14e10
-bytes against a resident set of 1.08e9 bytes (counted from the arrays the solve holds). And MLX keeps freed buffers in a cache, which counts in a
-process's footprint (up to 11.3e9 bytes in the projection chain of [page 7](07_projection_and_insertion.md)).
+Peak usage includes temporary work buffers. Measure it on the intended transform sizes.
+Freed buffers can remain in MLX's cache, so active bytes alone understate the process footprint.
 
 ## Where to read the rules in full
 

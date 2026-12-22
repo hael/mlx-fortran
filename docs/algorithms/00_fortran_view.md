@@ -83,10 +83,10 @@ The transforms follow MLX's sign and scale conventions and Fortran's layout:
 - **Shifts and frequencies** have Fortran's indexing: `mlx_fftshift` puts the zero frequency at element
   extent/2 + 1, which is Fortran's `cshift(a, -(extent/2), dim)`.
 
-This layout is what makes the reconstruction of [page 9](09_pcg_reconstruction.md) possible without a
-permutation: the padded spectrum of the cryo-EM code SIMPLE (`(M/2 + 1, M, M)`, dimension 1 halved) is
-exactly what `mlx_rfftn` returns, so the device's spectra, SIMPLE's arrays and the double-precision reference
-pass between each other as they are.
+For a volume of shape `(M, M, M)`, `mlx_rfftn` returns `(M/2 + 1, M, M)`. The
+[transform tests](../../src/core/fft/mlxf_fft_nd_tester.f90) check the stored energy for
+odd and even lengths. Double each stored plane's energy except the zero frequency
+and, for even lengths, the Nyquist plane.
 
 **Precision of the transforms.** MLX computes every transform in float32 or complex64, on the CPU device too,
 even for float64 input. The tests judge each transform by its largest error relative to the largest magnitude

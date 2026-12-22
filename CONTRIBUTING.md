@@ -73,5 +73,9 @@ were adopted and why. What is checked is checked by a script, so a change that b
 ## Policies
 
 [Fortran](scripts/house/fortran_policy.md), [binding contract](docs/reference/binding_contract.md), [compile time](AI_notes/policies/compile_time_policy.md),
-[tests](AI_notes/policies/test_environment_policy.md), [toy examples](AI_notes/policies/toy_example_policy.md).
+[tests](AI_notes/policies/test_environment_policy.md), [backend consistency](AI_notes/policies/backend_consistency_policy.md).
+
+Keep scientific workflows and their tests in [SIMPLE](docs/guides/simple_gpu.md). If an application
+exposes a binding defect, reproduce it here with a small fixture in the relevant suite.
+
 The library is MIT-licensed; contributions are under the same license.

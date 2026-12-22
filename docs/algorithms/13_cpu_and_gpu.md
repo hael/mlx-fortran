@@ -1,11 +1,12 @@
 # 13. The CPU and the GPU, side by side
 
-The pages before this one time each GPU kernel against the same computation written as MLX operations. This page
-asks the question a user of SIMPLE asks: a job that runs today with a number of processes and threads on the CPU,
-how much faster does it get when the same processes also have the GPU? It answers it for five of the toys'
-workflows (and, at the end, for the three polar solves, where the answer is the other way), run as SIMPLE runs them, once on the toy's own CPU route and once with the GPU, in the same setting. The
-command is [`scripts/run_workflow.sh`](../../scripts/run_workflow.sh);
-[how to run it on your own machine](../guides/run_workflows.md) is a page of its own.
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
+These measurements compared the host and GPU routes of the same prototypes with the
+same number of processes and threads. The [recorded timings](../../benchmarks/) describe
+those workloads. The scripts named below belong to the archived source.
 
 ## What is compared
 
@@ -360,6 +361,6 @@ moves when the same threads are cut differently. The insertion's batch entry ove
 SIMPLE's; SIMPLE's own insertion was not measured here. The workflows are stages, not a job: an iteration that chains
 reprojection, matching, insertion and the solve would weigh them as a job does, and was not run.
 
-The workflows: [`src/test/bench/mlxf_bench_workflow.f90`](../../src/test/bench/mlxf_bench_workflow.f90) and its
-submodules; the summary: [`scripts/workflow_summary.py`](../../scripts/workflow_summary.py); FFTW, linked to the test
-executable only: [`src/test/framework/mlxf_test_fftw.f90`](../../src/test/framework/mlxf_test_fftw.f90).
+The workflows: [`src/test/bench/mlxf_bench_workflow.f90`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/bench/mlxf_bench_workflow.f90) and its
+submodules; the summary: [`scripts/workflow_summary.py`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/scripts/workflow_summary.py); FFTW, linked to the test
+executable only: [`src/test/framework/mlxf_test_fftw.f90`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/framework/mlxf_test_fftw.f90).

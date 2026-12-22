@@ -6,6 +6,16 @@ thing, usually something much faster than the computation. This page shows how t
 of `test/consumer/mlxf_example_timing.f90`, a program the installed package builds and runs in
 `scripts/check_install.sh`. It prints its times and judges none.
 
+For a ready-made comparison of evaluation frequency, transfers and callback costs,
+run the manual benchmark from a build with tests enabled.
+
+```bash
+MLX_ENABLE_TF32=0 build/test/mlxf_test_exec test=bench_user_costs suite=costs device=all
+```
+
+It checks the results outside the timed sections. See [the BLAS comparison](replace_blas.md)
+to compare matrix products with and without transfers.
+
 ## An operator computes nothing
 
 An operator builds a node of the graph and returns at once. A clock around it measures the building of the graph:

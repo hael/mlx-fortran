@@ -13,7 +13,6 @@ to the base named in that record.
 | CUDA measurements and outstanding card checks | [Blackwell visits](planned/mlxf_cuda_blackwell.md) |
 | CUDA cache patch, validation and upstream proposal | [Compiled kernel cache](planned/mlxf_kernel_disk_cache.md) |
 | Deferred user safeguards | [User hardening](planned/mlxf_user_hardening.md) |
-| Connected benchmark and handover | [Hybrid workflow](planned/mlxf_hybrid_workflow_batch.md) |
 | SIMPLE integration background | [Division of work and transfers](planned/mlxf_simple_crossings.md) and [mode decisions](planned/mlxf_modes_and_integration.md) |
 | Unresolved questions for MLX engineers | [Apple questions](planned/apple_questions.md) |
 | Paper and release preparation | [Publication](planned/mlxf_publication.md) and [announcement draft](planned/mlxf_0.1.0_announcement.md) |
@@ -22,6 +21,9 @@ to the base named in that record.
 
 The reports below describe their own commits. Follow the active note above for later developments.
 A completed batch may leave its parent milestone open.
+
+See [retirement of the SIMPLE prototypes](completed/mlxf_toy_retirement.md) for the last
+source revision, retained tests and links to active developments in SIMPLE.
 
 ### Library and consumers
 
@@ -57,7 +59,7 @@ A completed batch may leave its parent milestone open.
 | [M2 milestone record](completed/mlxf_milestone1_m2.md), [M2 report](completed/mlxf_milestone1_m2_report.md) | Earlier implementation, checks and measurements on the M2 Ultra |
 | [The CPU and GPU workflows](completed/mlxf_cpu_gpu_workflows.md), [Part A](completed/mlxf_cpu_gpu_workflows_a_report.md) and [Part B](completed/mlxf_cpu_gpu_workflows_b_report.md) | Process and thread layouts, CPU baselines and stage timings |
 | [The toy reconstructor's CPU insertion, threaded over the batch](completed/mlxf_insert_host_slabs.md), [report](completed/mlxf_insert_host_slabs_report.md) | Threaded CPU baseline for the former insertion workflow |
-| Hybrid workflow [Part A](completed/mlxf_hybrid_workflow_batch_a_report.md) and [Part B](completed/mlxf_hybrid_workflow_batch_b_report.md) | Baseline, handoff and connected CPU and hybrid passes |
+| [Hybrid workflow](completed/mlxf_hybrid_workflow_batch.md), [Part A](completed/mlxf_hybrid_workflow_batch_a_report.md) and [Part B](completed/mlxf_hybrid_workflow_batch_b_report.md) | Baseline, handoff and connected CPU and hybrid passes |
 | [The workflow `match` at 2D sizes](completed/mlxf_match2d_preset.md), [report](completed/mlxf_match2d_preset_report.md) | Small reference sets and the crossover between list and dense scoring |
 | [Toy architecture](completed/mlxf_toy_architecture.md), [report](completed/mlxf_toy_architecture_report.md) | Polar calculator, memory layout and driver baseline |
 | [The review's fixes, then the toys in the shape of SIMPLE's integration](completed/mlxf_toy_seam.md), [report](completed/mlxf_toy_seam_report.md) | Four review fixes and the boundary between host and device code |

@@ -48,7 +48,7 @@ judgement, and a review that meets one of these in a change says so. Here it nam
 - Mac and NVIDIA: behaviour outside a kernel that depends on the backend, or a second code path kept for speed.
 - The build: a target beside `mlxf` and `mlxf_test_exec`, a flag off `mlxf_build_flags`, a package file of `cmake/`.
 - What SIMPLE relies on, its build following `main`: the installed package, `MLXF_DEPS_ROOT`, the lifetime checker
-  `scripts/check_consumer.py`, the toys' ledgers `scripts/toy_mirror.txt` and `scripts/toy_seam.txt`.
+  `scripts/check_consumer.py` and the parent builds checked by `scripts/check_fetched.sh`.
 - A changed check, ledger, policy or skill, and work not seen on a Metal or an NVIDIA device: say which.
 
 ## Cap the nits

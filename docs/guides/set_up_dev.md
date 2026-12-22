@@ -17,17 +17,10 @@ On a Mac with Homebrew:
 
 ```bash
 xcode-select --install
-brew install gcc cmake pkgconf fftw
+brew install gcc cmake pkgconf
 ```
 
-`pkgconf` supplies `pkg-config` for the installed-consumer check. Single-precision FFTW enables
-the host transforms in the toys and workflows. It is an optional dependency of the test executable.
-
-Inside Pixi, test builds compile FFTW 3.3.11 with `-O3 -fno-fast-math` and link its single-precision
-and pthreads archives directly. The first build needs curl and access to www.fftw.org. For an
-offline build, place `fftw-3.3.11.tar.gz` in `downloads/` under `MLXF_DEPS_ROOT` (default `.deps/`).
-The build verifies the archive's SHA-256 and reuses the compiled libraries across clean builds.
-Outside Pixi, the existing FFTW search applies. With `-DBUILD_TESTS=OFF` no FFTW is needed.
+`pkgconf` supplies `pkg-config` for the installed-consumer check. The test suite uses direct Fortran sums for its Fourier references.
 
 ## 2. MLX and mlx-c
 
@@ -111,7 +104,7 @@ editor integration.
 ```bash
 build/bin/mlxf_test_exec test=list
 build/bin/mlxf_test_exec test=unit_core device=cpu
-build/bin/mlxf_test_exec test=unit_kernels suite=cartft_calc device=all
+build/bin/mlxf_test_exec test=unit_fft suite=fft_nd device=all
 build/bin/mlxf_test_exec expect_aborts object_contracts
 scripts/run_fast_gate.sh build
 ```
@@ -187,7 +180,7 @@ Use `--allow-dirty` to check proposed changes in the working tree. If you only h
 export, configure separate Debug and Release builds with `BUILD_TESTS=ON`, `MLXF_REQUIRE_GPU=ON`,
 `MLXF_WERROR=ON`, and `FORTLS=OFF`. Run the fast gate on each and inspect the CTest log for skips.
 
-For benchmarks, use [the workflow guide](run_workflows.md). Set `MLX_ENABLE_TF32=0` before
+For benchmarks, use the [timing guide](time.md) and [BLAS comparison](replace_blas.md). Set `MLX_ENABLE_TF32=0` before
 launch to request full float32 matrix products, as CTest does. When checking Metal NAX dispatch,
 record the macOS version and GPU architecture and inspect a trace of the actual operation.
 The [runtime description](../reference/binding_contract.md#floating-point-precision) reports
@@ -199,14 +192,14 @@ On Ubuntu, install GNU Fortran 14 or newer and the C/C++ and numerical dependenc
 
 ```bash
 sudo apt install gcc g++ gfortran cmake python3 pkg-config \
-  libopenblas-openmp-dev liblapacke-dev libfftw3-dev
+  libopenblas-openmp-dev liblapacke-dev
 ./compile_clean.sh -DMLXF_WERROR=ON -DFORTLS=OFF
 ```
 
 Check that the compiler and CMake meet the minimum versions in section 1. On a machine without
 an NVIDIA driver, the automatic dependency build uses CPU-only MLX. CTest runs the CPU device
 checks and reports skips for tests that require a GPU. Run `scripts/ci_linux_job.sh Debug gfortran-15`
-(or `Release`) to reproduce the Linux CI job, including the embedding and off-state checks.
+(or `Release`) to reproduce the Linux CI job, including the embedded and fetched parent builds.
 On macOS, `scripts/ci_cpu_job.sh` runs the CPU-only build, fast gate, and installed-consumer check.
 CI also builds against Metal on macOS. The hosted jobs do not exercise a physical GPU.
 
@@ -253,8 +246,7 @@ A host without NVIDIA's `libcuda.so.1` can link a build for inspection by passin
 `-DMLXC_ROOT="$PWD/.deps/install-cuda"` and
 `-DMLXF_CUDA_STUB_DIR="$PWD/.deps/install-cuda/cuda-stub"` to CMake. This is a build-only setup.
 Use `scripts/check_cuda_sources.sh --help` to compile kernel sources with NVRTC without a GPU.
-Use `scripts/cuda_session.sh --gate` on the GPU host for release validation. Set
-`CUDA_VISIBLE_DEVICES` when you need to select a card.
+Set `CUDA_VISIBLE_DEVICES` when you need to select a card.
 
 If CUDA 12.x fails to compile the system math headers with glibc 2.41 or later, the dependency
 script diagnoses the declaration mismatch and prints the header fix for the toolkit owner.
@@ -265,6 +257,10 @@ names: CTest names `.deps/tmp/kernel_cache`, and a program calls `mlx_set_kernel
 ([binding contract](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)).
 Remove the directory to time a cold start.
 
-The pinned CUDA build has no expected test failures. The separate reproject workflow
-comparison can still miss its bound on one sample on Blackwell. Record the FFTW build
-when comparing results. Fast math in a prebuilt FFTW can shift the CPU reference for this check.
+The pinned CUDA build has no expected test failures. On the Linux host, use
+`scripts/cuda_session.sh --gate` to build and test Debug and Release. Add `tier=full`
+to check the fetched parent build too. Preview the steps with `--plan`. For a custom
+selection use `steps=` in place of `--gate`. The driver rejects the two together.
+Pass `mlx=` with the matching MLX source tree or archive to compile the binding's CUDA
+test kernels with NVRTC. Check the session facts for an open GPU and the logs for skips
+before reporting hardware results.

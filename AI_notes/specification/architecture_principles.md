@@ -147,8 +147,7 @@ contract and validation requirements are in the
   about an unused imported name.
 - **Adopt (owner's house rule, 2026-11-21, decision 39; SIMPLE's `opt_spec` the precedent): no procedure
   has more than five dummy arguments.** One that needs more takes a spec type, constructed and validated
-  once and passed whole. Exceptions cover generated interfaces, signatures fixed by C and the
-  [mirrored toy interfaces](../policies/toy_example_policy.md#7-names-arity-and-drivers).
+  once and passed whole. Exceptions cover generated interfaces and signatures fixed by C.
   Checked (`check_rules.py`, rule `arity`), in `src/` and `test/`.
 - **Adopt (SIMPLE): no pointer result of a polymorphic type-bound function passed straight as an actual;
   a submodule never calls a private procedure whose body is in its module, plain or separate** (gfortran before
@@ -221,7 +220,7 @@ the style of the others and checked where reading can check them.
   the attention arity works in place after checking the actual header. Relocation needs both complete records.
   `check_rules.py` (`mlxpin`) holds the source refs together in CMake, the script and CI.
   Select mlx-c by full commit because its package version can describe two attention ABIs. The
-  script's settings are arguments (`key=value`, as the workflow driver's), and so are every script's: none of
+  script's settings are arguments (`key=value`, as in `scripts/work_visit.sh`), and so are every script's: none of
   the root's or of `scripts/` reads an environment variable of its own, only those of others, each listed with
   its owner (`scriptargs`); the compile scripts take CMake's options in CMake's own form (`-D<option>=<value>`).
   A name that was a setting before is refused when a caller still sets it (`scripts/mlxf_former_settings.sh`),
@@ -319,7 +318,7 @@ the style of the others and checked where reading can check them.
 - **Adopt (XEMA): an algorithms section for people.** `docs/algorithms/` (XEMA's `docs/algorithms/`): a README
   that explains the whole method for a reviewer, each section ending in links to one page per stage with its
   mathematics, and why each choice holds, including what was tried and lost. Adapted: the stages are the
-  binding's mapping of Fortran onto MLX, the reference implementations of the toys, and the cross-cutting
+  binding's mapping of Fortran onto MLX, historical numerical studies, and the cross-cutting
   precision and determinism; every number carries its conditions and traces to a report, a plan's record or
   the code. No record labels and no broken links, checked by rule `human_docs`; a result that moves a measured
   number updates its page.
@@ -344,7 +343,7 @@ the style of the others and checked where reading can check them.
   (SIMPLE's `simple-dead-code`, XEMA's `xema-dead-code`); the probe script is deferred until the tree is large
   enough to need it.
 - **Adopt (XEMA): the 30 % rule.** A second code path for the same computation needs a measured gain above
-  30 %; the benchmarks compare formulations, the library and the kernels SIMPLE copies keep the winner.
+  30 %. Application kernels and their comparisons belong in SIMPLE.
 - **Adopt (both): capturing lessons.** A recurring trap or safeguard becomes a rule in the skill or this
   register in the same batch, with its check where reading can check it.
 - **Not imported (XEMA): `agent_cycle.sh` and the build watcher**; arun's runs and the build bridge serve the

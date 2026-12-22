@@ -29,8 +29,10 @@ admission rules; `AI_notes/specification/architecture_principles.md`, section 7)
   round once (`real(a + b*x, real32)` with `a`, `b`, `x` real64). Single-precision `a + b*x` is contracted to
   a fused multiply-add at `-O3` and not at `-O0`, so the fixture, and any bound calibrated on it, would
   differ between Debug and Release.
-- Not a test: a program that only runs, prints or times. Benchmarks are measure-only entries
-  (`test=bench_<x>`), never pass/fail and never in CTest.
+- Keep application workflows in SIMPLE. Reduce a binding question to a fixture under the owning
+  area. Use `test=bench_blas suite=crossover` or `test=bench_user_costs suite=costs` for manual
+  measurements. The latter checks results outside the timed sections. Timings never determine
+  success and neither benchmark is registered in CTest.
 
 ## Checks are free, processes are budgeted
 
@@ -42,8 +44,8 @@ admission rules; `AI_notes/specification/architecture_principles.md`, section 7)
 
 ## Failure paths: guard groups
 
-- Where dying is the contract (a stale handle used, an operation on an empty array, a call from inside an
-  OpenMP region), the test is a member of a guard group run by `mlxf_test_exec expect_aborts <group>`: each
+- Where dying is the contract (a stale handle used, an operation on an empty array, a call from an
+  OpenMP worker thread), the test is a member of a guard group run by `mlxf_test_exec expect_aborts <group>`: each
   member in its own child process (`mlxf_test_exec guard=<member>`), accepted only with
   `MLXF_HARD_ERROR_STATUS`. Never a raw `WILL_FAIL`. A member is a row of the `GUARDS` table and a `case` of
   `run_guard` in `src/test/framework/mlxf_test_registry.f90`.
@@ -104,7 +106,7 @@ admission rules; `AI_notes/specification/architecture_principles.md`, section 7)
 - In a hand-configured build tree the freshly built executable is `<tree>/test/mlxf_test_exec`;
   `<tree>/bin/mlxf_test_exec` is the installed copy and stays stale until `cmake --install <tree>`.
   Run the one under `test/`, or install first.
-- After the final test edit, follow [the skill's formatting steps](../SKILL.md#layout-checked-not-argued)
+- After the final test edit, follow [the skill's formatting steps](../SKILL.md#layout)
   for every touched tester and registry file, including new/untracked files. Format first, then run
   `scripts/check_tree.sh`; its read-only tree check covers both formatters. Build and run the fast gate
   in Debug and Release.

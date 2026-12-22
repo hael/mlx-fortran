@@ -13,9 +13,7 @@
 # export's own fast gate and consumer check (scripts/check_install.sh, --require-gpu) on each, then its
 # scripts/check_embed.sh, scripts/check_fetched.sh (the export as a release archive that a parent project's build
 # fetches, then as a source directory it refreshes at every build, with the checkout's .deps as the dependency
-# directory) and scripts/check_toy_offstate.sh (the toys'
-# host files without MLX). It fails when one of
-# them fails, when any test reports a skip, when no GPU device was opened, and when the builds changed a file of the
+# directory). It fails when any check fails, a test skips, no GPU was opened, or the builds changed a file of the
 # export or the checkout's .claude/settings.local.json. The log, with the toolchain, mlx-c and the device, is
 # build_release_gate/release_gate_<tag>.log (ignored by git).
 set -u
@@ -161,7 +159,6 @@ if [[ $failed -eq 0 ]]; then
     echo
     echo "==== the library fetched and built by a parent project's build (a release archive, a source that moves)"
     "$SRC/scripts/check_fetched.sh" --jobs "$JOBS" "deps=$ROOT/.deps" || failed=1
-    "$SRC/scripts/check_toy_offstate.sh" --jobs "$JOBS" --exec "$WORK/Release/test/mlxf_test_exec" || failed=1
 fi
 
 echo

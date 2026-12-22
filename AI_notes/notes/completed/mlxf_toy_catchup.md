@@ -18,7 +18,7 @@ SIMPLE was read at `5cab4f524` (its master on 2026-12-01) and at the mirror's pi
 through `git show`, `git log` and `git diff` only: SIMPLE is never edited. Supersedes: crossings 2 and 9 of
 [the two repositories' note](../planned/mlxf_simple_crossings.md) as the description of the catch-up (both understate it).
 Depends on: K9 Part C committed (validated: yes, `f9843fb`); for Phase 16 alone, the maintainer's own check of
-SIMPLE's `612a93509` (validated: no). The [hybrid batch](../planned/mlxf_hybrid_workflow_batch.md), Part B, launches after
+SIMPLE's `612a93509` (validated: no). The [hybrid batch](mlxf_hybrid_workflow_batch.md), Part B, launches after
 this plan's Part B is read and committed (its decisions 29 to 37).
 
 ## M2 host calibration follow-up (2026-12-02)

@@ -166,7 +166,8 @@ C4 (1000 rounds of `[a, exp(b)]`, `[a, b*2.0]` or `v = exp(a)` keep 1000 handles
   same diagnosis in a few places of its own (a component assigned again inside a loop): those are cleared in
   the code, with an explicit allocation. GNU Fortran 15.3 (Homebrew, macOS arm64; found 2026-12-03 on the
   hosted runner's Release leg) raises it at `-O3` on two scalar locals of a type with default-initialized and
-  allocatable components (`test_fixture` of `mlxf_toy_hybrid_cycle_tester.f90`) once the procedure comparing
+  allocatable components (`test_fixture` in the [retired hybrid tester](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/mlxf_toy_hybrid_cycle_tester.f90)
+  at `443c8c0`) once the procedure comparing
   them is inlined: the front end builds each default value in a temporary whose descriptors carry only a null
   data pointer and copies it whole. 16.2 is silent; declaring the two as one array of two clears it.
 

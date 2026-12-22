@@ -14,17 +14,14 @@ in CMake).
 ```bash
 build/test/mlxf_test_exec test=list
 build/test/mlxf_test_exec test=unit_ops
-build/test/mlxf_test_exec test=unit_kernels suite=cartft_calc device=all
-build/test/mlxf_test_exec test=unit_kernels part=pose
+build/test/mlxf_test_exec test=unit_fft suite=fft_nd device=all
 scripts/run_fast_gate.sh build
 ```
 
 | Directory under `src/test/` | Contents |
 | --- | --- |
 | `framework/` | Assertions, the suite registry, test definitions, random fixtures, and the probe of the generated C binding. |
-| `toys/` | Small implementations of SIMPLE's scientific workflows. |
-| `oracles/` | Independent double-precision reference calculations. |
-| `bench/` | Benchmark and production-size accuracy drivers. |
+| `bench/` | Manual measurements of BLAS crossover and user costs. |
 
 Put test-only C and Fortran files in these directories. Give each source directory its
 `.inf` file, and choose module names independently of the folder name. Keep a library
@@ -46,9 +43,8 @@ load its compiled CPU kernels even when `/tmp` is mounted `noexec`. It also name
 each custom kernel once and not in every test process. Remove that directory to time a
 cold gate. Each CTest entry has its own working directory.
 
-The budget is **16 CTest entries**. There are 11 `unit_<area>` suites, the `kernels`
-area split into three parts, one `object_contracts` guard group, and `kernel_cache`,
-which runs `scripts/check_kernel_cache.py` on the
+The budget is **13 CTest entries**. There are 11 `unit_<area>` suites, one
+`object_contracts` guard group and `kernel_cache`, which runs `scripts/check_kernel_cache.py` on the
 [kernel cache](../../docs/reference/binding_contract.md#the-compiled-kernel-cache-on-cuda). Add assertions to
 an existing area when possible. A recorded Metal build runs both cache API checks. Disk entries and
 races apply only to CUDA. A missing record, absent CUDA patch or unavailable CUDA GPU still reports
@@ -58,42 +54,17 @@ maintainer decision or a plan that names the new entry, recorded in project hist
 The [CTest registrations](../../test/CMakeLists.txt) explain what each process isolates.
 The [suite registry](../../src/test/framework/mlxf_test_registry.f90) lists the actual sub-suites.
 
-### Optional FFTW
+### Manual benchmarks
 
-Single-precision FFTW is linked only to `mlxf_test_exec`. Hosted CI installs it to
-exercise the continuous-polar fixtures. When it is missing, skip dependent fixtures
-before setup and check the refusal where the API promises one. Keep running the frame
-checks, oracle-fed solver checks, and other checks whose fixtures work without FFTW.
-The [developer setup guide](../../docs/guides/set_up_dev.md) covers installation.
+Use `test=bench_blas suite=crossover` for the [BLAS comparison](../../docs/guides/replace_blas.md)
+and `test=bench_user_costs suite=costs` for evaluation, transfers and compiled callbacks.
+Run them in a scratch directory. The BLAS benchmark appends to `bench_blas.tsv`.
+Record the revision, build, device and precision settings. Timings never decide a test result.
 
-### Benchmarks and larger accuracy checks
-
-Run benchmarks by hand with `test=bench_<name> suite=<mode> [key=value ...]`. Use
-`test=list` and the `BENCHES` table in the registry to find the entry points.
-The drivers write results to working-directory files, typically `bench_<name>*.tsv`.
-Benchmark modes stay outside CTest.
-
-Treat times as measurements. An accuracy or agreement mode uses the same assertions
-and failure status as a unit test. Calibrate its bounds on the CPU device and freeze them before the first GPU run,
-or derive them from the arithmetic.
-Launchers start immediately and record load. The caller chooses the machine conditions
-for a timing run.
-
-| Task | Entry point and details |
-| --- | --- |
-| Compare CPU and GPU workflows | `scripts/run_workflow.sh` and the [workflow guide](../../docs/guides/run_workflows.md). Use `mode=agree` in `bench_workflow` to check route agreement. |
-| Check a production-size calculation | Use the benchmark's accuracy mode or a named-only suite. Examples include `bench_polar_table suite=accuracy`, `bench_projector suite=accuracy`, `bench_recon_pcg suite=accuracy`, and `bench_cartft suite=accuracy`. The bounds live in `mlxf_test_defs.f90`. |
-| Compare kernel forms | `bench_kernel_forms` runs agreement and timing separately. The [kernel forms page](../../docs/algorithms/10_kernel_forms.md) describes the tested alternatives. |
-| Run the connected hybrid workflow | `bench_workflow suite=hybrid` supports `cpu`, `hybrid`, and `agree` modes. Insertion stays on the host in both routes. See the [benchmark record](../notes/completed/mlxf_hybrid_workflow_batch_b_report.md) for the stage and handoff checks. |
-| Measure BLAS crossover | See [Replacing BLAS calls](../../docs/guides/replace_blas.md) for `bench_blas`. |
-
-The reported CPU route uses the toy's host implementation. To claim a speedup against
-SIMPLE itself, measure the pinned SIMPLE comparator under matching conditions.
-For comparable workflow runs, record the source revision, device and precision mode,
-process and thread counts, and FFTW planner mode. For `pcg`, `reproject`, `pose`, and
-`hybrid`, FFTW supports `plan=estimate|measure`. The direct driver defaults to
-`estimate`, which the identity and agreement checks use. The launcher defaults to
-`measure` and records planning separately from the timed passes.
+Application workflows and their correctness checks live in [SIMPLE](../../docs/guides/simple_gpu.md).
+Reduce a binding failure to a deterministic fixture here. Reuse an existing tester and
+reference calculation when possible. The FFT tests combine direct sums with Parseval's identity
+on odd and even packed spectra. Neither the tests nor the library link FFTW.
 
 ## 2. What a test is
 
@@ -198,10 +169,8 @@ byte checks for storage or for an explicitly tested identity guarantee.
 
 Use `metal_check_runs` for checks of the Metal allocator, buffer and wired limits,
 capture, and Metal launch behavior. Check CUDA's own device information on CUDA.
-Where a toy offers a fused kernel, test its execution on supported backends and
-also force a refusal to check the graph fallback. A missing backend source has a
-named skip. A refusal of the requested form must be visible in results that depend
-on that form.
+Use `unit_fast` for custom kernels. Check execution on the target device and exercise
+refusals separately. Source export and NVRTC compilation alone do not establish execution.
 
 ### Expected CUDA failures
 
@@ -236,20 +205,6 @@ area needs an entry in `AREAS`, a dispatch branch, and an entry in
 group need a justified budget increase. `scripts/check_test_registry.py`
 checks the registration.
 
-The `kernels` area runs as three CTest entries, one per family of rows, because a CUDA
-build compiles every custom kernel again in each process. Register a `kernels` sub-suite
-in the `in_part` block of its family:
-
-| Part | CTest entry | Family |
-| --- | --- | --- |
-| `table` | `unit_kernels_table` | The polar table of the discrete search. |
-| `recon` | `unit_kernels_recon` | Projection, reconstruction, the toys' seam and the hybrid chain. |
-| `pose` | `unit_kernels_pose` | Continuous pose refinement. |
-
-`MLXF_TEST_PARTS_kernels` in `test/CMakeLists.txt` lists the parts, and
-`scripts/check_test_registry.py` checks that the blocks match it. Run one part with
-`part=<name>`; `test=unit_kernels` without `part=` runs the whole area.
-
 Fast checks are self-contained. They need no network, user files, or particular
 machine load or core count. By default they run in one thread in the area's
 process. They remove any temporary files they create. Explain any entry over
@@ -265,9 +220,6 @@ the full version.
 | --- | --- |
 | `unit_core suite=recovery_half` | Evaluates a batch whose memory use scales with the GPU's buffer limit. |
 | `unit_distributed suite=distributed_ring` | Requires two processes on MLX's ring backend. |
-| `unit_kernels suite=cartft_calc_n64` | Checks the larger Cartesian fixture and reduction settings. |
-| `unit_kernels suite=polar_shiftmap_accuracy` | Uses production geometry and compares against direct residuals. |
-| `unit_kernels suite=pftc_shsrch_grad_judged` | Runs 24,000 shift searches (three seeds, two cases, with and without noise) against a double-precision oracle of each search's cell and holds each form of the search to its frozen bars; the oracle costs seconds a search. Needs FFTW. |
 | `unit_fast suite=kernel_sources` | Checks backend source coverage and refusals. With `records=<dir>` it prepares input for `scripts/check_cuda_sources.sh`, which compiles CUDA sources with NVRTC for Blackwell without a GPU. |
 
 Match the arithmetic when porting a kernel. Where Metal turns contraction off,

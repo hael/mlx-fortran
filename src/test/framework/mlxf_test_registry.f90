@@ -4,98 +4,58 @@
 ! A guard member is a stop the library makes by contract: it runs in a child process (mlxf_test_exec
 ! expect_aborts <group>) and its last reachable statement is the guarded call.
 module mlxf_test_registry
-use, intrinsic :: iso_fortran_env,      only: int32, int64, real32, real64
-use mlxf,                               only: mlx_array, mlx_from, mlx_eval, mlx_live_count, mlx_last_error, &
-                                              mlx_set_build_limit, mlx_slice, mlx_set_default_device, MLX_DEVICES, &
-                                              MLX_DTYPES, exp, mlx_fft, mlx_fft2, mlx_astype, mlx_zeros, mlx_arange, &
-                                              mlx_custom_kernel, mlx_custom_kernel_spec, mlx_segmented_mm, mlx_qr, &
-                                              mlx_eigvalsh, mlx_conv1d, mlx_conv2d, mlx_conv_general, mlx_conv_spec, &
-                                              mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
-                                              mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
-                                              mlx_set_compile_mode, mlx_scaled_dot_product_attention, &
-                                              mlx_attention_spec, mlx_rope, mlx_layer_norm, mlx_send, &
-                                              mlx_clamp_indices, mlx_device_info_size
-use mlxf_device,                        only: mlxf_require_mlx_version
-use mlxf_array_tester,                  only: run_all_array_tests
-use mlxf_device_tester,                 only: run_all_device_tests
-use mlxf_error_tester,                  only: run_all_error_tests, run_all_recovery_half_tests, &
-                                              run_all_checked_construction_tests
-use mlxf_memory_tester,                 only: run_all_memory_tests
-use mlxf_registry_tester,               only: run_all_registry_tests
-use mlxf_stream_tester,                 only: run_all_stream_tests
-use mlxf_io_tester,                     only: run_all_io_tests, run_all_golden_tests
-use mlxf_distributed_tester,            only: run_all_distributed_tests, run_all_distributed_ring_tests
-use mlxf_version_tester,                only: run_all_version_tests
-use mlxf_kernel_cache_tester,           only: run_all_kernel_cache_k_tests, run_all_kernel_cache_k2_tests, &
-                                              run_all_kernel_cache_call_tests, run_all_kernel_cache_env_tests
-use mlxf_ops_tester,                    only: run_all_ops_tests
-use mlxf_ops_math_tester,               only: run_all_ops_math_tests
-use mlxf_ops_logic_tester,              only: run_all_ops_logic_tests
-use mlxf_ops_create_tester,             only: run_all_ops_create_tests
-use mlxf_ops_reduce_tester,             only: run_all_ops_reduce_tests
-use mlxf_ops_sort_tester,               only: run_all_ops_sort_tests
-use mlxf_ops_shape_tester,              only: run_all_ops_shape_tests
-use mlxf_ops_index_tester,              only: run_all_ops_index_tests
-use mlxf_linalg_tester,                 only: run_all_linalg_tests
-use mlxf_linalg_mm_tester,              only: run_all_linalg_mm_tests
-use mlxf_linalg_products_tester,        only: run_all_linalg_products_tests
-use mlxf_linalg_matrix_tester,          only: run_all_linalg_matrix_tests
-use mlxf_conv_tester,                   only: run_all_conv_tests
-use mlxf_fft_tester,                    only: run_all_fft_tests
-use mlxf_fft_nd_tester,                 only: run_all_fft_nd_tests
-use mlxf_fast_tester,                   only: run_all_fast_tests, run_all_kernel_sources_tests
-use mlxf_fast_layers_tester,            only: run_all_fast_layers_tests
-use mlxf_random_tester,                 only: run_all_random_tests
-use mlxf_compile_tester,                only: run_all_compile_tests
-use mlxf_transforms_tester,             only: run_all_transforms_tests
-use mlxf_export_tester,                 only: run_all_export_tests, run_all_golden_function_tests
-use mlxf_print_tester,                  only: run_all_print_tests
-use mlxf_toy_polarft_calc_tester,       only: run_all_polarft_calc_tests
-use mlxf_toy_polarft_shiftmap_tester,   only: run_all_polar_shiftmap_tests, run_all_polar_shiftmap_accuracy_tests
-use mlxf_toy_eul_prob_tab_tester,       only: run_all_eul_prob_tab_tests, run_all_eul_prob_tab_map_path_seeds_tests, &
-                                              run_all_eul_prob_tab_screen_judged_tests
-use mlxf_toy_eul_prob_tab_neigh_tester, only: run_all_eul_prob_tab_neigh_tests
-use mlxf_toy_polarft_tail_tester,       only: run_all_polarft_tail_tests
-use mlxf_oracle_projection_tester,      only: run_all_oracle_projection_tests
-use mlxf_oracle_polar_tester,           only: run_all_oracle_polar_tests
-use mlxf_oracle_neigh_tester,           only: run_all_oracle_neigh_tests
-use mlxf_oracle_pose_tester,            only: run_all_oracle_pose_tests
-use mlxf_toy_cartft_calc_tester,        only: run_all_cartft_calc_tests, run_all_cartft_calc_n64_tests
-use mlxf_toy_cartft_pose_opt_tester,    only: run_all_cartft_pose_opt_tests
-use mlxf_toy_projector_tester,          only: run_all_projector_tests, run_all_projector_chain_tests
-use mlxf_toy_reconstructor_tester,      only: run_all_reconstructor_tests, run_all_reconstructor_n32_tests, &
-                                              run_all_reconstructor_teams_tests
-use mlxf_toy_hybrid_cycle_tester,       only: run_all_hybrid_cycle_tests, run_all_hybrid_cycle_checks_tests
-use mlxf_toy_pcg_solver_tester,         only: run_all_pcg_solver_tests
-use mlxf_toy_seam_tester,               only: run_all_seam_tests
-use mlxf_toy_polarft_host_tester,       only: run_all_polarft_host_tests
-use mlxf_toy_polarft_objfun_tester,     only: run_all_polarft_objfun_tests
-use mlxf_toy_strategy3D_tester,         only: run_all_strategy3D_tests
-use mlxf_oracle_polar_cont_tester,      only: run_all_oracle_polar_cont_tests
-use mlxf_toy_pftc_shsrch_grad_tester,   only: run_all_pftc_shsrch_grad_tests, run_all_pftc_shsrch_grad_n64_tests, &
-                                              run_all_pftc_shsrch_grad_device_tests, &
-                                              run_all_pftc_shsrch_grad_n64_device_tests, &
-                                              run_all_pftc_shsrch_grad_fused_tests, &
-                                              run_all_pftc_shsrch_grad_judged_tests
-use mlxf_toy_polarft_cont_calc_tester,  only: run_all_polarft_cont_calc_tests, run_all_polarft_cont_device_tests, &
-                                              run_all_polarft_cont_fused_tests
-use mlxf_abi_tester,                    only: run_all_abi_tests
-use mlxf_bench_polar_table,             only: run_bench_polar_table
-use mlxf_bench_recon_pcg,               only: run_bench_recon_pcg
-use mlxf_bench_projector,               only: run_bench_projector
-use mlxf_bench_blas,                    only: run_bench_blas
-use mlxf_bench_kernel_forms,            only: run_bench_kernel_forms
-use mlxf_bench_user_costs,              only: run_bench_user_costs
-use mlxf_bench_cartft,                  only: run_bench_cartft
-use mlxf_bench_polar_solve,             only: run_bench_polar_solve
-use mlxf_oracle_gridding_tester,        only: run_all_oracle_gridding_tests
-use mlxf_bench_workflow,                only: run_bench_workflow
-use mlxf_test_fftw_tester,              only: run_all_test_fftw_tests
-use mlxf_test_bench_io_tester,          only: run_all_test_bench_io_tests
-use mlxf_test_utils_tester,             only: run_all_test_utils_tests
-use mlxf_test_random_tester,            only: run_all_test_random_tests
-use mlxf_test_grad_tester,              only: run_all_test_grad_tests
-use mlxf_test_utils,                    only: begin_test_suite, end_test_suite
+use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
+use mlxf,                          only: mlx_array, mlx_from, mlx_eval, mlx_live_count, mlx_last_error, &
+                                         mlx_set_build_limit, mlx_slice, mlx_set_default_device, MLX_DEVICES, &
+                                         MLX_DTYPES, exp, mlx_fft, mlx_fft2, mlx_astype, mlx_zeros, mlx_arange, &
+                                         mlx_custom_kernel, mlx_custom_kernel_spec, mlx_segmented_mm, mlx_qr, &
+                                         mlx_eigvalsh, mlx_conv1d, mlx_conv2d, mlx_conv_general, mlx_conv_spec, &
+                                         mlx_hadamard_transform, mlx_as_strided, matmul, mlx_random_categorical, &
+                                         mlx_random_normal, mlx_function, mlx_grad_function, mlx_value_and_grad, &
+                                         mlx_set_compile_mode, mlx_scaled_dot_product_attention, mlx_attention_spec, &
+                                         mlx_rope, mlx_layer_norm, mlx_send, mlx_clamp_indices, mlx_device_info_size
+use mlxf_device,                   only: mlxf_require_mlx_version
+use mlxf_array_tester,             only: run_all_array_tests
+use mlxf_device_tester,            only: run_all_device_tests
+use mlxf_error_tester,             only: run_all_error_tests, run_all_recovery_half_tests, &
+                                         run_all_checked_construction_tests
+use mlxf_memory_tester,            only: run_all_memory_tests
+use mlxf_registry_tester,          only: run_all_registry_tests
+use mlxf_stream_tester,            only: run_all_stream_tests
+use mlxf_io_tester,                only: run_all_io_tests, run_all_golden_tests
+use mlxf_distributed_tester,       only: run_all_distributed_tests, run_all_distributed_ring_tests
+use mlxf_version_tester,           only: run_all_version_tests
+use mlxf_kernel_cache_tester,      only: run_all_kernel_cache_k_tests, run_all_kernel_cache_k2_tests, &
+                                         run_all_kernel_cache_call_tests, run_all_kernel_cache_env_tests
+use mlxf_ops_tester,               only: run_all_ops_tests
+use mlxf_ops_math_tester,          only: run_all_ops_math_tests
+use mlxf_ops_logic_tester,         only: run_all_ops_logic_tests
+use mlxf_ops_create_tester,        only: run_all_ops_create_tests
+use mlxf_ops_reduce_tester,        only: run_all_ops_reduce_tests
+use mlxf_ops_sort_tester,          only: run_all_ops_sort_tests
+use mlxf_ops_shape_tester,         only: run_all_ops_shape_tests
+use mlxf_ops_index_tester,         only: run_all_ops_index_tests
+use mlxf_linalg_tester,            only: run_all_linalg_tests
+use mlxf_linalg_mm_tester,         only: run_all_linalg_mm_tests
+use mlxf_linalg_products_tester,   only: run_all_linalg_products_tests
+use mlxf_linalg_matrix_tester,     only: run_all_linalg_matrix_tests
+use mlxf_conv_tester,              only: run_all_conv_tests
+use mlxf_fft_tester,               only: run_all_fft_tests
+use mlxf_fft_nd_tester,            only: run_all_fft_nd_tests
+use mlxf_fast_tester,              only: run_all_fast_tests, run_all_kernel_sources_tests
+use mlxf_fast_layers_tester,       only: run_all_fast_layers_tests
+use mlxf_random_tester,            only: run_all_random_tests
+use mlxf_compile_tester,           only: run_all_compile_tests
+use mlxf_transforms_tester,        only: run_all_transforms_tests
+use mlxf_export_tester,            only: run_all_export_tests, run_all_golden_function_tests
+use mlxf_print_tester,             only: run_all_print_tests
+use mlxf_abi_tester,               only: run_all_abi_tests
+use mlxf_bench_blas,               only: run_bench_blas
+use mlxf_bench_user_costs,         only: run_bench_user_costs
+use mlxf_test_utils_tester,        only: run_all_test_utils_tests
+use mlxf_test_random_tester,       only: run_all_test_random_tests
+use mlxf_test_grad_tester,         only: run_all_test_grad_tests
+use mlxf_test_utils,               only: begin_test_suite, end_test_suite
 implicit none
 private
 
@@ -106,23 +66,15 @@ abstract interface
     end subroutine tester_entry
 end interface
 
-character(len=*), parameter :: AREAS(12) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
-    &'transforms', 'fast', 'random', 'io', 'distributed', 'kernels']
+character(len=*), parameter :: AREAS(11) = [character(len=16) :: 'core', 'array', 'ops', 'linalg', 'fft', 'compile', &
+    &'transforms', 'fast', 'random', 'io', 'distributed']
 
 ! the measure-only benchmarks, run by hand (never by CTest): mlxf_test_exec test=bench_<x> suite=<mode>
-character(len=*), parameter :: BENCHES(9) = [character(len=32) :: 'polar_table', 'recon_pcg', 'projector', 'blas', &
-    &'kernel_forms', 'user_costs', 'cartft', 'workflow', 'polar_solve']
+character(len=*), parameter :: BENCHES(2) = [character(len=32) :: 'blas', 'user_costs']
 
 ! sub-suites an area runs only when suite= names them (too costly for the fast gate)
-character(len=*), parameter :: NAMED_ONLY(17) = [character(len=32) :: 'recovery_half', 'polar_shiftmap_accuracy', &
-    &'reconstructor_n32', 'distributed_ring', 'kernel_sources', 'cartft_calc_n64', 'pftc_shsrch_grad_n64', &
-    &'pftc_shsrch_grad_n64_device', 'reconstructor_teams', 'hybrid_cycle_checks', 'pftc_shsrch_grad_judged', &
-    &'eul_prob_tab_screen_judged', 'eul_prob_tab_map_path_seeds', 'kernel_cache_k', 'kernel_cache_k2', &
-    &'kernel_cache_call', 'kernel_cache_env']
-
-! the areas whose rows stand in in_part blocks (the fast gate runs each as several entries, one a part); part=
-! names a part of one of them, and of no other area
-character(len=*), parameter :: SPLIT_AREAS(1) = [character(len=16) :: 'kernels']
+character(len=*), parameter :: NAMED_ONLY(7) = [character(len=32) :: 'recovery_half', 'distributed_ring', &
+    &'kernel_sources', 'kernel_cache_k', 'kernel_cache_k2', 'kernel_cache_call', 'kernel_cache_env']
 
 ! a member of a guard group and the device its fixture needs: 'cpu' (any session that allocates), 'gpu' (a
 ! GPU device; on a CPU-only MLX the member skips) or 'mtl' (a GPU on Metal, whose allocator the fixture needs;
@@ -186,18 +138,13 @@ type(guard_member), parameter :: GUARDS(49) = [&
 
 contains
 
-    ! runs the sub-suites of one area, or only the one named by suite (empty: all but the named-only ones); part
-    ! runs the part of that name of an area the fast gate splits (empty: the whole area)
-    subroutine run_area( area, suite, part, found )
-        character(len=*), intent(in)  :: area, suite, part
+    ! An empty suite selects all entries except those that require an explicit name.
+    subroutine run_area( area, suite, found )
+        character(len=*), intent(in)  :: area, suite
         logical,          intent(out) :: found
         logical :: ran
         found = .true.
         ran   = .false.
-        if( len_trim(part) > 0 .and. .not. any(SPLIT_AREAS == area) )then
-            found = .false.
-            return
-        endif
         select case( trim(area) )
             case('core')
                 call run_suite('version',       run_all_version_tests,       suite, ran)
@@ -236,7 +183,6 @@ contains
             case('fft')
                 call run_suite('fft', run_all_fft_tests, suite, ran)
                 call run_suite('fft_nd', run_all_fft_nd_tests, suite, ran)
-                call run_suite('test_fftw', run_all_test_fftw_tests, suite, ran)
             case('compile')
                 call run_suite('compile', run_all_compile_tests, suite, ran)
             case('transforms')
@@ -253,91 +199,21 @@ contains
             case('io')
                 call run_suite('io', run_all_io_tests, suite, ran)
                 call run_suite('print', run_all_print_tests, suite, ran)
-                call run_suite('test_bench_io', run_all_test_bench_io_tests, suite, ran)
                 call run_suite('golden', run_all_golden_tests, suite, ran)
                 call run_suite('golden_functions', run_all_golden_function_tests, suite, ran)
             case('distributed')
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
                 call run_suite('distributed_ring', run_all_distributed_ring_tests, suite, ran)
-            case('kernels')
-                ! Keep suite order within each family. A process per family shares CUDA kernel compilation
-                ! across related tests.
-                if( in_part(part, 'table') )then
-                    call run_suite('polarft_calc', run_all_polarft_calc_tests, suite, ran)
-                    call run_suite('polar_shiftmap', run_all_polar_shiftmap_tests, suite, ran)
-                    call run_suite('polar_shiftmap_accuracy', run_all_polar_shiftmap_accuracy_tests, suite, ran)
-                    call run_suite('eul_prob_tab', run_all_eul_prob_tab_tests, suite, ran)
-                    call run_suite('eul_prob_tab_map_path_seeds', run_all_eul_prob_tab_map_path_seeds_tests, suite, ran)
-                    call run_suite('polarft_tail', run_all_polarft_tail_tests, suite, ran)
-                    call run_suite('oracle_polar', run_all_oracle_polar_tests, suite, ran)
-                    call run_suite('oracle_neigh', run_all_oracle_neigh_tests, suite, ran)
-                    call run_suite('polarft_host', run_all_polarft_host_tests, suite, ran)
-                    call run_suite('eul_prob_tab_neigh', run_all_eul_prob_tab_neigh_tests, suite, ran)
-                    ! polarft_objfun: above 0.5 s in Release: the oracle's direct sums in double precision of every
-                    ! rotation of 1,760 pairs for three seeds and two objectives
-                    call run_suite('polarft_objfun', run_all_polarft_objfun_tests, suite, ran)
-                    ! strategy3D: above 0.5 s in Release: the same oracle tables for gate D, and every reduction, peak
-                    ! count and team of the classic strategies on three seeds and two objectives
-                    call run_suite('strategy3D', run_all_strategy3D_tests, suite, ran)
-                endif
-                ! projection and reconstruction: the projector, the PCG engine and reconstructor with the gridding
-                ! fixture's oracle; and the seam, the toys' shared device state
-                if( in_part(part, 'recon') )then
-                    call run_suite('oracle_projection', run_all_oracle_projection_tests, suite, ran)
-                    ! projector: above 0.5 s in Release: the oracle's explicit matrices and DFTs for every fixture, and
-                    ! the GPU's first compilation of the fused gather
-                    call run_suite('projector', run_all_projector_tests, suite, ran)
-                    call run_suite('projector_chain', run_all_projector_chain_tests, suite, ran)
-                    call run_suite('pcg_solver', run_all_pcg_solver_tests, suite, ran)
-                    ! reconstructor: above 0.5 s in Release for 512 explicit matrix columns per device and
-                    ! fixed solves through every iterate.
-                    call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
-                    call run_suite('reconstructor_n32', run_all_reconstructor_n32_tests, suite, ran)
-                    call run_suite('reconstructor_teams', run_all_reconstructor_teams_tests, suite, ran)
-                    ! hybrid_cycle: above 0.5 s in Release: the tiny chain's two iterations on both routes beside their
-                    ! plain compositions, the fixture made several times, and the packed accumulators' solves
-                    call run_suite('hybrid_cycle', run_all_hybrid_cycle_tests, suite, ran)
-                    call run_suite('hybrid_cycle_checks', run_all_hybrid_cycle_checks_tests, suite, ran)
-                    call run_suite('seam', run_all_seam_tests, suite, ran)
-                    call run_suite('oracle_gridding', run_all_oracle_gridding_tests, suite, ran)
-                endif
-                ! continuous pose refinement: the Cartesian calculator and pose optimizer, the polar continuous
-                ! calculator and its searches
-                if( in_part(part, 'pose') )then
-                    call run_suite('oracle_pose', run_all_oracle_pose_tests, suite, ran)
-                    call run_suite('cartft_calc', run_all_cartft_calc_tests, suite, ran)
-                    call run_suite('cartft_calc_n64', run_all_cartft_calc_n64_tests, suite, ran)
-                    ! cartft_pose_opt: above 0.5 s in Release for double reference solves at three seeds and
-                    ! two objectives.
-                    call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
-                    call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
-                    call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
-                    call run_suite('polarft_cont_device', run_all_polarft_cont_device_tests, suite, ran)
-                    call run_suite('polarft_cont_fused', run_all_polarft_cont_fused_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad', run_all_pftc_shsrch_grad_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad_device', run_all_pftc_shsrch_grad_device_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad_fused', run_all_pftc_shsrch_grad_fused_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad_n64', run_all_pftc_shsrch_grad_n64_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad_judged', run_all_pftc_shsrch_grad_judged_tests, suite, ran)
-                    call run_suite('eul_prob_tab_screen_judged', run_all_eul_prob_tab_screen_judged_tests, suite, ran)
-                    call run_suite('pftc_shsrch_grad_n64_device', run_all_pftc_shsrch_grad_n64_device_tests, suite, ran)
-                endif
             case default
                 found = .false.
                 return
         end select
-        if( (len_trim(suite) > 0 .or. len_trim(part) > 0) .and. .not. ran ) found = .false.
+        if( .not. ran ) found = .false.
     end subroutine run_area
-
-    ! whether the rows of the part named name run: all of them when no part is asked for (empty)
-    logical function in_part( part, name )
-        character(len=*), intent(in) :: part, name
-        in_part = len_trim(part) == 0 .or. trim(part) == name
-    end function in_part
 
     subroutine list_areas
         integer :: i
-        write(*,'(A)') 'mlxf_test_exec test=<name> [suite=<sub-suite>] [part=<name>] [device=cpu|gpu|all]; tests:'
+        write(*,'(A)') 'mlxf_test_exec test=<name> [suite=<sub-suite>] [device=cpu|gpu|all]; tests:'
         do i = 1, size(AREAS)
             write(*,'(A)') '    unit_'//trim(AREAS(i))
         end do
@@ -361,24 +237,10 @@ contains
         logical,          intent(out) :: found
         found = .false.
         select case( trim(name) )
-            case('polar_table')
-                call run_bench_polar_table(mode, found)
-            case('recon_pcg')
-                call run_bench_recon_pcg(mode, found)
-            case('projector')
-                call run_bench_projector(mode, found)
             case('blas')
                 call run_bench_blas(mode, found)
-            case('kernel_forms')
-                call run_bench_kernel_forms(mode, found)
             case('user_costs')
                 call run_bench_user_costs(mode, found)
-            case('cartft')
-                call run_bench_cartft(mode, found)
-            case('workflow')
-                call run_bench_workflow(mode, found)
-            case('polar_solve')
-                call run_bench_polar_solve(mode, found)
         end select
     end subroutine run_bench
 

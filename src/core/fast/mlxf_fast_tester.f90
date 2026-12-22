@@ -6,8 +6,8 @@ use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custo
                                          mlx_last_error, mlx_set_default_device, MLX_ERROR_CLASSES, &
                                          mlx_last_error_class, mlx_default_device, mlx_cuda_is_available, MLX_DEVICES, &
                                          MLX_DTYPES, transpose
-use mlxf_test_utils,               only: test_devices, device_name, assert_true, assert_int, bits_equal, cpu_only_mlx, &
-                                         metal_check_runs
+use mlxf_test_utils,               only: test_devices, device_name, assert_true, assert_false, assert_int, bits_equal, &
+                                         cpu_only_mlx, metal_check_runs
 implicit none
 private
 public :: run_all_fast_tests, run_all_kernel_sources_tests
@@ -593,12 +593,12 @@ contains
         k = mlx_custom_kernel(spec)
         call k%apply([a, a], outputs, status=st)
         call assert_true(st /= 0, 'more inputs than input names return a status')
-        call assert_true(.not. allocated(outputs), 'a refused application publishes no output')
+        call assert_false(allocated(outputs), 'a refused application publishes no output')
         message = mlx_last_error()
         call assert_true(index(message, 'inputs') > 0, 'the refusal names the inputs')
         call k%apply([never], outputs, status=st)
         call assert_true(st /= 0, 'an empty input array returns a status')
-        call assert_true(.not. allocated(outputs), 'an empty input publishes no output')
+        call assert_false(allocated(outputs), 'an empty input publishes no output')
         message = mlx_last_error()
         call assert_true(index(message, 'mlx_custom_kernel apply') > 0, 'the refusal of an empty input names the kernel''s apply')
         spec = broken_spec(shape(x))
@@ -664,7 +664,7 @@ contains
         k = mlx_custom_kernel(column_spec(shape(x)))
         call k%apply([a], outputs, status=st)
         call assert_true(st /= 0, 'on the CPU device a custom kernel is refused with a status')
-        call assert_true(.not. allocated(outputs), 'the CPU refusal publishes no output')
+        call assert_false(allocated(outputs), 'the CPU refusal publishes no output')
         message = mlx_last_error()
         if( cpu_only_mlx() )then
             call assert_true(index(message, 'No Metal') > 0, 'on a CPU-only MLX the refusal says there is no Metal backend')
@@ -680,15 +680,8 @@ contains
     ! Supply each retained kernel with its input kinds and ranks for NVRTC compilation without a GPU. Refuse a
     ! spec that lacks source for the selected backend.
     subroutine run_all_kernel_sources_tests
-        use mlxf_test_defs,                  only: polarft_tile_spec, cartft_fused_launch
-        use mlxf_toy_polarft_workspace,      only: tail_spec, pair_spec
-        use mlxf_toy_projector_workspace,    only: gather_spec
-        use mlxf_toy_cartft_workspace_fused, only: cartft_fused_spec
-        integer, parameter :: F32 = MLX_DTYPES%float32, C64 = MLX_DTYPES%complex64, I32 = MLX_DTYPES%int32
         type(mlx_custom_kernel_spec) :: spec
         type(mlx_custom_kernel)      :: k
-        type(polarft_tile_spec)      :: tile
-        type(cartft_fused_launch)    :: launch
         character(len=4096)          :: arg, dir
         integer                      :: i, n, st
         write(*,'(a)') '**** running all kernel_sources tests ****'
@@ -711,21 +704,6 @@ contains
         call record_kernel(power_spec(), [MLX_DTYPES%complex64, MLX_DTYPES%float32], [1, 0], dir, n)
         call record_kernel(iota_spec(), [integer ::], [integer ::], dir, n)
         call record_kernel(broken_spec([5, 3]), [MLX_DTYPES%float32], [-2], dir, n)
-        ! Use small tiles to exercise every source variant, including the pose kernel with compensated
-        ! sums and with a partial per SIMD group.
-        tile = polarft_tile_spec(pftsz=8, nk=4, rt=2, bt=3)
-        call record_kernel(tail_spec(tile, .false.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)
-        call record_kernel(tail_spec(tile, .true.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)
-        call record_kernel(pair_spec(8, 4), [F32, F32, I32, I32, I32], [4, 3, 1, 1, 1], dir, n)
-        call record_kernel(gather_spec(16, 10, 3, 32), [C64, F32, F32, F32], [3, 2, 3, 1], dir, n)
-        launch = cartft_fused_launch(npix=100, e=21, off=8, box=16, tg=64, nsg=2, euclid=.true., nsum=23, partials=1, &
-            &compensated=.true., n=5, nq=8)
-        call record_kernel(cartft_fused_spec(launch), [C64, C64, F32, F32, F32, I32, I32, I32, F32], &
-            &[1, 2, 2, 2, 2, 1, 1, 1, 1], dir, n)
-        launch = cartft_fused_launch(npix=100, e=21, off=8, box=16, tg=64, nsg=2, euclid=.false., nsum=27, partials=2, &
-            &compensated=.false., n=5, nq=8)
-        call record_kernel(cartft_fused_spec(launch), [C64, C64, F32, F32, F32, I32, I32, I32, F32], &
-            &[1, 2, 2, 2, 2, 1, 1, 1, 1], dir, n)
         write(*,'(a,i0,a)') '    ', n, ' kernel applications recorded'
         spec = column_spec([5, 3])
         if( mlx_cuda_is_available() )then

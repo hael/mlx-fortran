@@ -215,19 +215,9 @@ After GPU selection, a part that cannot use the GPU stops with the reason. The m
 reconstruction is a separate decision. If the card cannot hold it, reconstruction runs on the CPU
 even under `mlx=yes`, and the parts continue on the GPU.
 
-The following example describes the polar calculator under `src/test/toys/`.
-Its `new` uploads reference tiles, prepares the tail kernel and evaluates the tiles.
-
-| Step of the calculator's `new` | What a refusal is |
-| --- | --- |
-| the reference tiles' upload (`mlx_from_checked`) | a status from `new` with "the reference tiles could not be uploaded:" and MLX's message; the workspace holds nothing |
-| the fused tail's kernel object | a line in the log, and the compiled tail runs instead |
-| the tiles' evaluation (`mlx_eval(..., status)`) | a status from `new` with its message; the workspace holds nothing |
-
-After a failure status from `new`, the toy calculator holds no device state and the library is usable.
-A caller can then select a host implementation. Once a block starts, the toy uses `mlx_from` and
-`mlx_async_eval` without a status. An allocation failure or compilation error there stops the process.
-The probe verifies the driver with a small kernel. Each distinct kernel still needs its own compilation.
+A successful probe establishes that a small kernel can run. Each distinct source still
+requires compilation, and a full-size upload can fail. Check `status` at both boundaries
+and read `mlx_last_error()` before making another library call.
 
 On a Mac a memory limit is not a refusal. `mlx_set_memory_limit` guides the allocator and unified memory pages
 before it fails, so a part that would not fit is not told so by any call; size it from `mlx_peak_memory()` and a
@@ -238,54 +228,7 @@ is required to load the program. A CUDA build with no visible GPU cannot allocat
 device. See [device selection](../reference/binding_contract.md#selecting-a-device) and
 [recovery after an evaluation failure](../reference/binding_contract.md#recovering-after-evaluation-fails).
 
-## The shape an integration takes
+## Follow the implementation
 
-The toys under `src/test/toys/` model the file layout a SIMPLE class has once it can run on MLX
-(the toy-example policy of the maintainers' record sets it out): host files that import no MLX name, a glue
-submodule `<unit>_mlx` beside each host unit that crosses to the device (its body under `#ifdef USE_MLX`, stubs
-under `#else`), device modules behind one opaque component, and a backend chosen at `new`. The tables below are
-the record an integration reads: what each toy file stands for in SIMPLE (read at `d354efee2`), and what each
-mirrored host procedure gained. `scripts/toy_seam.txt` and `scripts/toy_mirror.txt` are the checked lists.
-
-| Toy file (`src/test/toys/`) | Class | Stands for in SIMPLE |
-| --- | --- | --- |
-| `mlxf_toy_device_work.f90` | host | a new module: the abstract type a class holds its device state as |
-| `mlxf_toy_polarft_calc.f90` | host | `src/main/pftc/simple_polarft_calc.f90`, which gains the component `ws(:)`, the member `l_mlx` and the "MLX" interface block |
-| `mlxf_toy_polarft_core.f90`, `_memo.f90`, `_block.f90`, `_shiftmap.f90` | host | `simple_polarft_core.f90`, `_memo.f90`, `_block.f90`, `_shiftmap.f90`, each gaining guarded calls |
-| `mlxf_toy_polarft_core_mlx.f90`, `_memo_mlx.f90`, `_block_mlx.f90`, `_shiftmap_mlx.f90` | glue | new submodules beside those four |
-| `mlxf_toy_polarft_workspace.f90` and its submodules `_lifecycle`, `_score`, `_tail`, `_shiftmap` | device | a new module: the calculator's device state and kernels |
-| `mlxf_toy_eul_prob_tab.f90` | host | `src/main/strategies/search/probabilistic/simple_eul_prob_tab.f90`, whose fill gains the MLX branch beside its OpenMP loop |
-| `mlxf_toy_projector.f90`, `mlxf_toy_projector_pft_batch.f90` | host | `src/main/image/simple_projector.f90`, `simple_projector_pft_batch.f90` |
-| `mlxf_toy_projector_mlx.f90`, `mlxf_toy_projector_pft_batch_mlx.f90` | glue | new submodules beside those two |
-| `mlxf_toy_projector_workspace.f90` | device | a new module: the padded transform, the expanded cube, the gather's kernels, the bank handed to the calculator |
-| `mlxf_toy_reconstructor.f90` | host | `src/main/volume/simple_reconstructor.f90` (with the members of `simple_rec_lattice.f90` it reads) |
-| `mlxf_toy_reconstructor_mlx.f90` | glue | a new submodule beside it: the device forms of the operator, the adapter, the transfers |
-| `mlxf_toy_reconstructor_workspace.f90` | device | a new module: the spectra, envelopes, mask and right-hand side |
-| `mlxf_toy_pcg_solver.f90` | host | `src/main/opt/simple_pcg_solver.f90`, for the record `pcg_solver_outcome` (SIMPLE's host engine is not modelled) |
-| `mlxf_toy_pcg_solver_mlx.f90` | device | a new module beside it: `pcg_operator` and `pcg_solve` on device vectors |
-
-What each mirrored host procedure gained. "A guarded call" is `if( self%l_mlx ) call <name>_mlx(self, ...)`; where
-the toy has no host route the other branch is a refusal.
-
-| Host procedure | What it gained |
-| --- | --- |
-| `polarft_calc%new` | the backend from `params%l_mlx`; a guarded call that makes the two workspaces; on the host backend, the per-thread work of the block kernel |
-| `polarft_calc%kill` | `kill` on each element of `ws(:)` before the deallocation |
-| `vol_pad2ref_pfts_opt` | on the device route a guarded call that passes the projector's bank on as `class(device_work)`; the host route as in SIMPLE |
-| `polarft_calc%memoize_refs`, `%memoize_ref_bins` | a guarded call each (the tiles and the memos of the device route); on the host backend SIMPLE's sums per angular bin |
-| `polarft_calc%score_block_posterior` | a guarded call on the MLX backend; on the host backend SIMPLE's block kernel (no change of its dummy list) |
-| `polarft_calc%new_shiftmap`, `%kill_shiftmap`, `%shiftmap_mode` | a guarded call each: on the MLX backend the maps are the rows of shifted particles and no other form; on the host backend SIMPLE's maps, unchanged |
-| `eul_prob_tab%fill_tab_range` | one selection: the host branch calls `score_block_posterior` from inside `!$omp parallel do` over the blocks; the MLX branch submits and collects serially from one thread |
-| `projector%new` | the backend (an optional `params`); a guarded call that makes the device state; a refusal on the host backend |
-| `projector%get_cmat`, `%pad_fft`, `%expand_cmat`, `%is_expanded`, `%kill_expanded` | a guarded call each |
-| `projector%kill` | `kill` on `ws` before the deallocation |
-| `fproject_polar_batch_opt` | a guarded call that projects on the device and copies the bank to `pfts_refs` |
-| `reconstructor%new` | the backend (an optional `params`); a guarded call that makes the device state and sends the envelopes; a refusal on the host backend |
-| `reconstructor%set_window_sphere` | a guarded call that sends or clears the hard support |
-| `reconstructor%end_accum` | two guarded calls: the right-hand side with a view of the raw density for the host's statistics, and the finalisation's wait; its private steps `update_lambda_from_density`, `finalize_density_accum`, `finalize_khat` and `calibrate_kernel` one each |
-| `reconstructor%mask_mul`, `%apply_normal`, `%apply_normal_kernel`, `%apply_precond`, `%dot_real_volume` | SIMPLE's host arrays kept; a guarded call each, whose glue sends the volume, applies the device form and brings the result back (in an integration these keep their host bodies, and the solve alone crosses) |
-| `reconstructor%solve_accum` | a guarded call: the start sent, the device engine run through the glue's adapter, the solution brought back unless the solve is given up; the window at the start and at the exit stays host code |
-| `reconstructor%kill` | `kill` on `ws` before the deallocation |
-
-The build without MLX is `test/offstate/` (`scripts/check_toy_offstate.sh`): the same host and glue files without
-`USE_MLX` and without the library.
+See [Using the GPU in SIMPLE](simple_gpu.md) for the current interfaces, device code
+and examples of keeping data resident across calculations.

@@ -44,8 +44,7 @@ list in `scripts/list_mlxc_prototypes.py`. The static gate checks that `mlxf` ex
   accepts the generated procedure `f` for a one-input operation on a stream.
   Add a helper when a new signature class needs one.
 - Use at most five dummy arguments. Pass additional inputs in a spec type that
-  can be validated once. The arity rule exempts interfaces fixed by C and mirrored
-  procedures covered by the toy-example policy of the maintainers' record.
+  can be validated once. The arity rule exempts signatures fixed by C.
 - Pass lists as arrays of handles. Build the list element by element or use a
   constructor of variables, such as `[a, b]`.
 - Add public wrappers when a pipeline, a related test, or an entry in

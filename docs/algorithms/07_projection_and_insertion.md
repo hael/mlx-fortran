@@ -1,11 +1,15 @@
 # 7. Projection and insertion in 3D Fourier space
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 A 2D projection of a 3D map is, by the central-section theorem, a central plane of the map's 3D Fourier
 transform. SIMPLE makes its reference projections by sampling such planes (a gather), and builds its
 reconstruction by adding particle planes back into a Fourier volume (a scatter, the gather's adjoint). The
 gather has no write conflicts and maps naturally onto one thread per output; the scatter's whole difficulty is
 that many planes write the same voxels. This page gives the gather, which the toy `projector` under
-[`src/test/toys/projector/`](../../src/test/toys/projector/) carries, and what was learned of the scatter, whose toy
+[`src/test/toys/projector/`](https://github.com/hael/mlx-fortran/tree/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/toys/projector) carries, and what was learned of the scatter, whose toy
 is gone.
 
 ## What the projection computes

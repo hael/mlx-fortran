@@ -1,13 +1,17 @@
 # 10. Ways of writing a kernel, measured
 
+> **Historical study.** This page describes the retired prototypes. Code links point to
+> the archive where applicable. See [SIMPLE's GPU implementation](../guides/simple_gpu.md)
+> for current application code and [the binding tests](../../src/core/) for library checks.
+
 A custom kernel can be written in several shapes: one thread per output item or a SIMD group or threadgroup
 per item, with sizes as template constants or as inputs, with a host wait per tile or per pass, with
 compensated or plain sums, pushing results with atomics or pulling them in a fixed order. Each choice was
 first made by judgement in the families of pages 6 to 9. A dedicated benchmark then took the kernels as they
 were and set the alternatives beside them on the GPU, on the same data and shapes, so that later kernels are
 written from measurements. This page gives the rule, the results and what they decide. The benchmark is
-[`src/test/bench/mlxf_bench_kernel_forms.f90`](../../src/test/bench/mlxf_bench_kernel_forms.f90) with its
-sources in [`mlxf_bench_kernel_forms_src.f90`](../../src/test/bench/mlxf_bench_kernel_forms_src.f90).
+[`src/test/bench/mlxf_bench_kernel_forms.f90`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/bench/mlxf_bench_kernel_forms.f90) with its
+sources in [`mlxf_bench_kernel_forms_src.f90`](https://github.com/hael/mlx-fortran/blob/443c8c06ea478ebade5d9214b7d7f44bc48f3d49/src/test/bench/mlxf_bench_kernel_forms_src.f90).
 
 ## The rule
 

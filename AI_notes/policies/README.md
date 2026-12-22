@@ -14,4 +14,3 @@ where the rules came from. For build commands, start with the
 | [Fortran](../../scripts/house/fortran_policy.md) | How Fortran is written in SIMPLE, XEMA and mlx-fortran. The file is the same in the three and lies in the folder they share. |
 | [Compile time](compile_time_policy.md) | Build targets, compiler flags, module files, and imports. |
 | [Test environment](test_environment_policy.md) | Test design, the fast gate, device selection, and expected failures. |
-| [Toy examples](toy_example_policy.md) | How the scientific examples follow SIMPLE's interfaces, data, and ownership. |

@@ -36,11 +36,7 @@ Rules:
              nothing (AI_notes/specification/architecture_principles.md, section 2, lists the allowed state)
   arity      no procedure has more than five dummy arguments; one that needs more takes a spec type.
              Exempt: every bind(c) procedure and interface (the generated layer's, and callbacks whose
-             signature C fixes; a bind(c) procedure written for any other reason is a review finding), and a
-             procedure of a toy module (mlxf_toy_*) that the mirror ledger lists as mirrored (a binding's
-             implementation or a public module procedure): it keeps
-             SIMPLE's dummy list, as a bind(c) procedure keeps C's, and so does its twin <name>_mlx, the glue
-             procedure its guarded call hands the same list to. An addition obeys the rule
+             signature C fixes).
   ctorcall   no array constructor holds a reference to a library function by name: the mlx_* and mlxf_*
              names of src/core/mlxf.f90's public statements (the generics that keep an intrinsic's name,
              real, max, sum, ..., are left to ctorexpr, as plain Fortran uses them in constructors too):
@@ -123,27 +119,6 @@ Rules:
              lower it in the same change)
   docsync    each public name appears by area, the stated C coverage totals agree with the parity ledger,
              links in the record resolve and every planned note is linked from the active index
-  mirror     scripts/toy_mirror.txt, the mirror ledger (AI_notes/policies/toy_example_policy.md), has one line per
-             public type, per public type-bound procedure and per public module procedure of every toy module (a
-             module mlxf_toy_<stem> under src/test/toys): the toy's module and name (T, T%binding or the procedure),
-             then SIMPLE's module and name, or `addition` and a reason (a tester's entries, *_tester, are the
-             registry's, not the toy's, and need no line). A type, binding or procedure without a line fails; so
-             does a line that names
-             nothing the code has, a name listed twice, a mirrored line whose toy name differs from SIMPLE's or
-             whose module is not mlxf_toy_<stem> beside simple_<stem> (mlxf_toy_<stem>_mlx stands beside
-             simple_<stem> too when the seam ledger classes that module as device, and only then: the device
-             half of a miniature whose host half keeps the stem), an addition without a reason, and a
-             ledger whose header does not record the SIMPLE commit that was read
-  seam       scripts/toy_seam.txt, the seam ledger (AI_notes/policies/toy_example_policy.md), has one line per
-             mlxf_toy_* file of src/test/toys that is not a tester: its stem and its class, host, glue, device or
-             pending. A file without a line fails, and so does a line without a file or with another class. A
-             host file imports no MLX name (mlxf, a generated mlxf_c_* module or a module the ledger classes as
-             device) and does not name USE_MLX: it compiles without the library. A glue file is a submodule named
-             <unit>_mlx with one #ifdef USE_MLX and its #else: an import of an MLX name stands inside that branch,
-             nowhere else, and a second #ifdef fails. A device file imports no host module of a toy class
-             (mlxf_toy_device_work, the opaque type the workspaces extend, excepted; and a device module
-             <stem>_mlx may import <stem>, its own host half, whose records it fills). The count of pending
-             lines equals SEAM_PENDING (a ratchet: lower it in the same change)
   nanmax     test code (src/test, test/, *_tester.f90) reduces with nan_maxval (src/test/framework/mlxf_test_reduce.f90),
              never maxval(abs(...)): maxval may skip a NaN among finite values, so an error reduced with it
              passes a corrupt element. A reduction along a dimension (dim=) builds a reference array and is
@@ -198,11 +173,7 @@ Rules:
   cbsig      the procedures C++ calls keep C's passing modes: each dummy of the four callbacks of CALLBACKS is
              declared with or without value as C passes it (a dummy the procedure ignores, which no test can
              observe, included)
-  fftw       FFTW is test code's, behind one module: a name of FFTW's single-precision API (fftwf_...) and a
-             bind(c) to FFTW (name='fftw...') stand only in FFTW_HOME (src/test/framework/mlxf_test_fftw.f90); no file
-             under src/core or src/defs names MLXF_HAVE_FFTW; the library's CMake and package files (CMakeLists.txt,
-             src/CMakeLists.txt, cmake/*; comments aside) never name FFTW: it is linked to mlxf_test_exec only.
-             Pixi builds the pinned source with fast math disabled.
+  fftw       neither the binding nor its tests require FFTW or link it through CMake
   kcontract  a kernel's two sources round alike: in a file whose Metal source turns contraction off
              (#pragma clang fp contract(off)), the CUDA source is built from named constants of that file
              (%cuda_source = A//B//C), and in them no plain multiply stands beside an add or a subtract in one
@@ -351,12 +322,6 @@ SCRIPT_ARGUMENTS = {
         'NUMBER_OF_PROCESSORS': "Windows's: the processors, where nothing else counts them",
     },
     'scripts/release_gate.sh': {'MLXC_ROOT': "CMake's: the package root of mlx-c, passed on"},
-    'scripts/run_parts.sh': {
-        'CUDA_VISIBLE_DEVICES': "NVIDIA's: the card the guard reads",
-        'MLX_ENABLE_TF32': "MLX's: kept when set, else 0",
-    },
-    'scripts/run_workflow.sh': {'MLX_ENABLE_TF32': "MLX's: kept when set, else 0",
-                                'MLXC_ROOT': "CMake's: must agree with the benchmark build"},
 }
 # everybody's: POSIX's (HOME, PATH, PWD, TMPDIR), bash's own (BASH_SOURCE, PIPESTATUS, SECONDS), the loader's
 # $ORIGIN, which is written into a run path and never expanded, and $NF, the last field in the awk programs
@@ -378,11 +343,6 @@ PARITY_PHASES = range(1, 9)
 PARITY_MLXC_VERSION = '0.8.0'
 # the pending lines of the ledger; may only shrink
 PARITY_PENDING = 0
-MIRROR_LEDGER = 'scripts/toy_mirror.txt'
-SEAM_LEDGER = 'scripts/toy_seam.txt'
-SEAM_CLASSES = ('host', 'glue', 'device', 'pending')
-# the pending lines of the seam ledger; may only shrink
-SEAM_PENDING = 0
 # the failures a CUDA session expects (rule xfail): suite and message, with the stable upstream exception ID that
 # owns the defect; may only shrink, and only a defect of MLX enters, never a rounding miss of the library
 XFAIL_LEDGER = {}
@@ -392,16 +352,6 @@ XFAIL_ENTRY = re.compile(r"\bexpected_failure\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s
 XFAIL_CONSTRUCTOR = re.compile(r'\bexpected_failure\s*\(')
 XFAIL_NAME = re.compile(r'\bCUDA_EXPECTED\b')
 XFAIL_RECORD = re.compile(r'(?m)^### CUDA exception (\d+)\s*$')
-# the module of the opaque type: a host module every class may import, a device module included
-SEAM_OPAQUE = 'mlxf_toy_device_work'
-# the suffix of a glue submodule and of its procedures, and the definition its body stands under
-SEAM_SUFFIX = '_mlx'
-SEAM_DEFINE = 'USE_MLX'
-GENERATED_C = re.compile(r'^mlxf_c_\w+$')
-TOY_DIR = 'src/test/toys/'
-TOY_PREFIX = 'mlxf_toy_'
-SIMPLE_PREFIX = 'simple_'
-MIRROR_COMMIT = re.compile(r'^#.*\bSIMPLE\b.*\bcommit\s+[0-9a-f]{7,40}\b', re.I)
 
 
 def sources(root):
@@ -590,14 +540,10 @@ def dummies_of(stmt, name):
     return [d.strip() for d in inner.split(',') if d.strip()]
 
 
-def check_arity(rel, lines, out, mirrored=()):
-    """mirrored: the procedures of this file's toy module that keep SIMPLE's dummy list"""
+def check_arity(rel, lines, out):
     for start, stmt in logical_lines([code_of(l) for l in lines]):
         m = PROC_HEAD.match(stmt)
         if not m or re.search(r'\bbind\s*\(\s*c\b', stmt, re.I):
-            continue
-        name = m.group(2).lower()
-        if name in mirrored or (name.endswith(SEAM_SUFFIX) and name[:-len(SEAM_SUFFIX)] in mirrored):
             continue
         n = len(dummies_of(stmt, m.group(2)))
         if n > MAX_DUMMIES:
@@ -935,35 +881,26 @@ def cmake_files(root):
     return out
 
 
-FFTW_HOME = 'src/test/framework/mlxf_test_fftw.f90'
-FFTW_NAME = re.compile(r'\bfftwf_\w+', re.I)
+FFTW_NAME = re.compile(r'\bfftw[flq]?_\w+', re.I)
 BIND_FFTW = re.compile(r'\bbind\s*\(\s*c\s*,\s*name\s*=\s*[\'"]fftw', re.I)
-HAVE_FFTW = re.compile(r'\bMLXF_HAVE_FFTW\b')
-# the library's CMake and package files, which never name FFTW (test/CMakeLists.txt links it to mlxf_test_exec)
-LIBRARY_CMAKE = ('CMakeLists.txt', 'src/CMakeLists.txt')
+HAVE_FFTW = re.compile(r'\bMLXF_HAVE_FFTW\b', re.I)
 
 
-def strict_fftw_recipe(text):
-    code = re.sub(r'#.*', '', text)
-    return ('set(flags "-O3 -fno-fast-math")' in code and '"CFLAGS=${flags}"' in code
-            and 'URL_HASH "SHA256=${hash}"' in code and not re.search(r'-(ffast-math|Ofast)\b', code))
+def fftw_dependency(line):
+    code = raw_code(line)
+    return any(pattern.search(code) for pattern in (FFTW_NAME, BIND_FFTW, HAVE_FFTW))
 
 
 def check_fftw(root, files, out):
-    recipe = read(root, 'test/PinnedFFTW.cmake')
-    if not strict_fftw_recipe(recipe) or 'build_pinned_fftw("${MLXF_DEPS_ROOT}" fftw3f)' not in read(root, 'test/CMakeLists.txt'):
-        out.append('test: fftw: build the pinned Pixi FFTW with -fno-fast-math')
-    if strict_fftw_recipe(recipe.replace('-fno-fast-math', '-ffast-math')):
-        out.append('scripts/check_rules.py: fftw: did not reject the planted fast-math build')
+    planted = ('call fftwf_execute(plan)', 'bind(c, name="fftw_execute")', '#ifdef MLXF_HAVE_FFTW')
+    if not all(map(fftw_dependency, planted)) or fftw_dependency('! call fftwf_execute(plan)'):
+        out.append('fftw: self-test: FFTW dependency judged incorrectly')
     for rel in files:
         lines = read(root, rel).split('\n')
         for k, line in enumerate(lines, 1):
-            raw = raw_code(line)
-            if rel != FFTW_HOME and (FFTW_NAME.search(raw) or BIND_FFTW.search(raw)):
-                out.append('%s:%d: fftw: an FFTW name or binding outside %s' % (rel, k, FFTW_HOME))
-            if (rel.startswith(CORE) or rel.startswith(DEFS)) and HAVE_FFTW.search(line):
-                out.append('%s:%d: fftw: the library names MLXF_HAVE_FFTW' % (rel, k))
-    lib = list(LIBRARY_CMAKE)
+            if fftw_dependency(line):
+                out.append('%s:%d: fftw: unexpected FFTW dependency' % (rel, k))
+    lib = ['CMakeLists.txt', 'src/CMakeLists.txt', 'test/CMakeLists.txt']
     cmake_dir = os.path.join(root, 'cmake')
     if os.path.isdir(cmake_dir):
         lib += ['cmake/' + f for f in sorted(os.listdir(cmake_dir)) if os.path.isfile(os.path.join(cmake_dir, f))]
@@ -972,7 +909,7 @@ def check_fftw(root, files, out):
             continue
         for k, line in enumerate(read(root, rel).split('\n'), 1):
             if re.search(r'fftw', re.sub(r'#.*', '', line), re.I):
-                out.append('%s:%d: fftw: the library\'s CMake or package file names FFTW' % (rel, k))
+                out.append('%s:%d: fftw: a CMake or package file names FFTW' % (rel, k))
     return out
 
 
@@ -1120,9 +1057,9 @@ def metal_query_count(rel, codes):
 
 def check_devquery(root, files, out):
     counts, metal = {}, {}
-    # the self-test, on every run: a Metal query asked for a GPU in a toy's tester is counted
+    # the self-test, on every run: a Metal query asked for a GPU in a binding tester is counted
     planted = ['        l_gpu = mlx_metal_is_available()', '        ! mlx_metal_is_available() in a comment']
-    if metal_query_count('src/test/toys/polar/planted_tester.f90', [code_of(l) for l in planted]) != 1:
+    if metal_query_count('src/core/fast/planted_tester.f90', [code_of(l) for l in planted]) != 1:
         out.append('scripts/check_rules.py: devquery: self-test: a planted mlx_metal_is_available call in test '
                    'code was not counted once')
     for rel in files:
@@ -1897,311 +1834,6 @@ def check_parity(root, files, api, out):
                    % (rel, pending, PARITY_PENDING))
 
 
-def toy_module(lines):
-    """(name, is_submodule) of the toy module a file belongs to: its module, or the ancestor of its submodule;
-    ('', False) when it is not one"""
-    for s in statements(lines):
-        m = re.match(r'^submodule\s*\(\s*(\w+)', s, re.I)
-        if m:
-            name = m.group(1).lower()
-            return (name, True) if name.startswith(TOY_PREFIX) else ('', False)
-        m = re.match(r'^module\s+(\w+)$', s, re.I)
-        if m:
-            name = m.group(1).lower()
-            return (name, False) if name.startswith(TOY_PREFIX) else ('', False)
-    return ('', False)
-
-
-def split_names(text):
-    return [n.strip().lower() for n in text.split(',') if n.strip()]
-
-
-def toy_surface(lines):
-    """the public types of a module and their public bindings: {type: {binding: implementing procedure}}"""
-    types, default_public, listed_public, listed_private = {}, True, set(), set()
-    cur, in_bindings, bindings_private, type_public, depth = None, False, False, {}, 0
-    for s in statements(lines):
-        low = s.lower()
-        if cur is None:
-            if re.match(r'^contains\b', low):
-                break
-            if re.match(r'^(abstract\s+)?interface\b', low):
-                depth += 1
-                continue
-            if re.match(r'^end\s*interface\b', low):
-                depth -= 1
-                continue
-            if depth:
-                continue
-            m = re.match(r'^type\s*((?:,\s*[\w()]+\s*)*)(?:::)?\s*(\w+)$', low)
-            if m and not low.startswith('type('):
-                cur = m.group(2)
-                attrs = split_names(m.group(1))
-                type_public[cur] = True if 'public' in attrs else False if 'private' in attrs else None
-                types[cur] = {}
-                in_bindings = bindings_private = False
-            elif low == 'private':
-                default_public = False
-            elif re.match(r'^public\s*::', low):
-                listed_public.update(split_names(low.split('::', 1)[1]))
-            elif re.match(r'^private\s*::', low):
-                listed_private.update(split_names(low.split('::', 1)[1]))
-            continue
-        if re.match(r'^end\s*type\b', low):
-            cur = None
-        elif low == 'contains':
-            in_bindings = True
-        elif in_bindings and low == 'private':
-            bindings_private = True
-        elif in_bindings:
-            m = re.match(r'^(procedure|generic)\s*(?:\([^)]*\)\s*)?((?:,\s*[\w()]+\s*)*)::\s*(.*)$', low)
-            if not m:
-                continue
-            attrs = split_names(m.group(2))
-            private = 'private' in attrs or (bindings_private and 'public' not in attrs)
-            if private:
-                continue
-            if m.group(1) == 'generic':
-                types[cur][m.group(3).split('=>')[0].strip()] = ''
-                continue
-            for item in split_names(m.group(3)):
-                name, _, impl = [x.strip() for x in item.partition('=>')]
-                types[cur][name] = impl or name
-    out = {}
-    for t, bindings in types.items():
-        public = type_public[t]
-        if public is None:
-            public = t in listed_public or (default_public and t not in listed_private)
-        if public:
-            out[t] = bindings
-    return out
-
-
-def toy_procedures(lines):
-    """the public module procedures of a toy module: the names of its public statements that are not its types"""
-    types, listed_public, depth = set(), set(), 0
-    for s in statements(lines):
-        low = s.lower()
-        if re.match(r'^contains\b', low):
-            break
-        if re.match(r'^(abstract\s+)?interface\b', low):
-            depth += 1
-            continue
-        if re.match(r'^end\s*interface\b', low):
-            depth -= 1
-            continue
-        if depth:
-            continue
-        m = re.match(r'^type\s*((?:,\s*[\w()]+\s*)*)(?:::)?\s*(\w+)$', low)
-        if m and not low.startswith('type('):
-            types.add(m.group(2))
-        elif re.match(r'^public\s*::', low):
-            listed_public.update(split_names(low.split('::', 1)[1]))
-    return sorted(listed_public - types)
-
-
-def read_mirror(root, out):
-    """the ledger's lines: {(toy module, toy name): (line number, 'mirrored' or 'addition', SIMPLE's module, SIMPLE's
-    name or the reason)}; None when there is no ledger"""
-    rel = MIRROR_LEDGER
-    if not os.path.isfile(os.path.join(root, rel)):
-        return None
-    entries, has_commit = {}, False
-    # the modules the seam ledger classes as device (rule seam reports the ledger's own defects)
-    device = set(stem for stem, (k, cls) in (read_seam(root, []) or {}).items() if cls == 'device')
-    for k, raw in enumerate(read(root, rel).split('\n'), 1):
-        line = raw.strip()
-        if line.startswith('#'):
-            has_commit = has_commit or bool(MIRROR_COMMIT.match(line))
-            continue
-        if not line:
-            continue
-        words = line.split()
-        if len(words) < 3:
-            out.append('%s:%d: mirror: a line is `<toy module> <name> <SIMPLE module> <name>` or '
-                       '`<toy module> <name> addition <reason>`' % (rel, k))
-            continue
-        key = (words[0].lower(), words[1].lower())
-        if key in entries:
-            out.append('%s:%d: mirror: %s %s listed twice' % (rel, k, words[0], words[1]))
-            continue
-        if words[2].lower() == 'addition':
-            if len(words) < 4:
-                out.append('%s:%d: mirror: %s %s is an addition without a reason' % (rel, k, words[0], words[1]))
-            entries[key] = (k, 'addition', '', ' '.join(words[3:]))
-            continue
-        if len(words) != 4:
-            out.append('%s:%d: mirror: a mirrored line is `<toy module> <name> <SIMPLE module> <name>`' % (rel, k))
-            continue
-        entries[key] = (k, 'mirrored', words[2].lower(), words[3].lower())
-        if key[1] != words[3].lower():
-            out.append('%s:%d: mirror: %s is listed as mirroring %s: a mirrored name is SIMPLE\'s'
-                       % (rel, k, words[1], words[3]))
-        stem = key[0][len(TOY_PREFIX):] if key[0].startswith(TOY_PREFIX) else None
-        beside = stem is not None and words[2].lower() == SIMPLE_PREFIX + stem
-        if not beside and stem is not None and stem.endswith(SEAM_SUFFIX) and key[0] in device:
-            beside = words[2].lower() == SIMPLE_PREFIX + stem[:-len(SEAM_SUFFIX)]
-        if not beside:
-            out.append('%s:%d: mirror: %s is listed beside %s: the module of a mirrored name is %s<stem> beside '
-                       '%s<stem> (%s<stem>%s only when %s classes that module as device)'
-                       % (rel, k, words[0], words[2], TOY_PREFIX, SIMPLE_PREFIX, TOY_PREFIX, SEAM_SUFFIX,
-                          SEAM_LEDGER))
-    if not has_commit:
-        out.append('%s: mirror: the header does not record the SIMPLE commit that was read '
-                   '(`# ... SIMPLE commit <hash>`)' % rel)
-    return entries
-
-
-def check_mirror(root, files, out):
-    """the mirror ledger against the toy modules; returns {toy module: the procedures that keep SIMPLE's dummy
-    list}, for rule arity"""
-    surfaces = {}
-    for rel in files:
-        if not rel.startswith(TOY_DIR):
-            continue
-        lines = read(root, rel).split('\n')
-        name, is_sub = toy_module(lines)
-        if name and not is_sub:
-            procedures = [] if name.endswith('_tester') else toy_procedures(lines)
-            surfaces[name] = (rel, toy_surface(lines), procedures)
-    entries = read_mirror(root, out)
-    if entries is None:
-        if surfaces:
-            out.append('%s: mirror: the ledger is missing, and %d toy module(s) exist' % (MIRROR_LEDGER, len(surfaces)))
-        return {}
-    known, exempt = set(), {}
-    for module, (rel, types, procedures) in sorted(surfaces.items()):
-        names = [(p, p) for p in procedures]
-        for t, bindings in sorted(types.items()):
-            names += [(t, '')] + [('%s%%%s' % (t, b), i) for b, i in sorted(bindings.items())]
-        for name, impl in names:
-            known.add((module, name))
-            if (module, name) not in entries:
-                out.append('%s: mirror: %s of %s has no line in %s' % (rel, name, module, MIRROR_LEDGER))
-            elif entries[(module, name)][1] == 'mirrored' and impl:
-                exempt.setdefault(module, set()).add(impl)
-    for (module, name), entry in sorted(entries.items(), key=lambda e: e[1][0]):
-        if (module, name) not in known:
-            out.append('%s:%d: mirror: %s %s is not a public type, binding or procedure of a toy module'
-                       % (MIRROR_LEDGER, entry[0], module, name))
-    return exempt
-
-
-USE_ANY = re.compile(r'^\s*use\s*(?:,\s*intrinsic\s*::\s*|\s+)(\w+)', re.I)
-IFDEF = re.compile(r'^\s*#\s*(ifdef|ifndef|if)\b\s*(.*)$')
-PP_ELSE = re.compile(r'^\s*#\s*(else|elif)\b')
-PP_ENDIF = re.compile(r'^\s*#\s*endif\b')
-
-
-def read_seam(root, out):
-    """the seam ledger: {stem: (line number, class)}; None when there is no ledger"""
-    rel = SEAM_LEDGER
-    if not os.path.isfile(os.path.join(root, rel)):
-        return None
-    entries = {}
-    for k, raw in enumerate(read(root, rel).split('\n'), 1):
-        line = raw.strip()
-        if not line or line.startswith('#'):
-            continue
-        words = line.split()
-        if len(words) != 2 or words[1] not in SEAM_CLASSES:
-            out.append('%s:%d: seam: a line is `<file stem> <class>`, the class one of %s'
-                       % (rel, k, ', '.join(SEAM_CLASSES)))
-            continue
-        if words[0] in entries:
-            out.append('%s:%d: seam: %s listed twice' % (rel, k, words[0]))
-            continue
-        entries[words[0]] = (k, words[1])
-    return entries
-
-
-def seam_imports(lines):
-    """(line number, module, inside the USE_MLX branch) of every use statement of a file, and the preprocessor
-    conditionals it opens: [(line number, its condition)]"""
-    uses, opens, branch = [], [], []
-    for k, raw in enumerate(lines, 1):
-        m = IFDEF.match(raw)
-        if m:
-            opens.append((k, m.group(2).strip()))
-            branch.append(m.group(1) == 'ifdef' and m.group(2).strip() == SEAM_DEFINE)
-            continue
-        if PP_ELSE.match(raw):
-            if branch:
-                branch[-1] = False
-            continue
-        if PP_ENDIF.match(raw):
-            if branch:
-                branch.pop()
-            continue
-        m = USE_ANY.match(code_of(raw))
-        if m:
-            uses.append((k, m.group(1).lower(), bool(branch) and all(branch)))
-    return uses, opens
-
-
-def check_seam(root, files, out):
-    toys = {}
-    for rel in files:
-        stem = os.path.basename(rel)[:-len('.f90')]
-        if rel.startswith(TOY_DIR) and stem.startswith(TOY_PREFIX) and not stem.endswith('_tester') \
-                and '_tester_' not in stem:
-            toys[stem] = rel
-    entries = read_seam(root, out)
-    if entries is None:
-        if toys:
-            out.append('%s: seam: the ledger is missing, and %d toy file(s) exist' % (SEAM_LEDGER, len(toys)))
-        return out
-    for stem, rel in sorted(toys.items()):
-        if stem not in entries:
-            out.append('%s: seam: no line in %s (its class: %s)' % (rel, SEAM_LEDGER, ', '.join(SEAM_CLASSES)))
-    for stem, (k, cls) in sorted(entries.items(), key=lambda e: e[1][0]):
-        if stem not in toys:
-            out.append('%s:%d: seam: %s names no toy file of %s' % (SEAM_LEDGER, k, stem, TOY_DIR))
-    device = set(stem for stem, (k, cls) in entries.items() if cls == 'device')
-    host = set(stem for stem, (k, cls) in entries.items() if cls in ('host', 'glue')) - {SEAM_OPAQUE}
-
-    def mlx_name(module):
-        return module == 'mlxf' or bool(GENERATED_C.match(module)) or module in device
-
-    for stem, rel in sorted(toys.items()):
-        cls = entries.get(stem, (0, 'pending'))[1]
-        lines = read(root, rel).split('\n')
-        uses, opens = seam_imports(lines)
-        if cls == 'host':
-            for k, module, inside in uses:
-                if mlx_name(module):
-                    out.append('%s:%d: seam: a host file imports %s: it must compile without the library (the '
-                               'import belongs to its glue submodule)' % (rel, k, module))
-            for k, raw in enumerate(lines, 1):
-                if re.search(r'\b%s\b' % SEAM_DEFINE, raw if raw.lstrip().startswith('#') else code_of(raw)):
-                    out.append('%s:%d: seam: a host file names %s: the definition appears in glue files only'
-                               % (rel, k, SEAM_DEFINE))
-        elif cls == 'glue':
-            first = next((s for s in statements(lines)), '')
-            if not re.match(r'^submodule\s*\(', first, re.I) or not stem.endswith(SEAM_SUFFIX):
-                out.append('%s: seam: a glue file is a submodule of its class named <unit>%s' % (rel, SEAM_SUFFIX))
-            if len(opens) != 1 or opens[0][1] != SEAM_DEFINE:
-                out.append('%s: seam: a glue file has one #ifdef %s, with its stubs under #else (%d conditional(s) '
-                           'found)' % (rel, SEAM_DEFINE, len(opens)))
-            for k, module, inside in uses:
-                if mlx_name(module) and not inside:
-                    out.append('%s:%d: seam: a glue file imports %s outside its #ifdef %s branch'
-                               % (rel, k, module, SEAM_DEFINE))
-        elif cls == 'device':
-            for k, module, inside in uses:
-                if module in host and stem != module + SEAM_SUFFIX:
-                    out.append('%s:%d: seam: a device file imports %s, a host module of a toy class: the device '
-                               'knows nothing of the class that uses it' % (rel, k, module))
-    pending = sum(1 for stem, (k, cls) in entries.items() if cls == 'pending')
-    if pending > SEAM_PENDING:
-        out.append('%s: seam: %d pending lines, SEAM_PENDING allows %d (the count may only shrink)'
-                   % (SEAM_LEDGER, pending, SEAM_PENDING))
-    elif pending < SEAM_PENDING:
-        out.append('%s: seam: %d pending lines, below SEAM_PENDING %d - lower it in scripts/check_rules.py'
-                   % (SEAM_LEDGER, pending, SEAM_PENDING))
-    return out
-
-
 KC_PRAGMA = re.compile(r'#pragma\s+clang\s+fp\s+contract\s*\(\s*off\s*\)')
 KC_ASSIGN = re.compile(r'%cuda_source\s*=\s*(.+)$', re.I)
 KC_NAMES = re.compile(r'^\w+(\s*//\s*\w+)*$')
@@ -2474,7 +2106,7 @@ def file_handle_functions(rel):
     return exported_handle_functions(read(ROOT, rel).split('\n'))
 
 
-def file_rules(rel, api, tree_functions, mirrored):
+def file_rules(rel, api, tree_functions):
     """the rules that read one source alone: (its findings in order, {ledger: its count} of the counted ones)"""
     out, counts, nanmax = [], {}, {}
     lines = read(ROOT, rel).split('\n')
@@ -2483,7 +2115,7 @@ def file_rules(rel, api, tree_functions, mirrored):
     check_layout(rel, lines, out)
     check_inner_contains(rel, lines, out)
     check_cbstop(rel, lines, out)
-    check_arity(rel, lines, out, mirrored.get(toy_module(lines)[0], ()) if rel.startswith(TOY_DIR) else ())
+    check_arity(rel, lines, out)
     check_ctorcall(rel, lines, api, out)
     check_ctorexpr(rel, lines, out, tree_functions)
     check_nanmax(rel, lines, out, nanmax)
@@ -2535,8 +2167,7 @@ def main():
     # the user API is ctorcall's (and its generics named after intrinsics also take plain Fortran arguments)
     tree_functions -= api
     check_reexport_mlxc(root, out)
-    mirrored = check_mirror(root, files, out)
-    for rel, (found, counts) in zip(files, spread.map(file_rules, files, api, tree_functions, mirrored)):
+    for rel, (found, counts) in zip(files, spread.map(file_rules, files, api, tree_functions)):
         out += found
         for ledger, n in counts.items():
             ledgers[ledger][rel] = n
@@ -2557,7 +2188,6 @@ def main():
     check_fftw(root, files, out)
     check_cbsig(root, out)
     check_parity(root, files, api, out)
-    check_seam(root, files, out)
     check_xfail(root, files, out)
     check_errclass(root, files, out)
     check_apiex(root, files, api, out)

@@ -34,9 +34,11 @@ ctest --test-dir build -R '^unit_ops$' --output-on-failure   # one entry of the 
 MLX_ENABLE_TF32=0 build/bin/mlxf_test_exec test=unit_ops suite=ops_reduce device=cpu
 ```
 
-The areas are `core`, `array`, `ops`, `linalg`, `fft`, `compile`, `transforms`, `fast`, `random`, `io`, `distributed`
-and `kernels` (in the gate as `part=table`, `part=recon` and `part=pose`). A sub-suite is a `run_suite` row of
-`src/test/framework/mlxf_test_registry.f90`; `device=` is `cpu`, `gpu` or `all`, the default. CTest gives an entry
+The 13 fast entries cover 11 areas (`core`, `array`, `ops`, `linalg`, `fft`, `compile`, `transforms`,
+`fast`, `random`, `io` and `distributed`), the object guards and the kernel cache. Use `unit_fast` for
+custom kernels. Its named `suite=kernel_sources` exports records for `scripts/check_cuda_sources.sh`
+when given `records=<existing directory>`. See `src/test/framework/mlxf_test_registry.f90` for
+`run_suite` rows. Select `device=cpu|gpu|all` (default `all`). CTest gives each entry
 its own directory and `MLX_ENABLE_TF32=0`, which the tolerances assume: by hand, set it, and start `io` and
 `transforms` in an empty scratch directory, since they write files where they run. A run ends in `RESULT: PASS` or
 `RESULT: FAIL`. A test that comes with a fix has to fail with the fix taken out by hand.

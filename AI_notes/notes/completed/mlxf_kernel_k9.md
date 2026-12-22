@@ -595,7 +595,7 @@ Not in the table and not to be touched: everything under `src/core/` and `src/de
 One run holds the M5 at a time. Part A needs the machine quiet only in Phase 5; Part B's Phases 12 and 14 need it
 quiet throughout. The plan shares `mlxf_test_defs.f90`, the registry, the launcher scripts, the index, the
 roadmap and the history with rank 2l ([the 2D sizes of `match`](mlxf_match2d_preset.md)) and with Part B of the
-[hybrid batch](../planned/mlxf_hybrid_workflow_batch.md); whichever runs later starts from the commit that holds the
+[hybrid batch](mlxf_hybrid_workflow_batch.md); whichever runs later starts from the commit that holds the
 earlier result. Recommended order: rank 2l, then Part A, the hold, Part B; the hybrid batch's Part B where the
 maintainer places it.
 

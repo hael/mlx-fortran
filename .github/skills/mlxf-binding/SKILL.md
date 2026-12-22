@@ -88,7 +88,7 @@ A stop that is the contract is a member of a guard group, not an in-process test
 
 ## 8. Before handover
 
-Follow [the modern Fortran layout and formatting steps](../mlxf-modern-fortran/SKILL.md#layout-checked-not-argued)
+Follow [the modern Fortran layout and formatting steps](../mlxf-modern-fortran/SKILL.md#layout)
 after the last edit. Include the parent interfaces, signature helper, wrapper and tester, including
 new/untracked files; a wrapper-only formatting pass is incomplete. `scripts/check_tree.sh` checks both
 formatters tree-wide. Debug and Release build with zero warnings and pass the fast gate.

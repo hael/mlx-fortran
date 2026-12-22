@@ -35,7 +35,7 @@ release to the next:
 
 - Every module but `mlxf`: the library's own modules, whose module files are not installed.
 - The generated layer that binds mlx-c (its `mlxc_` names and modules).
-- The test library, the toy examples and the benchmarks under `src/test/`.
+- The test library and the benchmarks under `src/test/`.
 - What the scripts under `scripts/` print: their messages, tables and logs.
 
 These may change in any release without notice.

@@ -5,7 +5,7 @@ completed reports. The owning plan gives the next action and the evidence for it
 
 ## 1. Where we stand
 
-Reviewed 2026-12-22 at mlx-fortran `6e1ed6b` and SIMPLE `4975f946d`.
+Toy retirement reviewed against mlx-fortran `443c8c0` and SIMPLE `8a6c7d039`.
 
 - **Library.** Rank 2w is the active dependency qualification. Decision 28 selects the managed
   MLX pair. Read the [upgrade plan](mlxf_mlx_0325_upgrade.md) for validation on each host.
@@ -14,22 +14,23 @@ Reviewed 2026-12-22 at mlx-fortran `6e1ed6b` and SIMPLE `4975f946d`.
   These are different counts. Header coverage is in `build/gen/mlxc_coverage.txt` for the selected build.
 - **SIMPLE.** Decisions 22 and 23 ended new toy development and released the integration hold.
   SIMPLE now owns its production GPU code, measurements and tests. See its
-  `AI_notes/guides/how2port_to_gpu.md` and the [transfer record](mlxf_simple_crossings.md).
+  [GPU porting guide](https://github.com/hael/SIMPLE-Cryo/blob/master/AI_notes/guides/how2port_to_gpu.md)
+  and the [active projects](../completed/mlxf_toy_retirement.md#work-in-simple).
 - **Publication.** See the [paper and release plan](mlxf_publication.md) for outstanding decisions.
   Only unresolved upstream issues belong in [Apple questions](apple_questions.md).
 
 The original ranking was written at `3a13403` with SIMPLE at `d354efee2`. The
 [review](../completed/mlxf_roadmap_review.md) led to decisions 12–15. Section 4 retains the
 numbered decisions, including amendments. The prior detailed ranking and launch dependencies
-are preserved at `6e1ed6b:AI_notes/notes/planned/mlxf_roadmap.md`.
+are preserved in [section 3 of the roadmap at `6e1ed6b`](https://github.com/hael/mlx-fortran/blob/6e1ed6b09fae454635d4d1dd62a83e230a0a9585/AI_notes/notes/planned/mlxf_roadmap.md#3-the-ranking).
 
 ## 2. Rules the ranking follows
 
 1. Keep the public library general. Its test programs use the same public module as consumers.
-2. The existing toys remain test fixtures under [the toy policy](../../policies/toy_example_policy.md).
-   The pre-integration sequence of prototyping each family here ended with rank 2r.
-3. Judge the GPU under the process and thread allocation a workload uses. State the baseline.
-   The miniatures measure their own CPU and GPU routes. SIMPLE measures its production workflows.
+2. [SIMPLE owns the application workflows](../completed/mlxf_toy_retirement.md). Keep
+   test utilities here when they exercise a binding contract independently.
+3. Report timings for the code and hardware measured. The historical prototype measurements
+   do not measure SIMPLE's current performance.
 4. Use existing measurements unless an identified gap requires another run.
 5. Keep work on the same files sequential so the maintainer can review each change.
 
@@ -42,7 +43,7 @@ Rank numbers are stable references. Read the relevant plan before acting on a ra
 | 2w | Managed dependency selection and qualification | [Upgrade](mlxf_mlx_0325_upgrade.md), decision 28. Selection `e4a4296`, pin `2401386` |
 | 5c | Hardware validation and memory per part | [Blackwell](mlxf_cuda_blackwell.md), [CUDA cache](mlxf_kernel_disk_cache.md) and [third visit](../completed/mlxf_cuda_blackwell_report_3.md) |
 | 2g | User safeguards | [Hardening](mlxf_user_hardening.md), original delivery `90f5932` |
-| 2k | Connected CPU and hybrid passes | [Handover](mlxf_hybrid_workflow_batch.md), Parts A and B in `719123c` and `4121792` |
+| 2k | Retired under decision 29 | [Historical results](../completed/mlxf_hybrid_workflow_batch.md), Parts A and B in `719123c` and `4121792` |
 | 4 | Integration in SIMPLE | SIMPLE's `AI_notes/notes/README.md` tracks its GPU work. [Last cross-check here](../completed/mlxf_toys_vs_simple_check.md), `c7f3058` |
 | 4a | Ownership and transfers | [Crossings](mlxf_simple_crossings.md) |
 | 4b | Search modes and where the toys stop | [Mode decisions](mlxf_modes_and_integration.md), delivered through 2l, 2m and 2u |
@@ -440,6 +441,11 @@ Earlier deliveries are indexed below. The reports retain the measurements, contr
     `59ec9cf`, SIMPLE `286b15777`). Phase 1 applies that default to standalone builds.
     The plan tracks relocation and CI coverage of the pinned Metal pair.
 
+29. (2026-12-22, maintainer) **Retire the SIMPLE toys.** This supersedes the earlier
+    retention of the replicas, their dedicated gates and further benchmark work here.
+    The [retirement record](../completed/mlxf_toy_retirement.md) identifies the archived
+    source, surviving checks and owners of the production implementations.
+
 ## 5. Not planned
 
 - New toys, oracles, fixture modules and host twins of device forms, after rank 2r (decision 22).
@@ -450,8 +456,7 @@ Earlier deliveries are indexed below. The reports retain the measurements, contr
   this list on 2026-12-05 (decision 21, rank 2r); the reference-side lattice and the fused reductions stay here.
 - The accelerated mode (TF32, NAX).
 - New profiling runs of SIMPLE.
-- A single process that owns the GPU and serves every part. It is decided only after the toys' multi-process
-  timings show how well parts share the GPU.
+- Process and GPU sharing strategies for SIMPLE. Its whole-run work owns that question.
 - Compilers other than gfortran (the parity plan's section 4 stands for them). Linux and CUDA left this list on
   2026-11-26 (decision 19).
 

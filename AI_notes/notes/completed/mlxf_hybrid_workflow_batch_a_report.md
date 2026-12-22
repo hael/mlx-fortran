@@ -1,7 +1,7 @@
 # Hybrid workflow batch, Part A (Phase 0 on the M5): report
 
 Run `mlxf_hybrid_a`, M5 Ultra, 2026-11-29 12:20 to 13:30 EST, base `9badaae4bc645c7fd4f2ff8618d3c6ef579f7861`
-(the sources of `872cbb4`). Plan: [mlxf_hybrid_workflow_batch.md](../planned/mlxf_hybrid_workflow_batch.md); its
+(the sources of `872cbb4`). Plan: [mlxf_hybrid_workflow_batch.md](mlxf_hybrid_workflow_batch.md); its
 Progress entry of this run holds every number with its log. Evidence lives under
 `/Users/hael/agent_runs/mlxf_hybrid_a/scratch/keep` (`keep/` below). The diff is
 `/Users/hael/agent_runs/mlxf_hybrid_a/review/phase_0.diff`. Phase 0 is done. The run stops at the hold of

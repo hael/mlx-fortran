@@ -59,15 +59,6 @@ set_target_properties(mlxf_test_exec PROPERTIES
     Fortran_MODULE_DIRECTORY "${_moddir}")
 # the library's own tests import its private modules (testers are submodules of the modules they test); a
 # target that only links mlxf sees mlxf.mod alone (src/CMakeLists.txt)
-# Bake the configured dependency facts into workflow records, even for a copied executable.
-file(STRINGS "${PROJECT_BINARY_DIR}/mlxf_dependencies.txt" _facts)
-set(_context "")
-foreach(_fact IN LISTS _facts)
-    string(REPLACE "'" "''" _fact "${_fact}")
-    string(REGEX MATCH "^([^ ]+) (.*)$" _matched "${_fact}")
-    string(APPEND _context "call rec%add('build ${CMAKE_MATCH_1}', '${CMAKE_MATCH_2}')\n")
-endforeach()
-file(CONFIGURE OUTPUT "${MLXF_GEN_DIR}/mlxf_bench_dependencies.inc" CONTENT "${_context}" @ONLY)
 target_include_directories(mlxf_test_exec PRIVATE "${PROJECT_BINARY_DIR}/modules/mlxf" "${MLXF_GEN_DIR}")
 target_link_libraries(mlxf_test_exec PRIVATE mlxf mlxf_build_flags)
 # Pixi's macOS Fortran driver supplies the runtime path already. Apply the
@@ -86,10 +77,6 @@ set(MLXF_TEST_DRIVER_FLAG "${_driver_flag}" CACHE INTERNAL "Fortran link option 
 if(MLXF_REQUIRE_GPU)
     target_compile_definitions(mlxf_test_exec PRIVATE MLXF_REQUIRE_GPU)
 endif()
-# USE_MLX: the glue submodules of the toys (src/test/toys/*/mlxf_toy_*_mlx.f90) hold their bodies under it and stubs
-# beside them, as SIMPLE holds a device body under USE_OPENMP_OFFLOAD. This executable always has MLX; the project
-# test/offstate compiles the same files without the definition and without the library.
-target_compile_definitions(mlxf_test_exec PRIVATE USE_MLX)
 # The golden files, test/golden/mlx-<version>/<name>.hex: files this library wrote at each pin, as text. The
 # sub-suites golden and golden_functions of unit_io read every directory present (MLXF_GOLDEN_VERSIONS, the versions
 # separated by blanks, globbed again at each build) under MLXF_GOLDEN_DIR; `mlxf_test_exec golden=<dir>` writes the
@@ -106,12 +93,6 @@ endforeach()
 list(JOIN _mlxf_golden_versions " " _mlxf_golden_versions)
 target_compile_definitions(mlxf_test_exec PRIVATE "MLXF_GOLDEN_DIR=\"${PROJECT_SOURCE_DIR}/test/golden\""
     "MLXF_GOLDEN_VERSIONS=\"${_mlxf_golden_versions}\"")
-# MLXF_ACCELERATE_CPU: on Apple, MLX's CPU device computes its products with Accelerate, whose bits do not depend on
-# the shape of the tile a product is computed in (measured); OpenBLAS elsewhere blocks by shape. Tests that promise
-# bit identity across tile shapes on the CPU device read it through cpu_matmul_shape_exact.
-if(APPLE)
-    target_compile_definitions(mlxf_test_exec PRIVATE MLXF_ACCELERATE_CPU)
-endif()
 # The BLAS crossover bench (test=bench_blas) times the host's sgemm and cgemm through CBLAS. On macOS the system's
 # BLAS is Accelerate, linked to this executable only, never to the library; elsewhere, or when it is not found,
 # MLXF_HAVE_BLAS stays undefined and the bench's host route is Fortran's matmul.
@@ -123,76 +104,6 @@ if(APPLE)
         target_link_libraries(mlxf_test_exec PRIVATE "-framework Accelerate")
         target_compile_definitions(mlxf_test_exec PRIVATE MLXF_HAVE_BLAS)
     endif()
-endif()
-# FFTW in single precision, the host transform of the toys' CPU routes and of the workflow benchmark
-# (test=bench_workflow), linked to this executable only, never to the library, its package files or its install. It
-# is built from pinned source inside Pixi. Outside Pixi the search starts under FFTW_ROOT (a CMake or an
-# environment variable), then through pkg-config (fftw3f), then under
-# Homebrew's prefixes. When found, MLXF_HAVE_FFTW is defined, MLXF_FFTW_VERSION holds pkg-config's version (or
-# unknown) and the threaded library beside it is linked in SIMPLE's order: fftw3f_threads (MLXF_FFTW_THREADS=2), else
-# fftw3f_omp (MLXF_FFTW_THREADS=1), else none, and the 3D transforms run serially. The pthreads library first keeps one
-# OpenMP runtime in the process: a packaged fftw3f_omp may load another compiler's (Homebrew's loads LLVM's libomp). Without it, src/test/framework/mlxf_test_fftw.f90
-# compiles its stub branch, which refuses with "built without FFTW".
-include("${CMAKE_CURRENT_LIST_DIR}/PinnedFFTW.cmake")
-if(FFTW_PIXI_BUILD)
-    build_pinned_fftw("${MLXF_DEPS_ROOT}" fftw3f)
-    if(TARGET fftw3f_ep)
-        add_dependencies(mlxf_test_exec fftw3f_ep)
-    endif()
-    set(_fftw_version "${FFTW_PIN}")
-    set(MLXF_FFTW3F_LIBRARY "${fftw3f_archive}")
-    set(MLXF_FFTW3F_THREADS_LIBRARY "${fftw3f_threads_archive}")
-    find_package(Threads)
-    if(NOT Threads_FOUND)
-        message(FATAL_ERROR "The bundled FFTW requires POSIX threads")
-    endif()
-else()
-    set(_fftw_hints "")
-    foreach(_root IN ITEMS "${FFTW_ROOT}" "$ENV{FFTW_ROOT}")
-        if(_root)
-            list(APPEND _fftw_hints "${_root}")
-        endif()
-    endforeach()
-    set(_fftw_version unknown)
-    find_package(PkgConfig QUIET)
-    if(PKG_CONFIG_FOUND)
-        pkg_check_modules(_mlxf_fftw3f QUIET fftw3f)
-        if(_mlxf_fftw3f_FOUND)
-            list(APPEND _fftw_hints ${_mlxf_fftw3f_LIBRARY_DIRS} ${_mlxf_fftw3f_PREFIX})
-            set(_fftw_version "${_mlxf_fftw3f_VERSION}")
-        endif()
-    endif()
-    list(APPEND _fftw_hints /opt/homebrew/opt/fftw /usr/local/opt/fftw /opt/homebrew /usr/local)
-    find_library(MLXF_FFTW3F_LIBRARY NAMES fftw3f HINTS ${_fftw_hints} PATH_SUFFIXES lib)
-    if(MLXF_FFTW3F_LIBRARY)
-        get_filename_component(_fftw_dir "${MLXF_FFTW3F_LIBRARY}" DIRECTORY)
-        find_library(MLXF_FFTW3F_OMP_LIBRARY NAMES fftw3f_omp HINTS "${_fftw_dir}" NO_DEFAULT_PATH)
-        find_library(MLXF_FFTW3F_THREADS_LIBRARY NAMES fftw3f_threads HINTS "${_fftw_dir}" NO_DEFAULT_PATH)
-    endif()
-endif()
-if(MLXF_FFTW3F_LIBRARY)
-    target_compile_definitions(mlxf_test_exec PRIVATE MLXF_HAVE_FFTW "MLXF_FFTW_VERSION=\"${_fftw_version}\"")
-    if(MLXF_FFTW3F_THREADS_LIBRARY)
-        target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_THREADS_LIBRARY}")
-        target_compile_definitions(mlxf_test_exec PRIVATE MLXF_FFTW_THREADS=2)
-        set(_fftw_threads "${MLXF_FFTW3F_THREADS_LIBRARY}")
-    elseif(MLXF_FFTW3F_OMP_LIBRARY)
-        target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_OMP_LIBRARY}")
-        target_compile_definitions(mlxf_test_exec PRIVATE MLXF_FFTW_THREADS=1)
-        set(_fftw_threads "${MLXF_FFTW3F_OMP_LIBRARY}")
-    else()
-        set(_fftw_threads "none: the 3D transforms run serially")
-    endif()
-    target_link_libraries(mlxf_test_exec PRIVATE "${MLXF_FFTW3F_LIBRARY}")
-    if(FFTW_PIXI_BUILD)
-        target_link_libraries(mlxf_test_exec PRIVATE Threads::Threads)
-    endif()
-    message(STATUS "FFTW (single precision, mlxf_test_exec only): ${MLXF_FFTW3F_LIBRARY}, version ${_fftw_version}, "
-        "threads ${_fftw_threads}")
-else()
-    message(STATUS "FFTW (single precision) not found: mlxf_test_exec is built without it (the CPU passes of the "
-        "workflows that transform are refused; continuous-polar fixtures are skipped; brew install fftw, "
-        "apt install libfftw3-dev, or set FFTW_ROOT)")
 endif()
 install(TARGETS mlxf_test_exec RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
@@ -259,32 +170,9 @@ endfunction()
 # distributed (a new area the parity plan names): the group of one process the gate gets, its collectives and its
 #   refusals; a process of its own, since MLX's backends are initialised once per process. Its sub-suite
 #   distributed_ring, for two processes on MLX's ring backend, runs by name only.
-# kernels: test-only models of SIMPLE's pipelines (the polar table's scoring
-#   workspace and its shift maps, the polar reprojection) on seeded or analytic fixtures against double-precision
-#   oracles, on both
-#   devices; its own process keeps the workspace's lifecycle checks (live count and active memory back to warm
-#   values) apart from other areas. Above 0.5 s in Release: the oracles' direct sums over every rotation and
-#   cell, the GPU's first compilation of its kernels, and the map path's replay on both devices, where a
-#   search answered alone in a batch still fills a whole device tile; the gate replays it on one seed, and
-#   the sub-suite eul_prob_tab_map_path_seeds, run by name only, on the family's other two.
-#   Three entries, one a family of the registry's rows
-#   (the owner's decision of 2026-12-01, budget 13 to 15): unit_kernels_table, the polar table of the discrete
-#   search; unit_kernels_recon, projection and reconstruction (and the toys' seam); unit_kernels_pose, continuous
-#   pose refinement. One process for the area took 94 s of the gate on a CUDA card, where NVRTC compiles each
-#   custom kernel in every process (about 1.3 s each) and MLX keeps no disk cache of them; each part still keeps
-#   its lifecycle checks apart from other areas. test=unit_kernels without part= runs them all.
-set(MLXF_TEST_AREAS core array ops linalg fft compile transforms fast random io distributed kernels)
-# the areas the gate runs as several processes, and their parts (the registry's in_part blocks, in order)
-set(MLXF_TEST_PARTS_kernels table recon pose)
+set(MLXF_TEST_AREAS core array ops linalg fft compile transforms fast random io distributed)
 foreach(_area IN LISTS MLXF_TEST_AREAS)
-    if(DEFINED MLXF_TEST_PARTS_${_area})
-        foreach(_part IN LISTS MLXF_TEST_PARTS_${_area})
-            mlxf_add_test(unit_${_area}_${_part} fast 600
-                COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area} part=${_part})
-        endforeach()
-    else()
-        mlxf_add_test(unit_${_area} fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area})
-    endif()
+    mlxf_add_test(unit_${_area} fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> test=unit_${_area})
 endforeach()
 
 # ---- guard groups: stops that are the contract, each member in a child (expect_aborts) ----------------
@@ -321,7 +209,7 @@ mlxf_add_test(kernel_cache fast 600 COMMAND "${MLXF_PYTHON3}" -I "${PROJECT_SOUR
     $<TARGET_FILE:mlxf_test_exec> "${_mlxf_mlx_record}")
 
 # ---- the budget ----------------------------------------------------------------------------------
-set(MLXF_CTEST_BUDGET 16)
+set(MLXF_CTEST_BUDGET 13)
 get_property(_mlxf_tests DIRECTORY PROPERTY TESTS)
 list(LENGTH _mlxf_tests _mlxf_ntests)
 if(NOT _mlxf_ntests EQUAL MLXF_CTEST_BUDGET)

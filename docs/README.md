@@ -6,11 +6,11 @@ it, and a first program.
 
 - **[Guides](guides/quickstart.md)** — the [quickstart](guides/quickstart.md) for a Fortran programmer, the
   [installed package](guides/use_installed.md), [timing lazy computations](guides/time.md),
-  [running the workflows](guides/run_workflows.md) on your machine,
+  [GPU applications in SIMPLE](guides/simple_gpu.md),
   [using it from SIMPLE](guides/use_from_simple.md), [replacing BLAS](guides/replace_blas.md), and the
   [development setup](guides/set_up_dev.md).
 - **[How mlx-fortran works](algorithms/README.md)** — the method for reviewers: how the binding maps Fortran onto
-  MLX, and the GPU implementations built with it, with their measured speed and accuracy.
+  MLX, with historical studies of numerical accuracy and performance.
 - **Reference** — the [binding contract](reference/binding_contract.md), the library's promise to the programs
   written against it; every public name [by area](reference/api_by_area.md) and in the generated
   [API reference](reference/api_reference.md).
