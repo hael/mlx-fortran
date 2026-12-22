@@ -859,3 +859,22 @@ runtime paths from the CMake and pkg-config probes. The reproject run reported
 against Homebrew FFTW on the same Mac. The isolated FFTW suite passed all 66
 checks without that note. Both installed-parent checks and the native configure
 passed. Logs are under `.deps/fftw-check/`, with the Blackwell results in `linux/`.
+
+### 2026-12-21 — GGUF storage order on the hosted Macs
+
+The four macOS CPU-only jobs failed at `2401386` and `93bbe70`, on one assertion: the length of the rewritten
+`two_arrays.gguf`. The Linux and Metal build-only jobs passed. `write_gguf` (`mlx/io/gguf.cpp`) walks an
+`unordered_map` and pads each tensor to 32 bytes. The golden file holds `bias` then `weights`, 184 bytes. The
+other order gives 176. In 0.32.5 `save_gguf` passes the map on by value, one copy more than 0.32.4 makes. A copy
+that inserts element by element reverses the two names (*measured* in a small program). That the runners' libc++
+copies this way is *inferred*: their logs were not read, and the M5's does not.
+
+**Decision.** Apply decision 12 of the [safeguards plan](../completed/mlxf_safeguards.md), as its M2 correction
+did for safetensors: a rewritten GGUF file is held to its exact names, shapes, dtypes and values. `.npy` keeps
+its byte check. The golden files and the library are unchanged.
+
+**Validation.** On the M5 in clean clones of `93bbe70`, against the pinned pair built CPU-only,
+`scripts/ci_cpu_job.sh` passed 16/16 in Debug (GNU Fortran 16) and Release (GNU Fortran 15) with the installed
+consumer. With the two arrays saved in the other order the old check fails with CI's message and the new one
+passes. A wrong `bias` value fails it. `unit_io` passed on the CPU and the GPU against the pinned Metal pair.
+The hosted jobs have not run with the change.

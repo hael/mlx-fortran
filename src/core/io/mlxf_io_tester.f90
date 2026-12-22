@@ -830,8 +830,8 @@ contains
     end subroutine remove
 
     ! the golden array files of every directory present, on each device: read back through the public loaders and
-    ! held to the definitions of their arrays; the files of the MLX running are written again and held to the bytes
-    ! of its directory, since MLX writes them the same in every process and on either device
+    ! held to the definitions of their arrays; the files of the MLX running are written again, the .npy files held to
+    ! the bytes of its directory and the files of named arrays to the same definitions (rewrite_golden_array)
     subroutine run_all_golden_tests
         character(len=32), allocatable :: versions(:)
         integer,           allocatable :: devs(:)
@@ -999,13 +999,14 @@ contains
         call assert_true(all(bits_equal(w, golden_weights())), what//': the values of weights')
     end subroutine check_two_arrays
 
-    ! one golden array file written again: exact bytes for .npy and GGUF, exact named contents for safetensors,
-    ! whose tensor offsets and storage order follow an unordered map in the writer
+    ! one golden array file written again: exact bytes for .npy, exact named contents for safetensors and GGUF,
+    ! whose writers store the tensors in the order of an unordered map, which the C++ library decides (the padding
+    ! between tensors makes the length of a GGUF file depend on it too)
     subroutine rewrite_golden_array( version, name )
         character(len=*), intent(in) :: version, name
         integer(int8), allocatable :: want(:), got(:)
         integer :: st
-        if( name == 'two_arrays.safetensors' )then
+        if( name == 'two_arrays.safetensors' .or. name == 'two_arrays.gguf' )then
             call save_golden_array(name, 'mlxf_golden_new_'//name, st)
             call assert_int(0, st, 'MLX '//version//' '//name//' is written again')
             if( st == 0 ) call check_golden_array('mlxf_golden_new_'//name, name, &

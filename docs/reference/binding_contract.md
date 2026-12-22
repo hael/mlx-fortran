@@ -1592,11 +1592,11 @@ function files as hexadecimal text, 32 bytes per line. The `golden` and
 They check exact Fortran shapes, dtypes, and values, and both outputs of
 each saved function on known inputs.
 
-The suite also writes the array fixtures using the current MLX. NumPy and
-GGUF writes must match the recorded bytes. For safetensors the suite
-checks exact names, shapes, dtypes, tensor bytes, and metadata. The writer
-can store tensors in a different order. Function files are judged by their
-outputs since their serialized bytes can vary by process.
+The suite also writes the array fixtures using the current MLX. NumPy writes
+must match the recorded bytes. For safetensors and GGUF the suite checks
+exact names, shapes, dtypes, and values, and the metadata of safetensors.
+Their writers can store tensors in a different order. Function files are
+judged by their outputs since their serialized bytes can vary by process.
 
 At a dependency pin change, add the set with
 `mlxf_test_exec golden=test/golden` and keep the earlier sets.
