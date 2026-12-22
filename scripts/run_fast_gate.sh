@@ -27,7 +27,8 @@ jobs=$(( (ncpu + 1) / 2 )); [ "$jobs" -lt 1 ] && jobs=1
 PY=$(sed -n 's/^MLXF_PYTHON3:INTERNAL=//p' "$BUILD/CMakeCache.txt")
 [ -x "$PY" ] || { echo "run_fast_gate: no MLXF_PYTHON3 in $BUILD/CMakeCache.txt (reconfigure); using python3" >&2; PY=python3; }
 # the static gate first (it also warns about untracked sources)
-"$ROOT/scripts/check_tree.sh" "$PY" || exit 1
+package=$(sed -n 's/^MLXC_DIR:PATH=//p' "$BUILD/CMakeCache.txt")
+MLXC_ROOT="${package%/share/cmake/MLXC}" "$ROOT/scripts/check_tree.sh" "$PY" || exit 1
 mkdir -p "$BUILD/test_runs"
 LOG="$BUILD/test_runs/ctest_fast.log"
 ( cd "$BUILD" && ctest -L fast --output-on-failure --parallel "$jobs" --timeout 600 2>&1 ) | tee "$LOG"

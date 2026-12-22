@@ -7,8 +7,8 @@
 # tracked files and exports HEAD with git archive; the log lists the untracked files that the export leaves
 # out. --allow-dirty exports the working tree's files that git tracks or does not ignore (deleted files left
 # out), tags the log <commit>-dirty and lists every file that differs from HEAD. --require-tag fails unless HEAD
-# carries the tag v<VERSION of CMakeLists.txt's project()>. mlx-c is the one the checkout would find (MLXC_ROOT,
-# then .deps/install, then CMake's default search) and is passed on as MLXC_ROOT. In build_release_gate/ it builds
+# carries the tag v<VERSION of CMakeLists.txt's project()>. Only the pinned Metal pair qualifies (MLXC_ROOT
+# or .deps/install), passed on as MLXC_ROOT. In build_release_gate/ it builds
 # the export in Debug and Release from scratch (MLXF_REQUIRE_GPU=ON, MLXF_WERROR=ON, FORTLS=OFF) and runs the
 # export's own fast gate and consumer check (scripts/check_install.sh, --require-gpu) on each, then its
 # scripts/check_embed.sh, scripts/check_fetched.sh (the export as a release archive that a parent project's build
@@ -53,6 +53,16 @@ if [[ -n "$(git_ status --porcelain --untracked-files=no)" && $allow_dirty -eq 0
     echo "release_gate: uncommitted changes to tracked files; commit them or pass --allow-dirty" >&2
     exit 2
 fi
+# Never qualify an implicit system installation. Each configure below verifies this pair.
+mlxc_prefix=${MLXC_ROOT:-"$ROOT/.deps/install"}
+if [[ ! -f "$mlxc_prefix/mlxf_deps.txt" ]]; then
+    echo "RELEASE GATE FAILED: no managed pair at $mlxc_prefix. Build the pinned Metal dependencies first."
+    exit 1
+fi
+mlxc_prefix=$(cd "$mlxc_prefix" && pwd -P) || exit 1
+mlxc_dir="$mlxc_prefix/share/cmake/MLXC"
+export MLXC_ROOT="$mlxc_prefix"
+
 # every file that differs from HEAD (modified, deleted, untracked), and the untracked files git does not ignore
 changed=$(git_ status --porcelain --untracked-files=all)
 untracked=$(git_ ls-files --others --exclude-standard)
@@ -68,39 +78,7 @@ echo "release gate of mlx-fortran ${version} at ${tag}, $(date '+%F %T')"
 echo "host:     $(sysctl -n machdep.cpu.brand_string 2>/dev/null), macOS $(sw_vers -productVersion 2>/dev/null)"
 echo "compiler: $(gfortran --version 2>/dev/null | head -n 1)"
 echo "cmake:    $(cmake --version | head -n 1)"
-echo "MLX:      $(brew list --versions mlx mlx-c 2>/dev/null | tr '\n' ' ')"
-
-# ---- mlx-c as the checkout would resolve it, pinned for every configure below ------------------------------
-if [[ -n "${MLXC_ROOT:-}" ]]; then
-    how="MLXC_ROOT"; hint="$MLXC_ROOT"
-elif [[ -d "$ROOT/.deps/install/share/cmake/MLXC" ]]; then
-    how=".deps/install"; hint="$ROOT/.deps/install"
-else
-    how="CMake's default search"; hint=""
-fi
-mkdir -p "$WORK/mlxc_probe"
-cat > "$WORK/mlxc_probe/CMakeLists.txt" <<'CMAKE'
-cmake_minimum_required(VERSION 3.25)
-project(mlxc_probe LANGUAGES NONE)
-set(FPHSA_NAME_MISMATCHED TRUE)
-find_package(MLXC CONFIG QUIET)
-if(NOT MLXC_FOUND)
-    message(FATAL_ERROR "no mlx-c package config found")
-endif()
-get_filename_component(_prefix "${MLXC_DIR}/../../.." ABSOLUTE)
-file(WRITE "${PROJECT_BINARY_DIR}/mlxc.txt" "${_prefix}\n${MLXC_DIR}\n${MLXC_VERSION}\n")
-CMAKE
-probe_args=()
-[[ -n "$hint" ]] && probe_args+=("-DMLXC_ROOT=$hint")
-if ! cmake -S "$WORK/mlxc_probe" -B "$WORK/mlxc_probe/build" "${probe_args[@]+"${probe_args[@]}"}" \
-        > "$WORK/mlxc_probe/configure.log" 2>&1; then
-    cat "$WORK/mlxc_probe/configure.log"
-    echo "RELEASE GATE FAILED: ${tag}: no mlx-c found (${how})"
-    exit 1
-fi
-{ read -r mlxc_prefix; read -r mlxc_dir; read -r mlxc_version; } < "$WORK/mlxc_probe/build/mlxc.txt"
-export MLXC_ROOT="$mlxc_prefix"
-echo "mlx-c:    ${mlxc_version}, MLXC_DIR=${mlxc_dir} (${how}), passed on as MLXC_ROOT=${mlxc_prefix}"
+cat "$mlxc_prefix/mlxf_deps.txt"
 
 # ---- the snapshot ---------------------------------------------------------------------------------------
 if [[ $allow_dirty -eq 0 ]]; then
@@ -147,6 +125,13 @@ for build_type in Debug Release; do
         echo "$build_type: configured with mlx-c at ${built}, not ${mlxc_dir}"
         failed=1; break
     fi
+    record="$B/mlxf_dependencies.txt"
+    cat "$record"
+    if ! grep -qx 'verified yes' "$record" || ! grep -qx 'backend metal' "$record"; then
+        echo "$build_type: release requires the pinned Metal pair at $mlxc_prefix"
+        failed=1; break
+    fi
+    mlxc_version=$(sed -n 's/^mlx-c //p' "$record")
     if ! cmake --build "$B" -j "$JOBS"; then
         failed=1; break
     fi

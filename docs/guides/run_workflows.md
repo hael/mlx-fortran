@@ -5,6 +5,11 @@
 [The CPU and the GPU, side by side](../algorithms/13_cpu_and_gpu.md) says what is compared and what the
 measurements mean; the records of the machines measured so far are in [`benchmarks/`](../../benchmarks/).
 
+For published settings the script checks the pinned pair recorded beside the build in
+`mlxf_dependencies.txt` and the installation's `mlxf_deps.txt`. Leave `MLXC_ROOT` unset or point it
+to that same installation. Use `size=small` for local checks with other builds. Each workflow record
+includes the backend, resolved paths, attention argument count, dependency identity and pin result.
+
 ```bash
 brew install fftw                          # FFTW in single precision, for the CPU route (test executable only)
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DFORTLS=OFF

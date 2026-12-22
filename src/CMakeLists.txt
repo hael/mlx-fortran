@@ -42,7 +42,8 @@ add_custom_command(
     COMMAND "${MLXF_PYTHON3}" -I "${_list_script}" "${_mlxc_include}" -o "${MLXF_GEN_DIR}/mlxc_prototypes.txt"
     COMMAND "${MLXF_PYTHON3}" -I "${_gen_script}" "${_mlxc_include}" "${MLXF_GEN_DIR}"
             --expect "${MLXF_GEN_DIR}/mlxc_prototypes.txt"
-    DEPENDS ${MLXF_MLXC_HEADERS} "${_gen_script}" "${_list_script}" "${PROJECT_SOURCE_DIR}/scripts/mlxc_signatures.txt"
+    DEPENDS "${PROJECT_BINARY_DIR}/mlxf_dependencies.txt" "${PROJECT_SOURCE_DIR}/cmake/MLXCIdentity.cmake"
+        ${MLXF_MLXC_HEADERS} "${_gen_script}" "${_list_script}" "${PROJECT_SOURCE_DIR}/scripts/mlxc_signatures.txt"
     COMMENT "Generating the bind(c) layer from the mlx-c headers (mlxf_c_*) and the signature classes"
     VERBATIM)
 

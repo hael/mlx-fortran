@@ -124,23 +124,26 @@ contains
         do j = 1, NBATCH
             ref(:, j) = direct_row(c(:, j), NROW)
         end do
-        call plan%new_rows(fftw_rows_spec(n=NROW, howmany=NBATCH), msg)
+        ! Local arrays need not share the alignment of FFTW's planning buffers.
+        call plan%new_rows(fftw_rows_spec(n=NROW, howmany=NBATCH), msg, cin=c, rout=r)
         call assert_true(len(msg) == 0 .and. plan%exists(), 'a plan of '//itoa(NBATCH)//' contiguous rows of '// &
             &itoa(NROW)//' is made: '//msg)
         if( len(msg) > 0 ) return
         call plan%rows(c, r, st)
         call assert_true(st == 0, 'the contiguous rows run: '//fftw_status_text(st))
+        if( st /= 0 ) return
         err = nan_maxval(abs(real(r, real64) - ref)) / nan_maxval(abs(ref))
         write(*,'(a,es10.3)') '    contiguous rows: largest error relative to the largest value ', err
         call assert_true(err <= FFTW_DIRECT_TOL, 'the contiguous rows equal their direct sums in double to '// &
             &'FFTW_DIRECT_TOL of the largest value')
         ci = transpose(c)
-        call plan%new_rows(fftw_rows_spec(n=NROW, howmany=NBATCH, istride=NBATCH, idist=1), msg)
+        call plan%new_rows(fftw_rows_spec(n=NROW, howmany=NBATCH, istride=NBATCH, idist=1), msg, cin=ci, rout=r)
         call assert_true(len(msg) == 0, 'a plan of interleaved rows is made: '//msg)
         if( len(msg) > 0 ) return
         r = 0._real32
         call plan%rows(ci, r, st)
         call assert_true(st == 0, 'the interleaved rows run: '//fftw_status_text(st))
+        if( st /= 0 ) return
         err = nan_maxval(abs(real(r, real64) - ref)) / nan_maxval(abs(ref))
         write(*,'(a,es10.3)') '    interleaved rows: largest error relative to the largest value ', err
         call assert_true(err <= FFTW_DIRECT_TOL, 'the interleaved rows equal their direct sums in double to '// &

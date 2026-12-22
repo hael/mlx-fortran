@@ -4,6 +4,7 @@ use mlxf_version,    only: mlxf_version_string, mlxf_build_description, mlx_runt
 use mlxf_device,     only: mlxf_version_mismatch
 use mlxf_test_utils, only: assert_true
 implicit none
+#include "mlxf_c_features.inc"
 private
 
 public :: run_all_version_tests
@@ -69,6 +70,19 @@ contains
         character(len=:), allocatable :: d
         write(*,'(A)') 'test_runtime_description'
         d = mlxf_runtime_description()
+        call assert_true(d == mlxf_runtime_description(), 'the backend queries can be repeated')
+#if MLXF_HAS_CUDA_ARCH_LIST
+        call assert_true(index(d, '; CUDA targets [') > 0, 'the compiled CUDA targets form a list')
+#else
+        call assert_true(index(d, '; CUDA targets unknown;') > 0, 'an absent target query is distinct from an empty list')
+#endif
+#if MLXF_HAS_METAL_NAX
+        if( index(d, '; GPU architecture none;') > 0 )then
+            call assert_true(index(d, '; Metal NAX unknown;') > 0, 'no Metal probe without a GPU')
+        endif
+#else
+        call assert_true(index(d, '; Metal NAX unknown;') > 0, 'an absent NAX query is distinct from false')
+#endif
         write(*,'(A)') '    '//d
         call assert_true(index(d, 'MLX '//mlx_runtime_version()//';') == 1, &
             &'the runtime description starts with the MLX version loaded')

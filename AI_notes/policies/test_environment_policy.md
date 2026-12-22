@@ -50,7 +50,9 @@ The budget is **16 CTest entries**. There are 11 `unit_<area>` suites, the `kern
 area split into three parts, one `object_contracts` guard group, and `kernel_cache`,
 which runs `scripts/check_kernel_cache.py` on the
 [kernel cache](../../docs/reference/binding_contract.md#the-compiled-kernel-cache-on-cuda). Add assertions to
-an existing area when possible.
+an existing area when possible. A recorded Metal build runs both cache API checks. Disk entries and
+races apply only to CUDA. A missing record, absent CUDA patch or unavailable CUDA GPU still reports
+a skip. The release gate rejects every reported skip.
 CMake checks the process count against `MLXF_CTEST_BUDGET`. Any increase needs a
 maintainer decision or a plan that names the new entry, recorded in project history.
 The [CTest registrations](../../test/CMakeLists.txt) explain what each process isolates.

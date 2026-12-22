@@ -59,6 +59,15 @@ set_target_properties(mlxf_test_exec PROPERTIES
     Fortran_MODULE_DIRECTORY "${_moddir}")
 # the library's own tests import its private modules (testers are submodules of the modules they test); a
 # target that only links mlxf sees mlxf.mod alone (src/CMakeLists.txt)
+# Bake the configured dependency facts into workflow records, even for a copied executable.
+file(STRINGS "${PROJECT_BINARY_DIR}/mlxf_dependencies.txt" _facts)
+set(_context "")
+foreach(_fact IN LISTS _facts)
+    string(REPLACE "'" "''" _fact "${_fact}")
+    string(REGEX MATCH "^([^ ]+) (.*)$" _matched "${_fact}")
+    string(APPEND _context "call rec%add('build ${CMAKE_MATCH_1}', '${CMAKE_MATCH_2}')\n")
+endforeach()
+file(CONFIGURE OUTPUT "${MLXF_GEN_DIR}/mlxf_bench_dependencies.inc" CONTENT "${_context}" @ONLY)
 target_include_directories(mlxf_test_exec PRIVATE "${PROJECT_BINARY_DIR}/modules/mlxf" "${MLXF_GEN_DIR}")
 target_link_libraries(mlxf_test_exec PRIVATE mlxf mlxf_build_flags)
 # MLXF_REQUIRE_GPU (CMakeLists.txt) is a compile definition, not an environment variable: the library and its
@@ -272,7 +281,7 @@ mlxf_add_test(object_contracts fast 600 COMMAND $<TARGET_FILE:mlxf_test_exec> ex
 #   and the refusals of mlx_set_kernel_cache_dir, which acts only as the first call of the library in a process.
 #   A separate entry because every step is a process and the judge reads directories between them. It takes MLX's
 #   record beside the libraries (mlxf_deps.txt): the steps that need the cache's entries run on a CUDA MLX built
-#   with the cache patch and are reported as skipped elsewhere. About 20 s on a CUDA card (each member opens the
+#   with the cache patch. A Metal record selects only the call checks. About 20 s on a CUDA card (each member opens the
 #   GPU, and half of them compile the kernel); under a second on Metal, where only the call's members run.
 get_filename_component(_mlxf_mlx_libdir "${MLXF_MLXC_LIBRARY}" DIRECTORY)
 get_filename_component(_mlxf_mlx_record "${_mlxf_mlx_libdir}/../mlxf_deps.txt" ABSOLUTE)

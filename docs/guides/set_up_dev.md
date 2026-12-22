@@ -25,21 +25,25 @@ the host transforms in the toys and workflows. It is an optional dependency of t
 ## 2. MLX and mlx-c
 
 This checkout pins MLX **0.32.4** and mlx-c **0.8.0**. CMake needs the shared mlx-c library and its
-package configuration. It checks `MLXC_ROOT` first, then the checkout's GPU prefixes, system
-prefixes such as Homebrew, and the checkout's CPU-only prefix. The configure summary shows which
-installation it chose.
+package configuration. By default it reuses or builds the pinned pair for the native backend.
+Missing build tools stop the configure. The configure log and `build/mlxf_dependencies.txt` show
+the selected paths, backend, attention argument count and whether the pair matches the pin.
 
-| What you have | What to do |
+| Goal | Build option |
 | --- | --- |
-| A compatible Homebrew package | Check `brew info mlx mlx-c`, then run `brew install mlx-c` if it supplies the pinned pair. |
-| A specific shared installation | Pass `-DMLXC_ROOT=/path/to/prefix` to the compile script. Use the prefix containing `share/cmake/MLXC`. |
-| No mlx-c installation | Run the normal build. CMake downloads and verifies the pinned archives and builds the dependencies. |
-| A machine without access to a GPU | Run `scripts/build_mlx_deps.sh --cpu-only`, then explicitly select `.deps/install-cpu` and pass `-DMLXF_REQUIRE_GPU=OFF`. |
-| An environment that must use preinstalled libraries | Pass `-DMLXF_BUILD_MLX=OFF` to disable automatic dependency builds. |
-| A project that pins every library it links | Pass `-DMLXF_OWN_MLX=ON`: only the pinned build in the dependency directory is taken, built when absent; `MLXC_ROOT`, Homebrew and other system prefixes are ignored. |
+| Use the pinned pair | Leave `MLXC_ROOT` unset. CMake verifies downloaded archives and checks the dependency record on reuse. |
+| Use the pinned CPU build on any machine | `-DMLXF_BUILD_MLX=CPU -DMLXF_REQUIRE_GPU=OFF` with no root set |
+| Use a specific shared installation | `-DMLXC_ROOT=/path/to/prefix` selects only that prefix, containing `share/cmake/MLXC`. An invalid root fails. |
+| Use Homebrew | Install compatible shared libraries with `brew install mlx-c` and pass `-DMLXC_ROOT="$(brew --prefix)"`. |
+| Search installed packages without downloading or rebuilding | `-DMLXF_BUILD_MLX=OFF` with no root searches existing installations, including Homebrew. |
+| Restrict a parent build to its own pinned pair | `-DMLXF_OWN_MLX=ON` ignores `MLXC_ROOT` and system packages. With `OFF` the selected managed pair must already exist. |
 
-For a Metal source build, install Xcode, select its developer directory, and run
-`xcodebuild -downloadComponent MetalToolchain`. Command Line Tools suffice for using the Homebrew
+For a Metal source build, install Xcode and the Metal Toolchain under Settings > Components.
+Run `scripts/build_mlx_deps.sh --check-metal` to check the same compiler the build uses.
+When `xcode-select -p` points to the standalone Command Line Tools, the build uses
+`/Applications/Xcode.app` for MLX only, as SIMPLE does. It leaves the system selection alone.
+An explicit `DEVELOPER_DIR` or a separately selected Xcode takes precedence.
+Command Line Tools suffice for using the Homebrew
 libraries and building mlx-fortran. Custom Metal kernels compile at runtime through Metal.
 Xcode is also needed for Instruments profiling and viewing GPU captures.
 
@@ -47,11 +51,10 @@ Xcode is also needed for Instruments profiling and viewing GPU captures.
 
 The automatic build uses `.deps/install` for Metal, `.deps/install-cuda` for Linux with an NVIDIA
 driver, and `.deps/install-cpu` for CPU-only Linux. The logs are in `.deps/build_mlx_<backend>.log`.
-If CMake needs to build the dependencies, `-DMLXF_BUILD_MLX=CPU` requests the CPU-only backend.
+The CPU option uses `.deps/install-cpu` on macOS too.
 `-DMLXF_DEPS_ROOT=<dir>` puts all of it (the three prefixes, the fetched archives, the logs) in another
 directory than the checkout's `.deps`; a project whose build fetches the library sets it
 ([how2use_from_simple.md](use_from_simple.md)).
-Explicitly select a CPU-only prefix when another mlx-c is already discoverable.
 
 The automatic dependency build uses the Python interpreter CMake selected. If the system
 `python3` is too old, you can select a newer interpreter with
@@ -167,6 +170,8 @@ and prints its name and architecture. For a release check, use:
 scripts/release_gate.sh
 ```
 
+First build the pinned Metal pair. The gate requires its record at `.deps/install/mlxf_deps.txt`
+or in the prefix named by `MLXC_ROOT`. It never searches for a system package.
 The release gate builds a snapshot of the current commit in Debug and Release, requires the GPU,
 and checks for skips and compiler warnings. It expects a Git checkout with clean tracked files.
 Use `--allow-dirty` to check proposed changes in the working tree. If you only have a source

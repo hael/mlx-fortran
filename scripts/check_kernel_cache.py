@@ -24,7 +24,7 @@ The cache (a CUDA MLX whose record MLX_RECORD, <prefix>/mlxf_deps.txt, names the
   nodir  a directory that does not exist, and one that cannot be written: K's reference, exit status 0
   race   six processes started together on an empty directory, N times (--races, default 2; a session's
          acceptance runs 10): every process gives K's reference; one whole entry, no temporary file
-Where the cache steps cannot run, a SKIP line says why, and the call's steps decide the result.
+A recorded Metal build has only the two call checks. Elsewhere a SKIP line explains unavailable cache steps.
 
 The members' environment is this process's without MLX_PTX_CACHE_DIR (MLX's variable), which each step sets or
 leaves unset; the off step also points TMPDIR at an empty directory, since MLX's default cache lies under it.
@@ -187,12 +187,14 @@ def whole_after(directory, what):
 
 
 def cache_patched(record):
-    """(whether the cache steps can run by MLX's record, the reason when not)"""
+    """Return eligibility and reason. None means the record identifies the Metal backend."""
     if not record or not os.path.isfile(record):
         return False, 'the MLX in use has no record (mlxf_deps.txt): not built by scripts/build_mlx_deps.sh'
     with open(record, 'r', encoding='utf-8', errors='replace') as f:
         lines = f.read().splitlines()
     if not any(line.startswith('CUDA ') for line in lines):
+        if 'Metal ON' in lines:
+            return None, 'Metal backend, the disk cache applies only to CUDA'
         return False, 'the MLX in use is not a CUDA build'
     if not any(line.startswith('patches ') and PATCH in line for line in lines):
         return False, 'the MLX in use was built without the kernel-cache patch (%s)' % record
@@ -251,6 +253,9 @@ def main():
                        ('env', 'the call with a directory named in the environment')):
         m = done[name]
         session.report([(m.rc == 0, what + ' (member kernel_cache_%s)' % name, m.out)])
+    if patched is None:
+        print('    ' + why_not)
+        return finish(session, keep, t0)
     if patched and done['off'].result is None and done['off'].rc == 0:
         patched, why_not = False, 'no GPU opens in this session'
     if not patched:

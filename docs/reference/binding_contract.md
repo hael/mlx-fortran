@@ -386,6 +386,11 @@ version query for itself. The description ends with the commit the library's
 source was at when it was built, and says so where its tree had uncommitted
 edits or where no commit was recorded (an extracted archive).
 
+The installed CMake package checks the mlx-c version and the attention declaration before linking.
+It refuses a change between the ten- and eleven-argument forms, or an unknown declaration.
+A moved installation also needs matching source and build records. A library replaced underneath
+unchanged headers cannot be identified by these checks.
+
 ### Recovering after evaluation fails
 
 Pass `status` to evaluation when the caller can handle a failure. After a
@@ -446,7 +451,10 @@ precision on GPUs with matrix units. The setting concerns matrix products.
 Other primitives have their own intermediate precision, described in section 5.
 
 `mlxf_runtime_description()` reports the MLX version, default device, GPU
-architecture, and MLX's two environment variables as the process holds them:
+architecture, compiled CUDA targets and Metal NAX availability. An unavailable query gives
+`unknown`, distinct from `[]` for no compiled CUDA targets or `false` for unavailable NAX.
+Without an open Metal device the NAX field stays `unknown`. These fields describe capabilities
+and do not select a kernel. The description ends with MLX's two environment variables,
 `MLX_ENABLE_TF32` and `MLX_PTX_CACHE_DIR`, the directory of
 [the kernel cache](#the-compiled-kernel-cache-on-cuda). MLX 0.32.5 adds C++ and Python runtime
 overrides of the precision whose effective value is unavailable through mlx-c 0.8.0.

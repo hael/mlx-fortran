@@ -31,10 +31,12 @@ set(MLXF_MLXC_PINNED_VERSION 0.8.0)
 # when a checkout holds no mlx-c (cmake/BuildMLX.cmake). A sum changes only with its version, after the new
 # archive's tree is compared with the tag; scripts/build_mlx_deps.sh and the CI name the same tags (rule mlxpin).
 set(MLXF_MLX_PINNED_VERSION 0.32.4)
+set(MLXF_MLX_COMMIT 36969c094354086e15d2a327a9c50feb20b9cf11)
+set(MLXF_MLXC_COMMIT a26f2d584a14ec619ae8db9a09be03becd47598a)
 set(MLXF_MLX_PINNED_SHA256 0276db8d7bf1af8db6d4ae25c7c550abea4d5b3b6a16207610a5d4a0c19fe1a0)
 set(MLXF_MLXC_PINNED_SHA256 ea6251d37968ec3a7975982d2eb38b008ee2a6bfa75bee1132cae178a39765e2)
 set(MLXF_BUILD_MLX ON CACHE STRING
-    "No mlx-c found: build the pinned MLX and mlx-c into .deps (ON: the machine's backend; CPU: CPU-only; OFF: stop)")
+    "MLX selection (ON: pinned native backend; CPU: pinned CPU-only; OFF: installed only)")
 set_property(CACHE MLXF_BUILD_MLX PROPERTY STRINGS ON CPU OFF)
 # Only the build's own MLX, for a consumer that pins every library it links (SIMPLE): the search for mlx-c leaves out
 # MLXC_ROOT and the system's prefixes (Homebrew's among them), so the pinned MLX and mlx-c in MLXF_DEPS_ROOT are taken,
@@ -133,7 +135,7 @@ configure_package_config_file(cmake/mlxfConfig.cmake.in
 write_basic_package_version_file("${PROJECT_BINARY_DIR}/mlxfConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMajorVersion)
 install(EXPORT mlxfTargets NAMESPACE mlxf:: DESTINATION "${MLXF_CMAKE_INSTALL_DIR}" COMPONENT mlxf)
-install(FILES "${PROJECT_BINARY_DIR}/mlxfConfig.cmake" "${PROJECT_BINARY_DIR}/mlxfConfigVersion.cmake"
+install(FILES cmake/MLXCIdentity.cmake "${PROJECT_BINARY_DIR}/mlxfConfig.cmake" "${PROJECT_BINARY_DIR}/mlxfConfigVersion.cmake"
     "${PROJECT_BINARY_DIR}/mlxfSourceRecord.cmake" DESTINATION "${MLXF_CMAKE_INSTALL_DIR}" COMPONENT mlxf)
 set(MLXF_PC_OPENMP "")
 if(USE_OPENMP)

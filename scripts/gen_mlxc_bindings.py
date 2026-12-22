@@ -18,7 +18,7 @@ Writes into <output dir>:
                          characteristics of the mlx-c function its line names, read from the headers, so that a
                          header changing a class fails the build where a helper is handed a function of it.
   mlxc_coverage.txt      the generated and the skipped names, sorted.
-  mlxf_c_features.inc    whether the installed attention prototype takes a window size.
+  mlxf_c_features.inc    the attention ABI and availability of optional backend queries.
 It skips static declarations, preprocessor-excluded blocks (float16 and bfloat16 entry points; MSVC and C++
 branches), variadic functions and the functions taking mlx_io_vtable (a struct of function pointers passed by
 value; IO is out of scope), and prints the skip list. It exits with 2 on a C type the mapping table does not
@@ -36,6 +36,7 @@ import glob
 import os
 import re
 import sys
+import subprocess
 
 # ---- the one mapping table: C type (const kept where it matters) -> (Fortran type, kind of dummy) --------
 # kinds: 'value' (by value), 'ref' (a pointer to one object the callee may set: intent(inout)),
@@ -627,11 +628,19 @@ def main():
         print('gen_mlxc_bindings: error: %s' % e, file=sys.stderr)
         return 2
     os.makedirs(outdir, exist_ok=True)
-    # The 0.8.0 release and Homebrew's backport report the same version but have different attention ABIs.
-    has_window = any(name == 'mlx_fast_scaled_dot_product_attention' and 'int window_size' in params
-                     for _, name, _, params in model.protos)
+    # The same check runs in the installed package, where only CMake and Fortran are available.
+    inspector = os.path.join(os.path.dirname(__file__), '..', 'cmake', 'MLXCIdentity.cmake')
+    header = os.path.join(hdir, 'fast.h')
+    check = subprocess.run(['cmake', '-DHEADER=' + header, '-P', inspector], stdout=subprocess.PIPE, text=True)
+    arity = check.stdout.strip()
+    if check.returncode or arity not in ('10', '11'):
+        print('gen_mlxc_bindings: ' + arity, file=sys.stderr)
+        return 2
+    names = {name for _, name, _, _ in model.protos}
     with open(os.path.join(outdir, 'mlxf_c_features.inc'), 'w') as f:
-        f.write('#define MLXF_ATTENTION_HAS_WINDOW_SIZE %d\n' % has_window)
+        f.write('#define MLXF_ATTENTION_HAS_WINDOW_SIZE %d\n' % (arity == '11'))
+        f.write('#define MLXF_HAS_CUDA_ARCH_LIST %d\n' % ('mlx_cuda_get_arch_list' in names))
+        f.write('#define MLXF_HAS_METAL_NAX %d\n' % ('mlx_metal_is_nax_available' in names))
     for name, text in files.items():
         with open(os.path.join(outdir, name), 'w') as f:
             f.write(text)

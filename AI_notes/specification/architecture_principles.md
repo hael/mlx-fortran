@@ -175,9 +175,9 @@ the style of the others and checked where reading can check them.
   demonstrated need still holds, and for a public library MLX's documented C API is that need: every mlx-c
   function has one line in `scripts/mlxc_parity.txt` (public, plumbing, internal, excluded with its reason,
   or pending in a phase of `mlxf_mlxc_parity.md`). Rule `parity` keeps the ledger equal to the headers and to
-  what the library calls, and its pending count is a ratchet. A `backport` line records an additional C
-  query shipped by a distributor under the pinned version number. Only these lines may be absent from the
-  pinned headers. Outside the ledger, no need, no wrapper.
+  what the library calls, and its pending count is a ratchet. Only two plumbing calls may be absent from
+  the headers, `mlx_cuda_get_arch_list` and `mlx_metal_is_nax_available`. The generated features guard
+  both imports and calls. Outside the ledger, no need, no wrapper.
 
 ## 5. Errors
 
@@ -198,25 +198,26 @@ the style of the others and checked where reading can check them.
   never with CMake's list of config file names. `check_rules.py` (`findpkg`) checks it.
 - **Adopt (both): the build provides its heavy dependency itself.** SIMPLE and XEMA fetch a pinned OpenBLAS (version
   and SHA-256) at the configure and build it quietly at the first build into `.deps`, outside `build/`; a user
-  configures nothing. Here it is MLX and mlx-c: a clone whose search finds no mlx-c fetches the two pinned archives
-  and builds them with the backend the machine has (`cmake/BuildMLX.cmake`, which runs
-  `scripts/build_mlx_deps.sh`, the one recipe). **Adapt:** built at the configure and not at the first build,
-  because mlx-c's package and headers are read while configuring; an installed mlx-c (Homebrew's) is taken before
-  anything is built, where SIMPLE and XEMA build their own OpenBLAS unless a system BLAS is asked for (their
-  threading is the reason there, and has no counterpart here); and it stops rather than build another backend than
-  the machine's. A project that takes the library the same way (SIMPLE's build, from a release archive) names
+  configures nothing. Here the configure needs the headers, so it builds the pinned MLX and mlx-c pair
+  at configure time (`cmake/BuildMLX.cmake`, `scripts/build_mlx_deps.sh`). The default selects only the
+  native backend. CPU requests the managed CPU build. OFF searches existing installations without
+  building. A named `MLXC_ROOT` is exclusive, unless `MLXF_OWN_MLX` confines the parent to its managed
+  pair. Equal version numbers can hide different attention signatures. The Metal probe and the
+  dependency build share SIMPLE's selection rule. When the standalone Command Line Tools are
+  selected and `DEVELOPER_DIR` is unset, use the standard Xcode installation for MLX alone.
+  SIMPLE names
   the directory all of this goes to (`MLXF_DEPS_ROOT`; `check_rules.py`, `depsroot`, holds the CMake files and the
   script to that one setting), because an extracted archive is removed with the build tree it lies in; and the
   installed package records the mlx-c it was built with, so that such a parent names nothing either
   (`scripts/check_fetched.sh` is that parent). **Adopt (XEMA): the recipe beside the library.** XEMA writes the version and every flag that
   shapes its OpenBLAS beside the install and compares at every configure, so that a library built under another
   recipe, or before recipes were recorded, is built again without anyone knowing to remove `.deps`. Here the
-  record is `<prefix>/mlxf_deps.txt` (the two tags, the backend, the script's `RECIPE`), and the configure builds
+  record is `<prefix>/mlxf_deps.txt` (the source refs and commits, backend, recipe, patches and attention arity), and the configure builds
   a checkout's own prefix again when it differs (`mlxf_refresh_prefix`). **Adapt:** the recipe is a number in
   the script, raised by hand, because the flags are the script's and not a list the configure holds; the build
   that was there is removed when the new MLX is built and not before (XEMA removes first), because a CUDA build
-  can fail on the site's toolkit and the old one still runs; and a record without a recipe is of the first, so
-  that the prefixes built before the record had one are not all built again.
+  can fail on the site's toolkit and the old one still runs; and an old recipe 2 record without
+  the attention arity works in place after checking the actual header. Relocation needs both complete records.
   `check_rules.py` (`mlxpin`) holds the pair to one version in CMake, the script and the CI. The
   script's settings are arguments (`key=value`, as the workflow driver's), and so are every script's: none of
   the root's or of `scripts/` reads an environment variable of its own, only those of others, each listed with

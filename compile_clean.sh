@@ -6,7 +6,7 @@
 #   ./compile_clean.sh --jobs 4         limit concurrent compiler processes
 #   ./compile_clean.sh -D<option>=<value> ...   CMake options for the configuration, in CMake's own form, e.g.
 #                                       -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF (the CI's setting)
-# mlx-c is found as cmake/Dependencies.cmake says (MLXC_ROOT, the checkout's .deps prefixes, Homebrew): not named.
+# The configure builds the pinned MLX and mlx-c unless MLXC_ROOT or installed-only mode selects an installation.
 # The script reads no environment variable of its own.
 BUILD_TESTS=ON
 JOBS=""

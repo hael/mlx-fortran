@@ -1,10 +1,9 @@
 # cmake/BuildMLX.cmake
 #
-# mlxf_build_mlx(<variable>): for a checkout whose search found no mlx-c. Fetches GitHub's archives of the pinned
+# mlxf_build_mlx(<kind> <reason>): the managed backend. Fetches GitHub's archives of the pinned
 # tags of MLX and mlx-c into downloads/ of the dependency directory (MLXF_DEPS_ROOT, the checkout's .deps unless a
 # build that fetched the library names another; written .deps below), checks them against the pinned SHA-256, and
-# builds them with scripts/build_mlx_deps.sh into the prefix of the backend the machine has, which it returns in
-# <variable>:
+# builds them with scripts/build_mlx_deps.sh into the selected backend prefix:
 #   macOS                          Metal      .deps/install       (needs Xcode's Metal compiler)
 #   Linux with NVIDIA's driver     CUDA       .deps/install-cuda  (needs the toolkit and cuDNN)
 #   Linux without                  CPU-only   .deps/install-cpu
@@ -17,7 +16,7 @@
 # configure; it is built again, in its place, only when its record (<prefix>/mlxf_deps.txt) does not say the pair
 # the checkout pins, the backend of its place and the recipe of the script. XEMA's rule for its own OpenBLAS: a
 # library built under another recipe, or before recipes were recorded, is not this library, and nobody has to know
-# to remove .deps. With MLXF_BUILD_MLX=OFF nothing is built and the prefix is taken as it is, with a warning.
+# to remove .deps. With MLXF_BUILD_MLX=OFF nothing is built.
 # ------------------------------------------------------------------------------
 
 # What every refusal ends with; nothing with MLXF_OWN_MLX, where the build's own MLX is the only way.
@@ -84,113 +83,61 @@ function(mlxf_fetch_archive repo version sha256 out_file)
     set(${out_file} "${_file}" PARENT_SCOPE)
 endfunction()
 
-# mlxf_prefix_reason(<prefix> <kind> <variable>): why <prefix> is not the checkout's build of <kind>, empty when it
-# is. The record names the tags (MLX <tag> <commit>, mlx-c <tag> <commit>), the backend (Metal ON, a CUDA line, or
-# neither: CPU-only) and the recipe (a record without one is of recipe 1, the first).
+# Compare the resolved commits as well as the tags. A recipe 2 prefix from before
+# attention was recorded can still be used in place after checking its header.
 function(mlxf_prefix_reason prefix kind out_reason)
-    set(${out_reason} "" PARENT_SCOPE)
-    if(NOT EXISTS "${prefix}/mlxf_deps.txt")
-        set(${out_reason} "it has no record (mlxf_deps.txt), so scripts/build_mlx_deps.sh did not build it"
-            PARENT_SCOPE)
-        return()
-    endif()
-    file(STRINGS "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" _now REGEX "^RECIPE=[0-9]+$")
-    string(REGEX REPLACE "^RECIPE=" "" _now "${_now}")
-    if(NOT _now MATCHES "^[0-9]+$")
-        message(FATAL_ERROR "scripts/build_mlx_deps.sh: no one line RECIPE=<number> (rule mlxpin)")
-    endif()
-    file(STRINGS "${prefix}/mlxf_deps.txt" _lines REGEX "^(MLX|mlx-c|Metal|CUDA|recipe) ")
-    set(_mlx "no tag")
-    set(_mlxc "no tag")
-    set(_has cpu)
-    set(_recipe 1)
-    foreach(_line IN LISTS _lines)
-        if(_line MATCHES "^MLX +([^ ]+)")
-            set(_mlx "${CMAKE_MATCH_1}")
-        elseif(_line MATCHES "^mlx-c +([^ ]+)")
-            set(_mlxc "${CMAKE_MATCH_1}")
-        elseif(_line MATCHES "^Metal +ON")
-            set(_has metal)
-        elseif(_line MATCHES "^CUDA ")
-            set(_has cuda)
-        elseif(_line MATCHES "^recipe +([0-9]+)")
-            set(_recipe "${CMAKE_MATCH_1}")
-        endif()
+    mlxf_attention("${prefix}/include/mlx/c/fast.h" _arity)
+    mlxf_identity("${prefix}" "${_arity}" _identity)
+    file(STRINGS "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" _recipe REGEX "^RECIPE=[0-9]+$")
+    string(REPLACE "RECIPE=" "" _recipe "${_recipe}")
+    file(GLOB _patches "${PROJECT_SOURCE_DIR}/scripts/patches/mlx-v${MLXF_MLX_PINNED_VERSION}-*.patch")
+    set(_digests "")
+    foreach(_patch IN LISTS _patches)
+        file(SHA256 "${_patch}" _sha)
+        get_filename_component(_name "${_patch}" NAME)
+        list(APPEND _digests "${_name} ${_sha}")
     endforeach()
-    if(NOT _mlx STREQUAL "v${MLXF_MLX_PINNED_VERSION}" OR NOT _mlxc STREQUAL "v${MLXF_MLXC_PINNED_VERSION}")
-        set(${out_reason} "it holds MLX ${_mlx} and mlx-c ${_mlxc}, and the checkout pins v${MLXF_MLX_PINNED_VERSION} and v${MLXF_MLXC_PINNED_VERSION}"
-            PARENT_SCOPE)
-    elseif(NOT _has STREQUAL "${kind}")
-        set(${out_reason} "it is a ${_has} build in the place of the ${kind} one" PARENT_SCOPE)
-    elseif(NOT _recipe EQUAL _now)
-        set(${out_reason} "it was built under recipe ${_recipe}, and scripts/build_mlx_deps.sh is at recipe ${_now}"
-            PARENT_SCOPE)
+    if(_digests)
+        list(JOIN _digests ", " _digest)
+    else()
+        set(_digest none)
     endif()
+    string(CONCAT _expected "${kind}|v${MLXF_MLX_PINNED_VERSION} ${MLXF_MLX_COMMIT}|"
+        "v${MLXF_MLXC_PINNED_VERSION} ${MLXF_MLXC_COMMIT}|${_recipe}|${_digest}|")
+    set(_why "")
+    if(NOT _identity STREQUAL "${_expected}10" AND NOT _identity STREQUAL "${_expected}legacy-10")
+        set(_why "missing or incompatible mlxf_deps.txt or attention header (expected ${_expected}10, got '${_identity}')")
+    endif()
+    set(${out_reason} "${_why}" PARENT_SCOPE)
 endfunction()
 
 function(mlxf_refresh_prefix prefix kind)
     mlxf_prefix_reason("${prefix}" "${kind}" _why)
-    if(_why STREQUAL "")
+    if(NOT EXISTS "${prefix}/share/cmake/MLXC/MLXCConfig.cmake")
+        set(_why "missing mlx-c package")
+    elseif(NOT _why)
         return()
     endif()
     if(NOT MLXF_BUILD_MLX)
-        message(WARNING "The checkout's own MLX in ${prefix} is not the build the checkout pins: ${_why}. "
-            "MLXF_BUILD_MLX is OFF, so it is taken as it is.")
-        return()
+        message(FATAL_ERROR "MLXF_OWN_MLX requires the pinned ${kind} pair at ${prefix}: ${_why}. "
+            "MLXF_BUILD_MLX=OFF prevents rebuilding it.")
     endif()
-    mlxf_build_mlx(_built "${kind}" "${_why}")
+    if(NOT EXISTS "${prefix}/share/cmake/MLXC/MLXCConfig.cmake")
+        set(_why "")
+    endif()
+    mlxf_build_mlx("${kind}" "${_why}")
 endfunction()
 
-# mlxf_build_mlx(<variable> [<kind> <reason>]): with <kind> and <reason>, the build again of an own prefix that is
-# not the pinned build, for <reason>
-function(mlxf_build_mlx out_prefix)
+function(mlxf_build_mlx _kind _again)
     set(_deps "${MLXF_DEPS_ROOT}")
-    set(_again "")
-    string(TOUPPER "${MLXF_BUILD_MLX}" _asked)
-    if(ARGC GREATER 2)
-        set(_kind "${ARGV1}")
-        set(_again "${ARGV2}")
-    elseif(_asked STREQUAL "CPU")
-        set(_kind cpu)
-    elseif(APPLE)
-        set(_kind metal)
-    elseif(MLXF_NVIDIA_DRIVER)
-        set(_kind cuda)
-    else()
-        set(_kind cpu)
-    endif()
     if(_kind STREQUAL "metal")
         # checked before anything is fetched: without the Metal compiler the build of MLX fails late
-        set(_none "None was found")
-        if(NOT _again STREQUAL "")
-            set(_none "The checkout's own in ${_deps}/install is not the build the checkout pins (${_again})")
+        execute_process(COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/build_mlx_deps.sh" --check-metal
+            RESULT_VARIABLE _metal_status ERROR_VARIABLE _metal_error)
+        if(NOT _metal_status EQUAL 0)
+            message(FATAL_ERROR "The pinned Metal build needs Xcode's Metal compiler.\n${_metal_error}"
+                "  Check with scripts/build_mlx_deps.sh --check-metal.\n${_MLXF_BUILD_MLX_OTHER_WAYS}")
         endif()
-        execute_process(COMMAND xcrun -sdk macosx metal --version
-            RESULT_VARIABLE _metal_status OUTPUT_QUIET ERROR_QUIET)
-        if(NOT _metal_status EQUAL 0 AND MLXF_OWN_MLX)
-            message(FATAL_ERROR
-                "================================================================================\n"
-                "  mlx-fortran builds its own MLX ${MLXF_MLX_PINNED_VERSION} with Metal here (MLXF_OWN_MLX). ${_none}, and\n"
-                "  Xcode's Metal compiler is not installed (xcrun -sdk macosx metal). Install Xcode (the App Store),\n"
-                "  open it once, select it and download its Metal toolchain:\n"
-                "    sudo xcode-select -s /Applications/Xcode.app/Contents/Developer\n"
-                "    xcodebuild -downloadComponent MetalToolchain\n"
-                "  and build again: the configure builds MLX into ${_deps} by itself, once.\n"
-                "================================================================================\n")
-        elseif(NOT _metal_status EQUAL 0)
-            message(FATAL_ERROR
-                "================================================================================\n"
-                "  mlx-fortran needs mlx-c (the C API of MLX). ${_none}, and this Mac cannot build MLX itself:\n"
-                "  Xcode's Metal compiler is not installed (xcrun -sdk macosx metal). One of:\n"
-                "    brew install mlx-c                             Homebrew's build, no Xcode needed\n"
-                "    xcodebuild -downloadComponent MetalToolchain   with Xcode installed; the configure then builds\n"
-                "                                                   the pinned MLX ${MLXF_MLX_PINNED_VERSION} into ${_deps} by itself\n"
-                "  then ./compile_clean.sh again.\n"
-                "${_MLXF_BUILD_MLX_OTHER_WAYS}"
-                "================================================================================\n")
-        endif()
-    endif()
-    if(_kind STREQUAL "metal")
         set(_label "Metal")
         set(_prefix "${_deps}/install")
         set(_args "")
@@ -223,7 +170,7 @@ function(mlxf_build_mlx out_prefix)
     if(_again STREQUAL "")
         set(_what "This checkout holds no mlx-c")
         set(_kept "")
-        message(STATUS "No mlx-c in this checkout or on the system: building MLX ${MLXF_MLX_PINNED_VERSION} and "
+        message(STATUS "No managed mlx-c for ${_kind}: building MLX ${MLXF_MLX_PINNED_VERSION} and "
             "mlx-c ${MLXF_MLXC_PINNED_VERSION} (${_label}) into ${_prefix}")
     else()
         set(_what "The checkout's own MLX in ${_prefix} is not the build the checkout pins (${_again})")
@@ -260,5 +207,4 @@ function(mlxf_build_mlx out_prefix)
             "================================================================================\n")
     endif()
     message(STATUS "  built: ${_prefix} (${_prefix}/mlxf_deps.txt)")
-    set(${out_prefix} "${_prefix}" PARENT_SCOPE)
 endfunction()

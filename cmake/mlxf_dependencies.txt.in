@@ -1,0 +1,8 @@
+verified @_verified@
+backend @_backend@
+MLX @MLXF_MLX_VERSION@
+mlx-c @MLXC_VERSION@
+header @MLXF_FAST_HEADER@
+library @MLXF_MLXC_LIBRARY@
+attention @MLXF_ATTENTION_ARITY@
+identity @MLXF_IDENTITY@

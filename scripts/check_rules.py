@@ -79,7 +79,7 @@ Rules:
              searched and how to install it (SIMPLE's and XEMA's policy), never with CMake's own message
   mlxpin     the pair of MLX and mlx-c the configure builds for a checkout that holds none is pinned in
              CMakeLists.txt (MLXF_MLX_PINNED_VERSION, MLXF_MLXC_PINNED_VERSION, each with the SHA-256 of
-             GitHub's archive of its tag, 64 hexadecimal digits), and the other places that name the pair name
+             GitHub's archive and the full commit of its tag), and the other places that name the pair name
              the same tags: the defaults of scripts/build_mlx_deps.sh (MLX_TAG, MLXC_TAG, which mlx_ref= and
              mlxc_ref= replace) and the CI's of the same names (.github/workflows/ci.yml), so that a build by
              hand, the CI's and the configure's are one pair; and the script names its recipe in one line
@@ -111,9 +111,8 @@ Rules:
              name, without an expansion. The MLX build takes CMake's Python as an argument and must not
              invoke the system python3 directly
   parity     scripts/mlxc_parity.txt, the parity ledger, names every mlx-c function once: the same names as the
-             headers (MLXC_ROOT, then the configure's search: the prefixes under .deps, Homebrew's and the
-             system's, each only with its include/mlx/c; or the build's prototype list when no header is
-             found), with backport lines optional in the headers. Each name has a known class. PARITY_MLXC_VERSION
+             headers (MLXC_ROOT, otherwise managed prefixes or the build's prototype list). Only the
+             two optional plumbing queries may be absent. Each name has a known class. PARITY_MLXC_VERSION
              is the minimum: older headers fail, a newer release's added or removed names are printed as warnings.
              A public line's Fortran name is in the public block of mlxf.f90
              (for T%b, the type T is); a line is public or plumbing exactly when the library (src/core,
@@ -309,6 +308,7 @@ USER_MODULE = CORE + 'mlxf.f90'
 # none. MLXC_ROOT is CMake's: the root find_package(MLXC) searches (<Package>_ROOT), which the scripts pass on
 SCRIPT_ARGUMENTS = {
     'scripts/build_mlx_deps.sh': {
+        'DEVELOPER_DIR': "Apple's: respect an explicit choice of Xcode for the Metal build",
         'CUDA_HOME': "NVIDIA's (and MLX's at run time): the toolkit",
         'CUDA_PATH': "NVIDIA's: the toolkit, where CUDA_HOME is not set",
         'LD_LIBRARY_PATH': "the loader's: read for the cuDNN of a site's module",
@@ -349,7 +349,8 @@ SCRIPT_ARGUMENTS = {
         'CUDA_VISIBLE_DEVICES': "NVIDIA's: the card the guard reads",
         'MLX_ENABLE_TF32': "MLX's: kept when set, else 0",
     },
-    'scripts/run_workflow.sh': {'MLX_ENABLE_TF32': "MLX's: kept when set, else 0"},
+    'scripts/run_workflow.sh': {'MLX_ENABLE_TF32': "MLX's: kept when set, else 0",
+                                'MLXC_ROOT': "CMake's: must agree with the benchmark build"},
 }
 # everybody's: POSIX's (HOME, PATH, PWD, TMPDIR), bash's own (BASH_SOURCE, PIPESTATUS, SECONDS), the loader's
 # $ORIGIN, which is written into a run path and never expanded, and $NF, the last field in the awk programs
@@ -364,7 +365,8 @@ SHELL_DECLARE = re.compile(r'\b(?:for|local|read(?:\s+-\w+)*)\s+((?:[A-Za-z_]\w*
 FIND_PACKAGE = re.compile(r'\bfind_package\s*\(([^)]*)\)', re.I)
 PARITY_LEDGER = 'scripts/mlxc_parity.txt'
 PARITY_PLAN = 'AI_notes/notes/completed/mlxf_mlxc_parity.md'
-PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending', 'backport')
+PARITY_CLASSES = ('public', 'plumbing', 'internal', 'excluded', 'pending')
+OPTIONAL_PLUMBING = frozenset(('mlx_cuda_get_arch_list', 'mlx_metal_is_nax_available'))
 PARITY_PHASES = range(1, 9)
 # the mlx-c release the ledger lists: the minimum; a newer one's differences are warnings, an older one fails
 PARITY_MLXC_VERSION = '0.8.0'
@@ -1341,6 +1343,8 @@ def check_mlxpin(root, out):
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_VERSION <version>)' % key)
             continue
         tag = 'v' + m.group(1)
+        if not re.search(r'^set\(MLXF_%s_COMMIT [0-9a-f]{40}\)$' % key, cmake, re.M):
+            out.append('CMakeLists.txt: mlxpin: missing full MLXF_%s_COMMIT for %s' % (key, tag))
         if not re.search(r'^set\(MLXF_%s_PINNED_SHA256 [0-9a-f]{64}\)$' % key, cmake, re.M):
             out.append('CMakeLists.txt: mlxpin: no set(MLXF_%s_PINNED_SHA256 <64 hexadecimal digits>), the sum of '
                        "GitHub's archive of %s" % (key, tag))
@@ -1686,15 +1690,11 @@ def mlxc_prototypes(root):
     namespace = {'__name__': 'list_mlxc_prototypes'}
     with open(path, encoding='utf-8') as h:
         exec(compile(h.read(), path, 'exec'), namespace)
-    cands = []
-    if os.environ.get('MLXC_ROOT'):
-        cands += [os.path.join(os.environ['MLXC_ROOT'], 'include'), os.environ['MLXC_ROOT']]
-    # the configure's search (cmake/Dependencies.cmake), in its order. A prefix counts only with mlx-c's own
-    # directory, mlx/c, under its include/: a system include directory holds other packages' headers
-    cands += [os.path.join(c, 'mlx', 'c') for c in (
-        os.path.join(root, '.deps', 'install', 'include'), os.path.join(root, '.deps', 'install-cuda', 'include'),
-        '/opt/homebrew/include', '/usr/local/include', os.path.join(root, '.deps', 'install-cpu', 'include'))]
-    for cand in cands:
+    prefix = os.environ.get('MLXC_ROOT')
+    native = 'install' if sys.platform == 'darwin' else 'install-cuda'
+    prefixes = [prefix] if prefix else [os.path.join(root, '.deps', name) for name in (native, 'install-cpu')]
+    for base in prefixes:
+        cand = os.path.join(base, 'include', 'mlx', 'c')
         d = namespace['header_dir'](cand) if os.path.isdir(cand) else None
         if d:
             names = set()
@@ -1702,6 +1702,8 @@ def mlxc_prototypes(root):
                 if h.endswith('.h'):
                     names |= set(namespace['names_of'](read(d, h)))
             return names, d
+    if prefix:
+        return None, prefix
     listed = os.path.join(root, 'build', 'gen', 'mlxc_prototypes.txt')
     if os.path.isfile(listed):
         return set(read(root, 'build/gen/mlxc_prototypes.txt').split()), 'build/gen/mlxc_prototypes.txt'
@@ -1765,7 +1767,9 @@ def check_parity(root, files, api, out):
                 out.append('%s:%d: parity: %s: %s is not a public name of %s' % (rel, k, name, owner, USER_MODULE))
         entries[name] = (k, cls)
     protos, source = mlxc_prototypes(root)
-    if protos is None:
+    if protos is None and source:
+        out.append('%s: parity: no mlx-c headers under MLXC_ROOT=%s' % (rel, source))
+    elif protos is None:
         print('check_rules: parity: no mlx-c headers or prototype list found; the ledger\'s names were not compared')
     else:
         found = mlxc_version(root, None if source.endswith('.txt') else source)
@@ -1777,7 +1781,7 @@ def check_parity(root, files, api, out):
             diffs = ['%s: parity: %s (in %s) has no ledger line' % (rel, n, source)
                      for n in sorted(protos - set(entries))]
             diffs += ['%s:%d: parity: %s is not an mlx-c function of %s' % (rel, entries[n][0], n, source)
-                      for n in sorted(set(entries) - protos) if entries[n][1] != 'backport']
+                      for n in sorted(set(entries) - protos) if n not in OPTIONAL_PLUMBING or entries[n][1] != 'plumbing']
             if newer:
                 for d in diffs:
                     print('check_rules: warning (mlx-c %s, newer than the ledger\'s %s): %s'
@@ -1785,6 +1789,8 @@ def check_parity(root, files, api, out):
             else:
                 out.extend(diffs)
     called = mlxc_calls(root, files)
+    for n in sorted((called & (protos or set())) - set(entries)):
+        out.append('%s: parity: %s called by the library has no ledger line' % (rel, n))
     for n, (k, cls) in sorted(entries.items()):
         if n in called and cls not in ('public', 'plumbing'):
             out.append('%s:%d: parity: %s is called by the library but classed %s (public or plumbing)'

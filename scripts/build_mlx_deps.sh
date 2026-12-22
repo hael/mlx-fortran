@@ -4,6 +4,7 @@
 #   scripts/build_mlx_deps.sh [--cpu-only | --cuda [--cuda-arch LIST]] [--jobs N] [mlx=<clone|archive>]
 #                             [mlxc=<clone|archive>] [mlx_ref=<tag>] [mlxc_ref=<tag>] [prefix=<dir>] [work=<dir>]
 #                             [deps=<dir>] [python=<interpreter>] [cudnn=<dir>] [host_cxx=<g++>]
+#   scripts/build_mlx_deps.sh --check-metal    # check the compiler without fetching or building
 #
 # The configure runs it by itself when a checkout holds no mlx-c (cmake/BuildMLX.cmake, which fetches the
 # archives); by hand it rebuilds a prefix. It takes the pinned tags from clones (git archive: read, never checked
@@ -76,6 +77,7 @@
 # holds another pair, another backend or another recipe than the checkout's is built again (cmake/BuildMLX.cmake).
 # So a prefix under <deps> holds the pinned pair and nothing else: what an earlier build left there is removed
 # when the new MLX is ready to be installed, and a build of other tags to keep goes to a prefix= elsewhere.
+# The attention line records the argument count of the installed prototype.
 # MLX's tree is the tag's with the patches of the tag applied: every scripts/patches/mlx-<tag>-*.patch, in the order
 # of their names, with git apply (no fuzz: a patch that does not apply whole stops the build). The record's line
 # "patches" names each with its SHA-256, or says none (another mlx_ref= has no patch of its name).
@@ -83,7 +85,27 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/mlxf_build_jobs.sh"
 source "$ROOT/scripts/mlxf_python.sh"
-usage() { sed -n '4,6p' "$0" >&2; exit 1; }
+usage() { sed -n '4,7p' "$0" >&2; exit 1; }
+
+# Match SIMPLE's metal_developer_dir. Keep the selection local to this process and
+# its children, including MLX's configure and the commands that compile its shaders.
+mlxf_check_metal() {
+    local xcode=/Applications/Xcode.app/Contents/Developer
+    if [[ -z "${DEVELOPER_DIR:-}" && -d "$xcode" ]] &&
+            [[ "$(xcode-select -p 2>/dev/null)" == /Library/Developer/CommandLineTools ]]; then
+        export DEVELOPER_DIR="$xcode"
+        echo "Using $xcode for Metal"
+    fi
+    xcrun -sdk macosx metal --version >/dev/null || {
+        echo "Check the Xcode selected by DEVELOPER_DIR or xcode-select and install Metal Toolchain in Xcode > Settings > Components." >&2
+        return 1
+    }
+}
+if [[ $# -eq 1 && $1 == --check-metal ]]; then
+    mlxf_check_metal
+    exit 0
+fi
+
 # the pinned pair: CMakeLists.txt and the CI name the same tags (rule mlxpin)
 MLX_TAG=v0.32.4
 MLXC_TAG=v0.8.0
@@ -224,10 +246,7 @@ if [[ $WORK_NAMED -eq 1 && -e "$WORK" && ! -f "$WORK/$WORK_MARK" ]]; then
 fi
 
 if [[ $METAL == ON ]]; then
-    xcrun -sdk macosx metal --version >/dev/null 2>&1 || {
-        echo "build_mlx_deps.sh: no Metal compiler; install Xcode and run: xcodebuild -downloadComponent MetalToolchain" \
-            "(or build without Metal: --cpu-only)" >&2
-        exit 1; }
+    mlxf_check_metal
 fi
 for src in "$MLX_SOURCE" "$MLXC_SOURCE"; do
     [[ -f "$src" ]] && continue
@@ -722,6 +741,8 @@ cmake -S "$WORK/mlx-c" -B "$WORK/build-mlx-c" "${BUILD_ARGS[@]}" \
 cmake --build "$WORK/build-mlx-c" -j "$JOBS"
 cmake --install "$WORK/build-mlx-c"
 [[ $CUDA -eq 0 ]] || cuda_link_check
+ATTENTION=$(cmake "-DHEADER=$PREFIX/include/mlx/c/fast.h" -P "$ROOT/cmake/MLXCIdentity.cmake") ||
+    die "cannot identify the installed attention prototype"
 
 {
     echo "MLX   $MLX_TAG  $MLX_COMMIT"
@@ -729,6 +750,7 @@ cmake --install "$WORK/build-mlx-c"
     echo "Metal $METAL"
     echo "recipe $RECIPE"
     echo "patches $PATCHES"
+    echo "attention $ATTENTION"
     if [[ $OS == Darwin ]]; then
         echo "built $(date -u +%Y-%m-%dT%H:%M:%SZ) with $(/usr/bin/clang --version | head -n 1)"
     elif [[ $CUDA -eq 1 ]]; then

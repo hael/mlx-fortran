@@ -168,6 +168,19 @@ else
 fi
 [ -x "$EXEC" ] || { echo "run_workflow: no executable $EXEC (build with tests, or name one: exec=<mlxf_test_exec>)" >&2; exit 2; }
 case "$EXEC" in /*) ;; *) EXEC="$PWD/$EXEC" ;; esac
+# Small runs also exercise external builds. Published settings require the recorded pin.
+if [ "$SIZE" != small ]; then
+    facts="$(dirname "$EXEC")/../mlxf_dependencies.txt"
+    [ -r "$facts" ] && grep -qx 'verified yes' "$facts" || refuse "benchmark needs a verified pinned pair ($facts)"
+    header=$(sed -n 's/^header //p' "$facts")
+    library=$(sed -n 's/^library //p' "$facts")
+    prefix=${header%/include/mlx/c/fast.h}
+    [ -f "$library" ] && [ -f "$header" ] && [ -f "$prefix/mlxf_deps.txt" ] || refuse "missing dependency at $prefix"
+    if [ -n "${MLXC_ROOT:-}" ] && [ ! "$MLXC_ROOT" -ef "$prefix" ]; then
+        refuse "MLXC_ROOT conflicts with $prefix"
+    fi
+    cmake "-DRECORD=$facts" "-DPREFIX=$prefix" -P "$ROOT/cmake/MLXCIdentity.cmake" || exit 2
+fi
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 mkdir -p "$OUT/runs" "$OUT/series" "$OUT/BENCH" || exit 2
 # a Python the summary runs with: python3 where it is 3.7 or newer, else the newest python3.N on PATH

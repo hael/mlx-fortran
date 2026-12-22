@@ -28,10 +28,12 @@ public :: mlx_metal_is_available, mlx_cuda_is_available, mlx_device_count, mlx_d
 public :: mlx_device_info_size
 public :: mlx_device_info_string, mlxf_enter, mlxf_require_device, mlxf_default_stream, mlxf_synchronize_device
 public :: mlx_device_is_available, mlx_metal_start_capture, mlx_metal_stop_capture
+public :: mlxf_backend_description
 public :: mlxf_mlx_version, mlxf_version_mismatch, mlxf_require_mlx_version, mlxf_initialised
 private
 
 #include "mlxf_build_info.inc"
+#include "mlxf_c_features.inc"
 
 integer, parameter :: NOT_INITIALISED = 0, WITH_DEVICE = 1, METAL_WITHOUT_DEVICE = 2, CUDA_WITHOUT_DEVICE = 3
 
@@ -39,6 +41,58 @@ integer, parameter :: NOT_INITIALISED = 0, WITH_DEVICE = 1, METAL_WITHOUT_DEVICE
 integer :: init_state = NOT_INITIALISED
 
 contains
+
+    ! Compiled targets describe the build even without a CUDA device. NAX needs an open Metal device.
+    function mlxf_backend_description() result(d)
+#if MLXF_HAS_CUDA_ARCH_LIST
+        use mlxf_c_cuda,   only: mlxc_cuda_get_arch_list
+        use mlxf_c_types,  only: mlxc_vector_string
+        use mlxf_c_vector, only: mlxc_vector_string_new, mlxc_vector_string_size, mlxc_vector_string_get, &
+                                 mlxc_vector_string_free
+#endif
+#if MLXF_HAS_METAL_NAX
+        use mlxf_c_metal, only: mlxc_metal_is_nax_available
+#endif
+        character(len=:), allocatable :: d, targets, nax
+#if MLXF_HAS_CUDA_ARCH_LIST
+        type(mlxc_vector_string) :: v
+        type(c_ptr)              :: p
+        integer                  :: i, status
+#endif
+#if MLXF_HAS_METAL_NAX
+        logical(c_bool) :: available
+#endif
+        call mlxf_enter('mlxf_runtime_description')
+#if MLXF_HAS_CUDA_ARCH_LIST
+        v = mlxc_vector_string_new()
+        call mlxf_check(mlxc_cuda_get_arch_list(v), 'mlxf_runtime_description', status=status)
+        targets = '['
+        if( status == 0 )then
+            do i = 1, int(mlxc_vector_string_size(v))
+                call mlxf_check(mlxc_vector_string_get(p, v, int(i-1, c_size_t)), 'mlxf_runtime_description', status=status)
+                if( status /= 0 ) exit
+                if( i > 1 ) targets = targets//','
+                targets = targets//c_string_copy(p)
+            end do
+        endif
+        call mlxf_check(mlxc_vector_string_free(v), 'mlxf_runtime_description')
+        if( status /= 0 ) call mlxf_fail('mlxf_runtime_description', 'cannot read compiled CUDA targets')
+        targets = targets//']'
+#else
+        targets = 'unknown'
+#endif
+        nax = 'unknown'
+#if MLXF_HAS_METAL_NAX
+        if( init_state == WITH_DEVICE )then
+            if( mlx_metal_is_available() )then
+                call mlxf_check(mlxc_metal_is_nax_available(available), 'mlxf_runtime_description')
+                nax = 'false'
+                if( available ) nax = 'true'
+            endif
+        endif
+#endif
+        d = '; CUDA targets '//targets//'; Metal NAX '//nax
+    end function mlxf_backend_description
 
     ! every public entry: the one-thread guard, then initialisation on the first call
     subroutine mlxf_enter( proc )

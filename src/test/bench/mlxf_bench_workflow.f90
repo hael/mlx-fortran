@@ -1349,6 +1349,7 @@ contains
         if( cfg%refine /= 'none' ) call rec%add('refine', cfg%refine)
         if( cfg%screen == 'disk' ) call rec%add('screen', cfg%screen)
         call rec%add('MLX', mlx_runtime_version())
+#include "mlxf_bench_dependencies.inc"
         call rec%add('FFTW', fftw_version_text()//', threads '//fftw_threads_library())
         call rec%add('chip', chip)
         call rec%add('logical cores', itoa(ncores))

@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
 
       - name: Clone MLX and mlx-c at the pinned tags
         if: steps.mlx-cache.outputs.cache-hit != 'true'
@@ -85,7 +85,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .deps/install-cpu
-          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh') }}
+          key: mlx-cpu-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ env.MLX_TAG }}-${{ env.MLXC_TAG }}-${{ hashFiles('scripts/build_mlx_deps.sh', 'scripts/patches/**', 'cmake/MLXCIdentity.cmake') }}
 
       - name: Clone MLX and mlx-c at the pinned tags
         if: steps.mlx-cache.outputs.cache-hit != 'true'
@@ -116,11 +116,15 @@ jobs:
 
       - name: Build, fast gate, install
         run: |
+          export MLXC_ROOT="$(brew --prefix)"
           if [ "${{ matrix.build }}" = debug ]; then
-            ./compile_debug.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
+            ./compile_debug.sh -DMLXF_BUILD_MLX=OFF -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
           else
-            ./compile_clean.sh -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
+            ./compile_clean.sh -DMLXF_BUILD_MLX=OFF -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
           fi
+          cat build/mlxf_dependencies.txt
+          grep -Fx "header $MLXC_ROOT/include/mlx/c/fast.h" build/mlxf_dependencies.txt
+          grep -Fx "library $MLXC_ROOT/lib/libmlxc.dylib" build/mlxf_dependencies.txt
 
       - name: Report device availability and skipped tests
         if: always()
@@ -135,3 +139,34 @@ jobs:
             echo "Tests that reported a skip for lack of a Metal device: **${nskip}**."
             echo "The CPU-only jobs run the device tests on the CPU; releases need scripts/release_gate.sh on Apple silicon."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  pinned-metal:
+    name: Pinned Metal build-only
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install build tools and check the Metal compiler
+        run: |
+          brew install gcc cmake pkgconf fftw
+          scripts/build_mlx_deps.sh --check-metal || xcodebuild -downloadComponent MetalToolchain
+          scripts/build_mlx_deps.sh --check-metal
+      - name: Check Metal selection with standalone Command Line Tools
+        run: |
+          # Simulate the system selection without changing the runner's Xcode settings.
+          tools=$(mktemp -d)
+          trap 'rm -f "$tools/xcode-select" "$tools/xcrun"; rmdir "$tools"' EXIT
+          printf '%s\n' '#!/bin/bash' 'echo /Library/Developer/CommandLineTools' > "$tools/xcode-select"
+          printf '%s\n' '#!/bin/bash' '[[ "$DEVELOPER_DIR" == "$expected" ]]' > "$tools/xcrun"
+          chmod +x "$tools/xcode-select" "$tools/xcrun"
+          export PATH="$tools:$PATH"
+          env -u DEVELOPER_DIR expected=/Applications/Xcode.app/Contents/Developer scripts/build_mlx_deps.sh --check-metal
+          expected=/custom/Xcode.app DEVELOPER_DIR=/custom/Xcode.app scripts/build_mlx_deps.sh --check-metal
+          printf '%s\n' '#!/bin/bash' 'echo /Applications/Xcode-beta.app/Contents/Developer' > "$tools/xcode-select"
+          env -u DEVELOPER_DIR expected='' scripts/build_mlx_deps.sh --check-metal
+      - name: Build and verify the pinned pair
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMLXF_REQUIRE_GPU=OFF -DMLXF_WERROR=ON -DFORTLS=OFF
+          cat .deps/install/mlxf_deps.txt build/mlxf_dependencies.txt
+          grep -Fx 'verified yes' build/mlxf_dependencies.txt
+          grep -Fx 'backend metal' build/mlxf_dependencies.txt
+          cmake --build build --parallel 3

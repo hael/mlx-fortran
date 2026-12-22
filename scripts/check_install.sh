@@ -170,7 +170,11 @@ from pathlib import Path
 import re
 import sys
 p, name = Path(sys.argv[1]), sys.argv[2]
-text, count = re.subn(r'set\(%s "[^"]+"\)' % name, 'set(%s "0.0.0-incompatible")' % name, p.read_text())
+original = p.read_text()
+replacement = '0.0.0-incompatible'
+if name == '_mlxf_expected_arity':
+    replacement = '11' if 'set(_mlxf_expected_arity "10")' in original else '10'
+text, count = re.subn(r'set\(%s "[^"]+"\)' % name, 'set(%s "%s")' % (name, replacement), original)
 assert count == 1, (name, count)
 p.write_text(text)
 PY
@@ -190,6 +194,7 @@ refused compiler mlxf_Fortran_COMPILER_VERSION 'mlxf Fortran compiler mismatch' 
 MLXC_BUILT=$(sed -n 's/^set(mlxf_MLXC_VERSION "\([^"]*\)")$/\1/p' "$PACKAGE/mlxfConfig.cmake")
 [[ -n "$MLXC_BUILT" ]] || { echo "check_install: the package config records no mlx-c version" >&2; exit 1; }
 refused mlx-c mlxf_MLXC_VERSION "mlxf mlx-c mismatch: built with 0.0.0-incompatible; found ${MLXC_BUILT}"
+refused attention _mlxf_expected_arity 'mlxf mlx-c attention ABI mismatch' 'rebuild mlxf'
 # mlx-c ships no .pc file; mlxf.pc carries its shared link dependency, its version and optional OpenMP flags.
 PKG_CONFIG_PATH="$PREFIX/$LIBDIR/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
     "$PY" - "$FC" "$WORK" "$PREFIX" "$INCDIR" "$MLXC_BUILT" "${GPU_ARGS[@]+"${GPU_ARGS[@]}"}" <<'PY'
@@ -211,4 +216,4 @@ subprocess.run([compiler, str(Path(work) / 'consumer/mlxf_consumer.f90')] + flag
 subprocess.run([str(Path(work) / 'pkg consumer')] + sys.argv[6:], check=True, cwd=work,
                env=dict(os.environ, MLX_ENABLE_TF32='0', OMP_NUM_THREADS='1', OMP_THREAD_LIMIT='4', OMP_WAIT_POLICY='PASSIVE'))
 PY
-echo "check_install: passed (consumer and examples${GPU_ARGS[*]:+ (require-gpu)}, lifetime checker, isolation, compiler and mlx-c refusals, private modules, pkg-config)"
+echo "check_install: passed (consumer and examples${GPU_ARGS[*]:+ (require-gpu)}, lifetime checker, isolation, compiler, mlx-c and attention ABI refusals, private modules, pkg-config)"

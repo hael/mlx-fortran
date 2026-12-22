@@ -18,6 +18,12 @@ SIMPLE-specific integration notes stay in [how2use_from_simple.md](use_from_simp
 | build | CMake 3.25 or newer, or pkg-config | |
 | optional | Python 3.7 or newer, for the lifetime checker | |
 
+CMake also checks the attention prototype in `mlx/c/fast.h`. Both known signatures report
+mlx-c 0.8.0. For a moved installation, point `MLXC_ROOT` at the copied pair, including its
+`mlxf_deps.txt`. Both builds must record the same commits, backend, recipe, patches and signature.
+Rebuild mlx-fortran if the records are incomplete or disagree. Older recipe 2 installations work
+in place. With pkg-config you must keep the original shared libraries yourself.
+
 An OpenMP code keeps its parallel regions for its own host work and calls the library outside them, or inside
 them from the initial thread alone (a `masked` block) while the team works on host data; data the library copied
 out may be processed in parallel.

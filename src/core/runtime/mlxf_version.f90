@@ -1,7 +1,8 @@
 !@descr: versions of mlx-fortran, of the mlx-c and MLX it was built against and of the MLX it runs on; the runtime description
 module mlxf_version
 use mlxf_defs,   only: MLX_DEVICES
-use mlxf_device, only: mlxf_enter, mlxf_mlx_version, mlx_device_count, mlx_default_device, mlx_device_info_string
+use mlxf_device, only: mlxf_backend_description, mlxf_enter, mlxf_mlx_version, mlx_device_count, mlx_default_device, &
+                       mlx_device_info_string
 implicit none
 
 public :: mlxf_version_string, mlxf_build_description, mlx_runtime_version, mlxf_runtime_description
@@ -48,6 +49,7 @@ contains
         arch = 'none'
         if( mlx_device_count(MLX_DEVICES%gpu) > 0 ) arch = mlx_device_info_string(MLX_DEVICES%gpu, 'architecture')
         d = 'MLX '//mlx_runtime_version()//'; default device '//dev//'; GPU architecture '//arch//&
+            &mlxf_backend_description()//&
             &'; MLX_ENABLE_TF32='//environment_value('MLX_ENABLE_TF32')//&
             &'; MLX_PTX_CACHE_DIR='//environment_value('MLX_PTX_CACHE_DIR')
     end function mlxf_runtime_description

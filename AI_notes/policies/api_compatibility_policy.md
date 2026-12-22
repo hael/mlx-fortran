@@ -65,7 +65,10 @@ Each release names the versions of MLX and mlx-c it was tested against: its rele
 pins them. A build against another pair is not covered by this page. A library built against one MLX stops at its
 first call in a process that loads another, with the message `built against MLX <b>, running on MLX <r>; rebuild
 mlx-fortran against the MLX in use`; the remedy is a rebuild against the MLX in use. mlx-c's own version cannot be
-read at run time and is not compared.
+read at run time. The installed CMake package checks the version and the attention prototype
+against the generated binding before linking. Moving mlx-c requires the same recorded source commits,
+backend, recipe, patch digests and attention signature. Keep an unrecorded installation at its original
+prefix or rebuild mlx-fortran. No header check can detect a swapped library under unchanged headers.
 
 ## How the promise is kept
 

@@ -6,11 +6,11 @@ installation details and the notes for an integration in SIMPLE.
 
 Build with GNU Fortran 14 or newer and CMake 3.25 or newer, with shared mlx-c available as described in
 [the setup guide](set_up_dev.md). The installed package records its producing compiler ID and full
-version and the mlx-c version it was built with: a consumer must use that same compiler version and find
-exactly that mlx-c release (the installed interfaces were generated from its headers), or `find_package(mlxf)`
-refuses with "mlxf Fortran compiler mismatch" or "mlxf mlx-c mismatch". Rebuild the library when changing
-either. `mlxf.pc` carries the same facts (`fortran_compiler_version`, `mlxc_version`). Every configure of the
-library below passes `-DFORTLS=OFF`, so that the build writes nothing into the source tree or the editor settings.
+version, the mlx-c version and the scaled dot-product attention signature.
+`find_package(mlxf)` checks all three. Two builds reporting 0.8.0 can have different argument lists.
+Rebuild mlx-fortran when changing the compiler or mlx-c build. `mlxf.pc` reports version numbers
+(`fortran_compiler_version`, `mlxc_version`) and cannot check the headers.
+The examples pass `-DFORTLS=OFF` to keep the source tree and editor settings untouched.
 
 Install into a separate prefix, then link the exported target:
 
@@ -43,11 +43,12 @@ target_link_libraries(my_application PRIVATE mlxf::mlxf)
 ```
 
 `mlxf::mlxf` supplies the installed module directory and discovers shared mlx-c and, when used by the
-producer, OpenMP. The package records the mlx-c the library was built with and takes that one first, so a
-consumer names nothing; set `MLXC_ROOT` only to link another installation of the same release, or where the
-package was moved to a machine that does not have the recorded one. Keep the MLX/mlx-c shared libraries
-installed at runtime. CMake supplies the consumer build's
-runtime search path; an application that installs its own executable should also preserve dependency
+producer, OpenMP. By default the package looks for the recorded mlx-c first. If you move the pair,
+set `MLXC_ROOT` to its new prefix. Keep `mlxf_deps.txt` with the pair. Moving requires matching
+commits, backend, recipe, patch digests and attention signature in both records. Rebuild mlx-fortran
+at the destination if either record lacks this information.
+Keep the MLX and mlx-c shared libraries installed at runtime. CMake supplies the consumer build's
+runtime search path. Applications that install their own executables should preserve dependency
 search paths, for example with `CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON`.
 
 Before porting code, read the quickstart's [limits of the present library](quickstart.md#limits-of-the-present-library-and-what-to-write-instead):
@@ -82,16 +83,20 @@ Embedding instead of installing: a parent project may `add_subdirectory()` the l
 ## Fetched by the consumer's own build
 
 With MLX enabled, SIMPLE builds mlx-fortran from its own clone of `main` using SIMPLE's compilers.
-It keeps the installation in `.deps/mlx`. To try a local checkout, including uncommitted edits,
-run these commands from the SIMPLE directory with Pixi.
+On both Mac and Linux it requests the MLX and mlx-c pair pinned by that checkout and keeps it
+under `.deps/mlx`. Leave `MLXC_ROOT` unset to use that pair. On Apple silicon, install Xcode and
+its Metal toolchain before the first build. Pixi supplies the build tools, and Xcode supplies
+the Metal compiler.
+
+To try a local checkout, including uncommitted edits, run this from the SIMPLE directory.
 
 ```bash
-pixi run configure -DSIMPLE_MLXF_SOURCE_DIR="$HOME/src/mlx-fortran"
-pixi run build
+pixi run build -DSIMPLE_MLXF_SOURCE_DIR="$HOME/src/mlx-fortran"
 ```
 
-The source selection persists in SIMPLE's CMake cache. Pass `-DSIMPLE_MLXF_SOURCE_DIR=` to
-`pixi run configure` to return to the default clone.
+`pixi run recompile` keeps that selection. A fresh `pixi run build` without the option returns
+to SIMPLE's clone. For SIMPLE's Linux CUDA environment, use `pixi run -e cuda build` with the
+same options.
 
 ### A pinned release
 
@@ -112,11 +117,9 @@ target_link_libraries(my_application PRIVATE mlxf::mlxf)
 - `MLXF_DEPS_ROOT` is the dependency directory: where the library keeps the MLX and mlx-c it builds itself, the
   archives it fetched for them, and their logs. In a checkout it is `.deps`; an extracted archive goes with the
   build tree, so the parent names a directory of its own (for SIMPLE, under its `.deps`) and MLX is built once.
-- The library searches for mlx-c as a checkout does (`MLXC_ROOT`, the dependency directory's own builds,
-  Homebrew's, a build of its own when there is none), unless the parent sets `MLXF_OWN_MLX`: then it takes only
-  the dependency directory's own builds and builds the pinned pair when there is none, on every platform (SIMPLE
-  sets it unless `MLXC_ROOT` names an mlx-c). The installed package leads the parent to the one it took. The parent's programs get mlx-c, OpenMP and, with a CUDA MLX, what the toolkit needs at the link from
-  the target.
+- SIMPLE sets `MLXF_OWN_MLX=ON` for its normal build, which selects the pinned native backend.
+  If you explicitly name a shared installation with `MLXC_ROOT`, SIMPLE passes that prefix instead.
+  Use the default for production. The installed target supplies mlx-c, OpenMP and any CUDA link requirements.
 - The library in Release without tests builds in about ten seconds; MLX itself, where it must be built, in one
   to about ten minutes by its backend, once.
 - The parent keys its cache by the system and the Fortran compiler's version, because a module file is the

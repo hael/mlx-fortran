@@ -65,9 +65,11 @@ weak (a double literal keeps a float32 graph float32). The [quickstart](docs/gui
 
 ## Getting started
 
-You need CMake 3.25+, GFortran 14+ and mlx-c as a shared library (`brew install gcc cmake mlx-c` on a Mac). Nobody
-names mlx-c for a build: the configure takes the one it finds and, where there is none, fetches and builds the
-pinned MLX 0.32.4 and mlx-c 0.8.0 once.
+Use CMake 3.25+ and GNU Fortran 14+. On a Mac, install the build tools with
+`brew install gcc cmake pkgconf fftw` and install Xcode with the Metal Toolchain for the first build.
+CMake builds the pinned shared MLX 0.32.4 and mlx-c 0.8.0 once and reuses them.
+For CPU only, pass `-DMLXF_BUILD_MLX=CPU -DMLXF_REQUIRE_GPU=OFF`. To use a compatible Homebrew pair,
+pass `-DMLXC_ROOT="$(brew --prefix)"`. See [dependency selection](docs/guides/set_up_dev.md#2-mlx-and-mlx-c).
 
 ```bash
 ./compile_clean.sh      # Release build, the static and fast test gates, install into build/
