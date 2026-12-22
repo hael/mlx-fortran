@@ -126,6 +126,8 @@ if(@USE_OPENMP@)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/mlxfTargets.cmake")
 if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET AND NOT "@MLXF_MACOS_LINK_OPTION@" STREQUAL "")
+    # the consumer's own objects too: GCC 15 would compile them for a newer macOS than this link's
+    target_compile_options(mlxf::mlxf INTERFACE "$<$<COMPILE_LANGUAGE:Fortran,C,CXX>:@MLXF_MACOS_LINK_OPTION@>")
     target_link_options(mlxf::mlxf INTERFACE "@MLXF_MACOS_LINK_OPTION@")
 endif()
 

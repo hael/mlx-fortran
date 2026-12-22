@@ -66,6 +66,8 @@ add_custom_command(TARGET mlxf POST_BUILD
     VERBATIM)
 target_link_libraries(mlxf PUBLIC mlxc)
 if(MLXF_MACOS_LINK_OPTION AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    target_compile_options(mlxf INTERFACE
+        "$<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:Fortran,C,CXX>:${MLXF_MACOS_LINK_OPTION}>>")
     target_link_options(mlxf INTERFACE "$<BUILD_INTERFACE:${MLXF_MACOS_LINK_OPTION}>")
 endif()
 # The final executable resolves mlx-c's indirect libraries, including in an installed consumer.

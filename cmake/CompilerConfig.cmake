@@ -31,10 +31,13 @@ endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 # On macOS GNU Fortran links for the system's major release (27.0 on macOS 27.2), while Apple's clang compiles
-# for the release that runs: at every link of a program the linker reports an object of clang's making as built
-# for a newer macOS. What clang compiles here (the library's C source where it is the C compiler, the tests' ABI
-# probe always) is compiled for the linker's target.
-if(APPLE)
+# for the release that runs and GCC 15 for one that does not exist yet (it takes Darwin 27 for macOS 28): at every
+# link of a program the linker reports such an object as built for a newer macOS. What GNU Fortran and clang compile
+# here (the library's sources, the tests' ABI probe) is compiled for the major release, or for the target the caller
+# names.
+if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(MLXF_MACOS_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+elseif(APPLE)
     execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE MLXF_MACOS_TARGET OUTPUT_STRIP_TRAILING_WHITESPACE)
     string(REGEX REPLACE "^([0-9]+).*" "\\1.0" MLXF_MACOS_TARGET "${MLXF_MACOS_TARGET}")
 endif()
@@ -58,6 +61,7 @@ set(_mlxf_fortran_options
     # the public generics extend intrinsic names (sum, matmul, exp, ...) and lifecycles name kill
     -Wno-intrinsic-shadow
     $<$<BOOL:${MLXF_WERROR}>:-Werror>
+    $<$<PLATFORM_ID:Darwin>:-mmacosx-version-min=${MLXF_MACOS_TARGET}>
     $<$<CONFIG:Release>:-O3>
     $<$<CONFIG:Debug>:-O0;-g;-fbacktrace;-Wuninitialized;-Wunused>
     # GNU Fortran before 14.3 reports the intrinsic assignment to an unallocated allocatable component of a

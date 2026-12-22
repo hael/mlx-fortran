@@ -142,6 +142,9 @@ same way behind `USE_GTK`). The library was not ready to be taken that way:
     is the one place that says so; the library's C source takes it where clang is the C compiler (a parent's
     choice; the checkout's own builds use GCC), and the tests' ABI probe, which had its own copy, reads it.
     Recommended; open to the review.
+    Extended 2026-12-21: the Fortran sources take it too, and a `CMAKE_OSX_DEPLOYMENT_TARGET` the caller names
+    replaces it. GCC 15's driver takes Darwin 27 for macOS 28, so its objects were reported at every link. The
+    package's link option for a Metal MLX comes with the same compile option for the consumer's own sources.
 
 ## 4. Not in this plan
 
