@@ -46,7 +46,7 @@ type :: test_suite_result
     real                  :: seconds   = 0.
 end type test_suite_result
 
-! question: above 0 for a failure the CUDA session expects, the stable upstream exception ID in the test policy
+! A positive question number identifies the upstream defect behind an expected CUDA failure.
 type :: test_failure
     character(len=MSGLEN) :: suite    = ''
     character(len=MSGLEN) :: message  = ''
@@ -225,9 +225,8 @@ contains
         write(output_unit,'(A)') '    SKIP: GPU-only check on a CPU-only MLX build: '//trim(what)
     end subroutine gpu_only_skip
 
-    ! whether a product on MLX's CPU device has the same bits whatever the shape of the tile it is computed in:
-    ! measured so on Apple's CPU (Accelerate, MLXF_ACCELERATE_CPU from test/CMakeLists.txt); OpenBLAS on Linux
-    ! blocks by shape, and a list tile and a dense tile of the same pairs differ in the last bits there
+    ! Only Accelerate is held to identical CPU product bits across tile shapes. OpenBLAS can block the same
+    ! pairs differently in list and dense tiles.
     logical function cpu_matmul_shape_exact()
 #ifdef MLXF_ACCELERATE_CPU
         cpu_matmul_shape_exact = .true.

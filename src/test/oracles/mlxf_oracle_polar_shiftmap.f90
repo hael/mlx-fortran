@@ -857,9 +857,8 @@ contains
             return
         endif
         allocate(lmap(d(1), d(2), d(3)))
-        ! weights 1 and 1/2 on the second ring: the shift (2, 0) unrotated, and the shift (0, -2) at three quarters
-        ! of a turn, which is (-2, 0) in the particle's frame: mean 2/3, mean square 4, width sqrt(32) / 3; at
-        ! twice the temperature the weights are 1 and 1/4, the mean 1.2 and the width 1.6
+        ! After rotation, x = 2 and -2 have weights 1 and 1/2. Their width is sqrt(32)/3. Doubling inverse
+        ! temperature halves the second weight again and gives width 1.6.
         lmap            = 1000._real64
         lmap(1, 1, 2)   = 0._real64
         lmap(10, 25, 2) = log(2._real64)
@@ -876,9 +875,8 @@ contains
         w    = map%width(lmap, 2._real64, 0.3_real64, cutoff=0.4_real64)
         if( .not. (abs(w - sdev) <= 0._real64) ) nbad = nbad + 1
         err(3) = max(err(3), real(nbad, real64))
-        ! equal losses on the rings at 2 and 4 along one direction, prior weight 0.05: the outer cell weighs 1
-        ! and the inner wa = exp(0.6) / 2 (the prior's 0.05 (16 - 4) against the areas' factor 2), so the width
-        ! of the two points 2 apart is 2 sqrt(wa) / (1 + wa)
+        ! The prior gives the inner cell weight exp(0.05 (16 - 4)) relative to the outer one. Halve it for the
+        ! area ratio. With points two units apart the width is 2 sqrt(wa) / (1 + wa).
         call map%set_prior(sqrt(10._real64))
         lmap          = 1000._real64
         lmap(1, 1, 2) = 0._real64
@@ -886,9 +884,8 @@ contains
         wa     = exp(0.6_real64) / 2._real64
         sdev   = map%width(lmap, 1._real64, 0._real64)
         err(1) = nan_max(err(1), oracle_finite_or_inf(abs(sdev - 2._real64 * sqrt(wa) / (1._real64 + wa))))
-        ! the weight floor, without a prior: all weight on the centre ring and one cell of the last ring (6
-        ! pixels out, 24 times the centre's area) at a log weight of -41, which is left out, so the width is
-        ! exactly zero; at -39 it is kept and the width is 6 sqrt(w) / (1 + w)
+        ! The outer cell is six pixels away with 24 times the centre's area. At log weight -41 it drops out.
+        ! At -39 the width is 6 sqrt(w) / (1 + w).
         call oracle_polar_fixture(CASE_INT(1, CASE_TABLES), 1, 1, pair)
         call map%new(pair, CASE_INT(2, CASE_TABLES), CASE_REAL(1, CASE_TABLES))
         d = map%dims()
@@ -905,9 +902,8 @@ contains
         lmap(1, 1, 4) = 39._real64 + log(24._real64)
         w      = 6._real64 * sqrt(exp(-39._real64)) / (1._real64 + exp(-39._real64))
         err(2) = nan_max(err(2), oracle_finite_or_inf(abs(map%width(lmap, 1._real64, 0._real64) - w) / w))
-        ! a log weight of exactly -40 is left out too. At losses near -2**52 a log weight is an integer: the
-        ! centre's, 1000 + log(pi / 14), rounds to 999 and the last ring's, 957 + log(24 pi / 14), to 959, above
-        ! the common 2**52. Kept, that cell would give a width of 6 exp(-20)
+        ! At 2**52 the log weights round to integer offsets 999 and 959. This gives exactly -40, which must be
+        ! excluded or the width would be about 6 exp(-20).
         lmap(1, 1, 1) = -(2._real64**52 + 1000._real64)
         lmap(1, 1, 4) = -(2._real64**52 + 957._real64)
         err(2) = nan_max(err(2), oracle_finite_or_inf(abs(map%width(lmap, 1._real64, 0._real64))))

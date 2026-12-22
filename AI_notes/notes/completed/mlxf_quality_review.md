@@ -49,7 +49,7 @@ reproducible correctness or integration defect that should be scheduled for repa
 
 ## R1 — Reject unexpected nonfinite values before reducing numerical errors
 
-**Location:** [src/test/mlxf_test_utils.f90](../../../src/test/mlxf_test_utils.f90), `flat_error`,
+**Location:** [src/test/mlxf_test_utils.f90](../../../src/test/framework/mlxf_test_utils.f90), `flat_error`,
 lines 228–229 at the reviewed revision.
 
 The helper computes:

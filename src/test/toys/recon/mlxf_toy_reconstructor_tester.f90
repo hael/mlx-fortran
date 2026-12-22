@@ -1,15 +1,7 @@
 !@descr: tests of the toy reconstructor: the operator, preconditioner, kernel and right-hand side against the host oracle
-! SIMPLE's assembly (new, set_window_sphere, set_lambda_relative, set_raw_accum, end_accum) on the full-coverage
-! fixture of mlxf_oracle_recon_fixture, held to mlxf_oracle_recon_pcg in double precision, which is given the
-! accumulators the toy receives (rounded once to float32) widened. The small fixture (n = 8, 4 n planes) runs on
-! both devices against explicit matrices; the named-only one (n = 32) against the oracle's matrix-free products.
-! Each inexact gate has a tolerance in RECON_PCG_TOLERANCES: while it is not frozen, only seed 1 runs, against the
-! ceiling, and the errors printed are its calibration. The host backend (a fixture with l_host set) is held to the
-! same gates at the same tolerances, where the build has FFTW; without it, its refusal at new is the test. The host
-! backend's accumulation of the fixture's planes: a serial reference after SIMPLE's accumulate_fullrow held to the
-! oracle's lattice, the batch walk to its bytes word for word at every team and range layout, and an accumulated half
-! to the oracle's solve; through the entry, the gridding oracle's fixture planes take the full disc of the padded
-! lattice's plane, and (named-only) the walk hands over the reference's bytes at the connected chain's teams.
+! Give the double-precision oracle the same rounded accumulators as the toy. Use explicit matrices for the
+! small fixture and matrix-free products for the larger one. Compare the batch walk with a serial
+! accumulation byte for byte across teams and range layouts.
 module mlxf_toy_reconstructor_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
@@ -543,11 +535,8 @@ contains
             'the active memory as it was')
     end subroutine test_lifecycle
 
-    ! the five procedures of the operator on host volumes (SIMPLE's dummy lists) against the device forms the engine
-    ! solves with, brought to the host: byte for byte, since a host form is its device form between two copies.
-    ! apply_normal_kernel, taken with the support set, is held to the operator once the support is cleared, where
-    ! the operator is the kernel's product alone, and differs from the masked operator's; mask_mul is held to the
-    ! preconditioner's product before end_accum, which is P r
+    ! Host calls wrap device operations in two copies and must match their bits. Clearing support isolates the
+    ! kernel product. Before assembly, mask_mul gives the preconditioned residual.
     subroutine test_host_forms( fx )
         type(recon_fixture), intent(in) :: fx
         type(reconstructor) :: rec
@@ -824,11 +813,8 @@ contains
         end do
     end subroutine pack_half
 
-    ! SIMPLE's cases of the batch walk on the fixture's planes at box n (seed 1), the point groups c1 and d2: every
-    ! case gives the serial reference's bytes on the rows the accumulators store, at the teams of ACC_TEAMS: the walk
-    ! by its rule; forced ranges along both indices (one range, three equal ones, one-layer ranges, two unequal
-    ! layouts, two-layer ranges at the ends, where windows wrap) with chunks of 1, 3, 7 and all particles; the batch
-    ! given in two calls. The batch in reverse order differs; the walk's refusals
+    ! Compare every stored row with serial deposition across symmetries, teams and chunk layouts. Force end
+    ! ranges where windows wrap. Reversing the batch must change the bytes.
     subroutine test_accum_walk( n )
         integer, intent(in) :: n
         type(recon_fixture) :: fx
@@ -1084,11 +1070,8 @@ contains
         wz = wz * (1._real32 / sum(wz))
     end subroutine window_factors
 
-    ! through the entry (accumulate_batch), the pixels of the gridding oracle's fixture planes 1 and 2 at box n, the
-    ! first in the even half's reconstructor, the second in the odd half's: each stored pixel (h, k < 0) is
-    ! accumulated alone, with its Friedel mate, a pixel of its own on the full plane; a pixel (h, 0) with its mate (-h,
-    ! 0), stored apart (the accumulators keep the half h >= 0, so one of a pair may deposit for both). A probe is taken
-    ! when the accumulators change. Taken: the full disc h**2 + k**2 <= (n/2)**2, each pixel of it, none beyond
+    ! Probe the full disc one pixel at a time. For k < 0 include the implied mate. At k = 0 the mate is stored
+    ! separately, and one pixel may deposit for both in the h >= 0 half.
     subroutine test_accum_pixels( n )
         integer, intent(in) :: n
         type(reconstructor)     :: rec

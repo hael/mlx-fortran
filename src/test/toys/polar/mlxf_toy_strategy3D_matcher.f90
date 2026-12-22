@@ -1,12 +1,7 @@
 !@descr: the toy batch owner of the classic strategies (test only): strategy3D_batch, the miniature of the particle loop of SIMPLE's refine3D_exec
-! An addition: SIMPLE's loop is part of refine3D_exec, which takes the builder, the command line and the
-! iteration's controls the toy does not model. The batch runs one reduction over its particles: the best pair
-! (strategy3D_greedy), the best npeaks (its extract_peak_oris after it) or the first improvement (strategy3D_shc).
-! On the host backend a team runs the particles under a dynamic schedule, as refine3D_exec does, one strategy
-! object per thread made before the region, each scoring its references through the calculator; nothing is
-! allocated and nothing is dispatched inside the region. On the MLX backend one thread cuts the particles into
-! blocks of one half, queues each with its reduction (one or two in flight), and hands each particle's reduced
-! result to a strategy object, which assigns it as on the host. It holds no MLX state and imports no MLX name.
+! One host strategy per thread handles a dynamic share of particles. On the device route one thread queues
+! blocks of one half and collects only reduced choices. The same strategy assignment handles both routes.
+! The calculator owns the device state.
 module mlxf_toy_strategy3D_matcher
 !$ use omp_lib,                    only: omp_get_thread_num
 use, intrinsic :: iso_fortran_env, only: real32
@@ -21,10 +16,8 @@ implicit none
 public :: strategy3D_batch
 private
 
-! the calculator (SIMPLE's builder), the parameters, the particles (project indices), the reduction, the keys of
-! the visiting order (the seed and each reference's full index), the MLX branch's blocks (particles per block,
-! blocks in flight, whether the tables are kept), the tables of the last search under l_rows (references,
-! particles by index: score and rotation), the last refusal
+! Key visiting order by seed and full reference index. Retained tables hold the last search's scores and rotations in
+! (reference, particle) order.
 type :: strategy3D_batch
     type(polarft_calc), pointer     :: pftc => null()
     type(parameters)                :: params

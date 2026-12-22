@@ -217,7 +217,7 @@ contains
 
     ! ---- the fixtures ----------------------------------------------------------------------------------
 
-    ! the reference ring R(theta, k, j, h) of the note, theta = 2 pi m / nrot, in real64
+    ! the reference ring R(theta, k, j, h), theta = 2 pi m / nrot, in real64
     pure complex(real64) function ring_value( m, nrot, k, j, h )
         integer, intent(in) :: m, nrot, k, j, h
         real(real64) :: theta, phi
@@ -290,10 +290,8 @@ contains
         s     = fx%rho(irho) * [cos(alpha), sin(alpha)]
     end function grid_shift
 
-    ! the note's fixture (24 ring positions, shells 1..4, box 32, radii 0 to 1.5, 16 directions) or the folding
-    ! case's (8 ring positions, shells 1..3, box 16, radii 0, 4, 8, 7 directions); particles posed by POSES; with
-    ! production the benchmark's rings (364 positions, shells 2 to 31) on the window's grid (1), the disk's (2), both
-    ! at box 180, or the disk's at box 160 (3)
+    ! The folding fixture uses seven directions to force order folding. Production grids use 364 ring positions on
+    ! shells 2 to 31, with window and disk at box 180 and a second disk at box 160.
     function make_map_fixture( folding, perturbed, production, broadband ) result(fx)
         logical,           intent(in) :: folding, perturbed
         integer, optional, intent(in) :: production
@@ -457,10 +455,8 @@ contains
         end do
     end function host_areas
 
-    ! the host's mode (the first largest log mass in Fortran order), its margin over the second largest, the
-    ! width at the physical temperature (the moments of the cells' shifts, each rotation's turned by +theta into
-    ! the particle's axes) and the log evidence (over every cell's prior mass), from a map lmap; with rows the
-    ! cells' shifts are in the particle's axes already (the rows of shifted particles) and are not turned
+    ! Break log-mass ties by Fortran order. For width at physical temperature, rotate shifts by +theta into particle
+    ! axes unless the rows already use them. Normalize evidence over all prior masses.
     function summarize( fx, lmap, temps, prior_w, rows ) result(sm)
         type(map_fixture), intent(in) :: fx
         real(real64),      intent(in) :: lmap(:,:,:)
@@ -1418,7 +1414,7 @@ contains
         s  = [cos(th) * u(1) + sin(th) * u(2), cos(th) * u(2) - sin(th) * u(1)]
     end function turned_back
 
-    ! the fixture of the rows' tests: the perturbed note's fixture (grid 0) or a production grid, on device dev
+    ! the fixture of the rows' tests: the perturbed small fixture (grid 0) or a production grid, on device dev
     ! under the rows form
     function rows_fixture( dev, grid ) result(fx)
         integer, intent(in) :: dev, grid
@@ -1432,14 +1428,9 @@ contains
         fx%form  = POLARFT_MAP_FORMS%rows
     end function rows_fixture
 
-    ! the rows of shifted particles on device dev against SIMPLE's maps of the host route and the direct residual,
-    ! both halves. At a rotation that is a whole number of direction steps the rows' points are the host map's
-    ! cells, the directions moved by that number: there every loss is the host's within the normalised L2 cap, and
-    ! the rotations that coincide are counted. At every rotation, sampled rows are the direct residual at the row's
-    ! shift turned back by the rotation's angle; the mode's loss is the residual at its reported shift and rotation,
-    ! and that shift is its row's turned back. The mode and the width are those of a plain loop over the form's own
-    ! rows: the first largest log mass by radius, rotation, direction, and the moments of the rows' shifts, the
-    ! origin's row once for each direction
+    ! Compare coincident grid cells after rotating directions by whole steps. For other angles check the
+    ! residual at the shift in reference axes. Recompute the mode and width from the rows, counting the
+    ! origin once per direction.
     subroutine test_rows_form( dev, grid )
         integer, intent(in) :: dev, grid
         type(map_fixture)       :: fx, fh
@@ -1600,11 +1591,8 @@ contains
         call pftc%kill
     end subroutine test_rows_ties
 
-    ! the byte budget: a budget of three pairs' rows (three band tiles of references, a particle a tile) and one of
-    ! fourteen (every reference, two particles a tile, the last tile partial) give the default budget's modes, with
-    ! their losses and widths within the caps; and so does a list of every reference, whose widths are made for the
-    ! whole tile and not for gathered candidates, and a list of two, short enough to be scored against its gathered
-    ! references alone
+    ! Budgets of three and fourteen pairs exercise split reference tiles and a partial particle tile. Check modes,
+    ! losses and widths with full and gathered candidate lists against the default budget.
     subroutine test_rows_tiles( dev )
         integer, intent(in) :: dev
         type(map_fixture)       :: fx

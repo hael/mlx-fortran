@@ -19,17 +19,9 @@ implicit none
 public :: eul_prob_tab
 private
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has: the particles (pinds), their inverse
-! temperatures (temps), the batch's rows (batch_dists, batch_irots; batch_rows the full rows when kept), the refined
-! entries (batch_refined, batch_nrefined), the iteration model (projs_ns_model, sigma2_prior_model, l_model_set).
-! The calculator and the parameters stand for SIMPLE's builder and parameters pointers. The rest serves the
-! additions: the keys of the draws, the fill's options, the order of the batch (porder: the even half's particles,
-! then the odd half's), the map path (on or off, each particle's prior width shsig, the host calculator of its
-! searches and of SIMPLE's maps, each column's screen, the searches' scans and seconds, the screens and searches
-! counted; rows_window and rows_disk, whether the particles on that grid are screened by the device's rows of shifted particles, a block of
-! them a call, on the fill's calculator; cells_window and cells_disk, whether the cells of the particles on that grid
-! are refined by the patch of shifted references on the fill's calculator, a block's searches a call, by srch_cells,
-! the window's and the disk's search), the fill's seconds, the last refusal. The components are open to the extensions; the fill's callers use the bindings.
+! The batch visits even particles before odd ones. Window and disk independently select rows of shifted
+! particles for screening and patches of shifted references for refinement. Only extensions access the
+! components directly.
 type :: eul_prob_tab
     type(polarft_calc),       pointer     :: pftc => null()
     type(parameters)                      :: params
@@ -247,11 +239,8 @@ contains
         self%l_model_set        = .true.
     end subroutine set_iteration_model
 
-    ! SIMPLE's map path for the fills from here on: each particle's prior width shsig (pixels, in the order of pinds;
-    ! below zero not yet centred), and the host calculator of the same references and particles on which the cells
-    ! are refined (pftc_srch, with its continuous evaluators: the toy's all-rotation scans run on the host route
-    ! only). SIMPLE's maps are read on pftc_srch. With deferred the fill scores the rows only, and screen_batch and
-    ! refine_batch run the rest
+    ! shsig follows pinds in pixels, with negative values for uncentred particles. Use the same references and
+    ! particles for host scans. Deferred fills stop at the rows until the caller requests screening and refinement.
     subroutine set_map_path( self, shsig, pftc_srch, deferred )
         class(eul_prob_tab),          intent(inout) :: self
         real(real32),                 intent(in)    :: shsig(:)
@@ -274,10 +263,7 @@ contains
         self%l_map     =  .true.
     end subroutine set_map_path
 
-    ! the screens of the map path's fills from here on (after set_map_path): the particles on the window, and those
-    ! on the disk, screened by the rows of shifted particles on the fill's calculator (the MLX backend), a block of
-    ! particles a call, each with its pool; the particles of the other grid keep SIMPLE's maps, on the searches' host
-    ! calculator. Neither: SIMPLE's maps for all
+    ! Select device screens independently for window and disk. Other particles keep the host calculator's maps.
     subroutine set_screen_rows( self, window, disk )
         class(eul_prob_tab), intent(inout) :: self
         logical,             intent(in)    :: window, disk
@@ -295,10 +281,8 @@ contains
         self%rows_disk   = disk
     end subroutine set_screen_rows
 
-    ! the searches of the map path's fills from here on (after set_map_path): the cells of the particles on the
-    ! window, and of those on the disk, refined by the patch of shifted references on the fill's calculator (the MLX
-    ! backend with its continuous evaluators), a block's searches a call; the particles of the other grid keep the
-    ! host's searches. Neither: the host's searches for all
+    ! Refine the selected grids in batches with device patches of shifted references. Leave unselected grids on the
+    ! host searches.
     subroutine set_search_rows( self, window, disk )
         class(eul_prob_tab), intent(inout) :: self
         logical,             intent(in)    :: window, disk
@@ -455,10 +439,8 @@ contains
         end do
     end function stable_order
 
-    ! SIMPLE's set-up of the map path for a fill of n particles: the two coarse maps on the maps' calculator (the
-    ! disk under the prior, the window), each map's radial step (the refinement's box about a cell), the searches of
-    ! each thread on the host calculator (the window's within trs, the disk's within its radius), the batch's
-    ! refined entries and screens; a refusal in msg
+    ! Use the map's radial step as the half-width of its refinement box. Give each host thread its own searches
+    ! within trs for the window and within the radius for the disk.
     subroutine map_setup( self, n )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: n
@@ -596,10 +578,8 @@ contains
         !$omp end parallel do
     end subroutine refine_columns
 
-    ! the refinement of the particles of columns j0..j1 on the disk (l_disk) or on the window, where that grid's cells
-    ! are the device's: every screened best of every such particle in one batch of the patch of shifted references
-    ! (the origin's best from the block's row where the fill kept it, else made with the batch), then SIMPLE's rule
-    ! on each answer as map_refine applies it
+    ! Refine the grid's selected cells in one device batch. Take the origin from the saved row when available or
+    ! evaluate it with the batch. Apply the same update rule as for host searches.
     subroutine cells_refine( self, j0, j1, l_disk )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j0, j1
@@ -815,11 +795,8 @@ contains
         call screen_record(self, j, order(1:npool), md)
     end subroutine map_screen
 
-    ! the screens of the particles of columns cols (one half, one grid, one prior) by the rows of shifted particles
-    ! on the fill's calculator: each particle's pool, the particles taken in the order of their pools' sizes (the
-    ! lower column first among equals) and POLAR_ROWS_SCREEN_NB of them a call, so that small pools share a call and
-    ! its lists are short; a call's lists are filled to its largest pool with each particle's first candidate; the
-    ! modes' shifts are read from the calculator, in the reference's axes
+    ! Group particles by pool size within one half, grid and prior, breaking ties by column. Pad to the largest pool
+    ! in each call with copies of the particle's first candidate. Mode shifts use reference axes.
     subroutine rows_screen( self, cols )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: cols(:)
@@ -880,10 +857,8 @@ contains
         end do
     end subroutine rows_screen
 
-    ! SIMPLE's refinement of the particle of column j on the calling thread's searches: each of the screen's best
-    ! from its cell (minimize_in_cell, the disk's radius on the disk), its row's entry replaced when the refinement
-    ! beat the stored shift or the cell beats the entry, each replacement a refined entry with the pose's loss
-    ! for the insertion (the map's prior on the increment, at the physical temperature)
+    ! Replace an entry if refinement beats the stored shift or the cell beats the entry. For insertion use the pose
+    ! loss with the map prior on the increment at physical temperature.
     subroutine map_refine( self, j )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: j
@@ -951,10 +926,8 @@ contains
         clock_s = real(count, real64) / real(rate, real64)
     end function clock_s
 
-    ! the particles i_first..i_last of pinds: cut into blocks of one half, each block scored against every
-    ! reference (its rows kept for the batch), then the map path run on them. On the host backend the team scores the blocks in a parallel region; on the MLX backend one thread
-    ! queues them and, with two blocks in flight, queues a block before the one before it is collected; the map path
-    ! screens on the device and refines on the host team. A refusal (message) ends the fill.
+    ! Score blocks within a single half, retaining their rows for screening and refinement. Each host thread owns a
+    ! block. A single thread queues MLX blocks and can submit the next before collecting the previous one.
     subroutine fill_tab_range( self, i_first, i_last )
         class(eul_prob_tab), intent(inout) :: self
         integer,             intent(in)    :: i_first, i_last
@@ -1041,9 +1014,8 @@ contains
             end do
         end subroutine cut_blocks
 
-        ! the host backend's fill, SIMPLE's: every block is scored whole by one thread of the team, with that
-        ! thread's work, writing only its particles' columns; every draw is keyed on the particle and the
-        ! reference, so the thread and the block a pair meets change nothing
+        ! Threads own disjoint columns. Draws depend only on particle and reference, so changing the team or block
+        ! boundaries preserves the results.
         subroutine fill_host
             integer, allocatable :: irefs_tab(:)
             real(real64) :: t0

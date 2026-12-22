@@ -89,10 +89,8 @@ integer,          parameter :: RED_NS         = 23
 integer,          parameter :: RED_NT         = 6144
 integer,          parameter :: RED_NREAL      = 6136
 integer,          parameter :: RED_TG         = 256
-! ---- the sizes: K2's canonical fused gather (box 160 padded to 320, pftsz 182, shells 2 to 62, 2,500 directions a
-! launch, 64 threads a group, both parities), the npts values of the compile runs (shells dropped in eights), the
-! insertion probe's kernel at n = 64 on one batch of 500 planes, its collision-free check on one plane with data
-! only on pixels 6 apart (their windows never meet)
+! Vary the gather size by dropping shells in eights. For the insertion check, six pixels separate nonzero
+! samples on a single plane so their windows cannot overlap.
 integer,          parameter :: SZ_M           = 320
 integer,          parameter :: SZ_PFTSZ       = 182
 integer,          parameter :: SZ_KFROM       = 2
@@ -345,7 +343,7 @@ contains
         end do
     end subroutine interleaved
 
-    ! decision 3's verdict on five pair ratios, inconclusive within twice the A-A floor or above a 10 % floor
+    ! An A-A floor above 10 % or a margin below twice that floor makes the verdict inconclusive.
     function verdict( ratios, floor ) result(v)
         real(real64), intent(in) :: ratios(:), floor
         character(len=:), allocatable :: v
@@ -705,10 +703,8 @@ contains
         end do
     end subroutine tail_tile
 
-    ! form f on every tile, queued tile by tile; vset 0 the seed's temperatures and variates, 1 and 2 the
-    ! temperature that leaves only the minimum with u 0 (the draw reaches the first minimum) and u 2 (no rotation
-    ! reaches the target, so the form's own minimum is drawn);
-    ! res holds the entries (dists, irots) of tile t at 2t - 1 and 2t, evaluated
+    ! Each tile t returns distances and rotations in slots 2t-1 and 2t. The two low-temperature controls force
+    ! a first minimum by the draw (u=0) or by the fallback when no rotation reaches the target (u=2).
     subroutine tail_queue( b, f, vset, res, status )
         type(tail_bench),             intent(inout) :: b
         integer,                      intent(in)    :: f
@@ -767,11 +763,8 @@ contains
         end do
     end subroutine tail_entries
 
-    ! decision 5 for the tail: each form repeatable; its first minima exact against the host's on the rows of the
-    ! current tail's rows variant, by the draw (u 0) and by the form's own minimum (u 2);
-    ! its draws held to its own rows by the oracle's rule; the alternatives against
-    ! the current form: drawn rotations differing in at most POLARFT_TAIL_ROT_BLK pairs a block of 64,000, and
-    ! equal distances where the rotations agree
+    ! Check both paths to the first minimum against the host and each draw against its form's own row. Across
+    ! forms, drawn rotations may differ within the block limit. Distances must agree wherever rotations do.
     subroutine tail_agree( b, seed )
         type(tail_bench), intent(inout) :: b
         integer,          intent(in)    :: seed
@@ -996,8 +989,7 @@ contains
         if( st /= 0 ) sec = -1._real64
     end function reduce_seconds
 
-    ! decision 5 for the reduction: each form bit-repeatable in a process; its largest error against the host's
-    ! double sum relative to the sum of |terms| within FORMS_REDUCE_TOL (calibrated on seed 1)
+    ! Each form must repeat bit for bit. Scale its error against the double sum by the sum of absolute terms.
     subroutine reduce_agree( b, x, y, seed )
         type(reduce_bench), intent(inout) :: b
         real(real32),       intent(in)    :: x(:,:), y(:,:)
@@ -1214,9 +1206,8 @@ contains
         endif
     end subroutine sizes_fetch
 
-    ! decision 5 for the sizes: the gather with sizes in an input equals the template form bit for bit on both
-    ! parities; the insertion likewise on the collision-free plane, where its atomics are exact; on the batch of
-    ! 500 planes, whose atomic sums change between runs, the difference is reported beside the form's own spread
+    ! Sizes passed as inputs must reproduce the template's bits on both gather parities and the collision-free
+    ! insertion plane. Report the batch difference alongside the variation from atomic summation.
     subroutine sizes_agree( b, seed )
         type(sizes_bench), intent(inout) :: b
         integer,           intent(in)    :: seed
@@ -1525,8 +1516,8 @@ contains
         if( st /= 0 ) sec = -1._real64
     end function select_seconds
 
-    ! decision 11's exact gate: every form's K indices and values equal the host's first-maximum rule on every
-    ! column (E1 without its repair is reported); each form bit-repeatable in a process
+    ! The host picks the first maximum on ties. Require the same K indices and values on every repeat. Report
+    ! the unrepaired E1 separately.
     subroutine select_agree( b, tab, seed )
         type(select_bench), intent(inout) :: b
         real(real32),       intent(in)    :: tab(:,:)
@@ -1721,8 +1712,7 @@ contains
         b%seq = mlx_from([(i, i = 1, b%cap)])
     end subroutine waits_grow
 
-    ! decision 13's equality: F1's listed sums, up to each tile's count, equal F0's bit for bit, and its tail holds
-    ! the sentinel; both repeatable
+    ! F1 must reproduce F0's bits for the listed sums and leave the sentinel in the unused tail.
     subroutine waits_agree( b, seed )
         type(waits_bench), intent(inout) :: b
         integer,           intent(in)    :: seed

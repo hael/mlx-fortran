@@ -1,10 +1,7 @@
 !@descr: the connected chain's seeded fixture (test only): a Gaussian-blob phantom, two initial half maps, the references' rotations, and particles each made once as one image's transform, its Cartesian and polar forms taken from that transform; the checks of the forms and of a map against the phantom
-! A particle is one real image of the box: the phantom's projection at its pose (the blobs' analytic transform on the
-! plane (h, k, 0) R / box), its signed CTF, its shift's phase exp(+2 pi i (h s1 + k s2) / box) and its seeded noise,
-! in the Cartesian calculator's normalization (a volume's transform over box**3). The Cartesian form is that transform;
-! the polar section is sampled from it: the image's transform on the twice-padded lattice (exact, by the image's
-! trigonometric interpolant), read by the projector's three-tap stencil per axis, in the same normalization (the
-! projector's references are scaled back from the padded cube's to the box's, as the toy's gather does).
+! Both forms share a single projection with signed CTF, seeded noise and phase exp(+2 pi i (h s1 + k s2) /
+! box). Normalize the volume transform by box**3. Interpolate its image transform onto the twice-padded
+! lattice and read the polar samples with three taps per axis.
 module mlxf_oracle_hybrid_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
 !$ use omp_lib,                    only: omp_get_max_threads, omp_get_thread_num

@@ -17,10 +17,8 @@ implicit none
 public :: reconstructor_workspace
 private
 
-! the device state of one half: n the native box, m the padded one, lambda the ridge; the raw packed accumulators bacc and dacc until
-! finish; khat and pre the kernel's and the preconditioner's spectra; env and invenv the envelope and its guarded
-! reciprocal, mask the binary support (none: no support), b_rhs the right-hand side; msg the last refusal. It
-! extends device_work, the opaque type the reconstructor holds it as
+! Each workspace owns one half. Keep the packed raw accumulators until finish. The inverse envelope is guarded
+! and an absent mask means unrestricted support.
 type, extends(device_work) :: reconstructor_workspace
     private
     integer                       :: n       = 0

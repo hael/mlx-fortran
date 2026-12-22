@@ -82,8 +82,8 @@ stopped while a graph was built. A computed array beyond the maximum failed at i
 the class memory; the kernel failed at the first evaluation of its result, with the compiler's message; the
 absent GPU was refused when it was selected; and the memory limit refused nothing, on either allocator: it is a
 guideline, and unified memory pages before it fails. So on a Mac each of these failures now arrives as a
-status, and a stop while a graph is built is a program error. On an NVIDIA card the four conditions have not
-been run.
+status when the caller uses the checked forms. The buffer size and paging behavior described here
+are specific to Metal. A CUDA device has its own memory budget shared by all processes.
 
 A program that has another route when the GPU cannot be used asks once, at its start, with checked calls only:
 does a GPU device open (`mlx_device_count`), can it be selected, does it take an upload and evaluate a small
@@ -110,7 +110,6 @@ array of handles, `call mlx_eval([a, b])`, never a list of optional arguments.
 
 ## Where to read the rules in full
 
-Lifetime, the unsupported forms and the checker's coverage are in the binding contract, kept in
-the maintainers' record (the `AI_notes` folder); what a program must do is
-summarised in the [quickstart](../guides/quickstart.md) and in the
-[guide to the installed package](../guides/use_installed.md).
+The [lifetime rules](../reference/binding_contract.md#3-lifetime) cover unsupported copies and
+the consumer checker. The [error contract](../reference/binding_contract.md#6-errors) explains
+checked calls and recovery. See the [quickstart](../guides/quickstart.md) for examples.

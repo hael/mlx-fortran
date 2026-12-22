@@ -1,9 +1,6 @@
 !@descr: benchmark of the toy reconstructor at SIMPLE's boxes: transforms, timing, profile, probe, accuracy
-! mlxf_test_exec test=bench_recon_pcg suite=<transform|time|profile|probe|accuracy> [key=value ...]: the padded
-! transforms alone; the canonical driver (new, set_window_sphere, set_raw_accum, end_accum, the solve, kill) per box,
-! system (P: SIMPLE's absolute ridge, R: the relative one) and rule, timed by decision 20's protocol; its stages
-! and pieces; the scalars', the waits' and the transforms' shares; the device against the oracle at bench size.
-! A key the suite does not read stops the program. Rows go to ./bench_recon_pcg.tsv; times never pass or fail.
+! Time both halves after warm-up with either the absolute ridge (P) or a relative ridge (R). Compare the
+! device with the oracle at bench size and report timings separately.
 module mlxf_bench_recon_pcg
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -476,10 +473,8 @@ contains
 
     ! ---- suite=time ------------------------------------------------------------------------------------------
 
-    ! decision 20's protocol per box and rule: a warm-up pass of the canonical driver, then repeats passes and two
-    ! halves back to back; per pass the seconds from set_raw_accum to the map on the host, end_accum and the solve
-    ! apart; the map's bytes to out (when given) and the histories in hexadecimal, for the comparison of two
-    ! invocations; the device's own true residual (the engine's unshipped solution under the same options)
+    ! Time each pass from raw accumulators to the host map. Keep exact map bytes and hexadecimal histories for
+    ! comparisons between runs. Check the true residual before shipping the solution.
     subroutine bench_time
         type(bench_accum) :: acc
         type(bench_case)  :: bc
@@ -753,10 +748,8 @@ contains
 
     ! ---- suite=probe -----------------------------------------------------------------------------------------
 
-    ! decisions 12, 13 and 18 per box on one device: the canonical driver under F2, F5 and F50 (time, waits, peak);
-    ! the same solves' transforms alone with the same waits (t_fft) and f = 1 - t_fft / t_solve; the cost of a
-    ! wait; every inner product of 50 iterations of system R in the forms S1 and S2 against S4, and the drift of
-    ! the recursive residual without recomputation
+    ! Keep the same waits when timing transforms alone so that 1 - t_fft / t_solve estimates the remaining
+    ! share. Compare the inner products with host sums and track residual drift over 50 iterations.
     subroutine bench_probe
         type(bench_accum) :: acc
         type(bench_case)  :: bc
@@ -847,10 +840,8 @@ contains
         t = median_of(ts)
     end function wait_seconds
 
-    ! 50 iterations of system R by the engine's recurrence (S2 forms the scalars), every inner product also by S1
-    ! (one float32 sum on the device) and S4 (the host's double sum over views of the evaluated vectors); the
-    ! largest relative error of each form against S4; then the drift |  |r_k| - |b - H x_k|  | / |b| at k = 5, 10,
-    ! .., 50 without the recomputation
+    ! Drive the recurrence with S2. Compare S1 (one float32 sum) and S2 against host double sums over the same
+    ! vectors. Every fifth iteration check ||r_k| - |b - H x_k|| / |b| without replacing r_k.
     subroutine dot_forms( rec, n, acc )
         type(reconstructor), target, intent(inout) :: rec
         integer,                     intent(in)    :: n
@@ -950,10 +941,8 @@ contains
 
     ! ---- suite=accuracy ------------------------------------------------------------------------------------
 
-    ! per box: the fixture, the oracle's system P, the device's assemblies under F2 and F5 (system P) and E and R4
-    ! (system R); O2, O4 and O5 against the oracle; each final iterate's true residual by the oracle's apply against
-    ! the device's own right-hand side (system R's ridge added on the host); gated where SIMPLE runs (F2, F5: the
-    ! count, the reason and the reported residual against the true one), reported for E and R4
+    ! Recompute the true residual with the oracle operator and the device's right-hand side, adding system R's
+    ! ridge on the host. Check the production stops F2 and F5 and report E and R4 separately.
     subroutine bench_accuracy
         type(bench_accum) :: acc
         type(reconstructor), target :: rec
@@ -985,8 +974,7 @@ contains
             err = rel2(real(reshape(b, [n**3]), real64), prob%rhs(acc%b64))
             call accuracy_line('O5 right-hand side', n, err, tol('rhs'))
             call rec%kill()
-            ! O4: system R's ridge against 0.05 x 64 x the mean of D over the stored voxels with |q| <= n and
-            ! ceiling(|q| / 2) <= 6, typed here from section 9.3
+            ! Check the relative ridge against an independent mean over the stored low-frequency voxels.
             lam_r = relative_ridge(acc%d64, n)
             call bench_assemble(rec, n, 'R', acc)
             err = abs(real(rec%get_effective_lambda(), real64) - lam_r) / lam_r
@@ -1039,8 +1027,7 @@ contains
         call rec%kill()
     end function rec_mask
 
-    ! section 9.3's relative ridge: 0.05 x 64 x the mean of the packed density over the stored voxels with
-    ! |q|**2 <= n**2 and ceiling(|q| / 2) <= 6
+    ! System R uses 0.05 x 64 times the mean packed density for |q|**2 <= n**2 and ceiling(|q| / 2) <= 6.
     real(real64) function relative_ridge( d, n ) result(lam)
         real(real64), intent(in) :: d(:,:,:)
         integer,      intent(in) :: n

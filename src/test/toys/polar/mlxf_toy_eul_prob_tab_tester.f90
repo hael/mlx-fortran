@@ -126,10 +126,8 @@ contains
         end do
     end subroutine run_map_paths
 
-    ! the screen by the rows of shifted particles judged beside SIMPLE's maps after the refinement (named only: it
-    ! fills the bench's table for JUDGED_SCREEN_NPTCLS noisy particles twice on each of JUDGED_NSEEDS seeds and both
-    ! grids, on the GPU). Per seed and grid the counts are printed; pooled over the seeds, a grid's form is admitted
-    ! when, for the pairs and for the particles, worse less better is at most twice the root of their sum plus one
+    ! Compare the two screens after refinement. Pool noisy seeds by grid, checking both pairs and particles. The
+    ! excess of worse over better outcomes must stay within the sampling allowance.
     subroutine run_all_eul_prob_tab_screen_judged_tests
         type(judged_screen_counts) :: c, tot
         character(len=:), allocatable :: msg, gname
@@ -209,15 +207,8 @@ contains
         write(*,'(a,i0,a)') '    ', tests_run - n0, ' checks of the device'
     end subroutine run_device_tests
 
-    ! SIMPLE's map path against a brute-force replay of its rules, on the seeded host fixture with the MLX backend's
-    ! maps on device dev and the searches on a host calculator. Per particle: the pool (every distance at the origin
-    ! selected in turn, the quantile summed in full), the screen (each pooled pair's map alone, the running cutoff
-    ! handed to the calculator), the references refined (the projs_ns smallest losses), and the row's update replayed
-    ! on searches of the replay's own from the same cells: the row is the replay's bit for bit, it changes exactly
-    ! where the rule replaces an entry, and every refined entry is the replay's. Layout 3 screens by the rows of
-    ! shifted particles, a block a call: the same pools, each pair's rows alone give the block's mode, and its shift
-    ! is the one the calculator reports in the reference's axes. Layout 4 refines by the patches of shifted
-    ! references besides, a block's searches a batch: each search alone in a batch gives the block's answer
+    ! Replay the pool, running cutoff and row updates independently. Compare each pair's isolated screen and
+    ! each search from the same cell with the batched answers, expressing shifts in reference axes.
     subroutine test_map_path( dev, seed, layout )
         integer, intent(in) :: dev, seed, layout
         type(polarft_host_fixture) :: hf
@@ -257,9 +248,8 @@ contains
         do i = 1, PH_NPTCLS
             shsig(i) = MP_SHSIG(1 + mod(i, size(MP_SHSIG)))
         end do
-        ! the layout: L0 the rows and maps on the host, L1 the rows on the device and the maps on the host, L3 the
-        ! device's rows of shifted particles for the screen, L4 that screen and the searches by the device's patches
-        ! of shifted references; the searches on the host in every other layout
+        ! L0 uses host rows and maps. L1 moves rows to the device, L3 also screens there and L4 adds device
+        ! refinement.
         pf       => pdev
         pm       => pdev
         params_f =  params
@@ -360,10 +350,8 @@ contains
             ! the tempered temperature over the screen's band: the physical one in single precision, times prob_beta
             temp_s = params%prob_beta * real(real(acos(-1._real64) * pm%wsqsum_ptcl_band(i, kscreen) / &
                 &(2._real64 * real(PH_PFTSZ, real64)), real32), real64)
-            ! the rules are judged on the screen's own losses: the running cutoff keeps a width exactly where the loss
-            ! is at most the worst of the projs_ns best so far; each pair's map alone gives the same mode and shift and
-            ! the same loss and width, bit for bit from the host's maps and within the maps' cap from the device's on
-            ! either device: MLX's CPU device gave the pool's bits on Apple silicon, not on x86-64 (2.2e-7 relative)
+            ! Check the running width cutoff against the worst retained loss. A single-pair map must reproduce the
+            ! pool result exactly on the host and within tolerance on MLX.
             best   = huge(1._real32)
             eloss  = huge(1._real32)
             eirot  = 0

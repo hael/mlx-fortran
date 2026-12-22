@@ -677,10 +677,8 @@ contains
         call assert_true(all(bits_equal(y, 0.5_real32)), 'the CPU result after the refusal is exact')
     end subroutine test_cpu_refusal
 
-    ! the named-only sub-suite kernel_sources: every kernel the wrapper's tests apply and every kept kernel of the
-    ! toys (a kernel added adds its line here, with its inputs' dtypes and ranks) carries a CUDA source, written with
-    ! records=<dir> for scripts/check_cuda_sources.sh, which compiles it as MLX does without a GPU; and a spec without
-    ! the source of the backend MLX was built with is refused
+    ! Supply each retained kernel with its input kinds and ranks for NVRTC compilation without a GPU. Refuse a
+    ! spec that lacks source for the selected backend.
     subroutine run_all_kernel_sources_tests
         use mlxf_test_defs,                  only: polarft_tile_spec, cartft_fused_launch
         use mlxf_toy_polarft_workspace,      only: tail_spec, pair_spec
@@ -713,9 +711,8 @@ contains
         call record_kernel(power_spec(), [MLX_DTYPES%complex64, MLX_DTYPES%float32], [1, 0], dir, n)
         call record_kernel(iota_spec(), [integer ::], [integer ::], dir, n)
         call record_kernel(broken_spec([5, 3]), [MLX_DTYPES%float32], [-2], dir, n)
-        ! the toys' kept kernels, at small sizes: the polar tail (entries, rows) and the pair-list kernel, the
-        ! projector's gather, the pose evaluation (Euclidean compensated, correlation plain with a partial per SIMD
-        ! group)
+        ! Use small tiles to exercise every source variant, including the pose kernel with compensated
+        ! sums and with a partial per SIMD group.
         tile = polarft_tile_spec(pftsz=8, nk=4, rt=2, bt=3)
         call record_kernel(tail_spec(tile, .false.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)
         call record_kernel(tail_spec(tile, .true.), [F32, F32, F32, F32, F32], [3, 3, 3, 2, 1], dir, n)

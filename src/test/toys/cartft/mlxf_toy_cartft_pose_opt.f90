@@ -1,10 +1,7 @@
 !@descr: the toy Cartesian pose optimizer (test only): SIMPLE's bounded five-parameter transaction, run over a batch
-! The type and its procedures carry SIMPLE's names. A transaction evaluates the seed, runs the joint solve within
-! trs and the rotation bound of the seed and commits only a finite, strictly lower objective; any other outcome
-! returns the seed bit for bit with its status. The batch runs every particle's resumable solve in lockstep: a
-! round advances every active solve on the host team, evaluates all proposed trials in one call of the calculator
-! and feeds each its answer. On a calculator of the host backend one thread carries each particle's solve to its
-! end, as SIMPLE's does. Host code throughout: every MLX object is the calculator's.
+! Keep the seed bit for bit unless the bounded solve gives a finite, strictly lower objective. On the host
+! each thread finishes a particle. On the device the calculator evaluates all active trials together
+! before the host advances the next round.
 module mlxf_toy_cartft_pose_opt
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -24,10 +21,8 @@ real(real64), parameter :: PI              = acos(-1._real64)
 ! an accepted step this small (radians or pixels) ends a solve
 real(real64), parameter :: NEGLIGIBLE_STEP = 1.e-8_real64
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has: the boxes, the policy (shifts refined when
-! trs > 0, iterations, the rotation's scale, the cumulative rotation bound, the shift step bound, the cumulative
-! shift bound) and the record of the last solve (status, objectives, passes, the shell residual at the returned
-! pose). The toy's own: msg, the reason of the last refusal
+! Refine shifts only for positive trs. Step limits and cumulative limits both apply. The shell residual
+! belongs to the returned pose, including when a trial is rejected.
 type :: cartft_pose_opt
     private
     integer                       :: box                = 0
@@ -164,12 +159,8 @@ contains
         if( allocated(batch%shell_residual) ) self%shell_residual = batch%shell_residual(:, 1)
     end subroutine refine_pose
 
-    ! the transactions of a batch in lockstep: the seeds in one evaluation; then rounds of one advance of every active
-    ! solve on the host team, one evaluation of every proposed trial, and one answer each, until every solve ends;
-    ! then the commit rule per particle, and the shell residual at the returned poses in one more evaluation.
-    ! Invalid slots get CARTFT_INVALID_PREPARATION without an evaluation; a calculator's refusal is the message.
-    ! A calculator without device state evaluates on the host: after the seeds, one particle per iteration of the
-    ! team's loop, each solve carried to its end by its thread
+    ! Skip invalid slots. Evaluate seeds together, advance active solves in rounds, then recompute residuals
+    ! at the committed poses. On the host each thread finishes a particle independently.
     subroutine refine_pose_batch( self, calc, batch )
         class(cartft_pose_opt),  intent(inout) :: self
         class(cartft_calc),      intent(inout) :: calc

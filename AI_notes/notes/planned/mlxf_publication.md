@@ -1,6 +1,10 @@
 # Publication: mlx-fortran in Computer Physics Communications
 
-Status, 2026-11-27: **draft**, written in the session at Hans's request ("Draft a plan, with a working title
+Status, 2026-12-22. **Draft.** Decisions 2 and 4–12 await review. Section 12 covers the
+release and announcement. Check the [announcement draft](mlxf_0.1.0_announcement.md)
+against the tagged commit before either post. No tag, DOI or posting is implied by the draft.
+
+Original brief, 2026-11-27, written in the session at Hans's request ("Draft a plan, with a working title
 and an abstract, and a todo list ... I am happy with computer physics communications"). The venue and the case
 studies' owners are ruled (decisions 1 and 3: Hans the electron microscopy, as the PCG reconstruction; Afan
 the fluid dynamics; Ruben the molecular dynamics). The other decisions carry a recommendation each and wait
@@ -67,8 +71,8 @@ to be checked against the current Guide for Authors (todo P0):
 | Programming language | Fortran 2018 (GNU Fortran 14 or newer), with a generated C-interoperable layer; Metal and CUDA kernel sources |
 | Nature of problem | Fortran codes have no route to the GPU of Apple silicon, and no array-level route to GPUs that keeps Fortran's memory order and indexing |
 | Solution method | Bindings to MLX through mlx-c: lazy device arrays in Fortran's view, function transforms (gradients, compilation), custom kernels, unified memory on Apple silicon, the CUDA backend on NVIDIA |
-| Restrictions | No double precision on Apple GPUs (MLX's CPU device has it); GNU Fortran only so far; the uses the quickstart lists as unsupported |
-| Additional comments | Validated on two Apple GPU generations (M2 Ultra, M5 Ultra), on Linux CPU, and [on NVIDIA Blackwell]; about 4,500 assertions per build against double-precision host references |
+| Restrictions | Use the CPU device for float64; GNU Fortran only so far; the uses the quickstart lists as unsupported |
+| Additional comments | Validated on two Apple GPU generations (M2 Ultra, M5 Ultra), on Linux CPU, and on NVIDIA Blackwell. The tests include independent double-precision host references |
 
 ## 4. The argument, claim by claim
 
@@ -79,9 +83,9 @@ repository; the rest is to measure. A claim without evidence by submission is cu
 | --- | --- | --- | --- |
 | C1 | No other maintained route takes Fortran to the Apple GPU | Survey (section 11): no Fortran binding to Metal or MLX found; an attempt to wrap Metal for Fortran abandoned; LLVM's OpenMP offload to Metal discussed, not shipped | In hand; re-check before submission |
 | C2 | The library keeps Fortran's view and is safe to use | [Binding contract](../../../docs/reference/binding_contract.md); generated C layer; lifetime, errors, threads; the static gate's rules | In hand |
-| C3 | It is correct | Double-precision host oracles independent of the code under test; about 4,500 assertions per build on the CPU and GPU devices of two Apple GPU generations and on Linux CPU | In hand; NVIDIA to add |
+| C3 | It is correct | Independent double-precision host references. See the [upgrade results](mlxf_mlx_0325_upgrade.md) for numerical checks and limits by device. | Check the claimed configurations against the release commit |
 | C4 | It is fast on real science, against an honest baseline | Cryo-EM: the PCG reconstruction on the GPU is measured (K8), SIMPLE's CPU solve at the same boxes is not; supporting: dense scoring 4.69 times SIMPLE on all 30 cores of the M5 Ultra, standalone rates (M2 Ultra 4.29 to 4.55) ([milestone 1](../completed/mlxf_milestone1_report.md)); CFD and MD: to measure | Partly in hand |
-| C5 | The same Fortran runs on NVIDIA | The library, the suite and the six CUDA kernels run on RTX PRO 5000 Blackwell cards (first visit, 2026-11-29: [report](../completed/mlxf_cuda_blackwell_report.md)); the fast gate passes 13 of 13 on two hosts with one known defect of MLX 0.32.4 counted apart (the README's platform table; Hans, 2026-12-03: "README is right"); the second visit's timings are open ([Blackwell plan](mlxf_cuda_blackwell.md)) | Partly in hand |
+| C5 | The same Fortran runs on NVIDIA | [Blackwell visits](mlxf_cuda_blackwell.md) and [current pin](mlxf_mlx_0325_upgrade.md). The separate `reproject` workflow exceeds its strict bound on one GPU sample. | Library demonstrated, case studies pending |
 | C6 | Porting is cheap | Lines changed, procedures touched, effort, per case study | To measure |
 | C7 | The approach reaches codes beyond cryo-EM, bounded by precision | Section 6's table, with its references; the three case studies as instances | To write, with references verified |
 
@@ -98,7 +102,7 @@ Measured results in hand that the paper may use, each with its baseline stated a
   not measured ([report](../completed/mlxf_kernel_k8_report.md)).
 - Reference lists (K3): the list route 2.49 times the dense fill at a 10-degree cone, the pair-list kernel 3.65
   times the list route ([report](../completed/mlxf_kernel_k3_report.md)).
-- The five workflows (the README's table, from the records in `benchmarks/`): CPU time over GPU time for a whole
+- The four workflows in the README and the retired insertion measurement in `benchmarks/`: CPU time over GPU time for a whole
   pass at box 160, as `nparts` processes of `nthr` threads sharing the GPU. On the M2 Ultra (3 × 8), the M5 Ultra
   (3 × 10) and the RTX PRO 5000 Blackwell (6 × 8): `match` 10.6, 13.4, 19.4; `reproject` 6.9, 5.9, 4.7 (4 × 8);
   `pose` 4.3, 5.0, 4.4; `pcg` 4.6 (1 × 24), 3.1 (1 × 30), 5.5 (1 × 8); `insert` 0.67, 0.83, 1.16. The baseline is
@@ -308,7 +312,7 @@ Each phase ends at its exit. Phases P2 to P5 can overlap; P6 needs them all.
 - [ ] Tagged release 0.1.0 (Hans; decisions 10 and 13).
 - [ ] The quickstart, installed use and API reference read by someone outside the project.
 - [ ] Optional: a build with a second compiler (LLVM Flang), or the restriction stated plainly.
-- Exit: a release a reviewer can install with Homebrew's mlx-c and run the examples of.
+- Exit: a reviewer can install the release with the pinned dependencies and run the examples.
 
 **P1b: the announcement of 0.1.0** (section 12; after P1)
 
@@ -513,9 +517,9 @@ The advice's statements, each against what the repository holds. The left column
 | "Zero-copy GPU acceleration" | The translation of memory order moves no element (the shape is reversed). `mlx_alloc` and `mlx_view` share memory with Fortran where Metal accepts it, and report whether it did; `mlx_from` and `mlx_to` copy; on a CUDA card MLX transfers | No transposition, and memory shared with the host where MLX allows it |
 | "Legacy and modern Fortran" | Modern Fortran with GNU Fortran 14 or newer; no legacy code has been ported | Modern Fortran |
 | "M2/M5 Ultra vs. RTX PRO 5000" | The README's table: each column is CPU time over GPU time on one machine, at that machine's own processes and threads | What the GPU adds on each machine; never one machine against another |
-| "10x–19x speedups" | The `match` row alone (10.6, 13.4, 19.4). The other rows are 3.1 to 6.9, and `insert` is 0.67 and 0.83 on the Macs | The whole table, the `insert` row included |
+| "10x–19x speedups" | The `match` row alone (10.6, 13.4, 19.4). The other rows are 3.1 to 6.9, and `insert` is 0.67 and 0.83 on the Macs | Use the current four-row table. State separately that the retired insertion experiment was faster on the Macs’ CPUs. |
 | A speedup, unqualified | The CPU route is the miniatures' own OpenMP code, not SIMPLE | Name the baseline in the sentence that gives the number |
-| NVIDIA beside the Macs | The fast gate passes 13 of 13 on two RTX PRO 5000 Blackwell hosts, with one known defect of MLX 0.32.4 counted apart (the README's platform table); no other card has been tried | That sentence |
+| NVIDIA beside the Macs | See the [README](../../../README.md#platforms) and [qualification evidence](mlxf_mlx_0325_upgrade.md) | Give the tested card, CUDA versions and fast suite result. Name the separate `reproject` miss. |
 | "TF32 vs. float32 vs. CPU float64" | Measured at `MLX_ENABLE_TF32=0`; float64 runs on the CPU device only | Both facts, as the README has them |
 | "Safe ... lifecycle management" | Counted handles, finalizers and defined assignment, and four uses that fail without an error (the README's "Before relying on it") | The mechanism with a link to the limits |
 | Molecular and fluid dynamics as results | No code is chosen and nothing is measured | Not in the announcement of 0.1.0; in the paper when P3 and P4 have delivered |

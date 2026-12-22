@@ -124,10 +124,8 @@ contains
         end do
     end function polar_draw_row
 
-    ! a device's rows against an oracle's, pair by pair: the largest error of a valid entry relative to the
-    ! largest valid |d| of the pair's oracle row, the pairs whose minimising rotation differs, the entries whose
-    ! validity differs away from the invalid distance (within POLAR_VALID_MARGIN of it float32 and float64 may
-    ! differ), and the rows of mixed validity and without a valid rotation
+    ! Scale each distance error by the pair's largest valid oracle magnitude. Near the invalid marker, float32
+    ! rounding can change validity. Count minimizing rotations separately.
     function polar_compare_rows( dor, ent ) result(chk)
         real(real64),              intent(in) :: dor(:,:,:)
         type(polar_table_entries), intent(in) :: ent
@@ -242,10 +240,9 @@ contains
         end do
     end subroutine polar_report_draws
 
-    ! every rotation's distance of every pair from the memos, by a direct inverse real DFT in double
-    ! precision: c(p) = sum_k w_k [ctf2 ft_ref2 - 2 xctf conj(ft_ref)] (the bank where l_bank), then
-    ! d(n) = 1 + irdft(c)(n) / (2 wsq), the imaginary parts of the first and last bins ignored as an inverse real
-    ! transform ignores them; above POLAR_DIST_MAX the invalid marker. OpenMP over the pairs.
+    ! For each pair c(p) = sum_k w_k [ctf2 ft_ref2 - 2 xctf conj(ft_ref)] and d(n) = 1 + irdft(c)(n) / (2
+    ! wsq). The inverse real transform ignores imaginary parts at both endpoints. Distances above
+    ! POLAR_DIST_MAX are invalid.
     function polar_memo_rows( refs, blk ) result(d)
         type(polar_table_refs),  intent(in) :: refs
         type(polar_table_block), intent(in) :: blk

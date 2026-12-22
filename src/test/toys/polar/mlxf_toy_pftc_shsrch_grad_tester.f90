@@ -1,12 +1,7 @@
 !@descr: tests of the toy continuous polar searches: the engine fed the oracle's terms against the oracle's solve, the recovery of planted poses, the transaction's branches, repeatability and independence of the batch and the team, the middle fixture
-! The engine with the bounded problem and opt_lm's stops, fed the oracle's terms, ends where the oracle's solve ends.
-! pftc_shsrch_grad on the host calculators of the small fixtures recovers the planted poses (on seed 1 within the
-! ceilings of the oracle's minimiser, and on every seed the oracle's objective there within POLAR_CONT_REC_OBJ_TOL of
-! its minimum),
-! returns the seed in each of the transaction's branches bit for bit, and
-! gives every solve the same bits alone, in a batch of 64 and under teams of one and four. The named-only sub-suite
-! holds the middle fixture's sections, terms and recovery to their frozen measures; the judged one measures the
-! control's four quantities against the oracle of each search's cell on the judged set. Host only.
+! Isolate the bounded solver with oracle terms, then check pose recovery and seed rollback with host
+! calculators. Each solve must give the same bits alone, in a batch and across team sizes. Compare the
+! control with the oracle in the same search cell.
 module mlxf_toy_pftc_shsrch_grad_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan
@@ -108,11 +103,8 @@ contains
         call test_repeatability(POLAR_CONT_SOLVES%view)
     end subroutine run_all_pftc_shsrch_grad_tests
 
-    ! the judged set (named only: an oracle of the cell a search, 24,000 searches): on each seed, with the fixture's
-    ! noise and without, every search's forms (the control, the origin from the row, the patch on the device) and oracle
-    ! printed; held per search and form: the oracle no worse than the form (its box holds the form's), the form's
-    ! score its loss in double precision at its pose; on the noisy set every form within the frozen bars of decision
-    ! 19 (JUDGED_BARS). The control's bars printed again from the noisy seeds
+    ! Recompute scores from double losses at the returned poses. The oracle's box contains each search box, so its
+    ! optimum must be at least as good. Apply JUDGED_BARS to every form on the noisy fixtures.
     subroutine run_all_pftc_shsrch_grad_judged_tests
         type(judged_search), allocatable :: s(:)
         type(judged_measures) :: m(JUDGED_NSEEDS, 2, 2, JUDGED_NFORMS)
@@ -196,7 +188,7 @@ contains
             &.and. real(q%s4, real64) / n <= bars(4)
     end function within_bars
 
-    ! decision 19's bars of a case from the noisy seeds' measures: each quantity's mean over the seeds plus twice its
+    ! For each noisy case use the mean over seeds plus twice the
     ! largest difference between seeds, and never below the mean plus one search (the set's resolution: one search
     ! of n for a share, the next search's distance for S2)
     subroutine print_bars( m, label )
@@ -694,15 +686,9 @@ contains
 
     ! ---- the optimizer -----------------------------------------------------------------------------------------------
 
-    ! every particle of the solve's fixture of seed from a displaced start (the planted shift displaced, the planted grid
-    ! rotation, zero tilts) in one batch of the host route: the solution against the oracle's tight solve of the same
-    ! objective in the same box from the planted pose (shift in pixels, rotation in cells, tilts in rad) within the
-    ! ceilings on seed 1, and the oracle's objective at the solution within POLAR_CONT_REC_OBJ_TOL of its minimum, on
-    ! every seed. The judged seeds' distances are printed, not held: where a minimum is flat the solve's relative and
-    ! stationary stops end it wherever a step's gain falls below them, and the last bits of a sum (another backend's
-    ! order of summation) move that point by up to fifty times while the objective stays within 1e-8 of the minimum.
-    ! Printed, gated by nothing: seed 1's frozen values beside the measures, the oracle's minimiser's distance from the
-    ! planted pose with the objective at both (the bias of the definition), and the evaluations a solve takes
+    ! Start with displaced shifts, grid rotations and zero tilts. Check the objective on every seed. At flat
+    ! minima rounding moves the stopping point, so only the calibration seed constrains distances in pixels,
+    ! cells and radians.
     subroutine test_recovery( solve, seed, middle, device, fused )
         integer,           intent(in) :: solve, seed
         logical,           intent(in) :: middle
@@ -815,11 +801,8 @@ contains
         call prob%kill()
     end subroutine test_recovery
 
-    ! the transaction's branches on handmade cases of seed 1's joint fixture, each returning the seed's cell, shift and
-    ! score bit for bit: a seed no solve improves materially (a prior so heavy that any gain is below the material
-    ! one), a solution pinned to a shift bound, a minimum beyond the rotation's bound two cells from the seed, a
-    ! non-finite cost (a particle with a NaN sample), a solution at or beyond the disk's rim (valid, not improved); and
-    ! a collapsed angular domain, which keeps the seed's rotation
+    ! Expect exact seed recovery for immaterial gains, pinned shifts, rotation bounds, nonfinite costs and a disk-rim
+    ! solution. A collapsed angular interval must preserve the seed rotation.
     subroutine test_transaction
         type(oracle_polar_cont)  :: prob
         type(polar_cont_fixture) :: fx
@@ -918,12 +901,8 @@ contains
         call prob%kill()
     end subroutine test_transaction
 
-    ! the cell's refinement (minimize_in_cell) of the alternating search on seed's small shift fixture, its particles
-    ! planted again by the objective's oracle: odd ones at their planted shift and grid rotation, even ones at the origin
-    ! and that rotation. From a cell near a planted shift it finds the shift at the planted rotation, in at most
-    ! SHSRCH_MAX_EVALS alternations, and beats the stored shift; from a cell whose box excludes the origin of a particle
-    ! planted there it does not; a result outside the disk, and a box that allows no gain, return the cell at its best
-    ! rotation (the cell's own scan); the scans' profile counts the solver's apart
+    ! Odd particles start near a planted shift, even ones in a box excluding their true origin. Only the former
+    ! should beat the stored shift. A failed or out-of-disk search must return the cell at its best rotation.
     subroutine test_cell( seed )
         integer, intent(in) :: seed
         type(oracle_polar_cont)  :: prob
@@ -1122,12 +1101,8 @@ contains
         call prob%kill()
     end subroutine test_device_cell_refusal
 
-    ! the cells' refinement by a patch of shifted references on the default device, on the small shift fixture planted
-    ! again (odd particles at their planted shift, from a cell near it; even ones at the origin, from a cell off it):
-    ! every node's row against the host calculator's scan at that node's shift within the dense rows' gate, the
-    ! device's best node, rotation and losses those of its rows; the batch's fit a plain least-squares solve of the
-    ! same nine losses, its answer the host's scan at the returned shift, the planted shift found at its rotation; a
-    ! fitted point outside the disk refused, the node standing; the host route refused
+    ! Compare every patch row and returned shift against host scans. Check the quadratic fit independently by least
+    ! squares on the same nine losses. Reject an out-of-disk fit and retain its node.
     subroutine test_device_cell_patch
         type(oracle_polar_cont)  :: prob
         type(polar_cont_fixture) :: fx

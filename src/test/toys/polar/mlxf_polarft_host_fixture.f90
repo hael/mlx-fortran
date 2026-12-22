@@ -1,12 +1,7 @@
 !@descr: the fixture of the polar host route: seeded rings, a table filled through the toy driver on either backend, the table's lines
-! Plain Fortran over the toys' host modules, so that the off-state program and sub-suite polarft_host share it: it
-! imports no MLX name. The values come from an integer hash of the seed, computed in double precision and rounded
-! once, so that every compiler and build makes the same fixture: references per half, particles as their CTF
-! times a reference of their half rotated plus noise (one particle a thousandth as strong, whose rows are
-! invalid), shell weights, inverse temperatures and keys of the draws; the directions on a golden-angle spiral and
-! the particles' previous orientations near a direction, from hash streams of their own. The table is filled as
-! SIMPLE fills it: calculator, setters, memoization, the driver's fill_tab_range; the neighbourhood tables the
-! same way through eul_prob_tab_neigh, the cells those of PH_NCELLS centres on a spiral of their own.
+! The host-only executable and the library tests need identical particles. Generate values from integer
+! hashes in double precision, round once and use independent streams for directions and previous poses.
+! One weak particle deliberately produces invalid rows.
 module mlxf_polarft_host_fixture
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf_test_defs,                only: PH_PFTSZ, PH_KFROM, PH_NK, PH_NREFS, PH_NPTCLS, PH_NSPACE, PH_PREV_SPAN, &
@@ -388,10 +383,8 @@ contains
         end do
     end subroutine write_polarft_host_table
 
-    ! the fixture of the classic strategies of one seed, on the polar host fixture of that seed: the second
-    ! duplicate reference made a copy of the first in both halves, the zero particle's rings zero, every
-    ! STRATEGY3D_FALLBACK_EVERY-th particle its CTF times its source turned, without noise, with that source as its
-    ! previous reference; the others' previous references from the seed
+    ! Duplicate a reference in both halves and zero one particle. At fixed intervals use a noiseless rotated source
+    ! times the CTF and make that source the previous reference to exercise fallback.
     function make_strategy3D_fixture( seed ) result(fx)
         integer, intent(in) :: seed
         type(strategy3D_fixture) :: fx

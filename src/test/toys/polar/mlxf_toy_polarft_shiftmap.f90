@@ -1,10 +1,7 @@
 !@descr: the toy polar calculator's shift maps: new_shiftmap, setup_shiftmaps, gen_shiftmap, shiftmap_mode and their inquiries
-! A map is a polar grid of shifts (radii and directions) over the shells kfromto(1)..kstop; the workspaces of
-! both parities hold its resident data. gen_shiftmap takes the pairs of a block, every particle's candidates in
-! turn, and shiftmap_mode reads their modes: the calculator checks what SIMPLE's checks (the memos are current,
-! one half, known particles and references), gathers the block's host inputs and hands them on the MLX backend
-! through the glue to the parity's workspace, which builds and reduces the maps on the device; on the host backend
-! to the host route, which does both on the team as SIMPLE does.
+! Each map covers a polar grid of shifts over shells kfromto(1)..kstop. Blocks require current memos and
+! particles of one half. The host team or the workspace for that parity builds and reduces the maps before
+! shiftmap_mode reads the results.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_shiftmap
 use mlxf_test_defs, only: SHIFTMAP_SCREEN, SHIFTMAP_WINDOW
 implicit none
@@ -124,9 +121,8 @@ contains
 
       contains
 
-        ! one map on SIMPLE's grid: radii a quarter of the band's wavelength apart out to radius (the origin and
-        ! the rim when the disk is below one step), and a direction count that resolves the ring at the outer
-        ! radius
+        ! Space radii a quarter wavelength apart and resolve the outer ring angularly. Include the origin and rim
+        ! even when the disk is smaller than one step.
         subroutine build_map( imap, kstop, radius )
             integer,      intent(in) :: imap, kstop
             real(real64), intent(in) :: radius

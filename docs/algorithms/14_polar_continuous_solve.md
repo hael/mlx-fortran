@@ -179,5 +179,5 @@ processes sharing the GPU; the small size and one process prefer a larger tile f
 claim the device's best in those settings. The table runs three processes of ten threads on one machine; the GPU's share
 is the capacity left to three processes sharing it, and the rows of one process of thirty were run for the kernels'
 verdicts and a check of the tile. The workflows are the solves, not a refinement iteration: no particle is set or
-memoized in a pass. The CUDA sources of the two kernels were written and checked by the rule on contraction but have
-not been run.
+memoized in a pass. Both CUDA kernels passed the polar solve tests on Blackwell. The timings and tile
+choices above describe the M5 Ultra.

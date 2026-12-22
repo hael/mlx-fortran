@@ -14,11 +14,8 @@ character(len=1), parameter :: NL       = achar(10)
 ! the threads of a threadgroup (a multiple of 32)
 integer,          parameter :: SHIFT_TG = 128
 
-! the entry, its particle, reference slot, half and shift; a thread's compensated sums; inputs refs (complex64, flat:
-! pftsz, nk, 2 nrefs), ptcl (complex64), ctf, ax, ay, wk (float), ient (int32, 3 x n: particle, reference slot, half,
-! 1-based), rval (float, 3 x n: the shift), rpi (int32, pftsz x n: the reference's ring partner of each sample, 1-based),
-! sgv (float, pftsz x n: its sign), cnt (int32, the entries). Disabling contraction keeps the graph's separate
-! multiply and add roundings.
+! Reference rings are flat in (pftsz, nk, 2 nrefs) order. Particle, reference slot, half and ring partner are
+! one-based. Disable contraction to match separate multiply and add roundings in the graph.
 character(len=*), parameter :: HEAD = &
     &'#pragma clang fp contract(off)'//NL// &
     &'threadgroup float shm[NSG * NS];'//NL// &

@@ -1,13 +1,7 @@
 !@descr: the toy neighbourhood driver (test only): a miniature of SIMPLE's eul_prob_tab_neigh that scores each particle's reference list through the polar calculator
-! SIMPLE's fill_tab_neigh_range in two of its modes. geom: each particle's list is every state's references whose
-! direction lies within the cone around the particle's previous orientation. state: the representatives of every
-! state's cells for every particle, then on the host each particle's peaks and pooled cells by SIMPLE's rule from
-! the drawn distances, then the members of the pooled cells. Unlike SIMPLE, which scores cones and members per
-! pair, the toy covers the lists by blocks on both backends, as SIMPLE's bench does: a block of particles is
-! scored against the union of their lists and the pairs no particle asked for are discarded. Blocks are cut in
-! the batch's order or in SIMPLE's (by half, then by the cell of the previous direction). The host backend's team
-! scores the blocks from inside a parallel region; on the MLX backend one thread queues them, one or two in
-! flight. The driver holds no MLX state and imports no MLX name.
+! Geometric lists use a cone around the previous direction. State lists score cell representatives, pool
+! cells around peaks, then score their members. Each block scores the union of its lists and discards
+! unrequested pairs. The host distributes blocks across a team. One thread queues device blocks.
 module mlxf_toy_eul_prob_tab_neigh
 !$ use omp_lib,                    only: omp_get_thread_num
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
@@ -39,13 +33,8 @@ type :: neigh_jobs
     integer, allocatable :: refs(:)
 end type neigh_jobs
 
-! SIMPLE's driver with the toy's members: the directions (unit vectors, 3 x nspace) and the particles' previous
-! orientations (3 x particles in the order of pinds), the subspace (each direction's cell, each cell's
-! representative), the mode, the cone (degrees), the peaks per state and the block order; the last fill's listed
-! entries (lst), every column's pooled cells (pool_ptr, pool_cells) and its statistics (stats: the computed pairs
-! padded to the tile plan on the MLX backend; the host step from the representatives' collection to the first block
-! of members). With the dense cover every block is scored against every reference and the lists are selected from
-! those entries: the baseline a list route is judged against.
+! Directions are unit vectors, cone angles in degrees and previous orientations in pinds order. The dense
+! baseline scores the whole bank before selecting the same listed pairs.
 type, extends(eul_prob_tab) :: eul_prob_tab_neigh
     integer                       :: nspace  = 0
     integer                       :: nstates = 0
@@ -297,10 +286,8 @@ contains
         end do
     end function place_in
 
-    ! SIMPLE's peaks and pool of one particle from its drawn distances to every state's representatives
-    ! (state-major, ncells a state): per state the npeaks cells of the smallest distances (an equal distance after
-    ! those kept, so the earlier cell wins); the state's peaks when they hold the previous cell, else its best
-    ! npeaks - 1 and the previous cell; the union over the states in that order, without repeats
+    ! Rank cells per state by increasing distance, keeping the earlier cell on ties. If absent, include the previous
+    ! cell in place of the last peak. Take the ordered union across states.
     pure function pool_of( d, ncells, npeaks, prevcell ) result(pool)
         real(real32), intent(in) :: d(:)
         integer,      intent(in) :: ncells, npeaks, prevcell
@@ -347,10 +334,8 @@ contains
         pool = pool(1:npool)
     end function pool_of
 
-    ! the particles i_first..i_last of pinds in the mode set: the columns in the batch's order (the even half
-    ! first), within each half in the block order, cut into blocks of one half; their lists scored by blocks,
-    ! each column's listed entries kept; for state the representatives first, the pools on the host, then the
-    ! members. A refusal (message) ends the fill.
+    ! Group columns by half, even first, then by block order. In state mode score representatives before building the
+    ! pools on the host. Keep only the listed entries of each column.
     subroutine fill_tab_neigh_range( self, i_first, i_last )
         class(eul_prob_tab_neigh), intent(inout) :: self
         integer,                   intent(in)    :: i_first, i_last
@@ -695,9 +680,8 @@ contains
             end do
         end subroutine member_lists
 
-        ! state, second stage. On the MLX backend cell by cell: the columns of each half that pooled the cell, in
-        ! blocks of block_nb, against the cell's members of every state; on the host backend per block and cell
-        ! (SIMPLE's bench): the block's columns that pooled the cell
+        ! Group particles sharing a pooled cell against its members in every state. MLX groups by cell first, the
+        ! host by block first.
         subroutine member_jobs( jb )
             type(neigh_jobs), intent(out) :: jb
             integer, allocatable :: cols(:)
@@ -728,9 +712,8 @@ contains
             pooled = any(self%pool_cells(self%pool_ptr(jj):self%pool_ptr(jj + 1) - 1) == c)
         end function pooled
 
-        ! the jobs scored: on the MLX backend queued one or two in flight, each with its list and the keyed
-        ! variates; on the host backend by the team, one job a thread; each job's entries to the representatives'
-        ! table (rep) or to its columns' lists, the pairs no column asked for discarded
+        ! MLX queues up to two jobs with keyed variates. Host threads take one job each. Discard unrequested pairs
+        ! when scattering results to the lists.
         subroutine score_jobs( jb, rep )
             type(neigh_jobs), intent(in) :: jb
             logical,          intent(in) :: rep

@@ -18,9 +18,8 @@ contains
         v = BUILD_INFO_RELEASE
     end function mlxf_version_string
 
-    ! the release, build type and Fortran compiler, the mlx-c and MLX the library was configured with, and the
-    ! commit its source was at when it was built ("commit <12 digits>", "with uncommitted edits" where its tree
-    ! had any; "no commit recorded" where the source was not a git checkout)
+    ! Report the release, build type, compiler and configured mlx-c and MLX versions. A git build adds
+    ! the commit (12 hexadecimal digits) and flags uncommitted edits. Archives report no commit.
     pure function mlxf_build_description() result(d)
         character(len=:), allocatable :: d
         ! written at every build; local to this function, so that a new commit leaves the module file as it is
@@ -37,10 +36,8 @@ contains
         v = mlxf_mlx_version('mlx_runtime_version')
     end function mlx_runtime_version
 
-    ! what decides MLX's arithmetic and its start-up here: its version, the default device, the GPU's architecture,
-    ! MLX_ENABLE_TF32 (MLX's own variable: unset or 1 lets GPUs with matrix units multiply float32 at reduced
-    ! precision; the library never changes it) and MLX_PTX_CACHE_DIR (MLX's own too: the directory of its cache of
-    ! compiled CUDA kernels, which mlx_set_kernel_cache_dir names)
+    ! Report the runtime version, default device, GPU architecture and backend capabilities. Include
+    ! MLX_ENABLE_TF32 and MLX_PTX_CACHE_DIR as environment settings, not observed kernel behaviour.
     function mlxf_runtime_description() result(d)
         character(len=:), allocatable :: d, dev, arch
         call mlxf_enter('mlxf_runtime_description')

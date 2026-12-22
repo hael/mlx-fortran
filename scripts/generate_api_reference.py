@@ -77,6 +77,15 @@ MODULE_SECTIONS = {
     'mlxf_kernel_cache': ('12. Custom kernels: Metal and CUDA sources', '12-custom-kernels-metal-and-cuda-sources'),
     'mlxf_random': ('13. Random numbers', '13-random-numbers'),
 }
+# A shared declaration module can serve several contracts. Link to the operation that uses the name.
+NAME_SECTIONS = {
+    'mlxf_hard_error_status': 'mlxf_error', 'mlx_error_classes': 'mlxf_error',
+    'mlx_devices': 'mlxf_device', 'mlx_fft_norms': 'mlxf_fft', 'mlx_compile_modes': 'mlxf_transforms',
+    'mlx_eval': 'mlxf_memory', 'mlx_async_eval': 'mlxf_memory', 'mlx_synchronize': 'mlxf_memory',
+    'mlx_built_since_eval': 'mlxf_memory', 'mlx_set_build_limit': 'mlxf_memory',
+    'mlx_conv_spec': 'mlxf_conv', 'mlx_attention_spec': 'mlxf_fast', 'mlx_rope_spec': 'mlxf_fast',
+    'mlx_custom_kernel': 'mlxf_kernel_cache', 'mlx_custom_kernel_spec': 'mlxf_kernel_cache',
+}
 PREFIX = r'(?:(?:pure|impure|elemental|recursive|module)\s+)*'
 TYPESPEC = r'(?:(?:integer|real|logical|complex|character|type|class)\s*(?:\((?:[^()]|\([^()]*\))*\))?\s+)?'
 HEAD = re.compile(r'^\s*' + PREFIX + TYPESPEC + PREFIX + r'(function|subroutine)\s+(\w+)\s*\(([^)]*)\)'
@@ -358,7 +367,7 @@ def entry(src, name, modules):
     for module in modules:
         if module not in MODULE_SECTIONS:
             raise Unresolved('module %s (of %s) has no section of the binding policy in MODULE_SECTIONS' % (module, name))
-        title, anchor = MODULE_SECTIONS[module]
+        title, anchor = MODULE_SECTIONS[NAME_SECTIONS.get(name.lower(), module)]
         lines.append('*Module* `%s`; *contract:* [%s](%s#%s)' % (module, title, POLICY, anchor))
         lines.append('')
         body = []
@@ -397,11 +406,10 @@ def generate(root, override=None):
     found = imports(root, override)
     shown = examples(root, override)
     out = ['# The mlxf API reference', '',
-           'Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` '
-           'fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: '
-           'each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the '
-           'comment above it in the source, and the section of the binding policy that holds the contract (what '
-           'stops, what returns a status, kinds and shapes). %d names.' % len(names), '']
+           'Fortran programmers can look up all %d public names of `mlxf` here or '
+           '[browse by area](api_by_area.md). Each entry links to the binding contract. '
+           'Brackets mark optional arguments. Pass them by keyword.' % len(names), '',
+           'Generated from the source by `scripts/generate_api_reference.py`. Do not edit by hand.', '']
     for name in names:
         modules = found.get(name.lower())
         if not modules:

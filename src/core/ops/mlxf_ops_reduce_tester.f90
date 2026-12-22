@@ -398,10 +398,8 @@ contains
         end do
     end subroutine test_reduce_family
 
-    ! mean, variance and standard deviation of integer and boolean arrays: the input is converted to float32 before
-    ! the arithmetic, so a large total cannot wrap. Exact fixtures (values and partial sums exact in float32) within
-    ! one float32 epsilon of max(1, |answer|), every integer kind; general integer fixtures in [-2e9, 2e9] judged by the
-    ! frozen tolerances of the float32 family on the same data scaled by 1e-9 (the family's domain [-2, 2])
+    ! Large integer totals must convert to float32 before they can wrap. For general inputs scale the
+    ! reference domain from [-2e9,2e9] to [-2,2] to use the float32 error bounds.
     subroutine test_integer_statistics
         integer,      parameter :: KINDS(9) = [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, &
             &MLX_DTYPES%int64, MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64, MLX_DTYPES%bool]
@@ -538,10 +536,8 @@ contains
 
     end subroutine test_integer_statistics
 
-    ! the mean of floating values near the ends of the range, against the bounds frozen before the change: two equal
-    ! values within 8 epsilons of the kind (float32 2e38 on every device, float64 1e308 on the CPU), every form; a
-    ! fixture of mixed magnitudes and signs within (n+2) epsilons of the mean of the magnitudes; complex parts near
-    ! the top of the range; zeros, NaN and infinities as IEEE arithmetic gives them; an empty mean NaN, not refused
+    ! Two equal values can have a finite mean even if their sum overflows. For mixed signs, scale the error by
+    ! the mean magnitude. An empty mean must return NaN.
     subroutine test_mean_range
         integer, parameter :: NMIX = 1024
         type(mlx_array) :: a, r
@@ -610,10 +606,8 @@ contains
 
     end subroutine test_mean_range
 
-    ! mlx_mean, mlx_var and mlx_std of 65,536 float16 and bfloat16 values, whose answers the kind holds but whose sums
-    ! it does not (float16 overflows at 65504, bfloat16 stops adding ones at 256): ones (1, 0, 0) and alternating 1
-    ! and 3 (2, 1, 1), every answer exact, over every element, along dimension 1 of a (65536, 1) array, over the list
-    ! [1, 2] of a (32768, 2) array, and kept; the result in the operand's kind
+    ! The answers for 65,536 ones or alternating 1 and 3 are exact in both half kinds, but the sum would
+    ! overflow float16 or stagnate in bfloat16. Check reduction shape and kind too.
     subroutine test_half_statistics
         integer, parameter :: NH = 65536
         real(real32)     :: x(NH)
@@ -665,10 +659,8 @@ contains
 
     end subroutine test_half_statistics
 
-    ! maxval and minval over an extent of zero give Fortran's identities in the operand's kind and the reduction's
-    ! shape (-huge and huge for reals, -huge-1 and huge for integers, 0 and the largest value for the unsigned
-    ! kinds, the largest finite half values, false and true), in every form; a reduction over nonzero extents of
-    ! an empty array keeps MLX's (empty) result
+    ! A zero reduced extent needs the extremum identity in the operand's kind. An unreduced zero extent
+    ! instead leaves an empty result.
     subroutine test_empty_extrema
         integer, parameter :: KINDS(13) = [MLX_DTYPES%float32, MLX_DTYPES%float64, MLX_DTYPES%float16, &
             &MLX_DTYPES%bfloat16, MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, MLX_DTYPES%uint8, &

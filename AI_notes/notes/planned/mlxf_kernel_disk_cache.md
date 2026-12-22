@@ -1,6 +1,14 @@
 # A disk cache for compiled CUDA kernels
 
-Status, 2026-12-14: phases 0 to 3 run on the Blackwell host in a scratch copy at the base, nothing committed;
+Status, 2026-12-22. **Implementation committed** in `4a9bd99` on 2026-12-14.
+Commit `2b19d74` records the two public names for consumers. The [current patch](../../../scripts/patches/mlx-v0.32.5-kernel-cache.patch)
+follows the managed MLX pin. See the [upgrade plan](mlxf_mlx_0325_upgrade.md) for subsequent
+Metal and CUDA gates and the [binding contract](../../../docs/reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)
+for the first-call requirement. The original Phase 4 closeout and the review items in
+[For the owner](#for-the-owner) have no recorded final disposition here.
+[Question 48](apple_questions.md) is still a draft.
+
+At the end of the Blackwell run, 2026-12-14: phases 0 to 3 run on the Blackwell host in a scratch copy at the base, nothing committed;
 phase 4 (the Mac, the records) not run. Decisions 2, 5 and 9 await the owner's ruling: 2 and 9 are implemented as
 proposed, 5 is prepared and not sent. Reported in Progress for a ruling: one stop condition met (the patch's
 size), Phase 0's exit not met on this host (a guard member fails at the base), and the keep rule judged on two

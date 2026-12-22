@@ -209,10 +209,9 @@ contains
         call mlxf_tensordot_op(r, mlxc_tensordot, [b, a], axes, 'mlx_tensordot')
     end function tensordot_dims
 
-    ! Einstein summation: in subscripts each operand has one letter per dimension, in Fortran's order, a repeated
-    ! letter is summed over and '...' stands for the dimensions not named (they broadcast, aligned from the first).
-    ! After '->' come the letters of the result; without it, the letters that occur once, capitals first and each
-    ! case in alphabetical order, then the ellipsis
+    ! Give one letter per dimension in Fortran order. Ellipses broadcast from the first dimension. After ->
+    ! specify the output order. By default keep single-use letters alphabetically, capitals first, then the
+    ! ellipsis.
     function mlx_einsum( subscripts, operands ) result(r)
         character(len=*), intent(in) :: subscripts
         type(mlx_array),  intent(in) :: operands(:)

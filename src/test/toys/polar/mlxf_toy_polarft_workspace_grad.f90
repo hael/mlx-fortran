@@ -1,10 +1,7 @@
 !@descr: the polar workspace's continuous evaluations (test only, device): the resident rings and terms, and the shift, joint and view evaluations of a round's entries in graph form
-! Each evaluation returns what the host finishes in double precision: the series' coefficients of the objective and of
-! its gradient (pftsz+1 bins), as SIMPLE's evaluators sum them over shells from the transforms of the shifted ring, its
-! two shift columns and (the view) the section's power and tilt derivatives, and the sums of the matrix. The transforms
-! are the library's batched complex fft along the ring, the real columns as complex ones with a zero imaginary part (the
-! real transform pairs columns, so a column's bits would depend on its neighbour). A tile has one shape whatever the
-! round, the last entry repeated as padding, so that an entry's bits do not depend on the round it is in.
+! Return series coefficients and matrix sums for the host to finish in double precision. Transform real
+! columns as complex with zero imaginary part so their bits cannot depend on a neighbouring column. Pad
+! every tile to the same shape by repeating the last entry.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_grad
 use, intrinsic :: iso_fortran_env, only: int32
 use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_fft, mlx_take, mlx_take_along_dim, mlx_slice, &
@@ -525,11 +522,8 @@ contains
         e  = mlx_concatenate([c, cj], dim=1)
     end function ext_odd
 
-    ! the sum over a plane's samples and shells (the first two dimensions) for each entry, in two stages: each shell's
-    ! ring, then the shells. One reduction of the whole plane rounds as the backend accumulates it, and MLX's CPU device
-    ! keeps one partial sum on x86 and eight on Apple silicon: on x86 the objective of the small fixtures erred five
-    ! times more than on the Mac. Two stages bound the rounding by the ring's length and the shells' count on every
-    ! backend
+    ! Sum each ring before summing over shells. This bounds rounding by ring length and shell count even on backends
+    ! that accumulate an entire plane in one serial sum.
     function plane_sum( x ) result(s)
         type(mlx_array), intent(in) :: x
         type(mlx_array) :: s

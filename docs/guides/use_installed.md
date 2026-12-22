@@ -1,11 +1,9 @@
 # Use the installed library
 
-The guide for any Fortran program that uses mlx-fortran from its installed package. It says what the library
-needs, how a project links it, and the few rules a program must keep: precision and devices, errors, ownership,
-threads and costs. Every name has its entry in the generated [API reference](../reference/api_reference.md); the full
-contract is the [binding policy](../reference/binding_contract.md); the first program is in the
-[README](../../README.md) and the differences from plain Fortran in the [quickstart](quickstart.md). The
-SIMPLE-specific integration notes stay in [how2use_from_simple.md](use_from_simple.md).
+Use this guide to link an existing Fortran application against the installed package.
+The [first program](../../README.md#a-first-program) and [quickstart](quickstart.md)
+show how to create and use arrays. For complete signatures and behavior, see the
+[API reference](../reference/api_reference.md) and the [binding contract](../reference/binding_contract.md).
 
 ## What it needs
 
@@ -13,10 +11,14 @@ SIMPLE-specific integration notes stay in [how2use_from_simple.md](use_from_simp
 | --- | --- | --- |
 | compiler | GNU Fortran 14 or newer; a consumer uses **the exact compiler version** the library was built with (the package refuses another: "mlxf Fortran compiler mismatch") | other compilers (ifx, flang, LFortran): CMake refuses them |
 | MLX | **shared** mlx-c matching the build, including the attention ABI (pinned commit `3a68346`, version 0.8.0, MLX 0.32.5) | a static `libmlxc`, another mlx-c release |
-| platform | macOS on Apple silicon with Metal (the GPU and the CPU device); a CPU-only MLX build (the CPU device alone) | other platforms |
+| platform | macOS on Apple silicon with Metal, Linux x86-64 with CUDA, or a CPU-only build on either platform | other platforms |
 | threads | **one thread** builds and evaluates graphs; with OpenMP (on by default) every library call from a thread of a parallel region other than the program's initial thread, at any level, stops | calls from several threads: another host thread (pthreads, GCD, C++) is not detected |
 | build | CMake 3.25 or newer, or pkg-config | |
 | optional | Python 3.7 or newer, for the lifetime checker | |
+
+A Metal or CUDA build needs a visible GPU even for CPU allocations. For a host without
+one, configure with `-DMLXF_BUILD_MLX=CPU -DMLXF_REQUIRE_GPU=OFF` and no `MLXC_ROOT`.
+See [dependency selection](set_up_dev.md#2-mlx-and-mlx-c) for the build tools and options.
 
 CMake also checks the attention prototype in `mlx/c/fast.h`. Both known signatures report
 mlx-c 0.8.0. For a moved installation, point `MLXC_ROOT` at the copied pair, including its
@@ -45,33 +47,41 @@ mlxf_check_lifetime(my_application)              # optional: the lifetime checke
 Import only `mlxf`, with an `only:` list; it is the one installed module. pkg-config users read
 `pkg-config --cflags --libs --static mlxf` and must check its `fortran_compiler_version` and `mlxc_version`
 themselves (the CMake package checks both). The installed check, `scripts/check_install.sh`, does all of this
-from a scratch prefix, and [how2use_from_simple.md](use_from_simple.md) gives the details of embedding.
+from a scratch prefix, and [using the library from SIMPLE](use_from_simple.md) gives the details of embedding.
 
 ## Precision and devices
 
-| kind | on the GPU | on the CPU device | to and from Fortran |
-| --- | --- | --- | --- |
-| float32 (`real(real32)`) | yes; full float32 products need `MLX_ENABLE_TF32=0` in the environment (MLX's default may use TF32) | yes | `mlx_from`, `mlx_to`, `mlx_view`, `mlx_alloc`, `mlx_item` |
-| float64 (`real(real64)`) | **no**: an operation built on the GPU stops (Metal has no float64) | yes, but `exp`, `sin`, `cos`, `erf`, the FFTs and the fused layers compute in float32 (float64 storage, float32 accuracy); the FFTs return float32 | as float32 |
-| complex64 (`complex(real32)`) | yes | yes | as float32 |
-| complex128 (`complex(real64)`) | no | no | no transfer exists (MLX has no complex128) |
-| float16, bfloat16, unsigned integers | yes | yes | none: convert with `mlx_astype` first |
-| int8 to int64, boolean | yes | yes | as float32; `mlx_mean`, `mlx_var`, `mlx_std` of integers compute in float32 |
+Choose the default device with `mlx_set_default_device`. The GPU is normally the default
+when present. Some operations, including factorizations and solvers, always use the
+[CPU stream](../reference/binding_contract.md#selecting-a-device).
 
-Nothing falls back silently from one device or kind to another: choose the device with `mlx_set_default_device`,
-keep float64 work on the CPU device, and convert kinds explicitly. Mixed scalars are weak: a real or default-integer
-scalar takes the array's kind (quickstart, rows D5 to D8 and D21).
+| Fortran kind | MLX dtype | Where to use it |
+| --- | --- | --- |
+| `real(real32)` | float32 | CPU or GPU. Set `MLX_ENABLE_TF32=0` before launch to request full float32 matrix products. |
+| `real(real64)` | float64 | CPU only. A float64 operation built on the GPU stops. |
+| `complex(real32)` | complex64 | CPU or GPU. MLX has no complex128 transfer. |
+| Signed integers of 8, 16, 32 or 64 bits and `logical(c_bool)` | int8 to int64 and bool | CPU or GPU. Integer statistics such as `mlx_mean` use float32. |
+
+These kinds transfer directly with `mlx_from`, `mlx_from_checked`, `mlx_to`, `mlx_to_alloc`,
+`mlx_view`, `mlx_alloc` and `mlx_item`. Convert float16, bfloat16 and unsigned integers with
+`mlx_astype` before transferring to Fortran.
+
+Result storage and calculation precision can differ. On MLX 0.32.5 the CPU computes
+float64 `exp`, `sin` and `cos` to double precision. FFTs still use float32 or complex64,
+even with double-precision input. Consult the [precision limits](../reference/binding_contract.md#storage-dtype-and-calculation-precision)
+and the [scalar promotion examples](quickstart.md#dtypes-and-results) when choosing input kinds.
 
 ## Errors
 
-| when | what happens | what to write |
+| When | What happens | What to do |
 | --- | --- | --- |
-| building a graph (every operator and function: a shape mismatch, float64 on the GPU, a bound outside the array, an integer scalar a kind cannot hold) | `error stop 86` with a message; a later `status` cannot catch it | validate inputs first: shapes and extents on the host, untrusted indices with `mlx_check_indices` |
-| evaluating, copying out, files, devices, memory limits, the `apply` of a function or kernel | a returned `status` and the message in `mlx_last_error()`, if `status` is given (else a stop); MLX stays usable | pass `status=` and check it |
-| inside an `mlx_function` callback | the callback must never stop: it returns a status | use only operations that cannot fail on its inputs |
+| Uploading an array that MLX refuses to allocate | `mlx_from` stops. `call mlx_from_checked(x, a, status)` returns a nonzero status and leaves `a` unchanged. | Use the checked form where an allocation can fail. Check its required `status` before using `a`. |
+| Building a graph with invalid inputs, such as incompatible shapes or float64 on the GPU | `error stop 86`. A later evaluation cannot catch the error. | Validate shapes and extents first. Check untrusted index values with `mlx_check_indices` because the operations can accept an invalid index silently. |
+| Evaluating, copying out, using files, selecting devices or applying a function or kernel | A checked call returns a nonzero status on failure. Omitting an optional status requests a stop. | Pass `status=` and read `mlx_last_error()` immediately on failure. |
+| Inside an `mlx_function` callback | The callback must return a status and never stop. | Validate inputs before using operations that could stop. |
 
-Construction errors are not recoverable in this release: a design for checked construction exists and is
-deferred (it is not a feature). A host that must survive bad input validates before it builds.
+The [error contract](../reference/binding_contract.md#6-errors) explains what is preserved
+after a failure and which programming errors still stop even in a checked upload.
 
 ## Ownership
 
@@ -84,8 +94,8 @@ unchanged; a buffer from `mlx_alloc` may be written only until the array is firs
 
 ## Costs
 
-Every evaluation crosses to the device and waits for it, so a loop that evaluates at every step pays that wait at
-every step. Measured on an Apple M5 Ultra (MLX 0.32.4, `MLX_ENABLE_TF32=0`, a Release build), by
+A synchronous evaluation waits for the device, so a loop that calls `mlx_eval` at every step pays that wait
+each time. Measured on an Apple M5 Ultra (MLX 0.32.4, `MLX_ENABLE_TF32=0`, a Release build), by
 `mlxf_test_exec test=bench_user_costs suite=costs`, median of five repeats after a warm-up, with the range; a
 measurement of this machine, not a promise:
 
@@ -103,11 +113,11 @@ measurement of this machine, not a promise:
 
 The two values of each cell are the medians of two runs of the benchmark (load 3.7 to 4.0).
 
-What follows from it: build a batch of work and evaluate it once (`mlx_eval`, or the copy-out that evaluates);
-read many elements with one `mlx_to`, never with `mlx_item` in a loop; on the GPU, small operations cost the
-evaluation's wait, not their arithmetic; compilation pays off for a callback applied many times, after a first
-application that can cost a large fraction of a second; `mlx_alloc` saves a copy only when the data are produced
-into its buffer once, not when a host array must be copied into it anyway. A long loop that never evaluates is the opposite mistake: every step and
-every scalar stays alive in the graph until it runs, and a few hundred thousand steps exhaust Metal's resources.
-Evaluate at the loop's own batch boundary and watch `mlx_active_memory()` and `mlx_peak_memory()`; the right
-cadence depends on the work and the machine, and none is universal (quickstart, row S5).
+Group operations and evaluate at a batch boundary. Use one `mlx_to` to read many elements.
+A loop of `mlx_item` calls pays the wait repeatedly. For long loops, watch `mlx_active_memory()`
+and `mlx_peak_memory()` to keep unevaluated work within budget.
+
+Compilation is most useful when a callback runs many times and the first call's cost is spread
+across them. Similarly, `mlx_alloc` saves a copy when you produce data directly into its buffer.
+On a discrete GPU, [transfers to host memory](../reference/binding_contract.md#transfers-on-cuda)
+can still cost time even with a pointer view.

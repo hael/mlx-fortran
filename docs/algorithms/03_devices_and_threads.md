@@ -15,14 +15,14 @@ sharing.
   `mlx_runtime_version()` the one running.
 - The default device is MLX's: the GPU when one is present. `mlx_set_default_device` changes it. Nothing falls
   back silently from one device to the other.
-- **float64 exists on the CPU device only.** A float64 operation built on the GPU stops, because Metal has no
-  float64. Even on the CPU device MLX computes some float64 operations in float32 (`exp`, `sin`, `cos`, `erf`,
-  every FFT), so their float64 results have float32 accuracy, and the tests hold them to float32 tolerances.
+- **Use the CPU device for float64.** A float64 operation built on the GPU stops. On the CPU, check
+  [calculation precision](../reference/binding_contract.md#storage-dtype-and-calculation-precision)
+  for the operation. FFTs use single precision even with float64 input.
 - A few operations MLX implements on the CPU only (factorisations, inverses, eigenvalues, solvers); the library
   always runs those on the CPU's default stream, whatever the default device.
-- The sessions a program can meet are told apart at run time: Metal with a GPU (both devices), Metal without
-  one (headless, sandboxed, virtual: MLX cannot allocate at all), a CPU-only MLX (Linux, or a build without
-  Metal), and MLX's CUDA backend, which builds and links but has not yet run on a GPU.
+- Metal on macOS and CUDA on Linux both need a visible GPU even for CPU allocations. A CPU-only
+  build works without a GPU. Check `mlx_device_count(MLX_DEVICES%gpu)` before allocating. On CUDA the
+  count follows `CUDA_VISIBLE_DEVICES`, and the program needs the NVIDIA driver library to load.
 
 ## Streams
 
@@ -55,9 +55,9 @@ What an OpenMP program can do, and the reference implementations do:
 - copy derived types that hold *empty* handles inside a region (the assignment and release of empty handles
   touch no shared state).
 
-A live handle copied into a region (`firstprivate`) and released there stops: GNU Fortran 16.2 does not
-finalize OpenMP private copies, and a compiler that does would otherwise update the registry from several
-threads.
+Keep live handles out of `firstprivate`. A bitwise copy gains no reference. GNU Fortran 16.2
+drops private copies without finalizing them. If a compiler does finalize a copy, the guard
+stops a worker thread. On the initial thread the release can invalidate the original handle.
 
 ## Processes that share one GPU
 
@@ -89,6 +89,6 @@ CPU and the GPU share memory bandwidth, and standalone rates overstate what the 
 
 ## Where to read the rules in full
 
-Devices, the sessions, streams and the threading guard are in the binding contract, kept in
-the maintainers' record (the `AI_notes` folder); the obligations a program has
-are tabulated in the [quickstart](../guides/quickstart.md).
+The [binding contract](../reference/binding_contract.md#7-devices-threads-precision) describes
+device selection, streams and the threading guard. The [quickstart](../guides/quickstart.md#obligations-and-what-is-enforced)
+lists what the caller must check.

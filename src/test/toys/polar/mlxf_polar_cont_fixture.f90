@@ -1,10 +1,7 @@
 !@descr: seeded fixtures of the polar continuous solve (test only), built through the oracles' public interfaces
-! A fixture is the pose fixture's volume of the same seed, references drawn uniformly on the sphere with their bank
-! rings (the sections at zero tilt), noise variances by shell and half, and noise-free particles: a seeded CTF modulus
-! even in (h, k) times the in-frame model at a planted pose (shifts within half the shift bound, a grid rotation plus
-! a quarter cell for the joint and view solves, tilts within half the tilt bound for the view solve). Values are
-! computed in double precision and rounded once; the oracle problem is returned for judging. The host calculators of a
-! fixture, its evaluation points and the measures of the host's sections and terms against the oracle are here too.
+! Generate noise-free particles from an even CTF modulus and a planted pose. Shifts and tilts stay within
+! half their bounds. A quarter-cell offset tests continuous rotation between grid points. Compute in
+! double precision and round once for the calculators.
 module mlxf_polar_cont_fixture
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf_test_defs,                only: OBJFUN_EUCLID, POLAR_CONT_SOLVES, POLAR_CONT_TRS, POLAR_CONT_TILT_BOUND, &

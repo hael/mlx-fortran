@@ -253,10 +253,8 @@ contains
         call self%pftc%set_prep_profile(l_on)
     end subroutine reproject_parts
 
-    ! the references' preparation in its parts over the pass (both halves), beside the pass's stages (ts): the
-    ! grouped rows prepare_references_total (the padded transforms, the expansions, the projections, the
-    ! memoization with its tiles) and projection_and_memoize (the projections and the memoization, which on the host
-    ! route the setters' flushes share)
+    ! Group all stages from the padded transforms through memoization. The projection and memoization times
+    ! belong together because the host setters flush work across that boundary.
     module subroutine reproject_part_rows( self, ts, rec )
         class(wf_reproject), intent(in)    :: self
         real(real64),        intent(in)    :: ts(:)
@@ -377,10 +375,8 @@ contains
         call rec%add('units vol_pad2ref_pfts_opt', trim(adjustl(b))//' samples')
     end subroutine reproject_context
 
-    ! the host route's sections (self) and the GPU's (other) at the workflow's geometry, where the single-precision
-    ! coordinates carry the error: each route within the gate of the bench's frozen accuracy (POLAR_ROW_FACTOR times
-    ! PROJ_BENCH_ERR) of the stencil in double precision on the host's cube, and the two within the sum of the two
-    ! gates of each other, relative to the sample's scale; samples near a tie of the rounding are reported apart
+    ! Use the double stencil on the host cube as the common reference. Scale each error by the sample's
+    ! magnitude bound and compare routes within the sum of their bounds. Report near-rounding ties separately.
     module subroutine reproject_agree( self, other, msg )
         class(wf_reproject),           intent(in)  :: self
         class(workflow),               intent(in)  :: other

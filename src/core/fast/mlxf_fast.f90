@@ -163,10 +163,8 @@ contains
         call mlxf_rms_norm_op(r, mlxc_fast_rms_norm, a, e, 'mlx_rms_norm')
     end function mlx_rms_norm
 
-    ! the rotary position embedding of x (features, positions, ...): a pair (x1, x2) of elements along dimension 1
-    ! becomes (x1 cos - x2 sin, x1 sin + x2 cos) of the angle (position - 1 + offset) scale / divisor(pair), the
-    ! position counted along dimension 2. offset, an integer array (rank 0, or rank 1 with one value per element
-    ! of the last dimension), replaces spec%offset; freqs, one divisor per pair, replaces those of the base
+    ! Rotate pairs along dimension 1 by (position - 1 + offset) * scale / divisor. Positions run along
+    ! dimension 2. A scalar or per-batch offset replaces spec%offset. freqs supplies a divisor per pair.
     function mlx_rope( x, spec, offset, freqs ) result(r)
         type(mlx_array),               intent(in) :: x
         type(mlx_rope_spec), optional, intent(in) :: spec
@@ -191,10 +189,8 @@ contains
         endif
     end function mlx_rope
 
-    ! attention: for queries (d, lq, heads, batch), keys (d, lk, heads, batch) and values (dv, lk, heads, batch),
-    ! r(:, i, h, b) is the sum over the keys j of softmax_j(scale * dot(q(:, i), k(:, j))) * v(:, j). A boolean
-    ! mask(j, i, ...) keeps key j for query i, a real one is added to the scores; it broadcasts to (lk, lq, heads,
-    ! batch)
+    ! Weight values by the softmax over keys of scale * dot(query, key). A boolean mask(j,i,...) keeps key j
+    ! for query i. Add a real mask to the scores. Both broadcast to (lk, lq, heads, batch).
     function mlx_scaled_dot_product_attention( queries, keys, values, spec, mask ) result(r)
         type(mlx_array),                    intent(in) :: queries, keys, values
         type(mlx_attention_spec), optional, intent(in) :: spec
@@ -276,7 +272,7 @@ contains
         if( .not. allocated(spec%name) ) call mlxf_fail(PROC, 'the spec has no name')
         if( len_trim(spec%name) == 0 ) call mlxf_fail(PROC, 'the spec has a blank name')
         cuda = mlx_cuda_is_available()
-        call backend_source(spec, cuda, PROC, status, ok)
+        call backend_source(spec, cuda, PROC, ok, status=status)
         if( .not. ok ) return
         call check_spec(spec, ranks, dtypes, PROC)
         if( cuda )then
@@ -483,12 +479,12 @@ contains
 
     ! whether spec holds the source of the backend (CUDA's on a CUDA build, else Metal's); without it the spec is
     ! refused, a status and a message with status, a stop without
-    subroutine backend_source( spec, cuda, proc, status, ok )
+    subroutine backend_source( spec, cuda, proc, ok, status )
         type(mlx_custom_kernel_spec), intent(in)  :: spec
         logical,                      intent(in)  :: cuda
         character(len=*),             intent(in)  :: proc
-        integer, optional,            intent(out) :: status
         logical,                      intent(out) :: ok
+        integer, optional,            intent(out) :: status
         if( present(status) ) status = 0
         if( cuda )then
             ok = allocated(spec%cuda_source)

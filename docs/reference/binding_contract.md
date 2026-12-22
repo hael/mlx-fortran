@@ -23,7 +23,7 @@ registry, and generated interfaces private to the library.
 
 ### Generating the C interfaces
 
-The generated handle types are `bind(c)) records that contain one `type(c_ptr) :: ctx`.
+The generated handle types are `bind(c)` records that contain one `type(c_ptr) :: ctx`.
 Value structs and `MLXC_*` enumerators also come from the headers. The types share
 one module because the C headers refer to each other's types. Interfaces are
 grouped by header. A C name beginning with `_mlx_` gets the prefix `mlxc_internal_`.
@@ -251,7 +251,7 @@ avoid a Fortran-side copy and still incur a device transfer.
 | `integer(int8)`, `integer(int16)`, `integer(int32)`, `integer(int64)` | int8, int16, int32, int64 |
 | `logical(c_bool)` | bool |
 
-The table covers `mlx_from`, `mlx_to`, `mlx_to_alloc`, `mlx_view`, `mlx_alloc`,
+The table covers `mlx_from`, `mlx_from_checked`, `mlx_to`, `mlx_to_alloc`, `mlx_view`, `mlx_alloc`,
 and `mlx_item`. `a%kind()` returns a member of `MLX_DTYPES`. MLX also supports
 uint8 through uint64, float16, and bfloat16 in graphs. Convert those dtypes with
 `mlx_astype` before transferring to Fortran. `complex(real64)` has no transfer specific.
@@ -281,14 +281,16 @@ takes the array's integer dtype.
 
 ### Storage dtype and calculation precision
 
-Some MLX 0.32.4 operations use float32 arithmetic even on float64 input.
-On the CPU this includes `exp`, `sin`, `cos`, `erf`, `mlx_erfinv`,
-`mlx_sigmoid`, `mlx_logaddexp`, `mlx_logsumexp`, `mlx_logcumsumexp`,
-`mlx_softmax`, FFTs, and the fused layers in section 15. The tests use
-float32 bounds for these operations. CPU float64 `sqrt` meets the bound
-`1e-12 * max(1, abs(sqrt(x)))` against a double-precision reference.
-The CPU float64 fixes for `exp`, `sin`, and `cos` landed in MLX 0.32.5.
-[Upstream PR 4789](https://github.com/ml-explore/mlx/pull/4789)
+On MLX 0.32.5 the CPU tests check float64 `exp`, `sin` and `cos` against double-precision
+references with a relative tolerance of `1e-12`. These operations rounded through
+float32 on 0.32.4. See [upstream PR 4789](https://github.com/ml-explore/mlx/pull/4789).
+CPU float64 `sqrt` meets the bound `1e-12 * max(1, abs(sqrt(x)))`.
+
+A float64 input alone does not guarantee double-precision arithmetic. FFTs use
+float32 or complex64 (section 10). MLX 0.32.4 also used float32 arithmetic for
+`erf`, `mlx_erfinv`, `mlx_sigmoid`, `mlx_logaddexp`, `mlx_logsumexp`,
+`mlx_logcumsumexp`, `mlx_softmax` and the fused layers in section 15.
+The tests use float32 bounds for these operations.
 
 In MLX 0.32.4, Metal float32 `mlx_expm1` loses accuracy as its argument grows.
 The error divided by `max(1, abs(expm1(x)))` was about 20 float32 epsilons
@@ -310,9 +312,10 @@ a deleter or closure trampoline, reports errors by returning. This also
 applies to temporary allocations and handle imports and exports in a
 trampoline.
 
-Checked calls take an optional default-integer `status`. A return value
+Checked calls take a default-integer `status`. Most make it optional.
+`mlx_from_checked` and `mlx_check_indices` require it. A return value
 of zero means success. A nonzero value leaves a message in `mlx_last_error()`.
-Omitting `status` requests a stop on failure. Use the API reference to find
+Omitting an optional `status` requests a stop on failure. Use the API reference to find
 the checked forms, including evaluation, transfers, file I/O, distributed
 operations, and the `apply` methods for closures and custom kernels.
 
@@ -323,12 +326,12 @@ for both allocations during the copy.
 
 ### A checked form of graph construction
 
-Building a graph stops on any error, with one exception. An upload is the one
-construction step that allocates at once, so it can fail for a reason a correct
-program cannot rule out: MLX's allocator refuses an array beyond its maximum
-buffer (`max_buffer_length` of `mlx_device_info_size`; Metal names one, and its
-allocator serves both devices). `call mlx_from_checked(x, a, status)` is
-`mlx_from` for that case. It takes every kind and rank `mlx_from` takes, and
+An error in an unchecked operator or function stops while the graph is being built.
+A later evaluation cannot catch it. Uploads allocate storage immediately, so even
+valid input can fail when MLX refuses an allocation. For example, Metal limits
+each buffer to `max_buffer_length`, available through `mlx_device_info_size`,
+and its allocator serves both devices. For an upload that can fail, use
+`call mlx_from_checked(x, a, status)`. It takes every kind and rank `mlx_from` takes, and
 `status` is required.
 
 - On success `status` is zero and `a` holds what `a = mlx_from(x)` would hold,
@@ -344,11 +347,10 @@ allocator serves both devices). `call mlx_from_checked(x, a, status)` is
   extent above 2**31 - 1, a call from a worker thread of an OpenMP parallel region, and a session
   in which MLX cannot allocate at all (`mlx_device_count` tells beforehand).
 
-Every other error while a graph is built still stops. The ones a correct program
-can meet arrive later, where a status exists already: a computed buffer beyond
-the maximum at evaluation, a custom kernel that does not compile at the first
-evaluation of its result, an absent GPU at `mlx_set_default_device`. A memory
-limit set with `mlx_set_memory_limit` is a guideline and refuses nothing.
+Check each operation where a failure can occur. `mlx_set_default_device`
+can report an absent GPU. A computed buffer beyond the maximum can fail at
+evaluation. A custom kernel may also fail to compile when its result is first
+evaluated. The limit set with `mlx_set_memory_limit` is a guideline.
 
 ### Error classes
 
@@ -365,9 +367,9 @@ The next error replaces both values. A successful call leaves them unchanged.
 | `%file` | 5 | A file could not be read, written, or replaced. |
 | `%callback` | 6 | A Fortran callback returned failure. |
 
-MLX's messages carry no separate class. In MLX 0.32.4, the library recognizes
-`[metal::malloc]` and `[malloc] Unable to allocate` as memory errors. It
-recognizes mlx-c 0.8.0's `returned a non-zero value` as a callback error.
+MLX's messages carry no separate class. The library treats `[metal::malloc]`,
+`[malloc] Unable to allocate` and CUDA's `failed: out of memory` as memory
+errors. It recognizes mlx-c's `returned a non-zero value` as a callback error.
 Other MLX messages, including unrecognized CUDA allocator errors, use `%mlx`.
 
 The library rejects a device outside `MLX_DEVICES` or a dtype outside
@@ -445,7 +447,7 @@ was copied out of MLX before entering the region.
 
 ### Floating-point precision
 
-For MLX 0.32.4, set `MLX_ENABLE_TF32=0` before launch to request full float32
+Set `MLX_ENABLE_TF32=0` before launch to request full float32
 matrix multiplication. This is the CTest setting. MLX's default permits reduced
 precision on GPUs with matrix units. The setting concerns matrix products.
 Other primitives have their own intermediate precision, described in section 5.
@@ -1122,8 +1124,9 @@ MLX's kernel utilities (`elem_to_loc`, ...) are in scope.
 
 ### CUDA arguments
 
-MLX 0.32.4 generates a function of the form
-`__global__ void custom_kernel_<name><template values>(...)` in namespace `mlx::core::cu`, with
+MLX 0.32.5 generates a function named `custom_kernel_` followed by the kernel name and
+a suffix derived from the template arguments. It declares the function
+`__global__ void` in namespace `mlx::core::cu`, with
 `cooperative_groups` as `cg` and MLX's device utilities in scope. An input named `a` is `const T* a`
 (complex64 is `mlx::core::cu::complex64_t`, `cuda::std::complex<float>`, with methods `real()` and `imag()`), a
 rank-0 input too (`scale[0]`); `a_shape` and `a_strides` are fixed arrays of ten (`Shape`, `Strides`; pass

@@ -1,11 +1,7 @@
 !@descr: the toy batch projector (test only): SIMPLE's fproject_polar_batch_opt, the projection of a state's reference bank
-! As SIMPLE's: the calculator's polar coordinates times the padding factor (hkcoords), the first two rows of
-! every direction's rotation matrix (rotmats), and the gather of every (direction, shell, angle) sample from the
-! expanded cube of vol_pad. The preparation is host code. On the MLX backend the gather is the projector's device
-! state's, in the form vol_pad was set to, reached by the glue submodule mlxf_toy_projector_pft_batch_mlx; on the
-! host backend it is fproject_polar_batch_opt_kernel, SIMPLE's loop under the team with the device kernel's window
-! arithmetic. The bank comes back to the host in refs_state (pftsz, nk, nspace) or, by the resident form (an
-! addition, the MLX backend's), stays on the device as an opaque object for the calculator's device route.
+! Scale the polar coordinates by the padding factor and take the first two rows of each rotation. Gather
+! from the expanded cube into (pftsz, nk, nspace) on the host or keep the bank resident for the calculator
+! through an opaque device object.
 module mlxf_toy_projector_pft_batch
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf_test_defs,                only: KBALPHA, KBWINSZ, OSMPL_PAD_FAC, fproject_spec

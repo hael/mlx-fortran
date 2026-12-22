@@ -1,11 +1,7 @@
 !@descr: tests of the toy Cartesian calculator: prediction and normal terms against the pose oracle, the clamp, a near tie, repeatability
-! Measures (f0 is the model's and the particle's weighted powers over the particle's, 1 for the correlation; G the
-! oracle's matrix over its scale): predict, a pixel's error over the gather of |f| where that is not small, and the
-! largest error over the largest gather; the objective,
-! its error over f0; the gradient, the largest of |g - go| / sqrt(2 G(a,a) f0); the matrix, the largest of
-! |H - Ho| / sqrt(Ho(a,a) Ho(b,b)); the scale, its relative error; the shift terms as the gradient and the matrix.
-! Seed 1 is held to the ceiling and calibrates; seeds 2 and 3 are judged at POLAR_ROW_FACTOR times the frozen number.
-! The host backend is judged by the same measures: on seed 1 within the frozen numbers themselves.
+! Scale pixel errors by the gather of magnitudes and objective errors by f0 (one for correlation). Scale
+! gradient and matrix errors by sqrt(2 G(a,a) f0) and sqrt(Ho(a,a) Ho(b,b)) respectively, using the oracle
+! curvature. Seed 1 calibrates the bounds for the other seeds.
 module mlxf_toy_cartft_calc_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan

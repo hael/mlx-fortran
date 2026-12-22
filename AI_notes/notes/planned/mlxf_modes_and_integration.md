@@ -1,6 +1,11 @@
 # After the kernels: small reference sets, 2D, cont_view, FLEX, and where the toys stop
 
-Status: ruled, 2026-11-29. Hans ruled decisions 1 to 11 as recommended the same day ("Rule as recommended").
+Status, 2026-12-22. **Reference for the mode decisions.** Ranks 2l (2D sizes), 2m (K9)
+and 2u (the checked upload) are delivered. [Roadmap](mlxf_roadmap.md) decisions 22 and 23
+ended the integration hold on 2026-12-06. The [transfer record](mlxf_simple_crossings.md)
+identifies SIMPLE's current guide. The choices below describe the original study at its named base.
+
+Original brief, 2026-11-29. Hans ruled decisions 1 to 11 as recommended the same day ("Rule as recommended").
 Hans asked five questions that need
 both repositories read together: what to do about `solve2D` when the references are few, and likewise the subspace
 modes of `prob_neigh`, the discrete part of a `cont_view` mode and the purely discrete searches ("Do we do an

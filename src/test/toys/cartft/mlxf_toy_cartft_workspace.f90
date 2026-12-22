@@ -32,15 +32,9 @@ integer,      parameter :: TG_MAX      = 1024
 ! the polar cut's threads a threadgroup
 integer,      parameter :: CUT_TG      = 64
 
-! one calculator's device state: the box, the padded box m and the expanded side e; per reference its cube and
-! whether it is set, the bank of the set cubes (flat) with each reference's offset in it; the batch: its pixels,
-! slots and shells, the slots (observed, transfer: (npix, nslots)), the table (4, npix) and the shells'
-! membership (nshell, npix); the evaluation's form, the graph's entries per tile and partials per sum, the fused
-! launch's threads per group, entry quantum, partials (1 or 0 for one per SIMD group) and compensation, and
-! refuse_kernels the fallback's test (a source MLX refuses at lazy compilation); the fused
-! kernel objects with the launch each was built for (rounded entries, threads, partials, compensation, objective,
-! pixels), how many were built and the seconds of their first evaluations; the entries evaluated and the launches,
-! the seconds of the uploads, the evaluations and the copies; the reason of the last refusal or failure
+! Offsets address the set references in a flat bank. Observation and transfer arrays use (pixel, slot)
+! order. Reuse a fused kernel only with the launch geometry, objective and compensation mode it was built
+! for.
 type, extends(device_work) :: cartft_workspace
     private
     integer                       :: box            = 0
@@ -369,11 +363,8 @@ contains
         self%cut_refuse = refuse
     end subroutine set_cut_refusal
 
-    ! the polar sections of the entries by the cut kernel in one launch: inp the frames' rows (15, tile), the samples'
-    ! two coordinates (ns each), refs the entries' reference slots; sd the section and its two tilt derivatives (ns, tile)
-    ! on the device; a refusal (off the GPU, a source MLX refuses) leaves status nonzero with the reason in message. A
-    ! kernel that failed to run is refused again for its shape without another build: MLX keeps no failed compilation,
-    ! and each new try compiles the source again (about a second through NVRTC)
+    ! Return the section and both tilt derivatives as (samples, tile) arrays. Remember a kernel failure for
+    ! its shape so every retry does not trigger another NVRTC compilation.
     subroutine cut_fused( self, inp, refs, sd, status )
         class(cartft_workspace), intent(inout) :: self
         type(mlx_array),         intent(in)    :: inp(3)
@@ -697,12 +688,8 @@ contains
         rb = mlx_from(b)
     end function entry_bases
 
-    ! one tile's sums as partials (nsum, P, tn), or the residual's power by shell (nshell, 1, tn): the model
-    ! M = phase transfer V, the rotation Jacobians phase transfer (dV x loc), the shift's frequencies, and per
-    ! pixel the products whose sums SIMPLE's finalisers read, times the pixel's multiplicity. The correlation is
-    ! SIMPLE's residual form: the model's power over the pixels first, the unit-norm model n = M / |M| (its scale
-    ! in float32) and the residual r = n - X os with the entry's observation scale os; its sums, the model's power
-    ! and the model's scale (as the first pixel's alone, unweighted)
+    ! Return partials in (sum, partial, entry) order. For correlation, compute model power first and form the
+    ! residual from normalised vectors. Store the scale once, without pixel multiplicity.
     function tile_graph( self, ent, t0, tn ) result(r)
         class(cartft_workspace),   intent(in) :: self
         type(cartft_eval_entries), intent(in) :: ent

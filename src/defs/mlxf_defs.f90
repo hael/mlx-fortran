@@ -173,13 +173,9 @@ type :: mlxf_index_spec
     integer, allocatable :: axes(:), sizes(:)
 end type mlxf_index_spec
 
-! the options of a convolution (mlx_conv1d to mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d to 3d), one
-! value per spatial dimension in Fortran order (dimension 2 of the input first). An absent list is the default
-! (stride 1, padding 0, dilation 1, input dilation 1, output padding 0) and a list of one value serves every
-! spatial dimension. padding pads both ends of the input of a convolution with zeros and takes as much from both
-! ends of the result of a transposed one; mlx_conv_general alone pads the far end by padding_hi instead when it
-! is present, spreads the input by input_dilation and reverses the kernel with flip. output_padding belongs to
-! the transposed convolutions; groups is at least 1
+! One value applies to every spatial dimension. Longer lists start with dimension 2. Padding adds zeros at
+! both ends or crops both ends for a transposed convolution. Only mlx_conv_general can override the far end
+! with padding_hi.
 type :: mlx_conv_spec
     integer, allocatable :: stride(:), padding(:), dilation(:)
     integer, allocatable :: output_padding(:), padding_hi(:), input_dilation(:)
@@ -210,10 +206,8 @@ type :: mlxf_random_spec
     logical              :: on_cpu = .false.
 end type mlxf_random_spec
 
-! the options of a rotary position embedding (mlx_rope): how many elements of dimension 1 are rotated, from the
-! first (even; 0: all of them); traditional pairs neighbours (1, 2), (3, 4), ..., otherwise element p goes with
-! element p + features/2; the base of the divisors of the angle, base**((p-1)/(features/2)) for pair p, used when
-! none are given; the scale of the positions; and the number of positions before the first
+! Rotate an even prefix of features (zero selects all). Traditional mode pairs neighbours. Otherwise the two
+! halves pair elementwise. Pair p defaults to divisor base**((p-1)/(features/2)).
 type :: mlx_rope_spec
     integer       :: features    = 0
     logical       :: traditional = .false.
@@ -242,15 +236,9 @@ type :: mlxf_group_spec
     character(len=:), allocatable :: proc
 end type mlxf_group_spec
 
-! a custom kernel and its launch (mlx_custom_kernel) for MLX's Metal or CUDA backend: the body of the Metal function
-! (source) and of the CUDA function (cuda_source), declarations put before either (header; CUDA compiles it with
-! NVRTC, where a plain function is device code), the names its buffers take in the sources, the thread grid and the
-! threadgroup as (x, y, z) (CUDA launches whole blocks of the threadgroup, so a CUDA source guards its index), the
-! dynamic shared memory of a CUDA launch in bytes, and the outputs. output_shapes holds the outputs' Fortran shapes
-! one after another and output_ranks how many extents each takes (absent: the outputs share them equally); absent
-! output_dtypes are float32. A template parameter is a name with a dtype, an integer or a logical. With init_value
-! every output is filled with it before the kernel runs (atomic_outputs is Metal's; a CUDA source adds atomically
-! to a plain output). The sources index MLX's buffers, row-major and 0-based
+! The kernel indexes zero-based row-major buffers. Grid and threadgroup use (x,y,z). CUDA launches whole
+! blocks, so guard the last index. Concatenate Fortran shapes in output order, split by output_ranks or
+! equally if absent. Shared memory is in bytes.
 type :: mlx_custom_kernel_spec
     character(len=:), allocatable :: name, source, cuda_source, header
     character(len=:), allocatable :: input_names(:), output_names(:)

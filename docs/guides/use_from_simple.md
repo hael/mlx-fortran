@@ -1,8 +1,8 @@
-# Use the installed library from Fortran
+# Using mlx-fortran from SIMPLE
 
-The general guide is [how2use_installed.md](use_installed.md) (requirements, precision and devices, errors,
-ownership, threads, costs) and every name is in the [API reference](../reference/api_reference.md); this page keeps the
-installation details and the notes for an integration in SIMPLE.
+This guide is for developers linking SIMPLE or another parent project to mlx-fortran.
+See the [installed library guide](use_installed.md) for general requirements, devices,
+precision and ownership, and the [API reference](../reference/api_reference.md) for signatures.
 
 Build with GNU Fortran 14 or newer and CMake 3.25 or newer, with shared mlx-c available as described in
 [the setup guide](set_up_dev.md). The installed package records its producing compiler ID and full
@@ -96,8 +96,8 @@ pixi run build -DSIMPLE_MLXF_SOURCE_DIR="$HOME/src/mlx-fortran"
 ```
 
 `pixi run recompile` keeps that selection. A fresh `pixi run build` without the option returns
-to SIMPLE's clone. For SIMPLE's Linux CUDA environment, use `pixi run -e cuda build` with the
-same options.
+to SIMPLE's clone. On a Linux node with a driver supporting CUDA 13, SIMPLE automatically
+selects the CUDA environment. To select it explicitly, use `pixi run -e cuda build` with the same options.
 
 ### A pinned release
 
@@ -132,9 +132,8 @@ second build tree of the parent builds nothing of the library.
 
 ### A source that moves
 
-While the library and its consumer are developed together nothing is pinned: the parent builds a source
-directory as it is (a clone that follows `main`, or a developer's checkout with its uncommitted edits) and
-refreshes the library at every build. This is how SIMPLE takes it for now. The same parent project carries it:
+SIMPLE follows mlx-fortran's `main` or a local checkout, including uncommitted edits.
+That source tree pins MLX and mlx-c. The parent project refreshes mlx-fortran at each build.
 
 - **At the configure** the three steps above run on the source directory, with the library's build tree in the
   cache beside its prefix instead of in the parent's build tree. They build what changed, so a second build
@@ -156,8 +155,8 @@ refreshes the library at every build. This is how SIMPLE takes it for now. The s
   only then. A new source file, as a pull brings, is found by the library's build itself.
 - **The inner build is a make of its own.** Given the outer make's flags it warns at every build that it leaves
   the outer job server, so the flags are taken out of its environment and it gets its own job count.
-- **Which commit runs** is the library's to say, since nothing is pinned. It reads its source's commit at every
-  build, not at its configure: `mlxf_build_description()` ends with `commit <12 digits>`, with
+- **Which commit runs.** The library reads its source commit at every build.
+  `mlxf_build_description()` ends with `commit <12 hexadecimal digits>`, with
   `with uncommitted edits` where the tree had any (a file git neither tracks nor ignores counts, since sources
   are globbed), or with `no commit recorded` for an extracted archive. The package gives the parent's
   configure the same as `mlxf_SOURCE_COMMIT` (the full hash) and `mlxf_SOURCE_DIRTY`. A program's log and a
@@ -165,9 +164,9 @@ refreshes the library at every build. This is how SIMPLE takes it for now. The s
 - **Two facts of macOS** that the library's build takes care of and a parent need not: CMake's install runs
   `ranlib` on an installed archive even when it installed nothing, which would have every program linked again
   after every refresh, so the library's install gives the archive the time of the build's back; and Apple's
-  clang compiles for the release that runs while GNU Fortran links for the major release, so where clang is
-  the parent's C compiler the library's one C source is compiled for the linker's target and the link prints
-  no warning.
+  clang and GNU Fortran can default to different deployment targets. The build targets the same macOS
+  release for both C and Fortran, using `CMAKE_OSX_DEPLOYMENT_TARGET` if specified, otherwise the
+  system's major release.
 - **One fact of Linux** that is the parent's: GNU ld writes the dependency file CMake asks of it at a link with
   a path's spaces unescaped, so where the cache's path holds a space make looks for two files that do not exist
   and links every program again at every build. `set(CMAKE_LINK_DEPENDS_USE_LINKER OFF)` after the parent's
@@ -189,15 +188,13 @@ for ownership, supported expressions and the one-submitting-thread rule.
 
 ## Whether a part can use the GPU
 
-A program that has a CPU route asks once, at its start, whether this process can use the GPU, and takes the CPU
-route with a line in its log when it cannot. The question is four checked calls, none of which can stop the
-process; `gpu_usable` of `test/consumer/mlxf_example_errors.f90` is the sequence as one procedure, run by the
-install check on every platform, and it can be lifted as it is:
+Check device availability before allocating arrays. The installed-consumer check exercises
+`gpu_usable` in [the errors example](../../test/consumer/mlxf_example_errors.f90), which
+shows the four steps below and returns a reason on failure.
 
-A program whose parts are separate processes names the kernel cache before the question, as its
-first call of the library: `call mlx_set_kernel_cache_dir(dir, status=st)`. On CUDA every process
-otherwise compiles each custom kernel again, over a second a kernel
-([binding contract](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)).
+To share compiled CUDA kernels across processes, make `call mlx_set_kernel_cache_dir(dir, status=st)`
+the first library call, before the probe. The [kernel cache](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)
+requires a compatible MLX build and a private directory.
 
 1. **A GPU device opens:** `mlx_device_count(MLX_DEVICES%gpu) > 0`. It is 0 with a CPU-only MLX, on a node
    without a GPU, and in a headless or sandboxed session. Ask this before anything else: on a Metal or CUDA
@@ -213,11 +210,13 @@ When a step fails, `mlx_last_error()` holds MLX's message, and that is what to p
 instance "the GPU cannot be used: no GPU device opens in this session" or "the GPU cannot allocate or evaluate:"
 followed by the message. The procedure leaves the default device as it found it.
 
-In SIMPLE's terms: under `mlx=auto` a part calls the procedure when it starts and sets `l_mlx` from its answer;
-under `mlx=yes` the same answer, when it is no, is the message the part stops with.
+SIMPLE selects one route for all parts. With `mlx=auto` it chooses the route once for the run.
+After GPU selection, a part that cannot use the GPU stops with the reason. The master's map
+reconstruction is a separate decision. If the card cannot hold it, reconstruction runs on the CPU
+even under `mlx=yes`, and the parts continue on the GPU.
 
-A GPU that is there may still refuse the device state of a class. For the polar calculator, what `new` does on
-the device is upload the reference tiles, compile the tail and evaluate the tiles:
+The following example describes the polar calculator under `src/test/toys/`.
+Its `new` uploads reference tiles, prepares the tail kernel and evaluates the tiles.
 
 | Step of the calculator's `new` | What a refusal is |
 | --- | --- |
@@ -225,26 +224,19 @@ the device is upload the reference tiles, compile the tail and evaluate the tile
 | the fused tail's kernel object | a line in the log, and the compiled tail runs instead |
 | the tiles' evaluation (`mlx_eval(..., status)`) | a status from `new` with its message; the workspace holds nothing |
 
-After a status from `new` the calculator holds no device state and the library is usable: the part takes the CPU
-route. What is not turned into a status is a failure inside a step that has started. A block's uploads use
-`mlx_from` and its submissions `mlx_async_eval` without a status, so an allocation refused there, or a kernel
-source the driver compiles only at the first block and rejects, stops the process: a step does not change route
-half way. Step 4 above is what rules the second case out before a class is built.
+After a failure status from `new`, the toy calculator holds no device state and the library is usable.
+A caller can then select a host implementation. Once a block starts, the toy uses `mlx_from` and
+`mlx_async_eval` without a status. An allocation failure or compilation error there stops the process.
+The probe verifies the driver with a small kernel. Each distinct kernel still needs its own compilation.
 
 On a Mac a memory limit is not a refusal. `mlx_set_memory_limit` guides the allocator and unified memory pages
 before it fails, so a part that would not fit is not told so by any call; size it from `mlx_peak_memory()` and a
 budget. A buffer is refused only beyond `max_buffer_length` of `mlx_device_info_size`.
 
-On a CUDA card the same four steps apply, and these remain to be measured there, since nothing of this page
-has run on NVIDIA: what an upload does when another process holds the card's memory (whether `mlx_from_checked`
-returns a status, with the class memory, or the runtime ends the process); where a kernel source NVRTC rejects is
-reported; what `mlx_device_count` and the selection return on a node without NVIDIA's driver, where the library
-may not load at all; and whether a memory limit refuses there.
-
-SIMPLE production integration needs its own reviewed performance verdict and integration plan. A future
-integration should keep reference tiles and their lifecycle with the calculator; its build fetches and builds the
-library as the section above describes and links the installed target. This guide establishes the generic package
-interface.
+On CUDA, account for the memory of every process sharing the card. The NVIDIA driver library
+is required to load the program. A CUDA build with no visible GPU cannot allocate on either
+device. See [device selection](../reference/binding_contract.md#selecting-a-device) and
+[recovery after an evaluation failure](../reference/binding_contract.md#recovering-after-evaluation-fails).
 
 ## The shape an integration takes
 

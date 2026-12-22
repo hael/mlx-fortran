@@ -95,11 +95,8 @@ contains
             &'error of class argument')
     end subroutine record_other_error
 
-    ! an upload beyond the maximum buffer of the Metal allocator, which serves both devices and refuses it before
-    ! it copies: the host arrays are allocated and never written, so the check holds no memory. A nonzero status,
-    ! the allocator's message and the class memory; a fresh result stays empty and one that held an array keeps
-    ! it; nothing is built or left alive, and the device stays usable. A CPU-only MLX and a CUDA build name no
-    ! maximum to refuse at: the check is Metal's
+    ! Metal checks its maximum buffer size before copying on either device. Leave host pages untouched. A
+    ! refused upload must preserve the output and live count and leave the device usable.
     subroutine test_checked_upload_refused
         integer,          allocatable :: devs(:)
         real(real32),     allocatable :: big(:,:), x(:), y(:), probe(:)
@@ -307,10 +304,8 @@ contains
         call recovery_gate(half_batch=.true.)
     end subroutine test_recovery_half
 
-    ! an evaluation needing one buffer beyond the device's maximum returns a status whose message names the
-    ! allocation; the same graph at a batch that fits then evaluates (half the failing batch, or 1 GiB); the
-    ! live count and active memory return to where they were. The maximum is the Metal allocator's, which serves
-    ! both devices: a CPU-only MLX allocates on the heap, so the gate is a GPU-only check there
+    ! Exceed Metal's limit for a single buffer, then evaluate the same graph with a smaller batch. The live
+    ! count and active memory must recover. CPU-only builds have no such allocator limit.
     subroutine recovery_gate( half_batch )
         logical, intent(in) :: half_batch
         integer,          allocatable :: devs(:)

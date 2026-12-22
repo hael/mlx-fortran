@@ -1,10 +1,7 @@
 !@descr: the judged set of the toy's shift searches (test only): the chain's noisy polar fixture at the bench's geometry, the dense table's screens and the neighbourhood's window maps, every search's control beside the oracle of its cell, and the four quantities against the oracle
-! The particles are the connected chain's fixture (a phantom's projections with a CTF, a planted shift and noise at the
-! band's mean power a pixel, or none), at the match workflow's bench geometry; the references are the phantom's
-! sections by the toy's projector. A host calculator of the team fills the dense table under SIMPLE's map path (the
-! window for every particle). A dense search is one of a particle's screened best; a neighbourhood search one of its
-! JUDGED_NEIGH_REFS best references by the row, from that pair's window map's mode. Each search is the control,
-! minimize_in_cell from the cell, and the oracle of the same cell; the team runs them, a search a thread.
+! Draw particles from the same phantom as the projected reference bank. Start each neighbourhood search at
+! the mode of its pair's window map. Compare the control, minimize_in_cell and the oracle on the same cell
+! so selection cannot affect the comparison.
 module mlxf_polar_judged_fixture
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                    only: omp_get_max_threads, omp_get_thread_num
@@ -200,9 +197,8 @@ contains
             ok = len(msg) == 0
         end function ok
 
-        ! the patch's answer of every search with a cell, before the team's region: one batch on a calculator of the
-        ! same weights, references and particles on the MLX backend (the default device), the origin's best from
-        ! the row; its seconds are the calling thread's
+        ! Evaluate all cells as one device batch before starting the team. Take the origin from the dense row and
+        ! charge the batch time to the calling thread.
         subroutine patch_answers()
             type(polarft_calc), target :: pdev
             type(pftc_shsrch_grad) :: srch
@@ -271,12 +267,8 @@ contains
 
     end subroutine judged_set
 
-    ! the screen by the rows of shifted particles beside SIMPLE's maps, on JUDGED_SCREEN_NPTCLS noisy particles of
-    ! seed and one grid (the window: the fixture's planted shifts and the bench's prior width; the disk: a first
-    ! centring, every particle under the map's prior, its shift drawn from that prior, a normal of shift_sigma cut at
-    ! the disk's radius). The rows are the device's in both fills (the MLX backend on the default device) and the
-    ! searches the host's; the first fill screens with SIMPLE's maps on the host route, the second with the rows, each
-    ! to the end of the pass. msg holds the first refusal
+    ! Keep device rows and host refinement identical while comparing host maps with shifted-particle screens. The
+    ! window uses planted shifts. For first centring, draw shifts from the Gaussian prior truncated to the disk.
     subroutine judged_screen( seed, grid, cnt, msg )
         integer,                       intent(in)  :: seed, grid
         type(judged_screen_counts),    intent(out) :: cnt
@@ -616,11 +608,8 @@ contains
 
     end subroutine neigh_searches
 
-    ! one search: every form from its cell on the thread's search (the control, the origin from the row; the patch's
-    ! answer was made with its batch), each timed
-    ! and its scans counted, and the oracle of the same cell on the thread's pair; each form's
-    ! loss recomputed in double precision at its rotation and shift (the reference's axes), and the decisions each
-    ! answer gives
+    ! Run each search and its cell oracle on the same thread, reusing the batched patch result. Recompute losses in
+    ! double precision at each returned pose with shifts in reference axes.
     subroutine one_search( s, tw, fx, refs )
         type(judged_search),  intent(inout) :: s
         type(thread_work),    intent(inout) :: tw

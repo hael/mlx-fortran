@@ -1,18 +1,7 @@
 !@descr: the off-state program of the toys: what a build without MLX runs, built without USE_MLX and without the library
-! It imports the toys' host modules only. It fills the polar host route's table on the fixture of sub-suite
-! polarft_host and writes its lines (scripts/check_toy_offstate.sh compares them with mlxf_test_exec's), checks
-! that a team of four fills the same bytes, writes the neighbourhood tables (the cone and the state fill) of the
-! same fixture on the host route, asks each toy class for the MLX backend: every one must refuse with "built
-! without MLX", the neighbourhood driver reporting its calculator's refusal, and asks the host backend's calculator
-! for a shift map, which it refuses for want of FFTW. The Cartesian calculator refuses both backends, its optimizer reports the
-! refusal, and the resumable solve of the optimizer runs on a five-parameter quadratic evaluated here. The classic
-! strategies run on the host route for both objectives and every reduction, write their lines, find a team's bytes,
-! and the MLX backend's batch reports its calculator's refusal. The host transform's stub refuses a plan, the polar
-! calculator FFTW's transform (l_fft), and the projector its host backend, for want of FFTW alone. The polar
-! continuous solve's sections and searches report their calculators' refusals and evaluate nothing. The connected
-! chain's driver reports its calculators' refusals: of the MLX backend, and on the host route for want of FFTW; its
-! stages then do nothing.
-! Exit status 1 when a check fails.
+! Compare host table bytes across team sizes and with the MLX-enabled executable. Missing MLX and FFTW must be
+! reported separately and propagate through callers. Exercise the resumable optimizer on a five-parameter
+! quadratic that needs neither backend.
 program mlxf_offstate_exec
 use, intrinsic :: iso_fortran_env, only: int32, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan

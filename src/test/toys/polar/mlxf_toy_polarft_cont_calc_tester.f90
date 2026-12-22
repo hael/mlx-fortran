@@ -120,10 +120,8 @@ contains
         call prob%kill()
     end subroutine test_terms
 
-    ! every evaluation of the three solves on seed 1's fixtures by a team of four threads (each with its own work and
-    ! section cache) against the same evaluations on one thread, bit for bit. The team is set before the calculators
-    ! are made, as SIMPLE's programs set theirs (the section caches are one per thread of the team at new), and the
-    ! caller's team is restored after
+    ! Set the team size before constructing calculators because each thread needs a section cache. Compare all three
+    ! solves bitwise with one thread, then restore the caller's team.
     subroutine test_team
         type(oracle_polar_cont)  :: prob
         type(polar_cont_fixture) :: fx

@@ -1,10 +1,7 @@
 !@descr: the random keys and samplers: keys and determinism, Fortran shapes, moments of every sampler, one-based categories and permutations
-! A sampler is judged by the mean and the variance of a large sample against the distribution's own values, each
-! within RANDOM_SIGMAS standard errors (the normal approximation of an estimator's error); the moments are
-! computed here in real64 from the values brought to the host. Keys come from fixed seeds, so a run is repeatable.
-! Categories, permutations, shapes, dtypes and the bytes of a repeated draw are exact. The generator has golden
-! values too: the bits of one key and the keys of its split at the pinned MLX, exact on every device, so that a new
-! MLX whose generator changed fails here instead of changing a simulation.
+! Compare real64 sample moments with analytic moments within RANDOM_SIGMAS standard errors. Fixed keys
+! make draws reproducible. Check the key and its split bit for bit on every device so a change of
+! generator cannot silently change a simulation.
 module mlxf_random_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64, output_unit
 use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_astype, mlx_live_count, &
@@ -111,10 +108,8 @@ contains
         call assert_true(count(bits_equal(u, v)) < 10, 'the two keys of a split give different samples')
     end subroutine test_keys
 
-    ! the golden values of the generator, Threefry-2x32 with 20 rounds as MLX 0.32.4 lays its words out: the eight
-    ! uint32 of mlx_random_bits([8], key=mlx_random_key(42)) and the two keys of that key's split, computed
-    ! independently of MLX from the algorithm's definition (the key of 42 is (0, 42); word i and word i + n/2 of n
-    ! are the two halves of the hash of the counters (i, i + n/2))
+    ! Compute golden bits independently with 20 rounds of Threefry-2x32. For seed 42 the key is (0,42). Output
+    ! words i and i+n/2 are the two halves for counters (i,i+n/2). Check both split keys too.
     subroutine test_golden_generator
         integer(int64), parameter :: BITS42(8) = [2954079971_int64, 2575172198_int64, 1139032965_int64, &
             &1035738655_int64, 3276725750_int64, 1223413151_int64, 173471767_int64, 13772463_int64]

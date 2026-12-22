@@ -1,10 +1,6 @@
 !@descr: tests of the host transform (mlxf_test_fftw): FFTW's batched inverse real transforms of rows and of planes, its forward rows and its 3D real transforms against direct sums in double, a team's bytes, the refusals
-! The direct sums are the transforms' definitions evaluated in double precision on inputs rounded once to single:
-! the rows' Hermitian sums at the polar rings' length, the cube's separable sums (one axis at a time, each the full
-! sum over that axis) at 64 per axis. A plan made once and executed by a team of four on its own arrays gives the
-! bytes one thread gives, also on buffers FFTW allocated per thread. A cube planned by measurement transforms as the
-! estimated plan does, and its planning leaves the caller's arrays as they were. Built without FFTW, every plan and
-! buffer is refused with FFTW_MISSING.
+! Round inputs once to single precision before the double-precision reference sums. Sharing a plan across four
+! threads must preserve the serial bytes. Planning by measurement must preserve caller data.
 module mlxf_test_fftw_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf_test_defs,                only: FFTW_MISSING, FFTW_DIRECT_TOL, fftw_rows_spec
@@ -340,11 +336,8 @@ contains
         end do
     end function direct_fwd_row
 
-    ! the cube's forward transform against the separable direct sums in double, and its inverse of the direct half
-    ! spectrum (rounded to single) against the inverse direct sums of that spectrum
-    ! a batch of planes (n1 by NPLANE2, NPLANES of them; n1 odd or even, the halved axis): the half spectra of real
-    ! planes by their direct sums in double, rounded once, through the batched inverse real 2D transform, give the
-    ! planes times their size to FFTW_DIRECT_TOL of the largest value
+    ! A batch of unscaled inverses of direct half spectra must give the planes times their size for either
+    ! parity of the first dimension.
     subroutine test_planes_direct( n1 )
         integer, intent(in) :: n1
         integer, parameter :: NPLANE2 = 24, NPLANES = 3
@@ -396,6 +389,7 @@ contains
         call fftw_free_rbuf(r)
     end subroutine test_planes_direct
 
+    ! Compare both directions independently with separable sums in double, rounding the input half spectrum once.
     subroutine test_cube_direct
         type(fftw_plan) :: fwd, inv
         real(real32),     allocatable :: x(:,:,:), y(:,:,:)
@@ -439,10 +433,8 @@ contains
             &'size (the transforms are unscaled)')
     end subroutine test_cube_direct
 
-    ! a cube's two plans made by measurement, after the caller's arrays hold their data: the planning leaves those
-    ! arrays as they were (it runs on the planner's own), and the measured forward and inverse transforms are the
-    ! estimated plans' (made first, before any wisdom) within FFTW_DIRECT_TOL of the largest value; the process's
-    ! wisdom is dropped after, so that the estimated plans made later are every process's
+    ! Plan by estimate before measurement can seed the process's wisdom. Measurement must preserve both
+    ! inputs. Drop wisdom afterward so later estimates start from the same state.
     subroutine test_cube_measure
         type(fftw_plan) :: fe, fm, ie, im
         real(real32),     allocatable :: x(:,:,:), x0(:,:,:), ye(:,:,:), ym(:,:,:)

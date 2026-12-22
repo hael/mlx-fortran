@@ -719,11 +719,7 @@ contains
             self%msg = 'polarft_calc%eval_round: refused: the view solve needs its frames'
         endif
         if( len(self%msg) == 0 )then
-            if( present(cws) )then
-                call eval_round_mlx(self, rnd, cws, status)
-            else
-                call eval_round_mlx(self, rnd, status=status)
-            endif
+            call eval_round_mlx(self, rnd, status, cws=cws)
             if( status /= 0 .and. len(self%msg) == 0 ) self%msg = 'polarft_calc%eval_round: the device round failed'
         endif
         if( len(self%msg) > 0 )then

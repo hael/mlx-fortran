@@ -1,10 +1,7 @@
 !@descr: the polar calculator's GPU workspace (test only): one parity's resident reference tiles, the entries' graph, the shift maps
-! Every MLX handle and compiled function of the toy calculator lives here: the references of one parity as
-! resident tiles, and the blocks queued against them, each scored into one entry (distance, rotation) per pair
-! with the rotation drawn from the pair's posterior on the device. The calculator owns the host memos and hands
-! them in; a block that does not match the tiles is refused before anything is queued. A block may name a list
-! of the references, gathered from the resident tiles into list tiles of the same plan. Written against mlxf as
-! a user writes; lifecycle, scoring, the list tiles, the fused tail and the shift maps are submodules.
+! Keep the tiled reference bank resident for one parity. The calculator owns the host memos. Check the
+! block against the tile plan before submitting work. A reference list gathers from the same bank, and
+! each posterior draw stays on the device until collection.
 module mlxf_toy_polarft_workspace
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                          only: mlx_array, mlx_function, mlx_custom_kernel, mlx_custom_kernel_spec
@@ -60,12 +57,8 @@ type :: polarft_workspace_slot
     type(classic_peaks) :: pk
 end type polarft_workspace_slot
 
-! one shift map's grid and resident data, the rows of shifted particles: the grid (the ring, the references, the
-! band's shells, the radii and the directions, the radii themselves and the area of one cell per radius), the
-! distinct shifts nud (a first radius of zero is one shift), the references a band tile rtm and the band tiles ntm
-! of the byte budget, the weighted conjugated ring memos of the band as packed tiles ringt (2nkb, 2rtm, pftsz+1, ntm)
-! and the squared modulus's alike in powt, the phase of every distinct shift at every ring position and shell
-! (nrots, nkb, nud), each cell's row (nalpha nrho), and per row its radius, its direction, and the cells that share it
+! Cells at radius zero share one shifted row. Pack conjugated rings and powers as (2 nkb, 2 rtm, pftsz+1, ntm). Store
+! phases by rotation, shell and distinct shift so repeated cells reuse the same phase.
 type :: polarft_workspace_map
     logical                   :: ready      = .false.
     integer                   :: nud        = 0
@@ -105,11 +98,8 @@ type :: tail_outputs
     type(mlx_array) :: irots
 end type tail_outputs
 
-! the continuous evaluations' resident data (set_cont_data, set_cont_cut): the references' rings of both parities
-! (pftsz, nk, 2 nrefs), the particles' rings and CTF and its square (pftsz, nk, nptcls), the memos of the CTF and its
-! square and the weighted terms (pftsz+1, nk, nptcls), the references' power memos (pftsz+1, nk, 2 nrefs), the argument
-! transfer constants (pftsz, nk), the shell weights (nk, 2), the polar sample positions of the section cut (pftsz nk),
-! the ring derivative's frequencies (nrots, 1, 1) and the constants of the phase's derivative
+! Combine both parities in the reference slot. Rings use (pftsz, nk, slot) and power memos use (pftsz+1, nk, slot).
+! Particle terms follow the memo layout with particle replacing slot.
 type :: polarft_cont_device
     logical         :: ready = .false.
     logical         :: l_cut = .false.
@@ -135,26 +125,8 @@ type :: polarft_cont_device
     type(mlx_array) :: freq
 end type polarft_cont_device
 
-! the device route of one parity's references: sections the projected banks (pftsz nk, nrefs) until memoize_refs,
-! memo_terms their memos (2nk, pftsz+1, nrefs), the host memos' layout, until the tiles are made from them; their
-! flags and the sections' shape. The workspace of one parity: refs holds the reference tiles (4nk, 2rt, pftsz+1,
-! ntiles) real: a tile G of every bin, the conjugated memos of rt references, packed as [[Re G, Im G], [-Im G,
-! Re G]], so that a tile's complex sums of every bin are one real product; tail_form the form of the tail (POLARFT_TAILS): tail the
-! compiled distances and draw, or tail_kernel the fused one, tail_kernel_rows its rows variant (built on the
-! first block that asks for rows, l_tail_rows) and tail_par the constants they read; stage_s the
-! profiled stages' seconds: particle terms, products, inverse transform, distances and draw, concatenation;
-! rows_host the full rows of the last block collected with them; list_tiles the tiles (4nk, 2rt, pftsz+1, list
-! tiles) of the reference list list_refs, gathered from refs and kept while blocks name the same list; pair_kernel
-! and pair_tail the pair-list kernel and the fused tail of pair_cap pairs (the kernels are made again when a pair
-! list outgrows the capacity, counted in pair_grown); maps the shift maps, and mstage_s their
-! profiled seconds: construction, mode, width, copy-out, and rstage_s the two parts of the rows form's construction,
-! the particles' copies and the rows; l_prep_prof and prep_s the profile of the references'
-! preparation (set_prep_profile). It extends device_work, the opaque type a calculator holds
-! it as. Under the correlation (objfun) the tiles are two of (2nk, 2rt, pftsz+1, ntiles) in place of refs: refs_pow
-! packs the memos' rows 1..nk (the squared modulus) and refs_cross their rows nk+1..2nk (the ring), conjugated
-! and packed alike; pair_fn is the compiled pair stage of the classic blocks (scores and in-plane bests), made at
-! the first classic block (l_pair), so that a workspace without one holds what it held before; refuse_kernels
-! builds its kernels from specs without a source, which MLX refuses (the fallback's test)
+! Pack conjugated memos as [[Re G, Im G], [-Im G, Re G]] for one real product per bin. Correlation separates
+! the power and ring rows into two banks. Reuse gathered tiles only while the reference list matches.
 type, extends(device_work) :: polarft_workspace
     private
     logical                              :: prepared       = .false.
@@ -445,10 +417,8 @@ interface
         integer,                  intent(out)   :: status
     end subroutine polarft_workspace_list_tiles
 
-    ! a block of pair_ptr's pair list (blk%irefs the references of particle b at pair_ptr(b)..pair_ptr(b+1)-1)
-    ! queued in its slot, GPU only: the pair-list kernel's packed sums of every listed pair and bin from the resident
-    ! tiles and the block's particle terms, the inverse transform and the tail on the listed rows only; the entries
-    ! and variates are (1, pairs); nothing is queued on a refusal (status /= 0)
+    ! Particle b takes references at pair_ptr(b):pair_ptr(b+1)-1. Only listed pairs enter the GPU sums, inverse
+    ! transform and tail. Variates and entries have shape (1, pairs). Refusal queues nothing.
     module subroutine polarft_workspace_submit_pairs( self, blk, ft_ptcl_wterms, status )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_block_spec), intent(in)    :: blk

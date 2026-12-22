@@ -67,10 +67,8 @@ contains
             &MLX_ERROR_CLASSES%mlx, status)
     end function view_target
 
-    ! points p, of rank 0 to 7, at q with the Fortran shape s; p is null when q is (a refused view or
-    ! allocation) and after the refusal of a rank above 7, so a failed call leaves no stale association. One copy
-    ! per kind, each rank its own case: Fortran has no procedure generic over either, and an assumed-rank pointer
-    ! can be nullified only in a case of its rank
+    ! Associate ranks 0 through 7 using the Fortran shape. A refusal must clear any previous association.
+    ! Nullifying an assumed-rank pointer requires selecting its rank first.
     subroutine point_r32( q, s, p, proc, status )
         type(c_ptr),            intent(in)    :: q
         integer,                intent(in)    :: s(:)

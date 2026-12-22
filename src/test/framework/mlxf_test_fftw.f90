@@ -1,10 +1,7 @@
 !@descr: the host transform of test code: FFTW in single precision (batched transforms of rows, inverse real and forward, 3D real transforms) behind plans, and its stub without FFTW
-! Every bind(c) interface to FFTW is in this module. Plans are made with FFTW_ESTIMATE (the same algorithm in every
-! process) outside any parallel region, a cube's by measurement where its caller asks; a team shares one one-thread
-! plan, made on the first thread's buffers, and each thread executes it on its own buffers, which FFTW allocated
-! (fftw_alloc_cbuf, fftw_alloc_rbuf). A plan runs only on arrays aligned as those it was made on. A large cube gets
-! FFTW's own threads, as SIMPLE's images do; a smaller one a one-thread plan. Built without MLXF_HAVE_FFTW, every
-! plan and buffer is refused with FFTW_MISSING.
+! Make plans outside parallel regions. Threads sharing a single-thread plan each execute it on their own
+! buffers with the same alignment. Large cubes use FFTW's own threads. Without FFTW, plan and buffer requests
+! return FFTW_MISSING.
 module mlxf_test_fftw
 use, intrinsic :: iso_c_binding,   only: c_ptr, c_int, c_size_t, c_float, c_float_complex, c_null_ptr, c_associated, &
                                          c_loc, c_f_pointer
@@ -138,10 +135,7 @@ integer, parameter :: STATUS_KIND  = 1
 integer, parameter :: STATUS_SIZE  = 2
 integer, parameter :: STATUS_ALIGN = 3
 
-! a plan of FFTW: made by new_rows (inverse real transforms of rows), new_fwd_c2c or new_fwd_r2c (forward transforms of
-! contiguous rows, complex in place or real), new_c2r_2d (inverse real transforms of a batch of planes), new_r2c_3d or
-! new_c2r_3d, run by rows, fwd_c2c, fwd_r2c, c2r_2d, r2c_3d or c2r_3d, released by kill; never copied (a copy would
-! release the plan twice)
+! Each plan owns its FFTW handle. Copying it would release the handle twice.
 type :: fftw_plan
     private
     type(c_ptr)          :: p    = c_null_ptr
@@ -295,10 +289,8 @@ contains
         self%kind = KIND_ROWS
     end subroutine new_rows
 
-    ! a plan of howmany forward complex transforms of length n (nh holds both), in place, of the contiguous columns of
-    ! an (n, howmany) array (unscaled, the exponent negative), made on the buffer c (a team's first thread's, FFTW's allocation) or,
-    ! without it, on a buffer of its own; executable from any thread on an array aligned as that; msg is empty on
-    ! success
+    ! Plan unscaled transforms with negative exponent in place down contiguous columns of shape (n, howmany).
+    ! Execution buffers must match the planning buffer's alignment.
     subroutine new_fwd_c2c( self, nh, msg, c )
         class(fftw_plan),                               intent(inout) :: self
         integer,                                        intent(in)    :: nh(2)
@@ -425,10 +417,8 @@ contains
         self%kind = KIND_FWD_R2C
     end subroutine new_fwd_r2c
 
-    ! a plan of nh(3) inverse real 2D transforms of nh(1) x nh(2) planes (Fortran order, the first axis the halved
-    ! one): the half spectra (nh(1)/2+1, nh(2) nh(3)) into the planes (nh(1), nh(2) nh(3)), unscaled, the input
-    ! overwritten; made on the buffers cin and rout (a team's first thread's, FFTW's allocation) or on buffers of its
-    ! own; executable from any thread on arrays aligned as those; msg is empty on success
+    ! Invert nh(3) planes in Fortran order. The first dimension holds nh(1)/2+1 frequencies. Execution
+    ! overwrites the half spectra, leaves the output unscaled and requires the original alignment.
     subroutine new_c2r_2d( self, nh, msg, cin, rout )
         class(fftw_plan),                               intent(inout) :: self
         integer,                                        intent(in)    :: nh(3)

@@ -260,11 +260,8 @@ contains
                 call run_suite('distributed', run_all_distributed_tests, suite, ran)
                 call run_suite('distributed_ring', run_all_distributed_ring_tests, suite, ran)
             case('kernels')
-                ! the fast gate runs the area as three processes, part=table, recon and pose (test/CMakeLists.txt), one
-                ! a family of rows; each family keeps its rows' order. A process each, since on a CUDA card every
-                ! process compiles its custom kernels again (the three took about 39, 42 and 32 s there)
-                ! the polar table of the discrete search: scoring, shift maps, the table drivers and their neighbour
-                ! lists, the objectives and the classic strategies
+                ! Keep suite order within each family. A process per family shares CUDA kernel compilation
+                ! across related tests.
                 if( in_part(part, 'table') )then
                     call run_suite('polarft_calc', run_all_polarft_calc_tests, suite, ran)
                     call run_suite('polar_shiftmap', run_all_polar_shiftmap_tests, suite, ran)
@@ -292,9 +289,8 @@ contains
                     call run_suite('projector', run_all_projector_tests, suite, ran)
                     call run_suite('projector_chain', run_all_projector_chain_tests, suite, ran)
                     call run_suite('pcg_solver', run_all_pcg_solver_tests, suite, ran)
-                    ! reconstructor: above 0.5 s in Release: the oracle's explicit matrices of 512 unknowns per
-                    ! seed, the operator's 512 columns on each device, and the fixed solves of every iterate up to the
-                    ! stop
+                    ! reconstructor: above 0.5 s in Release for 512 explicit matrix columns per device and
+                    ! fixed solves through every iterate.
                     call run_suite('reconstructor', run_all_reconstructor_tests, suite, ran)
                     call run_suite('reconstructor_n32', run_all_reconstructor_n32_tests, suite, ran)
                     call run_suite('reconstructor_teams', run_all_reconstructor_teams_tests, suite, ran)
@@ -311,9 +307,8 @@ contains
                     call run_suite('oracle_pose', run_all_oracle_pose_tests, suite, ran)
                     call run_suite('cartft_calc', run_all_cartft_calc_tests, suite, ran)
                     call run_suite('cartft_calc_n64', run_all_cartft_calc_n64_tests, suite, ran)
-                    ! cartft_pose_opt: above 0.5 s in Release: the oracle's references and its double-precision
-                    ! reference solves (the recovery starts' selection, the noisy fixture's solves) for three seeds and
-                    ! two objectives
+                    ! cartft_pose_opt: above 0.5 s in Release for double reference solves at three seeds and
+                    ! two objectives.
                     call run_suite('cartft_pose_opt', run_all_cartft_pose_opt_tests, suite, ran)
                     call run_suite('oracle_polar_cont', run_all_oracle_polar_cont_tests, suite, ran)
                     call run_suite('polarft_cont_calc', run_all_polarft_cont_calc_tests, suite, ran)
@@ -768,7 +763,7 @@ contains
         r = mlx_random_categorical(logits, num_samples=2, shape=[2])
     end subroutine guard_categorical_forms
 
-    ! an array mean that does not broadcast to the sample's shape stops (MLX 0.32.4 would return its shape)
+    ! Refuse a mean that cannot broadcast to the sample shape.
     subroutine guard_normal_shape
         type(mlx_array) :: loc, r
         real(real32)    :: x(5)
@@ -913,7 +908,7 @@ contains
         !$omp end parallel
     end subroutine guard_openmp_region
 
-    ! a float64 operation built on the GPU stops (Metal has no float64)
+    ! MLX rejects float64 operations on a GPU.
     subroutine guard_float64_on_gpu
         real(real64)    :: x(3)
         type(mlx_array) :: a, b
@@ -981,11 +976,8 @@ contains
         !$omp end parallel
     end subroutine guard_region_nested
 
-    ! a worker thread of a team the initial thread opens inside a parallel region is not the initial thread either: a
-    ! call there stops. The inner region has a second thread only where the runtime nests: an OpenMP 5 runtime
-    ! reads the number of active levels, an older one (the libgomp of GCC 8, which Red Hat's later compilers link)
-    ! its nesting switch as well. OpenMP 5.0 deprecates the switch, so it is declared here and not taken from
-    ! omp_lib, where a compiler may warn on its use
+    ! A nested team's worker must also stop. Older libgomp needs the nesting switch as well as the active
+    ! level count. Declare it locally because OpenMP 5 deprecates the omp_lib binding.
     subroutine guard_region_inner_team
         !$ use omp_lib, only: omp_set_max_active_levels
         !$ interface

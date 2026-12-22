@@ -1,12 +1,7 @@
 !@descr: tests of the polar toy's objectives: gen_objfun_vals and its in-plane table against the double-precision oracle, its kinds, its refusals
-! The fixture is the strategy fixture (the polar host fixture with a duplicated reference, a particle of zero power
-! and noise-free copies). Gate S: every finite table entry (a pair's first maximum over its finite rotations) is
-! within the frozen tolerance of the oracle's score at the same rotation, for the correlation and the Euclidean
-! score; NaN rotations and pairs without a finite rotation agree with the oracle's in kind; the rotation is the
-! oracle's unless the oracle's scores at the two differ by at most twice the tolerance. The host route is judged on
-! its rows, and the MLX backend's graph pair stage on every device on the table a classic block keeps under the
-! rows option, each at its own tolerances, measured on seed 1 and frozen before seeds 2 and 3 ran. The host route
-! with FFTW's transform (l_fft) is held to the host route's bounds: gate S, and the block kernel's rows.
+! Compare the first finite maximum with the oracle at that rotation. A different rotation is admissible
+! only if the two oracle scores differ by at most twice the tolerance. Duplicates expose ties and a
+! zero-power particle tests invalid pairs. The host bounds also apply with FFTW.
 module mlxf_toy_polarft_objfun_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
@@ -156,10 +151,8 @@ contains
         call mlx_set_default_device(original)
     end subroutine test_gate_s
 
-    ! gate S at a shift: at each of SCAN_SHIFTS every pair's row of the host route (its reference shifted on the fly,
-    ! which needs the continuous evaluators and FFTW) against the oracle's at the same shift, held to the frozen
-    ! constants that judge the zero shift: NaN where the oracle's is, the table entries within the tolerance, the
-    ! rotation the oracle's unless their scores differ by at most POLAR_ROW_FACTOR times it
+    ! Apply the zero-shift bounds after shifting the reference with FFTW. Match NaNs exactly. A different rotation is
+    ! acceptable only when the scores differ by at most POLAR_ROW_FACTOR times the tolerance.
     subroutine test_shifted_scan( fx, objfun )
         type(strategy3D_fixture), intent(in) :: fx
         integer,                  intent(in) :: objfun
@@ -250,10 +243,8 @@ contains
         call pftc%kill()
     end subroutine test_shifted_scan
 
-    ! the host block kernel with FFTW's inverse transform of a particle's tile (l_fft): its rows against the oracle's
-    ! distances within the host route's frozen bounds (POLAR_ROW_FACTOR e_cpu, and the minimising rotation off in at
-    ! most max(2 n_cpu, 1) pairs), every entry valid or invalid as the oracle's, its draws on its own rows, and a
-    ! team of four's bytes those of one thread; without FFTW the refusal that names the install
+    ! Check FFTW rows against the oracle with the host bounds and verify draws on their own rows. Four threads must
+    ! reproduce serial bytes. Without FFTW check the installation diagnostic.
     subroutine test_block_fft( fx )
         type(strategy3D_fixture), intent(in) :: fx
         type(polarft_host_table)  :: one, team

@@ -160,7 +160,7 @@ contains
         type(mlx_array) :: r
         call mlxf_enter('maxval')
         if( mlxf_empty_reduction(a, mlxf_reduced_dims(a, dim=dim)) )then
-            r = extremum_identity(a, mlxf_reduced_dims(a, dim=dim), keepdims, .true.)
+            r = extremum_identity(a, mlxf_reduced_dims(a, dim=dim), .true., keepdims=keepdims)
             return
         endif
         if( present(dim) )then
@@ -178,7 +178,7 @@ contains
         type(mlx_array) :: r
         call mlxf_enter('maxval')
         if( mlxf_empty_reduction(a, dims) )then
-            r = extremum_identity(a, dims, keepdims, .true.)
+            r = extremum_identity(a, dims, .true., keepdims=keepdims)
             return
         endif
         call mlxf_reduce_dims_op(r, mlxc_max_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'maxval')
@@ -192,7 +192,7 @@ contains
         type(mlx_array) :: r
         call mlxf_enter('minval')
         if( mlxf_empty_reduction(a, mlxf_reduced_dims(a, dim=dim)) )then
-            r = extremum_identity(a, mlxf_reduced_dims(a, dim=dim), keepdims, .false.)
+            r = extremum_identity(a, mlxf_reduced_dims(a, dim=dim), .false., keepdims=keepdims)
             return
         endif
         if( present(dim) )then
@@ -210,7 +210,7 @@ contains
         type(mlx_array) :: r
         call mlxf_enter('minval')
         if( mlxf_empty_reduction(a, dims) )then
-            r = extremum_identity(a, dims, keepdims, .false.)
+            r = extremum_identity(a, dims, .false., keepdims=keepdims)
             return
         endif
         call mlxf_reduce_dims_op(r, mlxc_min_axes, a, reduce_spec(dims=dims, keepdims=keepdims), 'minval')
@@ -488,11 +488,11 @@ contains
 
     ! maxval (low) or minval over an extent of zero, as Fortran: the most negative or the largest finite value of a's
     ! kind (false or true for booleans), in the reduction's shape (dimensions removed, or kept with extent 1)
-    function extremum_identity( a, rd, keepdims, low ) result(r)
+    function extremum_identity( a, rd, low, keepdims ) result(r)
         type(mlx_array),   intent(in) :: a
         integer,           intent(in) :: rd(:)
-        logical, optional, intent(in) :: keepdims
         logical,           intent(in) :: low
+        logical, optional, intent(in) :: keepdims
         type(mlx_array) :: r, v
         integer, allocatable :: sh(:)
         integer :: k

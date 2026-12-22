@@ -24,10 +24,8 @@ private
 
 contains
 
-    ! the correlation of a (C, W, N) input with (C/groups, kW, C_out) kernels: element w' of the result's dimension 2
-    ! sums input(:, (w'-1)*stride - padding + (k-1)*dilation + 1, n)*weight(:, k, o) over the channels and k, where the
-    ! input reaches (zeros outside); spec gives stride, padding, dilation and groups. A negative padding crops the
-    ! input instead
+    ! Correlate (C,W,N) with (C/groups,kW,C_out). Output w uses input position (w-1)*stride - padding +
+    ! (k-1)*dilation + 1 for tap k, with zeros outside. Negative padding crops the input.
     function mlx_conv1d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
@@ -36,7 +34,7 @@ contains
         call mlxf_conv1d_op(r, mlxc_conv1d, [input, weight], options(spec), 'mlx_conv1d')
     end function mlx_conv1d
 
-    ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
+    ! Correlate a (C, W, H, N) input with (C/groups, kW, kH, C_out) kernels
     function mlx_conv2d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
@@ -45,7 +43,7 @@ contains
         call mlxf_conv2d_op(r, mlxc_conv2d, [input, weight], options(spec), 'mlx_conv2d')
     end function mlx_conv2d
 
-    ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels;
+    ! Correlate a (C, W, H, D, N) input with (C/groups, kW, kH, kD, C_out) kernels;
     ! MLX takes one group only
     function mlx_conv3d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight
@@ -66,10 +64,8 @@ contains
         call mlxf_conv_general_op(r, mlxc_conv_general, [input, weight], options(spec), 'mlx_conv_general')
     end function mlx_conv_general
 
-    ! the transposed convolution of a (C, W, N) input with (C/groups, kW, C_out) kernels: input element w adds
-    ! input(:, w, n)*weight(:, k, o) to element (w-1)*stride - padding + (k-1)*dilation + 1 of the result's dimension 2, whose
-    ! extent is (W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding. This holds for a padding up to
-    ! dilation*(kW-1): beyond it MLX crops whole input elements and returns less
+    ! Input w contributes to output (w-1)*stride - padding + (k-1)*dilation + 1 at tap k. For input (C,W,N)
+    ! the output width is (W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding.
     function mlx_conv_transpose1d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
@@ -78,7 +74,7 @@ contains
         call mlxf_conv_transpose1d_op(r, mlxc_conv_transpose1d, [input, weight], options(spec), 'mlx_conv_transpose1d')
     end function mlx_conv_transpose1d
 
-    ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
+    ! Transposed convolution of a (C, W, H, N) input with (C/groups, kW, kH, C_out) kernels
     function mlx_conv_transpose2d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight
         type(mlx_conv_spec), optional, intent(in) :: spec
@@ -87,7 +83,7 @@ contains
         call mlxf_conv_transpose2d_op(r, mlxc_conv_transpose2d, [input, weight], options(spec), 'mlx_conv_transpose2d')
     end function mlx_conv_transpose2d
 
-    ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels;
+    ! Transposed convolution of a (C, W, H, D, N) input with (C/groups, kW, kH, kD, C_out) kernels;
     ! MLX takes one group only
     function mlx_conv_transpose3d( input, weight, spec ) result(r)
         type(mlx_array),               intent(in) :: input, weight

@@ -1,11 +1,6 @@
 !@descr: the function transforms against closed-form derivatives: gradients, vector-Jacobian and Jacobian-vector products, custom rules; the derivatives through the wrappers against central differences
-! Three fixed functions on seeded operands: a polynomial, exp(a x) and a chain of two matrix products. Each
-! derivative is written out in real64 from its closed form, and a result is judged by its largest error relative to
-! max(1, a sum of magnitudes that bounds it, or its own magnitude). Custom rules, positions among the inputs, the
-! results' shapes and the refusals are exact. The derivatives through the wrappers that translate the Fortran view,
-! and those of the three functions again, are held to central differences by the comparison of mlxf_test_grad.
-! The gradient through merge is held as MLX gives it: NaN where the branch not taken is not finite, finite when its
-! argument is masked too.
+! Check derivatives against real64 closed forms and central differences. A masked branch can still
+! contribute NaN to the gradient through merge. Masking the argument itself must give a finite gradient.
 module mlxf_transforms_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
@@ -123,10 +118,8 @@ contains
         call hcopy%kill()
     end subroutine empty_grad_scope
 
-    ! the gradients of the scaled reductions, whose graphs hold a stopped scale: norm2's is x/norm2(x) and the
-    ! mean's 1/n, judged by the frozen tolerance of mlx_value_and_grad; norm2's also for x scaled by 1e20 in float32
-    ! (1e200 in float64), where the plain norm's square overflowed. At zero neither norm has a derivative: the
-    ! gradient there is printed, not judged
+    ! Stopping the scale's gradient must leave x/norm2(x) and 1/n unchanged even where squaring would
+    ! overflow. At zero the norm has no derivative, so report its gradient without judging it.
     subroutine test_scaled_gradients( seed, wide )
         integer, intent(in) :: seed
         logical, intent(in) :: wide

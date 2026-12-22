@@ -22,9 +22,8 @@ contains
         key_of = int(transfer(h%ctx, 0_c_intptr_t), int64)
     end function key_of
 
-    ! the defined assignment: shares the right side's MLX object and counts the reference. With a live handle on
-    ! either side it updates the registry and refuses a parallel region; between empty handles it touches no
-    ! shared state and runs anywhere (a derived type holding empty handles may be copied inside an OpenMP loop)
+    ! Only the initial thread may update the registry. Copies between empty handles touch no shared state
+    ! and can run on any thread. Retain the new reference before releasing the old one.
     module impure elemental subroutine assign_array( lhs, rhs )
         class(mlx_array), intent(inout) :: lhs
         class(mlx_array), intent(in)    :: rhs
@@ -48,7 +47,7 @@ contains
         a%serial = 0_int64
     end subroutine release
 
-    ! releases this reference; on a live handle it refuses a parallel region, on an empty one it does nothing
+    ! Only the initial thread can release a live handle. An empty handle needs no registry access.
     module impure elemental subroutine kill_array( self )
         class(mlx_array), intent(inout) :: self
         if( c_associated(self%h%ctx) ) call mlxf_guard_thread('kill')

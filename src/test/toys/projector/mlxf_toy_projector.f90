@@ -1,14 +1,7 @@
 !@descr: the toy projector (test only): a miniature of SIMPLE's projector with the image procedures the reprojection calls
-! The type and its procedures carry SIMPLE's names (projector, with new, set_rmat, pad_fft and kill of the image it
-! extends in SIMPLE); scripts/toy_mirror.txt lists each as mirrored or as an addition. The host holds the real
-! volume rmat (N, N, N), voxel i at the centred x = i - 1 - N/2. pad_fft writes it into a padded box of side M
-! with its origin at voxel 1 (SIMPLE's fused pad and fftshift). On the MLX backend it hands the cube to the padded
-! projector's device state, which transforms it, and expand_cmat makes SIMPLE's expanded cube there: all MLX state
-! is the component ws, made with the projector and released in kill; this module sees it as class(device_work) and
-! imports no MLX name, and the glue submodule mlxf_toy_projector_mlx holds what needs the device. On the host
-! backend the transform is FFTW's in single precision (mlxf_test_fftw, planned at new as SIMPLE's image plans),
-! divided by M**3 into cmat, and expand_cmat fills cmat_exp under the team by SIMPLE's cyclic maps with the
-! Friedel mate; without FFTW a host projector is refused.
+! The host centres voxel i at i - 1 - N/2. Padding shifts the origin to voxel 1 before transforming and
+! scaling by 1/M**3. Expansion wraps frequencies and conjugates Friedel mates. The host uses
+! single-precision FFTW. The device route keeps its transform in the projector's workspace.
 module mlxf_toy_projector
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf_test_defs,                only: parameters
@@ -19,13 +12,8 @@ implicit none
 public :: projector
 private
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has: the logical dimensions, the sampling
-! distance, the real volume and whether the image is in Fourier space (ft). The toy's own: pad_s, the seconds of
-! the pad_fft calls that filled this projector; existence; l_mlx, the backend taken at new; msg, the reason of the
-! last refusal; ws, the device state (SIMPLE's cmat_exp is in it on the MLX backend), public as cmat_exp is. The host
-! backend's: cmat, the padded transform (M/2+1, M, M) held from pad_fft to expand_cmat; cmat_exp, SIMPLE's expanded
-! cube (-L:L on each dimension, L = M/2 + 2), public as in SIMPLE (the batch projector gathers from it); plan_fwd,
-! the forward transform of this box, on nthr threads of FFTW's when the box is large
+! Keep the half-spectrum until expansion. The batch projector reads the expanded cube at -L:L on each axis,
+! L = M/2 + 2. On the device route the workspace owns this cube.
 type :: projector
     private
     integer                                 :: ldim(3)   = 0
@@ -114,10 +102,8 @@ end interface
 
 contains
 
-    ! a cubic volume of even side ldim(1) at sampling distance smpd, all zero, on the backend params%l_mlx names (the
-    ! MLX one when params is absent); a refusal (message) leaves no projector. The host backend plans its forward
-    ! transform here, for params%nthr threads, by measurement where params%l_fftw_measure asks, and is refused where
-    ! the build has no FFTW.
+    ! Create an even cube with sampling distance smpd. Without parameters use MLX. Host construction requires
+    ! FFTW and creates the forward plan. A refusal leaves no projector.
     subroutine new( self, ldim, smpd, params )
         class(projector),           intent(inout) :: self
         integer,                    intent(in)    :: ldim(3)
@@ -255,10 +241,8 @@ contains
         self_out%pad_s = self_out%pad_s + real(t1 - t0, real64) / real(rate, real64)
     end subroutine pad_fft
 
-    ! the expanded cube from the padded transform (SIMPLE's cmat_exp; in ws on the MLX backend, evaluated); the
-    ! transform is not kept. On the host: SIMPLE's cyclic addresses per dimension (period M + 1 on the first, M on
-    ! the others), then every voxel of the cube under the team, the conjugate of the Friedel mate where the mapped
-    ! first index is negative.
+    ! Expand the transform and release it. Wrap the first dimension with period M+1 and the others with M.
+    ! Conjugate the Friedel mate when the first wrapped coordinate is negative.
     subroutine expand_cmat( self )
         class(projector), intent(inout) :: self
         integer, allocatable :: cych(:), cyck(:), cyckn(:)

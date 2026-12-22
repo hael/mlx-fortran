@@ -2,7 +2,7 @@
 
 Most work is written as ordinary array operations. Two mechanisms go further: a Fortran subroutine can be
 turned into an MLX function, which MLX can differentiate and compile into fused kernels; and a GPU kernel can
-be written by hand, in Metal's language, and inserted into a graph as one node. This page explains both, and
+be written by hand in Metal or CUDA and inserted into a graph as one node. This page explains both, and
 the measured facts about kernels that every fused kernel of the reference implementations rests on.
 
 ## Fortran callbacks and graph compilation
@@ -58,8 +58,9 @@ is kept only when it makes the whole workload, not the kernel alone, more than 3
 
 **One spec, two backends.** The record has a Metal source and a CUDA source; the kernel takes the one of the
 backend MLX was built with. A kernel that gains a CUDA source changes nothing else, so a program written for
-the Apple GPU needs only its kernel sources for NVIDIA. The CUDA sources compile on a machine without a GPU;
-none has run on one yet.
+the Apple GPU needs only its kernel sources for NVIDIA. The [kernel checks](../reference/binding_contract.md#math-mode-and-validation)
+cover compilation with NVRTC and execution on Blackwell. With the pinned CUDA build, processes can
+share a [cache of compiled kernels](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda).
 
 ### The source sees MLX's layout
 
@@ -112,6 +113,7 @@ implementations. Each one decides how a kernel is written.
 
 ## Where to read the rules in full
 
-Callbacks, compilation, transforms and the kernel spec are in the binding contract, kept in
-the maintainers' record (the `AI_notes` folder). Which way of writing a kernel
-was measured fastest is [page 10](10_kernel_forms.md).
+See [callbacks and compilation](../reference/binding_contract.md#11-fortran-callbacks-and-graph-compilation),
+[custom kernels](../reference/binding_contract.md#12-custom-kernels-metal-and-cuda-sources)
+and [function transforms](../reference/binding_contract.md#14-function-transforms-functions-in-files-compilation-controls)
+in the binding contract. [Page 10](10_kernel_forms.md) compares ways of writing a kernel.

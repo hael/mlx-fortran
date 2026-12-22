@@ -1,10 +1,7 @@
 !@descr: the toy reconstructor's accumulation of prepared planes on the host backend: SIMPLE's batch walk over ranges into half accumulators, one sweep per particle and symmetry copy
-! SIMPLE's prep_particles, begin_accum, accumulate_batch and accumulate_walk with the walk's helpers, statement for
-! statement where the toy has SIMPLE's members: the half accumulators B and D (rows hlims, a wrapped tap's row
-! through hrow) take each plane's disc through the three-tap window, rows ascending in h and samples in k, a window
-! wholly below the fold skipped and a wrapping one deposited in its place. The planes arrive prepared (the transfer
-! times the particle and the squared transfer, the half k <= 0 with the conjugate mates), each particle's weight
-! applied once. Plain Fortran under OpenMP; no MLX name.
+! Deposit the prepared half planes (k <= 0 plus conjugate mates) in ascending h and k order. Apply each
+! particle weight once. Skip a window wholly below the fold and map a wrapping tap through hrow to its
+! stored accumulator row.
 submodule (mlxf_toy_reconstructor) mlxf_toy_reconstructor_accum
 !$ use omp_lib,     only: omp_get_max_threads, omp_get_thread_num
 use mlxf_test_defs, only: PCG_ACC_CHUNK_BYTES, PCG_KB_FAST_COEFFS
@@ -494,10 +491,8 @@ contains
 
     end subroutine range_layout
 
-    ! one range rng = [index, lo, hi] along the lattice index (2 or 3), taps inside it only: per particle and symmetry
-    ! copy one sweep, rows ascending in h and samples ascending in k, a wrapping window in its place, so an element
-    ! receives its additions in that order whatever the ranges. An end range also visits the rows' rim, whose windows
-    ! may wrap along the index, each sample once in ascending k
+    ! Visit each tap once in increasing h then k order across symmetry copies. End ranges must include
+    ! wrapping windows. Disjoint ranges preserve each element's addition order.
     subroutine walk_range( self, ch, rng, acc )
         class(reconstructor), intent(in)    :: self
         type(walk_chunk),     intent(in)    :: ch

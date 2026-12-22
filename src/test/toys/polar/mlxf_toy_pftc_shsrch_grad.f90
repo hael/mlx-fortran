@@ -30,14 +30,8 @@ real(real64), parameter :: JOINT_BOUND_TOL       = 1.e-3_real64
 ! the variables of each solve (POLAR_CONT_SOLVES: shift, joint, view)
 integer,      parameter :: NVARS(3)              = [2, 3, 5]
 
-! SIMPLE's members, for those the toy has: the calculators instead of the builder (the polar calculator, and the
-! sections of the view solve), the reference and particle, the grid's rotations, maxits, the current grid rotation
-! and continuous rotation index, the alternations' cap and whether the rotation alternates with the shift, the solve
-! (POLAR_CONT_SOLVES), the first evaluation's cost, factr as specified, the shift solve's matrix and its rotation, the
-! scans' counts and seconds (all, the solver's; the solver with them) and whether the solver runs, the last scan and
-! its shift, the prior's weight and centre, the rotations' cosines and sines; the opt_spec members the toy reads (ndim,
-! limits, x, x_8, factr). The toy's own: the angular step (degrees), the last solve's evaluations, iterations and
-! accepted steps, the last minimize's alternations, the refusal of a set-up or a search
+! The calculators supply polar data and view sections. Keep the discrete rotation separate from its
+! continuous index. The angular step is in degrees and the shift prior is centred in pixels.
 type :: pftc_shsrch_grad
     private
     class(polarft_calc),      pointer     :: pftc                     => null()
@@ -153,10 +147,8 @@ type, extends(bounded_problem) :: alternating_problem
     procedure :: accept => alternating_accept
 end type alternating_problem
 
-! one solve of a lockstep batch: its own copy of the search object (the start, the prior, the stops), the bounded
-! problem and the engine's state, the engine's last request and the point it asks for (its variables), the start's
-! loss of a shift solve, the base terms of the last point evaluated (the loss, its gradient and matrix, before the
-! prior), whether the solve is still running and whether it ended before it began (a refused start)
+! Each active solve owns its engine and outstanding request. Cache the last objective, gradient and matrix before
+! adding the prior. A refused start ends without advancing.
 type :: lock_entry
     type(pftc_shsrch_grad) :: obj
     type(bounded_problem)  :: problem
@@ -410,10 +402,8 @@ contains
         if( present(refuse) ) self%l_refuse = refuse
     end subroutine set_eval_form
 
-    ! the shift search from xy_in (zero when absent): at grid rotation irot (fixed mode) the start's score exp(-L)
-    ! against the solve's; alternating, the start's best rotation and score, then solves and scans until the rotation
-    ! stays (at most max_evals). cxy = (score, shift; rotated to the reference's frame when sh_rot, the default); irot
-    ! the rotation, 0 when no better shift was found. prior_origin centres the prior at the stored shift zero
+    ! At fixed rotation compare against the start's score. Otherwise alternate solves and scans until the rotation
+    ! stabilizes or the budget runs out. Return rotation zero without improvement. Shifts default to reference axes.
     function minimize( self, irot, sh_rot, xy_in, prior_origin ) result(cxy)
         class(pftc_shsrch_grad), intent(inout) :: self
         integer,                 intent(inout) :: irot
@@ -535,21 +525,18 @@ contains
         endif
     end function shift_end
 
-    ! the joint or view solve from the seed cell irot_in (or the continuous rotind_seed) at xy_in: the rotation bounded
-    ! to two cells either side of the seed, the first evaluation the seed's cost; a solve is valid when its costs are
-    ! finite, its point inside the limits, its cost not below -JOINT_NEG_COST_TOL, an improvement when the cost fell
-    ! materially and neither a coordinate is pinned to a bound nor the shift to the disk's rim; otherwise the seed is
-    ! returned (irot = irot_in)
-    function minimize_joint( self, irot, xy_in, sh_rot, rotind_frac, evaluation_valid, improved, initial_cost_out, &
-            &irot_in, xsol, rotind_seed, disk_radius ) result(cxy)
+    ! Bound rotation to two cells either side of the seed. Return the seed unless the cost drops materially at a
+    ! valid point clear of coordinate bounds and the disk rim. Allow negative costs only within JOINT_NEG_COST_TOL.
+    function minimize_joint( self, irot, xy_in, sh_rot, rotind_frac, irot_in, evaluation_valid, improved, &
+            &initial_cost_out, xsol, rotind_seed, disk_radius ) result(cxy)
         class(pftc_shsrch_grad), intent(inout) :: self
         integer,                 intent(out)   :: irot
         real(real32),            intent(in)    :: xy_in(2)
         logical,                 intent(in)    :: sh_rot
         real(real64),            intent(out)   :: rotind_frac
+        integer,                 intent(in)    :: irot_in
         logical,      optional,  intent(out)   :: evaluation_valid, improved
         real(real64), optional,  intent(out)   :: initial_cost_out
-        integer,                 intent(in)    :: irot_in
         real(real64), optional,  intent(out)   :: xsol(:)
         real(real32), optional,  intent(in)    :: rotind_seed
         real(real32), optional,  intent(in)    :: disk_radius
@@ -579,12 +566,8 @@ contains
         if( present(xsol) .and. res%improved ) xsol = self%x_8(1:size(xsol))
     end function minimize_joint
 
-    ! the refinement from a coarse map's cell xy_cell (the reference's axes at irot, the map's step): the alternating
-    ! search from the cell in a box of one step about it within the limits, the prior centred at the stored shift; a
-    ! result outside the disk (disk_radius positive) or none falls back to the cell at its best rotation. cxy is the
-    ! score and the shift in the particle's axes; l_cont_refined says it beat the stored shift's best rotation, which
-    ! origin_corr gives when present (the dense row's best at the stored shift, from the block's kernel) in place of
-    ! the scan at the origin; the prior is centred at the stored shift, so its factor there is one
+    ! Search one step around the cell in reference axes. Fall back to its best rotation on failure or outside the
+    ! disk. Return the shift in particle axes. Compare with the stored shift, where the prior factor is one.
     subroutine minimize_in_cell( self, irot, xy_cell, step, cxy, l_cont_refined, disk_radius, origin_corr )
         class(pftc_shsrch_grad), intent(inout) :: self
         integer,                 intent(inout) :: irot
@@ -661,12 +644,9 @@ contains
         endif
     end subroutine cell_solve
 
-    ! the refinements of a batch of cells on the device, each by a patch of shifted references and no iteration: the
-    ! nodes of a square of one map step about the cell, a quarter of the step apart, scored at every rotation; among
-    ! the nodes inside the limits and the disk (the cell always) the best and its rotation; a quadratic fitted to that
-    ! node's stencil at that rotation, and one more row at the fitted shift, kept when its best loss is below the
-    ! node's. An answer is minimize_in_cell's, the origin's best read from cb%origin_corr, or from one more row at
-    ! the stored shift where the batch brings none
+    ! Score quarter-step nodes at every rotation and fit a quadratic to the best allowed node's stencil at its
+    ! rotation. Keep the fitted shift only if its best loss improves on the node. Evaluate the stored shift if the
+    ! batch lacks its score.
     subroutine minimize_in_cell_batch( self, cb )
         class(pftc_shsrch_grad), intent(inout) :: self
         type(polar_cell_batch),  intent(inout) :: cb
@@ -988,7 +968,7 @@ contains
         endif
         ! the disk is a bound like the box's: a solution at or beyond its rim is valid and demoted to the seed
         if( improved_result )then
-            if( shift_pinned_at_disk(self%x(1:2), res%disk, JOINT_BOUND_TOL) ) improved_result = .false.
+            if( shift_pinned_at_disk(self%x(1:2), JOINT_BOUND_TOL, radius=res%disk) ) improved_result = .false.
         endif
         res%valid    = valid_result
         res%improved = improved_result
@@ -1081,10 +1061,8 @@ contains
         !$omp end parallel do
     end subroutine minimize_joint_batch
 
-    ! the batch's solves in lockstep rounds on the device: every active solve advanced by the host's team of nthr (the
-    ! engine's request, a trial point or the current one), all the requested points evaluated in one round on the
-    ! device, every solve answered with its terms (the prior added on the host) until each has ended; each solve's
-    ! transaction is the host's. A solve's result does not depend on the batch it is in or on the team
+    ! The host team advances active solves and adds the prior. Evaluate all requested points together on the device.
+    ! The result of each transaction must be independent of batch and team.
     subroutine lockstep( self, batch, nthr )
         class(pftc_shsrch_grad),      intent(inout) :: self
         type(polar_cont_solve_batch), intent(inout) :: batch
@@ -1632,10 +1610,10 @@ contains
 
     ! SIMPLE's test of a shift pinned by the disk of radius: within rel_tol of the diameter from its rim, or beyond
     ! it, as a box bound pins a coordinate; no radius, or one not positive, pins nothing
-    pure logical function shift_pinned_at_disk( xy, radius, rel_tol ) result(pinned)
+    pure logical function shift_pinned_at_disk( xy, rel_tol, radius ) result(pinned)
         real(real32),           intent(in) :: xy(2)
-        real(real32), optional, intent(in) :: radius
         real(real64),           intent(in) :: rel_tol
+        real(real32), optional, intent(in) :: radius
         pinned = .false.
         if( .not. present(radius) ) return
         if( radius <= 0._real32 ) return

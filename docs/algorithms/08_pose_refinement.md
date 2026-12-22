@@ -29,7 +29,8 @@ and its three derivatives. Add that coefficient back to the value. The value wei
 derivative's weights sum to zero, so a constant Fourier bank gives exactly zero rotational curvature.
 In eight alternating timing pairs on an M2 Ultra (box 160 and 320 particles), centering increased median
 paired solve time by 5.10% for correlation and 4.96% for Euclidean loss. Reference preparation was timed
-separately. The centered CUDA kernel still needs a device run.
+separately. The CUDA implementation also passed the fused pose comparison on Blackwell.
+The timings here apply to the M2 Ultra.
 
 For the Euclidean objective that is **23 sums**: the residual's power, 5 gradient sums, the 15 entries of the
 symmetric 5 × 5 Gauss-Newton matrix, and two sums of a regression slope. The correlation is SIMPLE's residual

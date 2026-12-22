@@ -1,10 +1,7 @@
 !@descr: gathers, scatters, section updates, searches and unique values through the array signature helpers
-! Index values and positions are 1-based for the user and shifted here, inside the graph, to MLX's 0-based ones;
-! MLX checks no index against the extents. A gathered or scattered slab keeps a's dimensions in order and the
-! dimensions of the index arrays follow it, which is MLX's layout read in Fortran order. mlx_check_indices is the
-! explicit check a caller runs once on untrusted indices before they reach these operations; none of them checks.
-! mlx_clamp_indices is its form inside a graph: it limits indices to the extent and returns whether it changed
-! any, and evaluates nothing, so indices computed in a compiled or traced callback can be made safe there.
+! Convert one-based indices to zero-based inside the graph. Slab dimensions precede index dimensions in
+! Fortran order. MLX does no bounds checking. Use mlx_check_indices before building a graph or
+! mlx_clamp_indices to constrain computed indices without forcing evaluation.
 module mlxf_ops_index
 use, intrinsic :: iso_c_binding,   only: c_null_char, c_null_ptr, c_bool, c_int, c_size_t
 use, intrinsic :: iso_fortran_env, only: int64
@@ -373,11 +370,9 @@ contains
         call mlxf_put_op(r, f, [ops(1), shifted, ops(3)], axis_of(ops(1)%ndim(), dim, proc), proc)
     end subroutine scatter_single
 
-    ! whether every value of indices, an integer array of any kind and shape, is a one-based index into extent:
-    ! status 0 when 1 <= i <= extent for all of them (an empty array included), 1 otherwise, with the reason in
-    ! mlx_last_error(). It evaluates the smallest and largest index once, a wait for the device: run it on untrusted
-    ! input before the indices reach a graph, never inside a compiled or traced callback, and reuse the indices it
-    ! accepted unchanged. Index 0, which the operations wrap to the last element, is refused here
+    ! Check 1 <= i <= extent for all elements, including empty input. Status zero means success. This waits
+    ! for the extrema, so validate once before tracing. Index zero is refused even where an operation would
+    ! wrap it.
     subroutine check_indices_one( indices, extent, status )
         type(mlx_array), intent(in)  :: indices
         integer,         intent(in)  :: extent
@@ -406,13 +401,9 @@ contains
             &MLX_ERROR_CLASSES%argument, status)
     end subroutine check_slabs_one
 
-    ! indices limited to the one-based starts of a slab of size elements (1 by default) inside extent, 1 through
-    ! extent - size + 1, in clamped, which keeps the indices' integer kind and shape; in_range is a rank-0 boolean
-    ! array, true when no element was changed (an empty array included). It builds a graph and evaluates nothing,
-    ! so it may be used inside a compiled or traced callback, and in_range is read whenever the program evaluates
-    ! (an output of the function, or mlx_item after the result). Index 0 is out of range, as for mlx_check_indices.
-    ! A non-integer array, an extent below 1, a size below 1 or above the extent, and an empty or stale array stop,
-    ! as an operator does. Both results are intent(out): indices may not be passed as clamped
+    ! Clamp slab starts to 1..extent-size+1 without evaluation (size defaults to 1). The output preserves
+    ! shape and integer kind. Pass a distinct array for clamped. The scalar in_range is true when no index
+    ! changed, including for a zero-size input.
     subroutine mlx_clamp_indices( indices, extent, clamped, in_range, size )
         type(mlx_array),   intent(in)  :: indices
         integer,           intent(in)  :: extent
@@ -508,12 +499,8 @@ contains
         end do
     end subroutine check_slabs_list
 
-    ! what is wrong with indices against extent, as text (empty when nothing is): elements when size is 0, else
-    ! slab starts. The extent and the slab size are checked first; then the indices must be integers, and empty or
-    ! within 1 through the last valid value. The smallest and largest value are taken in the indices' own kind and
-    ! moved to int64, which holds every signed value and every unsigned one below 2**62; a uint64 index at or above
-    ! 2**62 is refused first (no extent of a real array reaches it). status is nonzero only when the evaluation
-    ! fails, with MLX's message as the last error
+    ! Check individual elements for size zero or slab starts otherwise. Refuse uint64 values at or above 2**62
+    ! before converting extrema to int64. Only an evaluation failure sets status here.
     subroutine index_problem( indices, extent, size, why, status )
         type(mlx_array),               intent(in)  :: indices
         integer,                       intent(in)  :: extent, size

@@ -14,12 +14,8 @@ implicit none
 public :: strategy3D_srch, inpl_best
 private
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has (iptcl_map: the particle's place in its
-! batch); the parameters are a copy (SIMPLE: p_ptr) and the calculator stands for the builder (b_ptr). proj_space_corrs and proj_space_inplinds hold the stored
-! solution per reference (inplind 0: none stored); inpl_corrs a pair's scores at every rotation. The toy's own: the
-! keys of the order (rnd_seed, ref_full) and its sort keys; a column of in-plane bests given instead of scored
-! (l_column: col_corrs, col_inpls, inplind 0 for a pair without a finite rotation); the solution oris_assign leaves
-! (sol_ref, sol_inpl, sol_corr) and the peaks extract_peak_oris leaves (peak_*, reference 0 beyond the valid ones)
+! iptcl_map locates the particle in its batch. A supplied column replaces scoring. Rotation zero denotes a missing
+! solution or no finite score. Reference zero pads peaks beyond the valid count.
 type :: strategy3D_srch
     type(parameters)                :: params
     type(polarft_calc), pointer     :: b_ptr       => null()

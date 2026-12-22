@@ -1,14 +1,7 @@
 !@descr: the polar workspace's scoring: block validation, the per-tile graph, the draw, copy-out
-! Per particle tile and reference tile, every angular bin's complex sums of the particle terms (bt, 2nk) and the
-! tile (2nk, rt) are one real product of packed (Re, Im) parts, batched over the bins; the inverse real FFT
-! gives the rows, and the tail (the distances and the posterior draw: compiled, or the fused kernel) picks each
-! pair's rotation on the device. Tiles are always full (padded), so a pair's entry depends on its tile position
-! only, never on the outer batch or slot. A block with a reference list is scored by the same graph on its list
-! tiles, gathered from the resident ones. A classic block (a reduction asked for) scores every tile through the pair
-! stage of its objective instead of the tail: under the correlation two products and two inverse transforms
-! (the rotated reference's power and the cross term), cross / sqrt(power x twice the particle's power); under the
-! Euclidean objective the one product and transform, exp(-max(0, d)); then each pair's first maximum over its
-! finite rotations. The tiles' entries form the block's table, which the reduction reads on the device.
+! One real matrix product per bin combines packed real and imaginary parts. Inverse transforms give the
+! rotation rows. Correlation needs separate power and cross terms. The posterior draws a rotation, while a
+! classic block takes the first finite maximum. Full tiles keep rounding independent of batch size.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_score
 use, intrinsic :: iso_fortran_env, only: int32, int64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -397,11 +390,8 @@ contains
             self%msg = 'polarft_workspace%submit: the host staging of the classic block could not be allocated'
             return
         endif
-        ! the particles' terms of the objective, padded; each particle's factor: under the correlation the cross terms
-        ! (rows nk+1..2nk) come divided by the root of twice the particle's power, so that every pair's cross rows have
-        ! one scale (the GPU's inverse transform errs relative to the largest rows of its batch), and the factor is 1,
-        ! or 0 without a positive power and for padding, which the stage reads as no power; under the Euclidean
-        ! objective 1/(2 wsq) (NaN without a positive power and for padding); the references' mask, 0 for padding
+        ! Normalize correlation cross terms by sqrt(2 power) to limit batch FFT error. Use factor zero for missing
+        ! power or padding, versus NaN in the Euclidean 1/(2 wsq) scale.
         tm = cmplx(0._real32, 0._real32, real32)
         pw = 0._real32
         if( self%objfun /= OBJFUN_CC ) pw = nan
@@ -518,10 +508,8 @@ contains
         msg = classic_refusal(blk, self%nrefs, nb)
     end subroutine check_classic
 
-    ! the compiled pair stage: four inputs, the correlation (the cross rows already scaled by the particle's power,
-    ! the factor 1 or 0); three, the Euclidean score. A rotation without a
-    ! finite score (a power not positive, a padded reference or particle) is below every score; a pair with none
-    ! has POLAR_SCORE_INVALID and rotation 0
+    ! Four inputs select correlation with pre-scaled cross terms, three select Euclidean scoring. Nonfinite scores
+    ! rank last. A pair with no finite score gets POLAR_SCORE_INVALID and rotation zero.
     module subroutine polar_pair_callback( inputs, outputs, status )
         type(mlx_array),              intent(in)  :: inputs(:)
         type(mlx_array), allocatable, intent(out) :: outputs(:)

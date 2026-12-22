@@ -1,13 +1,7 @@
 !@descr: tests of the toy's classic strategies: the best pair, the best peaks and the hill climb against the oracle's reductions, on the fixture and on handmade columns
-! Gate L: the oracle's reduction applied to the route's own table (float32, promoted) equals the strategies' result
-! exactly (references, their order, rotations, references evaluated), on the strategy fixture and on handmade rows
-! and columns with exact ties, NaN and invalid entries, all-invalid columns and more peaks than valid references.
-! Gate D: the result against the oracle's reduction of the oracle's own table, a mismatch admitted only where the
-! oracle's scores explain it within twice the frozen tolerance, the admitted ones within bounds frozen on seed 1.
-! A team of four finds the bytes of one thread. On the MLX backend, on every device, the same gates hold on the
-! device's own table at the device's frozen tolerances, the device's reductions hold on handmade tables, the two
-! backends' decisions agree under gate D's rule, and a search repeated gives the same bits (its digest lines are
-! compared over two invocations). The suite writes the lines scripts/check_toy_offstate.sh compares.
+! Check the reduction exactly on the route's own scores, including ties and invalid entries. Against the
+! independent oracle, a changed choice needs a score gap within twice the frozen tolerance. Compare
+! digests across invocations and require identical choices across team sizes.
 module mlxf_toy_strategy3D_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -500,7 +494,6 @@ contains
             end select
             call assert_int(0, nc%lmiss, 'strategy3D '//trim(label)//': gate L on the device''s table, reduction '// &
                 &trim(red_name(red)))
-            ! decision 21 within the invocation, and its digest for the comparison of two
             ! the repeat on the calibration's seed; every seed's digest is compared over two invocations
             if( fx%seed == SEEDS(1) )then
                 again = dev
@@ -548,10 +541,8 @@ contains
         if( red == STRATEGY3D_REDUCE%peaks ) name = 'peaks'
     end function red_name
 
-    ! the reductions a calculator returns on the device, before any strategy reads them, against the oracle's
-    ! reductions of the block's own table exactly: the best k with more peaks than references (zeros beyond them,
-    ! never a padded reference), the hill climb with the fixture's previous references; and the same block queued
-    ! twice on one calculator gives the same bits
+    ! Check device reductions exactly against the oracle on the block's own table before strategy selection. Extra
+    ! peaks must be zero, never padded references. Requeuing the block must reproduce the same bits.
     subroutine test_device_raw( fx, obj, dname )
         type(strategy3D_fixture), intent(in) :: fx
         integer,                  intent(in) :: obj

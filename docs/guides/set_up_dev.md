@@ -45,7 +45,7 @@ the selected paths, backend, attention argument count and whether the pair match
 | Use a specific shared installation | `-DMLXC_ROOT=/path/to/prefix` selects only that prefix, containing `share/cmake/MLXC`. An invalid root fails. |
 | Use Homebrew | Install compatible shared libraries with `brew install mlx-c` and pass `-DMLXC_ROOT="$(brew --prefix)"`. |
 | Search installed packages without downloading or rebuilding | `-DMLXF_BUILD_MLX=OFF` with no root searches existing installations, including Homebrew. |
-| Restrict a parent build to its own pinned pair | `-DMLXF_OWN_MLX=ON` ignores `MLXC_ROOT` and system packages. With `OFF` the selected managed pair must already exist. |
+| Restrict a parent build to its own pinned pair | `-DMLXF_OWN_MLX=ON` ignores `MLXC_ROOT` and system packages. Adding `-DMLXF_BUILD_MLX=OFF` requires the selected managed pair to exist already. |
 
 For a Metal source build, install Xcode and the Metal Toolchain under Settings > Components.
 Run `scripts/build_mlx_deps.sh --check-metal` to check the same compiler the build uses.
@@ -63,7 +63,7 @@ driver, and `.deps/install-cpu` for CPU-only Linux. The logs are in `.deps/build
 The CPU option uses `.deps/install-cpu` on macOS too.
 `-DMLXF_DEPS_ROOT=<dir>` puts all of it (the three prefixes, the fetched archives, the logs) in another
 directory than the checkout's `.deps`; a project whose build fetches the library sets it
-([how2use_from_simple.md](use_from_simple.md)).
+([embedding in SIMPLE](use_from_simple.md)).
 
 The automatic dependency build uses the Python interpreter CMake selected. If the system
 `python3` is too old, you can select a newer interpreter with
@@ -187,11 +187,11 @@ Use `--allow-dirty` to check proposed changes in the working tree. If you only h
 export, configure separate Debug and Release builds with `BUILD_TESTS=ON`, `MLXF_REQUIRE_GPU=ON`,
 `MLXF_WERROR=ON`, and `FORTLS=OFF`. Run the fast gate on each and inspect the CTest log for skips.
 
-For benchmarks, use [the workflow guide](run_workflows.md) and the pins in the experiment's plan.
-When checking NAX dispatch,
+For benchmarks, use [the workflow guide](run_workflows.md). Set `MLX_ENABLE_TF32=0` before
+launch to request full float32 matrix products, as CTest does. When checking Metal NAX dispatch,
 record the macOS version and GPU architecture and inspect a trace of the actual operation.
-On MLX 0.32.4, `MLX_ENABLE_TF32=0` disables the NAX path for float32 matrix products. Set it before
-launching the program. CTest sets it to zero.
+The [runtime description](../reference/binding_contract.md#floating-point-precision) reports
+capabilities and environment settings. It cannot identify the kernel used by an operation.
 
 ## 7. Linux, CPU only
 

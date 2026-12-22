@@ -639,7 +639,7 @@ contains
         type(mlx_array) :: r
         integer         :: option(3)
         call mlxf_enter('mlx_diagonal')
-        option = diagonal_option(a, offset, dim1, dim2, 'mlx_diagonal')
+        option = diagonal_option(a, 'mlx_diagonal', offset=offset, dim1=dim1, dim2=dim2)
         call mlxf_int3_op(r, mlxc_diagonal, a, option, 'mlx_diagonal')
     end function mlx_diagonal
 
@@ -654,7 +654,7 @@ contains
             call mlxf_unary(r, mlxc_trace, a, 'mlx_trace')
             return
         endif
-        option(1:3) = diagonal_option(a, offset, dim1, dim2, 'mlx_trace')
+        option(1:3) = diagonal_option(a, 'mlx_trace', offset=offset, dim1=dim1, dim2=dim2)
         option(4) = a%kind()
         if( present(dtype) ) option(4) = dtype
         call mlxf_trace_op(r, mlxc_trace_axes, a, option, 'mlx_trace')
@@ -759,10 +759,10 @@ contains
     end function axes_of
 
     ! offset and the MLX axes of dim1 and dim2 (dimensions 1 and 2 by default), as MLX's diagonal takes them
-    function diagonal_option( a, offset, dim1, dim2, proc ) result(option)
+    function diagonal_option( a, proc, offset, dim1, dim2 ) result(option)
         type(mlx_array),   intent(in) :: a
-        integer, optional, intent(in) :: offset, dim1, dim2
         character(len=*),  intent(in) :: proc
+        integer, optional, intent(in) :: offset, dim1, dim2
         integer :: option(3)
         integer :: nd, d1, d2
         nd = a%ndim()

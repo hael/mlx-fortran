@@ -1,18 +1,14 @@
 # PCG assembly, reference preparation and a connected hybrid workflow
 
-Status: at the hold of decision 18, 2026-11-29. Phase 0 is done on the M5 (Part A, run `mlxf_hybrid_a`:
-[its report](../completed/mlxf_hybrid_workflow_batch_a_report.md), whose section "For the hold" lists what Hans
-rules); the M2's half of Phase 0 ran the same evening, and Hans ruled the hold that night ("As recommended": decisions 21 to 23 of section 3).
-**Part B (Phase 3) is done on the M5** (run `mlxf_hybrid_b`, 2026-12-02 21:51 to 2026-12-03 00:49, base `871e045`:
-[its report](../completed/mlxf_hybrid_workflow_batch_b_report.md), whose section "For the launch of Part C" ranks
-the connected pass's stages and gives decisions 24 to 28 as found; rebuilt at the read; committed in the commit
-"Hybrid batch Part B"). On the M5 decision 18's ceilings are 1.047 for P1 and 1.034 for P2, both under the 1.05
-bar. **The second machine of the bars is the Blackwell host, not the M2** (decision 38, Hans, 2026-12-03): the
-chain's half of Phase 3 runs on the card at the Blackwell plan's second visit
-(`scripts/hybrid_phase3/run_half.sh out=<dir> nthr=8 nparts=6`), and its ceilings, with the M5's, say what Part C
-builds. Phases 1, 2 and 4 have not started. Hans requested this next-batch
-plan with the existing accuracy requirements unchanged. This is the batch's one living contract, plan and
-progress record.
+Status, 2026-12-22. Parts [A](../completed/mlxf_hybrid_workflow_batch_a_report.md) and
+[B](../completed/mlxf_hybrid_workflow_batch_b_report.md) were committed in `719123c` and `4121792`.
+The second Blackwell visit supplied the missing profile. The ceilings for Phases 1 and 2
+fall below decision 38's 1.05 threshold using the recorded seconds. See [Progress](#8-progress) for the rounding at the threshold.
+The outstanding item is the Phase 4 assessment and handover. [Roadmap](mlxf_roadmap.md)
+decisions 22 and 23 leave its disposition open. SIMPLE now owns production GPU work.
+
+Original request, 2026-11-29. Hans requested this next-batch plan with the existing accuracy
+requirements unchanged.
 Amended the same day after Hans's read in the M5 session ("I agree, please update the plan accordingly"):
 decisions 15 to 18 are ruled and change the order of the work, the insertion route, what is reported beside
 the one-process chain, and add a hold with a bar for each optimization and time boxes. Decisions 19 and 20 are
@@ -630,6 +626,26 @@ repeatability promises; finite scientific results; diagnosed failures; ownership
 off-state; one submitting thread; actual-route evidence; and nonzero correctness-failure exit status.
 
 ## 8. Progress
+
+### 2026-12-22 — Decision 38 applied to the second Blackwell visit
+
+**Phases 1 and 2 measured out.** The M5 ceilings in Part B were 1.047 and 1.034.
+For Blackwell use the hybrid profile at 48 threads in the
+[second visit's table](../completed/mlxf_cuda_blackwell_report_2_phase3_tables.txt),
+lines 507–555, measured at `20c2cf1`. The [table script](../../../scripts/hybrid_phase3/tables.sh)
+divides the profile pass by that pass less the time of the operation.
+
+| Operation | Seconds removed from 14.27947 s | Recomputed ceiling | Printed |
+| --- | ---: | ---: | ---: |
+| PCG assembly | 0.679469 | 1.049961 | 1.050 |
+| Reference preparation | 0.635240 | 1.046557 | 1.047 |
+
+Compare before rounding to three decimals. Neither reaches 1.05. These are calculations
+on the archived profile, with no new timing or source change. Matching led that profile
+at 5.834829 s, followed by pose and insertion at about 3 s each. The [second report](../completed/mlxf_cuda_blackwell_report_2.md)
+records the original hardware and load. Phase 4 has no final matrix or handover report here.
+
+### Original run record
 
 - 2026-11-29, planning on M2 Ultra at `872cbb4`: inspected both dated reports, M2 raw records, current workflow
   and toy owners, the parent plan/report, and accuracy constants. Corrected three planning premises: pose

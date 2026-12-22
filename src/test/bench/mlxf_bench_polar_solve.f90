@@ -1,15 +1,7 @@
 !@descr: benchmark of the polar continuous solve at the bench fixture on the host route and on a device: solves a second, evaluations and sections a solve, each evaluation with and without its matrix, the shares of a round, the ceilings of the fused forms, the objective's other definition
-! mlxf_test_exec test=bench_polar_solve suite=<time|stages> [key=value ...]. The fixture is the polar continuous solve's
-! bench fixture (box 160, 182 samples a half ring, shells 2 to 62, 1,000 references, 64 particles), made before any
-! clock starts. suite=time runs nsolve solves of solve (shift, joint or view) from displaced starts in one host batch
-! on a team of nthr (route=device: the lockstep rounds on the device, with the tiles the batch took). suite=stages on
-! route=host times on one thread, reps times each, every evaluation with and without its matrix, the view's cut, and
-! the transforms of a view evaluation by FFTW's plans of its shapes; on route=device it runs the pass, then times a tile
-! of each solve's round in its parts (the host's, the copy, the transforms, the cut, the rest), with and without the
-! matrix, the row of the alternating shift mode and the ceilings of the two fused forms. suite=sweep times rounds of
-! growing size; time, stages and sweep take form=graph|fused, the form of the shift and view solves' device stage (the
-! tile printed is that form's, and time and stages print the padding: entries evaluated over entries asked). suite=inframe reports, on the oracle, the objective's other definition against SIMPLE's. A key the
-! suite does not read stops the program. Times are printed, never judged.
+! Build the fixture before timing. The host runs each solve to completion on one thread, the device in rounds
+! of tiles. Padding is the ratio of entries evaluated to entries requested. Report timings without applying
+! pass criteria.
 module mlxf_bench_polar_solve
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                    only: omp_get_max_threads, omp_set_num_threads
@@ -136,10 +128,8 @@ contains
         call cftc%kill()
     end subroutine bench_time
 
-    ! on one thread, reps times each: the shift evaluation, the joint evaluation and the view evaluation without and
-    ! with their matrices (the joint matrix's terms loaded once a solve, timed apart), the view's cut, and the transforms
-    ! of a view evaluation by FFTW's plans of its shapes; the break-even ratios (an evaluation with the matrix over one
-    ! without) and the shares of a view evaluation
+    ! Time each evaluation with and without its matrix on one thread. The joint solve loads its matrix terms
+    ! once per solve, so charge them separately. Isolate the view cut and FFTW transforms.
     subroutine bench_stages
         type(oracle_polar_cont)  :: prob
         type(polar_cont_fixture) :: fx
@@ -562,10 +552,8 @@ contains
         secs = (wall() - t0) / real(reps, real64)
     end function row_seconds
 
-    ! the device route's parts of a round of one tile of each solve, with and without the matrix, at the bench fixture;
-    ! the pass of the solve first (for the tiles it takes and its seconds), then per tile: the whole round, the host's
-    ! part, the copy, the transforms, the cut (view), the rest; the ceilings of the fused forms (the pass with the stage's
-    ! output stored: the pass over the pass less its tiles' share of the stage); the shifted row beside a shift evaluation
+    ! Time a pass before splitting a tile into stages. With each stage's output already available, the speedup
+    ! ceiling is the pass time divided by the pass time less that stage's share across all tiles.
     subroutine bench_stages_device
         type(oracle_polar_cont)  :: prob
         type(polar_cont_fixture) :: fx
@@ -723,10 +711,8 @@ contains
         call cftc%kill()
     end subroutine bench_sweep
 
-    ! the objective's other definition on the oracle (the section cut at the rotated angles, no series) against SIMPLE's
-    ! (the interpolated series), per particle of the small or the middle fixture of the view solve: the minimiser of each
-    ! from the planted pose with tight stops, its distance from the planted pose and from the other's, the objectives of
-    ! both definitions at the planted pose, at SIMPLE's minimiser and at the evaluation points about the planted pose
+    ! Compare a section cut at rotated angles with Fourier interpolation of the grid losses. Start both
+    ! minimizers at the planted pose and compare the two objectives there, nearby and at SIMPLE's minimum.
     subroutine bench_inframe
         type(oracle_polar_cont)         :: prob
         type(polar_cont_fixture)        :: fx

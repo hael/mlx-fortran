@@ -1,12 +1,7 @@
 !@descr: tests of the toy projector: the polar gather against the host oracle, its controls, repeatability, its lifecycle
-! The fixtures run SIMPLE's reprojection loop (new, set_rmat, pad_fft, expand_cmat, the batch projection, kill) on
-! small volumes and are held to mlxf_oracle_projection in double precision, which is given the toy's
-! single-precision inputs widened: the volume, the rotation matrices and the polar table the calculator returns.
-! A sample's error is |toy - oracle| over the sum of the magnitudes of its 27 terms (times the factor 8), the
-! largest over the judged samples; the gate is POLAR_ROW_FACTOR times the frozen PROJ_FIXTURE_ERR. Samples near a
-! tie of the stencil's rounding are counted on the host (the fast fixtures have none) and not judged. The host
-! backend's projector (FFTW's transform, the team's gather) is held to the same oracle and gates where the build
-! has FFTW, as one more form of the fixtures.
+! Widen the toy's single-precision inputs for the double-precision oracle. Scale each error by the sum of
+! the magnitudes of its 27 terms including the factor 8. Count samples near stencil rounding ties
+! separately. Apply the same checks to the FFTW route.
 module mlxf_toy_projector_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads
@@ -496,7 +491,7 @@ contains
         call judge(err, gate, 'projector '//form_name(form)//' shell N/2 at the edge')
     end subroutine test_edge
 
-    ! decision 15's controls: the constant spectrum, the phantom's identity rotation, the plane wave, the
+    ! Check the constant spectrum, the phantom's identity rotation, the plane wave, the
     ! Hermitian pairs (the boundary and edge queries are test_edge's)
     subroutine test_controls( form )
         integer, intent(in) :: form
@@ -788,10 +783,8 @@ contains
         end do
     end subroutine test_forms_agree
 
-    ! one fused workspace taken from a padded 8-cube to a padded 16-cube: its second projection equals a fresh
-    ! fused workspace's bit for bit, and both agree with the graph form within the fixtures' gate. The volume is
-    ! one unit voxel at (2, 1, 1), whose scaled transform has the modulus 1/M**3 everywhere, so the scale of a
-    ! sample (the summed magnitudes of its 27 terms, times the factor) is OSMPL_PAD_FAC**3 / M**3
+    ! Resize a fused workspace from 8 to 16 and compare it bit for bit with a fresh one. A unit voxel gives
+    ! transform magnitude 1/M**3 throughout, fixing the graph comparison scale.
     subroutine test_workspace_resize
         type(projector_workspace) :: reused, fresh, graph
         type(fproject_spec)       :: spec
@@ -1276,7 +1269,7 @@ contains
                 &size(runs(1)%rows)
             write(*,'(a)') trim(line)
         end do
-        ! decision 16 for the chain: three runs of each route give the same rows, bit for bit
+        ! Three runs of each route give the same rows, bit for bit
         fx = chain_fixture_of(ELEM_SEED_CALIBRATION)
         do ir = 1, 2
             same = .true.

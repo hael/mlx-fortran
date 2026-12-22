@@ -187,9 +187,8 @@ contains
                 end do
             end do
         end do
-        ! particle i: its CTF times reference src of its half rotated by shift samples, plus noise; a particle
-        ! with a bank is that signal translated by its 2D shift in its own frame before the noise, and its bank is
-        ! the same particle translated back (shifted by -shift), which keeps its weighted power
+        ! Translate the signal in particle axes before adding noise. Translating back for the bank preserves weighted
+        ! power.
         do i = 1, NPTCLS
             h     = half_of(i)
             src   = mod(3 * i, NREFS) + 1
@@ -343,10 +342,8 @@ contains
             &abs(d(1, 1, 1) - d(1, 2, 1)) > 0._real64, 'the oracle''s rows differ between references')
     end subroutine test_oracle_self_check
 
-    ! the banks are their particles translated back, as the production calculator's shifted particle: a bank
-    ! keeps its particle's weighted power, and against its source reference its row is least at the known
-    ! rotation and lower there than the translated particle's own row anywhere (a reversed shift sign or a wrong
-    ! frame would translate it further instead of back)
+    ! The bank must preserve power and beat the translated particle's best distance at the known rotation. A sign or
+    ! frame error would move it farther from its source.
     subroutine test_bank_fixture
         type(fixture) :: fx, fo
         real(real64), allocatable :: db(:,:,:), dp(:,:,:)

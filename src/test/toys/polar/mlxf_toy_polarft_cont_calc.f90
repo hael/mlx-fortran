@@ -3,7 +3,6 @@
 ! sample q of the polar grid reads cartft_calc's gather_ref at F^T (q1, q2, 0), and its derivative in tilt a is
 ! -g . (v_a x q) with g = F grad and v_a the left Jacobian's column a. Each thread of the team at new has its own
 ! cache: its drawn reference and the section it last cut, cut again only when the tilts differ (an exact comparison).
-! The type and its procedures carry SIMPLE's names; scripts/toy_mirror.txt lists each as mirrored or as an addition.
 module mlxf_toy_polarft_cont_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_nan

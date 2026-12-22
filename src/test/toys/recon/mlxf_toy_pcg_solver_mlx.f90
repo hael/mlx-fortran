@@ -1,13 +1,7 @@
 !@descr: the toy PCG engine on MLX (test only): SIMPLE's abstract operator and pcg_solve of simple_pcg_solver on device vectors with host scalars
-! The device module of the engine: the half of the miniature that SIMPLE would gain beside simple_pcg_solver, whose
-! host engine the toy does not model. The record pcg_solve fills, pcg_solver_outcome, is the host module's
-! (mlxf_toy_pcg_solver). The operator extends device_work, so that a class can hand its operator to a caller as
-! the opaque type its host files know. The client's dot returns the device half of an inner product (partial
-! sums); the engine evaluates the dots of one wait together, copies them out and adds them in double, so alpha,
-! beta and both stopping tests are host doubles that reach the device rounded once to float32, as SIMPLE applies
-! its double scalars to single-precision vectors. The host waits once before the loop (twice from a non-zero
-! start) and twice per iteration: for p . Hp, then for r . r, x . x, p . p and r . z. Where SIMPLE stops, the
-! engine returns with x untouched and the reason in stop_reason.
+! Evaluate the dot products of each wait together. Sum their device partials on the host in double
+! precision for the stopping tests and round alpha and beta once for the vectors. Each iteration waits for
+! p.Hp, then for r.r, x.x, p.p and r.z.
 module mlxf_toy_pcg_solver_mlx
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

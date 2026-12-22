@@ -1,12 +1,7 @@
 !@descr: the toy reconstructor's solve gates: iterates against the oracle under rules E, F2, F5 and T, start and ship, repeatability
-! The iterate after k iterations is the oracle's solve under fixed k iterations; the step quantity of iteration k
-! is |x_k - x_(k-1)| / max(|x_k|, epsilon) from two of them. System R (relative ridge) runs SIMPLE's engine rules
-! (E) and rule T past them; system P (SIMPLE's absolute ridge) runs SIMPLE's production, two and five iterations.
-! Rule T and the residual floor reach the engine through the operator the toy hands out (get_pcg_operator), the
-! opaque device state this tester resolves to the engine's pcg_operator; the same operator gives the testers the
-! device forms of the product, the preconditioner and the inner product (device_apply, device_precond, device_dot).
-! On the host backend the operator is the reconstructor's five host procedures, which host_operator hands to the
-! host engine.
+! Obtain consecutive oracle iterates with fixed iteration counts. The step at k is |x_k - x_(k-1)| /
+! max(|x_k|, epsilon). Test both absolute and relative ridges. The device operator exposes the same
+! products and preconditioning as the host solver.
 submodule (mlxf_toy_reconstructor_tester) mlxf_toy_reconstructor_tester_solve
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf, ieee_quiet_nan, ieee_is_finite
 use mlxf_test_defs,                only: PCG_LAMBDA, RECON_PCG_RTOL_T, pcg_solver_options
@@ -582,7 +577,7 @@ contains
             '(b): the solution agrees with Cholesky on the support block')
     end subroutine rule_t
 
-    ! decision 17's fast form: the assembly under rule E three times from new to kill on one device, the map and
+    ! Repeat assembly under rule E three times from new to kill on one device, the map and
     ! both histories bit for bit, the count and the reason equal
     module subroutine test_repeatability( fx )
         type(recon_fixture), intent(in) :: fx

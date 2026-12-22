@@ -5,17 +5,17 @@ the same in the Fortran view, what that view does with the transposes, what MLX 
 checks the wrapper. Below it is the measured crossover: the sizes at which MLX's matrix product beats the
 system's BLAS on the M5 Ultra.
 
-`mlx-fortran` has no wrapper under BLAS's names. Whether a BLAS-shaped `mlx_gemm` (alpha, beta and the
-transpose flags in one call) should enter the library is the maintainer's decision, to be made from this note.
+Use `matmul` for a matrix product or `mlx_addmm` for a scaled product plus a matrix.
+The [matrix product reference](../reference/binding_contract.md#matrix-products) gives the
+shape and type requirements.
 
 ## What MLX cannot do
 
-- **No float64 on the GPU.** MLX's Metal backend has no float64, and the library refuses float64 work on the
-  GPU (guard `guard_float64_on_gpu` of `mlxf_test_exec expect_aborts object_contracts`). The `d` and `z`
-  routines map onto MLX's CPU device only. A probe of this run
-  (`scratch/keep/phase6/f64_probe/`, *measured*) ran `mlx_inv`, `mlx_eigvalsh`, `mlx_svd`, `mlx_lu_factor`,
-  `matmul`, `mlx_inner` and `norm2` on float64 on the CPU device, each within a few ulps of Fortran in double
-  precision. No unit test of the library covers float64 linear algebra.
+- **No float64 on the GPU.** Use the CPU device for double-precision real BLAS routines
+  (the `d` prefix). MLX has no complex128 transfer for double-precision complex routines
+  (the `z` prefix). A CPU probe of `mlx_inv`, `mlx_eigvalsh`, `mlx_svd`, `mlx_lu_factor`,
+  `matmul`, `mlx_inner` and `norm2` on float64 input agreed with Fortran to within a few
+  units in the last place on its test cases.
 - **No LAPACK on the GPU.** MLX computes every factorisation (inverse, LU, Cholesky, QR, SVD, eigenvalues,
   solves) on the CPU, so `mlxf_linalg_matrix` runs them on the CPU's default stream whatever the default
   device (the module's header). Moving a LAPACK call into MLX therefore gains a place in a graph, not a device.

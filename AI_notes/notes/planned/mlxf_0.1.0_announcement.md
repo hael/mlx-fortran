@@ -1,6 +1,6 @@
 # mlx-fortran 0.1.0: the announcement
 
-Draft of 2026-12-03, for Hans to read, change and post. Not posted. It follows
+Draft of 2026-12-03, refreshed on 2026-12-22 against `6e1ed6b`. For Hans to review. Unposted. It follows
 [the publication plan](mlxf_publication.md)'s section 12: every statement below is
 one the README or [the release notes](../../../docs/release_notes/0.1.0.md) make, and its section 12.2 says why some tempting ones are absent.
 
@@ -8,8 +8,7 @@ Before either post goes up:
 
 - The tag and the GitHub release exist, and `[DOI]` below is replaced by Zenodo's.
 - The numbers and the sentence on CUDA are read again against the README and the release notes of the commit
-  that was tagged. Today both have the fast gate passing 13 of 13 on two RTX PRO 5000 Blackwell hosts with one
-  known defect of MLX 0.32.4 counted apart (Hans, 2026-12-03, when the two disagreed: "README is right").
+  that was tagged. Confirm the pin, GPU checks and separate workflow qualification.
 - The engineers Hans is in contact with at Apple have read the text (the plan's decision 15). The sentence on
   the collaboration is the README's and names them.
 - The thread of 2023 linked from the first post is opened and read; it was found in a search, not read in full.
@@ -39,18 +38,19 @@ names.
 ```fortran
 program mlxf_example_first
 use, intrinsic :: iso_fortran_env, only: real32
-use mlxf, only: mlx_array, mlx_from, mlx_to_alloc, matmul, exp, mlx_last_error, mlxf_runtime_description
+use mlxf,                          only: mlx_array, mlx_from, mlx_to_alloc, matmul, exp, mlx_last_error, &
+                                         mlxf_runtime_description
 implicit none
-type(mlx_array)           :: a, b, c
-real(real32)              :: x(2, 3), y(3, 2)
+type(mlx_array) :: a, b, c
+real(real32)    :: x(2, 3), y(3, 2)
 real(real32), allocatable :: z(:,:)
-integer                   :: status
+integer :: status
 x = reshape([1., 2., 3., 4., 5., 6.], shape(x)) / 10.
 y = 0.5
-a = mlx_from(x)                         ! a copy in MLX, still a (2, 3) array in Fortran's view
+a = mlx_from(x) ! a copy in MLX, still a (2, 3) array in Fortran's view
 b = mlx_from(y)
-c = exp(-matmul(a, b))                  ! a lazy graph: nothing is computed yet
-call mlx_to_alloc(z, c, status=status)  ! evaluates on the default device, then copies into z
+c = exp(-matmul(a, b)) ! a lazy graph: nothing is computed yet
+call mlx_to_alloc(z, c, status=status) ! evaluates on the default device, then copies into z
 if( status /= 0 )then
     write(*,'(a)') 'mlxf_example_first: '//mlx_last_error()
     error stop 1
@@ -68,11 +68,12 @@ end program mlxf_example_first
   shape, so the library reverses shapes and translates dimensions and indices, and moves no element to do it.
   `mlx_alloc` and `mlx_view` share memory with a Fortran array where MLX allows it; `mlx_from` and `mlx_to` copy.
 - **A generated C layer.** The `bind(c)` interfaces to MLX's C API (mlx-c 0.8.0) are generated at build time from
-  the headers that are linked: 673 interfaces for 680 names, 7 skipped with a reason, checked against an
+  the headers that are linked: 675 interfaces for 682 names, 7 skipped with a reason, checked against an
   independent list of the headers.
 - **Handles that behave like values.** `type(mlx_array)` is reference-counted by defined assignment and
-  finalization. MLX's C++ exceptions never cross into Fortran: an error while a graph is built stops the program
-  from Fortran with MLX's message, and the procedures that run a graph or move data return a status.
+  finalization. MLX's C++ exceptions never cross into Fortran. Graph construction errors normally stop the
+  program. Use `mlx_from_checked` to handle an allocation refusal on upload. Pass `status=` when evaluating
+  a graph or copying results back to handle errors in your program.
 - **MLX's function transforms, from Fortran.** A Fortran callback becomes a function that MLX compiles
   (`mlx_compile`) and differentiates (`mlx_value_and_grad`, `mlx_vjp`, `mlx_jvp`).
 - **Custom GPU kernels** from Metal or CUDA source text (`mlx_custom_kernel`). The kernels in the repository each
@@ -81,10 +82,9 @@ end program mlxf_example_first
   Fourier transforms in one to n dimensions, random numbers and files (`.npy`, safetensors, GGUF).
 
 **What the GPU adds, measured.** The library was started for [SIMPLE](https://github.com/hael/SIMPLE), a cryo-EM
-package, and the repository carries miniatures of SIMPLE's heaviest computations. Five workflows of them run as
-SIMPLE runs: several processes of several threads, once on a CPU route (plain single-precision Fortran under
-OpenMP, with FFTW where it transforms) and once with the GPU shared by the same processes. The number is CPU time
-over GPU time for a whole pass, at full float32 precision (`MLX_ENABLE_TF32=0`):
+package, and the repository carries miniatures of SIMPLE's heaviest computations. We ran four workflows on
+the CPU with OpenMP and FFTW and on the GPU with the same number of processes. Each number is CPU time divided
+by GPU time for one pass at box 160 with `MLX_ENABLE_TF32=0`.
 
 | Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
 | --- | --- | --- | --- |
@@ -92,17 +92,13 @@ over GPU time for a whole pass, at full float32 precision (`MLX_ENABLE_TF32=0`):
 | `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
 | `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
 | `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-| `insert`: particle planes into the Fourier volume | 0.67 | 0.83 | 1.16 |
 
 How to read it:
 
-- The CPU route is the miniatures' own code, not SIMPLE. A ratio is the capacity the GPU adds to that allocation
-  of cores.
-- Each column is one machine against its own cores, in its own setting (processes × threads). The columns do not
-  compare the machines with one another.
-- The last row is below one on both Macs: the insertion gains nothing on a shared Mac GPU, and the CPU keeps it.
-- The records of every run are in the repository's `benchmarks/`, and `scripts/run_workflow.sh` repeats them on
-  your machine.
+- Each column compares a miniature's OpenMP implementation with its GPU route on the same machine.
+  The headings give processes × threads. These ratios measure the miniatures alone.
+- An earlier insertion experiment ran faster on the CPU of both Macs. That workflow has since retired.
+- The original measurements are in `benchmarks/`. Use `scripts/run_workflow.sh` for a comparison on your machine.
 
 **What to know before relying on it.**
 
@@ -113,13 +109,14 @@ How to read it:
 - Four uses give a wrong answer, crash or leak without an error (indices outside the array, a function result
   inside a list of handles, a view of an expression, long loops that never evaluate). The quickstart gives the
   safe spelling of each, and an installed checker reports the forms it can see in your sources.
-- Graphs are built and evaluated from one thread.
-- Platforms: macOS on Apple silicon with Metal is the reference. The CPU-only builds on macOS and on Linux
-  x86-64 pass the fast test gate in CI. With MLX's CUDA backend on Linux the fast gate passes on two RTX PRO
-  5000 Blackwell hosts (CUDA 13.0), with one known defect of MLX 0.32.4 counted apart; no other card has been
-  tried.
+- Build and evaluate graphs from the program's initial thread, including inside OpenMP regions.
+- The reference platform is macOS on Apple silicon with Metal. CPU-only builds run on macOS and Linux x86-64.
+  The fast suite passed 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. One sample exceeds
+  its error bound in the separate `reproject` comparison.
 
-**Trying it.** With GNU Fortran 14 or newer and CMake 3.25 or newer (`brew install gcc cmake mlx-c` on a Mac):
+**Trying it.** Use GNU Fortran 14 or newer and CMake 3.25 or newer. On a Mac, install the tools with
+`brew install gcc cmake pkgconf` and install Xcode with the Metal Toolchain. The default build fetches
+MLX 0.32.5 and mlx-c at commit `3a68346`.
 
 ```bash
 cmake -S . -B build_release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DFORTLS=OFF
@@ -152,27 +149,26 @@ this gives it MLX's arrays, transforms and custom kernels on the GPU of Apple si
 How it sits on MLX:
 
 - **All of mlx-c 0.8.0, generated.** The `bind(c)` layer is generated at build time from the mlx-c headers that
-  are linked: 673 interfaces for 680 names, 7 skipped with a reason. In Fortran, 403 mlx-c functions are public;
-  the rest are plumbing the library uses or deliberately left out (quantization, fp8).
+  are linked: 675 interfaces for 682 names, 7 skipped with a reason. In Fortran, 402 mlx-c functions are public.
+  The rest cover internal operations and intentionally omitted features such as quantization and fp8.
 - **Fortran's view.** Arrays stay column-major and 1-based for the user. Column-major order of a shape is
   row-major order of the reversed shape, so the library reverses shapes and translates axes and indices, and
   moves no element to do it.
 - **Lifetime.** A Fortran `type(mlx_array)` holds a counted handle: assignment adds a reference and finalization
   releases it.
-- **Errors.** Every mlx-c call's status is checked, and no C++ exception crosses into Fortran: an error while a
-  graph is built stops the program from Fortran with MLX's message, and evaluation and data movement return a
-  status.
+- **Errors.** Every mlx-c status is checked and no C++ exception crosses into Fortran. Graph construction
+  errors normally stop the program. `mlx_from_checked` reports a refused allocation on upload, and evaluation
+  and transfers offer a status argument.
 - **Transforms and kernels from Fortran.** A Fortran callback is compiled (`mlx_compile`) and differentiated
   (`mlx_value_and_grad`, `mlx_vjp`, `mlx_jvp`, custom derivatives); `mlx_custom_kernel` takes Metal or CUDA
   source text.
 - **One MLX per build.** The library checks MLX's version at its first call and stops, naming both versions, in
-  a process whose MLX is not the one it was built against (0.32.4 with mlx-c 0.8.0 in this release).
+  a process whose MLX is not the one it was built against (MLX 0.32.5 and mlx-c `3a68346` by default).
 
 It was started for [SIMPLE](https://github.com/hael/SIMPLE), a cryo-EM package. Miniatures of SIMPLE's heaviest
-computations run in the repository against double-precision references, and five workflows of them are timed as
-SIMPLE runs: several processes of several threads, on a CPU route (single-precision Fortran under OpenMP, with
-FFTW) and with the GPU shared by the same processes. CPU time over GPU time for a whole pass, at
-`MLX_ENABLE_TF32=0`:
+computations run in the repository against double-precision references, and we timed four workflows
+on the CPU with OpenMP and FFTW and on the GPU with the same number of processes. Each number is CPU time
+divided by GPU time for one pass at box 160 with `MLX_ENABLE_TF32=0`.
 
 | Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
 | --- | --- | --- | --- |
@@ -180,16 +176,14 @@ FFTW) and with the GPU shared by the same processes. CPU time over GPU time for 
 | `reproject`: a state's references from its volume | 6.9 | 5.9 | 4.7 (4 × 8) |
 | `pose`: continuous refinement of particle poses | 4.3 | 5.0 | 4.4 |
 | `pcg`: assembly and iterative solve of a reconstruction | 4.6 (1 × 24) | 3.1 (1 × 30) | 5.5 (1 × 8) |
-| `insert`: particle planes into the Fourier volume | 0.67 | 0.83 | 1.16 |
 
-The CPU route is the miniatures' own code, not SIMPLE; each column is one machine against its own cores, not one
-machine against another; and the insertion stays faster on the CPU of both Macs. The records are in
-`benchmarks/`.
+Each column compares a miniature's OpenMP implementation with its GPU route on the same machine.
+The earlier particle insertion experiment was faster on the CPU of both Macs. The records are in `benchmarks/`.
 
-Where it stands: macOS on Apple silicon with Metal is the reference platform. The CPU-only builds on macOS and Linux
-pass the fast test gate in CI. On the CUDA backend the fast gate passes on two RTX PRO 5000 Blackwell hosts (CUDA
-13.0), with one known defect of MLX 0.32.4 counted apart. The API is still growing, float64 stays on the CPU device as
-in MLX, and only GNU Fortran (14 or newer) is supported so far.
+The reference platform is macOS on Apple silicon with Metal. CPU-only builds run on macOS and Linux x86-64.
+The fast suite passed 16/16 on an RTX PRO 5000 Blackwell with CUDA 13.0 and 13.5. The separate `reproject`
+comparison still misses its bound on one sample. The API is growing. Use the CPU device for float64
+and build with GNU Fortran 14 or newer.
 
 Development of mlx-fortran is a collaboration between the Elmlund lab at the National Institutes of Health (NIH)
 and Samy Bengio and co-workers at Apple. It is supported by the Anthropic AI for Science program.

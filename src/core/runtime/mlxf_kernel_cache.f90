@@ -1,14 +1,7 @@
 !@descr: MLX's cache of compiled CUDA kernels on disk: the directory a caller names before the library's first operation, and the one in effect
-! On CUDA, MLX compiles the source of a custom kernel in every process that evaluates it, a second or more a
-! kernel. With a directory named by its variable MLX_PTX_CACHE_DIR it keeps each compiled kernel there, and a
-! later process loads it instead of compiling. MLX reads the variable once, when it builds its first kernel, and
-! has no other setting for it: mlx_set_kernel_cache_dir gives the variable its value, so it is called before
-! anything else of the library. A directory the environment already names is the user's and is kept.
-! An entry of the cache is code the GPU runs. The directory named here is made for the user alone where it is
-! missing, and is refused when it is a link, belongs to another user or can be written by others.
-! The entries are written by an MLX built by scripts/build_mlx_deps.sh; another CUDA build of MLX reads the
-! directory and writes no custom kernel to it. Metal compiles a kernel in milliseconds and caches nothing: on
-! Metal, and on a CPU-only MLX, the call does nothing and no directory is in effect.
+! MLX reads MLX_PTX_CACHE_DIR once, so set it before the first operation and honour an existing setting.
+! Cache entries are executable GPU code. Only accept a private, user-owned directory here. The patched
+! CUDA build persists custom kernels across processes. Metal and CPU builds ignore this setting.
 module mlxf_kernel_cache
 use, intrinsic :: iso_c_binding, only: c_bool, c_int, c_int16_t, c_null_char
 use mlxf_c_cuda,                 only: mlxc_cuda_is_available
@@ -26,10 +19,8 @@ character(len=*), parameter :: CACHE_VARIABLE = 'MLX_PTX_CACHE_DIR'
 
 contains
 
-    ! names dir, an absolute path, as the directory of MLX's kernel cache. Refused, with the reason as the last
-    ! error: after any other call of the library that initialised it; a relative path; a directory that cannot be
-    ! made, is a link, is another user's or is writable by others. A directory the environment names is kept, and
-    ! on an MLX without CUDA nothing is done: both are status 0. With status the call never stops
+    ! Set an absolute private directory before initialisation. Keep an existing environment setting. On CUDA
+    ! report late calls or unsafe paths through status when supplied. Other backends do nothing.
     subroutine mlx_set_kernel_cache_dir( dir, status )
         character(len=*),  intent(in)  :: dir
         integer, optional, intent(out) :: status
@@ -98,10 +89,8 @@ contains
         if( st /= 0 ) dir = ''
     end function environment_dir
 
-    ! makes the components of the absolute path that are missing, each for the user alone, then holds its last
-    ! component to what a private directory is: a directory and not a link to one, the effective user's, and
-    ! writable by neither its group nor others. why says what is not so, and is empty when all is. A component
-    ! that cannot be made shows at the last one, which then does not exist
+    ! Create missing components for the effective user alone. The final directory must belong to that user, be
+    ! a real directory and deny write access to its group and others.
     subroutine make_private_dir( path, why )
         character(len=*),              intent(in)  :: path
         character(len=:), allocatable, intent(out) :: why

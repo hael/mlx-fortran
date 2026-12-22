@@ -120,15 +120,16 @@ contract and validation requirements are in the
 
 - **Adopt (XEMA over SIMPLE): comments use `!`, never `!>`.** One or two lines of the non-obvious (ownership,
   units, an invariant, a why). **Adopt (both):** comments are self-contained; no dates, names, measurements,
-  narration, review history or citations of plans and sections in code (the owner's rule in SIMPLE). Bare
-  paths are allowed only to files in this repository that a reader needs (`AI_notes/specification/compiler_issues/...`).
+  narration, review history or citations of plans and sections in code. The shared `descr` check limits the
+  opening comment to six lines including the description. Put longer explanations in the relevant guide or
+  design note and link from there to the implementation.
 - **Adopt (SIMPLE; 2026-12-17): the declaration layout**, `scripts/house/declaration_layout.md`, in place of the one
   lifted from XEMA.
 - **Adopt (XEMA): layout is checked, not argued.** `scripts/restyle_fortran.py` (the shared declaration layout,
   named ends, spacing; token-proof, per file) and `scripts/format_use_blocks.py` (`only:` in one
   column, one statement per module per run, module-scope runs ordered by layer: intrinsic, the generated
-  `mlxf_c_*`, `src/core`, `src/test`) run on every touched file before handover; the static gate runs the
-  use-block check tree-wide.
+  `mlxf_c_*`, `src/defs`, `src/core`, `src/test`) run on every touched file before handover. The static gate
+  checks both formats across the tree.
 - **Adopt (both):** `use ..., only:` always, also in test programs; `implicit none` always; `if( cond )then`
   and `endif`; `select` arms four columns inside the `select`.
 - **Adopt (XEMA): no `block`, no `goto`, no numbered labels, no `interface operator`/`interface assignment`
@@ -146,7 +147,8 @@ contract and validation requirements are in the
   about an unused imported name.
 - **Adopt (owner's house rule, 2026-11-21, decision 39; SIMPLE's `opt_spec` the precedent): no procedure
   has more than five dummy arguments.** One that needs more takes a spec type, constructed and validated
-  once and passed whole; exempt are the generated interfaces and `bind(c)` procedures whose signature C fixes.
+  once and passed whole. Exceptions cover generated interfaces, signatures fixed by C and the
+  [mirrored toy interfaces](../policies/toy_example_policy.md#7-names-arity-and-drivers).
   Checked (`check_rules.py`, rule `arity`), in `src/` and `test/`.
 - **Adopt (SIMPLE): no pointer result of a polymorphic type-bound function passed straight as an actual;
   a submodule never calls a private procedure whose body is in its module, plain or separate** (gfortran before
@@ -159,8 +161,7 @@ Neither house binds a C++ library through a C API on this scale; these rules are
 the style of the others and checked where reading can check them.
 
 - `bind(c)` interfaces to mlx-c exist only in the generated layer; libc entry points only in `mlxf_libc`
-  (`check_rules.py`, rules `cbind` and `libc`; the scaffold's probe module is the one ledger entry until the
-  generated layer replaces it).
+  (`check_rules.py`, rules `cbind` and `libc`).
 - A Fortran procedure that C++ calls (error handler, deleter, closure trampoline) never stops: no `stop`,
   `error stop` or error macro inside a `bind(c)` procedure body (rule `cbstop`).
 - Every mlx-c status is checked; MLX's errors never exit the process from inside C++.
@@ -185,9 +186,9 @@ the style of the others and checked where reading can check them.
   (`MLXF_HARD_ERROR_STATUS`, XEMA's 86) for every stop the library makes, so a test can tell the library's
   stop from a runtime failure.
 - **Adapt (XEMA's abort-only-for-programming-faults):** operators and functions stop on errors MLX reports
-  while building a graph (program errors); evaluation and data movement are checked procedures that return a
-  status the caller can act on (reduce a batch). XEMA's "scientific policy responses are recorded outcomes" is
-  the same distinction.
+  while building a graph. Checked procedures can report an evaluation or transfer failure through a status.
+  Uploads allocate immediately, so `mlx_from_checked` lets a caller handle a refused allocation during
+  construction and retry with a smaller batch.
 
 ## 6. Building
 
@@ -320,10 +321,15 @@ the style of the others and checked where reading can check them.
   mathematics, and why each choice holds, including what was tried and lost. Adapted: the stages are the
   binding's mapping of Fortran onto MLX, the reference implementations of the toys, and the cross-cutting
   precision and determinism; every number carries its conditions and traces to a report, a plan's record or
-  the code. No record labels and no broken links, checked by rule `humandocs`; a result that moves a measured
+  the code. No record labels and no broken links, checked by rule `human_docs`; a result that moves a measured
   number updates its page.
-- **Deferred (both): a generated code map** from the `!@descr:` lines, once the tree passes about thirty
-  modules.
+- **Adopt (both): generated references.** The [code map](code_base_map.md) comes from descriptions and
+  folder files. The [API reference](../../docs/reference/api_reference.md) comes from declarations, comments
+  and tested examples. The gate checks both against their sources.
+- **Current status belongs to the owning plan.** The roadmap records priorities and decisions. The notes
+  index routes readers to plans without duplicating their progress. The library's `docsync` check finds
+  missing active entries, broken local file links in the record, missing public names in the area table
+  and published coverage totals inconsistent with the parity ledger.
 
 ## 10. Agent workflow
 

@@ -73,10 +73,8 @@ contains
         call test_zero_copy_table
     end subroutine run_all_array_tests
 
-    ! the arithmetic operators with a default-integer scalar on either side, against the matrix frozen before the
-    ! change: exact in an integer array's kind (int8, uint8, int64 near their limits), true division to float32, the
-    ! integer power, int32 with booleans, the real and complex kinds kept, rank 0 kept; and native integer
-    ! expressions unchanged
+    ! Check exact integer operands near kind limits, true division to float32, boolean promotion to int32 and
+    ! preservation of real and complex kinds. Include rank-zero and native integer expressions.
     subroutine test_integer_scalars
         type(mlx_array) :: k, r
         integer(int64), allocatable :: got(:)

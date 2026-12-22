@@ -440,9 +440,8 @@ contains
                 case default
                     h = flat%matrix()
             end select
-            ! the entries by value, worked by hand, which pin lambda and the window: diagonals 7 + 1/4 inside,
-            ! 7/4 + 1/4 on the surface, 1/4 on the zero face; neighbours -1, -1/2, -1/4 as both, one or neither of
-            ! the pair lies inside
+            ! Hand calculation gives 7, 7/4 or 0 plus the 1/4 ridge inside, on the surface or on the zero
+            ! face. Neighbours are -1, -1/2 or -1/4 with two, one or zero sites inside.
             diag = [(h(u, u), u=1, N_SMALL**3)]
             nbad = nbad + count_ne(count_exact(diag, 7.25_real64), DIAG_725(icase)) + &
                    count_ne(count_exact(diag, 2._real64), DIAG_2(icase)) + &

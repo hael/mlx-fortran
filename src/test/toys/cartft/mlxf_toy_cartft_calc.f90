@@ -1,10 +1,7 @@
 !@descr: the toy Cartesian calculator (test only): a miniature of SIMPLE's cartft_calc, its references, particle slots and normal terms
-! The type and its procedures carry SIMPLE's names (scripts/toy_mirror.txt lists each as mirrored or as an addition).
-! The host stages the prepared references (embedded, weighted by the envelope ratio in double precision, rounded
-! once) and each slot's whitened observation and transfer on the full disk, as SIMPLE's fill_ptcl does; it adds the
-! device's float32 partials in double precision and runs SIMPLE's finalisers. All MLX state is the component ws,
-! seen here as class(device_work); the glue submodule mlxf_toy_cartft_calc_mlx holds what needs the device. The host
-! backend transforms a reference with FFTW, expands it here and evaluates one particle at one pose in SIMPLE's loop.
+! Prepare references in double precision and round once. Stage whitened observations and transfers on the
+! full disk. The host sums device partials in double precision and owns the finalisation. Only the glue
+! resolves the opaque workspace to its MLX type.
 module mlxf_toy_cartft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -38,13 +35,8 @@ character(len=*), parameter :: HOST_REFUSALS(4) = [character(len=72) :: &
     &'cartft_calc: refused: an entry''s particle slot is out of range', &
     &'cartft_calc: refused: an entry''s particle slot is not valid']
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has: the counts, the box and padded box, the
-! padding factor, the reference weight, the shell of each pixel, the spectra; per slot its whitened observation
-! and transfer on the full disk, power, band, pixels, half, objective, validity and staleness. The toy's own:
-! which references are set (ref_set), the slots changed since the batch's upload (fresh), the band and objective
-! of the uploaded batch, l_mlx (the backend taken at new), msg (the last refusal) and ws (the device state); the
-! host backend's: nthr (the threads of its transform), plan_fwd (the padded cube's forward transform) and cmat_exp,
-! the expanded references (-L:L on each dimension, L = boxpd/2 + 1, then the reference)
+! A fresh slot has changed since the last batch upload. Observations and transfers cover the full disk. Host
+! references use indices -L:L on each axis with L = boxpd/2 + 1.
 type :: cartft_calc
     private
     integer                                 :: nstates          = 0
@@ -219,10 +211,8 @@ contains
 
     ! LIFECYCLE
 
-    ! nstates even/odd reference slots and nptcls particle slots for an even box, on the backend params%l_mlx names
-    ! (the MLX one when params is absent); a refusal (message) leaves no calculator. The host backend plans its
-    ! forward transform here, for params%nthr threads, by measurement where params%l_fftw_measure asks, and is
-    ! refused where the build has no FFTW
+    ! Allocate one reference per state and parity. Refusal leaves no calculator. The host route requires FFTW
+    ! and plans the forward transform at construction.
     subroutine new( self, nstates, box, nptcls, params )
         class(cartft_calc),         intent(inout) :: self
         integer,                    intent(in)    :: nstates, box, nptcls
@@ -428,10 +418,8 @@ contains
         get_box = self%box
     end function get_box
 
-    ! the B-spline gather of one reference at one point q of the native (unpadded) Fourier lattice: the value and
-    ! its gradient per native lattice unit (the gather at padf q, its slopes times padf); the point query of the
-    ! continuous view refinement on polar sections. The host backend's references only: NaN without one, or for a
-    ! point outside the expanded table. Writes nothing, so a team may query concurrently
+    ! Query a B-spline at padf*q and multiply slopes by padf for native units. Concurrent reads are safe.
+    ! Missing host references and out-of-table coordinates yield NaN.
     subroutine gather_ref( self, state, iseven, q, val, grad )
         class(cartft_calc), intent(in)  :: self
         integer,            intent(in)  :: state
@@ -773,11 +761,8 @@ contains
         !$omp end parallel do
     end subroutine predict_host
 
-    ! the objective, five-vector gradient and 5 x 5 scaled Gauss-Newton matrix (rotations 1:3, shifts 4:5) of one
-    ! pose; with shell_residual (one element per shell of the slot's band, from its first) the whitened |r|**2 per
-    ! shell of a Euclidean slot, zero for the correlation. NaN on a refusal (message). On the host backend it is the
-    ! evaluation of one particle by the calling thread: it writes nothing of the calculator unless it refuses or a
-    ! message is left to clear, so a team may evaluate the particles of a batch whose seeds were evaluated
+    ! Order the gradient and matrix by three rotations then two shifts. Shell residuals are whitened Euclidean
+    ! powers or zero for correlation. A refusal gives NaN and updates the shared message.
     subroutine pose_normal_terms( self, state, iseven, iptcl, rotmat, shift, objective, gradient, hessian, shell_residual )
         class(cartft_calc),     intent(inout) :: self
         integer,                intent(in)    :: state, iptcl
@@ -1070,11 +1055,8 @@ contains
         end do
     end subroutine gather
 
-    ! the sums of one entry (ids: the reference and the slot) at one pose, in SIMPLE's loop over the half plane of the
-    ! slot's band (k outer), each pixel standing for its Friedel mate as well, the centre pixel apart when the band
-    ! starts at shell 0. The Euclidean objective: the 23 products of every pixel added in float32 per block of
-    ! CART_POSE_BLOCK pixels, each block added in double, the centre's residual in double; and from s(NSUM_MAX + 1)
-    ! the residual's power by shell. The correlation: SIMPLE's residual form (cc_sums)
+    ! Traverse k outermost. Count Friedel mates together except at the centre. Accumulate Euclidean products
+    ! in float32 blocks, then add blocks and the centre residual in double precision.
     subroutine host_sums( self, ids, rotmat, shift, s )
         class(cartft_calc), intent(in)  :: self
         integer,            intent(in)  :: ids(2)
@@ -1207,10 +1189,8 @@ contains
         r2 = real(conjg(r) * r, real64)
     end function dc_residual_power
 
-    ! SIMPLE's correlation in residual form, 1 - cc = |m - x|**2 / 2 for the unit-norm model m = M / |M| and
-    ! observation x = X / |X|: the model's power first (float32 per block of CART_POSE_BLOCK pixels, added in double,
-    ! the centre's in double), its reciprocal and the observation's rounded once to float32, then the 27 sums of the
-    ! residual r = m - x per block, corrected in double for the rounded scales; into s the corrected terms (cc_layout)
+    ! For unit vectors m and x, 1 - cc = |m - x|**2 / 2. Round the two normalising scales once to float32,
+    ! then correct the residual sums for that rounding in double precision.
     subroutine cc_sums( self, ids, rows, ph, s )
         class(cartft_calc), intent(in)    :: self
         integer,            intent(in)    :: ids(2)

@@ -1,13 +1,7 @@
 !@descr: the toy reconstructor (test only): a miniature of SIMPLE's PCG reconstruction from the raw accumulators to the map
-! The type, its procedures and their dummy arguments carry SIMPLE's names; scripts/toy_mirror.txt lists each as
-! mirrored or as an addition. SIMPLE's reconstructor extends pcg_lattice; the toy has the one type, with the
-! lattice's members it reads public as in SIMPLE. Both backends keep SIMPLE's host work: the envelopes, the soft
-! window and its mask, the density's shell statistics, the window at the start and at the exit. On the MLX backend
-! all device state is the component ws (class(device_work); this module imports no MLX name) and the glue submodule
-! mlxf_toy_reconstructor_mlx holds what needs the device; the operator's five procedures then send a host
-! volume to the device and bring the result back. On the host backend the spectra, the right-hand side and the
-! operator are SIMPLE's, on host arrays with FFTW's transforms of the padded lattice, solved by the host engine; the
-! host backend also accumulates prepared planes (submodule mlxf_toy_reconstructor_accum).
+! Both routes keep the envelopes, window, mask and density statistics on the host. The host route uses
+! FFTW on the padded lattice and accumulates prepared planes. The device route keeps spectra and operator
+! state in the opaque workspace owned by the reconstructor.
 module mlxf_toy_reconstructor
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -34,10 +28,8 @@ integer,      parameter :: DSUM_SCALE               = 1
 integer,      parameter :: DSUM_FLOOR               = 3
 ! the stages timed: the density's statistics, the finalisation's graph and wait, the engine, the map's copy
 integer,      parameter :: NSTAGES                  = 4
-! the parts of end_accum a profile pass times (set_profile): the two traversals of the density's statistics (the
-! ridge's scale, the shells' floors), the elementwise work on the host, the host's transforms, the device's graphs
-! made on the host, and the waits for the density (with the right-hand side's graph before it), the right-hand
-! side, the preconditioner and the kernel (each evaluated apart under the profile only)
+! Only the profile pass evaluates density, right-hand side, preconditioner and kernel separately. Charge graph
+! construction to host work and measure waits independently.
 integer,      parameter :: NPARTS                   = 9
 
 character(len=*), parameter :: PART_NAMES(NPARTS) = [character(len=12) :: 'stats_ridge', 'stats_floors', &
@@ -73,21 +65,8 @@ type :: raw_accum
     real(real32),    allocatable :: d(:,:,:)
 end type raw_accum
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has. The lattice's (public, as pcg_lattice's are
-! in SIMPLE): the native and padded boxes, the padding factor and offset, the native Nyquist radius, padsc =
-! padf**3, the window's half-width in taps, the deposition envelope of the padded lattice (offset from voxel 1),
-! the hard support, the soft window, and the accumulation's geometry: the window's width in taps, the plane's disc
-! bounds and squared radius, the accumulators' bounds, the period's wrap range, the squared radius below which a
-! window cannot wrap, the wrap table, the half accumulators' rows and the row each wrapped tap lands in (hrow: the
-! mate row for the wrapped Nyquist mate, the sink row for a row nothing reads). The reconstructor's: the ridge,
-! absolute or relative to the data scale, the envelope and its guarded reciprocal on the native box, the state
-! flags. The toy's own: msg, the reason of the last refusal; nwaits, the host's waits; stage_s, the stages'
-! seconds; l_prof, part_s and t_part, the profile of end_accum's parts and its clock; l_mlx, the backend taken at
-! new; ws, the device state. The host backend's, under SIMPLE's names where it has them: nthr, the threads of its
-! transforms; plan_fwd and plan_bwd, the padded lattice's transforms; rwork and cwork, the padded work cube and its
-! half spectrum (SIMPLE's work image); b_work and acc_work, the raw accumulators until end_accum; Khat and precond,
-! the kernel's and the preconditioner's spectra; b_rhs, the right-hand side; nptcls, rotmats and wts, the particles
-! of prep_particles; nsym and symmats, the point group of set_sym; acc, the open accumulators of begin_accum
+! The padded deposition envelope is relative to voxel 1. hrow sends a wrapped Nyquist tap to its mate and
+! unread rows to a sink. Raw host accumulators live until end_accum builds the spectra and right-hand side.
 type :: reconstructor
     private
     integer,            public              :: box     = 0
@@ -195,10 +174,8 @@ type, extends(pcg_host_operator) :: reconstructor_host_adapter
     procedure :: dot     => host_vector_dot
 end type reconstructor_host_adapter
 
-! MLX: the glue procedures, private to the class. A host procedure's whole knowledge of the device is a guarded
-! call of its <name>_mlx; the bodies are in the glue submodule mlxf_toy_reconstructor_mlx, which alone imports
-! the workspace and the device engine, and which a build without MLX compiles as stubs that refuse with "built
-! without MLX"
+! Only the glue resolves the workspace and engine. Without MLX the same interfaces compile as stubs that
+! report a refusal.
 interface
     ! the device state of a new reconstructor: the envelopes and the ridge
     module subroutine new_mlx( self, status )
@@ -382,10 +359,8 @@ end interface
 
 contains
 
-    ! a solve of the native box (even) on the padded lattice, with the absolute ridge lambda (default zero), on the
-    ! backend params%l_mlx names (the MLX one when params is absent); a refusal (message) leaves no reconstructor.
-    ! The host backend plans its transforms here, for params%nthr threads, by measurement where params%l_fftw_measure
-    ! asks and SIMPLE's rule (rec_fft_measured) takes the padded box, and is refused where the build has no FFTW
+    ! Solve an even native box on the padded lattice. The absolute ridge defaults to zero. The host backend
+    ! needs FFTW and chooses planning effort from the padded box and requested mode.
     subroutine new( self, box, lambda, params )
         class(reconstructor),       intent(inout) :: self
         integer,                    intent(in)    :: box
@@ -524,10 +499,8 @@ contains
         call self%kill()
     end subroutine reconstructor_final
 
-    ! the deposition envelope of the padded lattice, w0 + 2 w1 cos(2 pi d / boxpd) with the normalised weights of
-    ! the window's centre taps, at the offset d from voxel 1; the native envelope as its product about voxel
-    ! box/2 + 1 (unity there) and its reciprocal, zero where the envelope is below the floor. The device takes both
-    ! when its state is made
+    ! At offset d from voxel 1 use w0 + 2 w1 cos(2 pi d / boxpd). The native envelope is centred at box/2 + 1
+    ! and has reciprocal zero below the floor.
     subroutine build_env( self )
         class(reconstructor), intent(inout) :: self
         real(real64) :: k0, k1, w0, w1, e(self%box), env(self%box, self%box, self%box)
@@ -1465,10 +1438,8 @@ contains
         call tick(self, ip)
     end subroutine profile_wait
 
-    ! the operator the engine solves with, as the opaque device state, for a caller that works on device vectors
-    ! (a tester, a benchmark): the glue's adapter, bound to this reconstructor, which must outlive it. The holder
-    ! calls kill on it before it deallocates. Not allocated on a refusal (message), as on the host backend, whose
-    ! operator is the five host procedures
+    ! The operator borrows the reconstructor. Kill it before deallocation and before releasing its owner. A
+    ! refusal leaves it unallocated.
     subroutine get_pcg_operator( self, op )
         class(reconstructor), target,      intent(inout) :: self
         class(device_work),   allocatable, intent(out)   :: op

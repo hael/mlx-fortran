@@ -1,10 +1,7 @@
 !@descr: the polar workspace's list tiles: a block's reference list gathered from the resident tiles into tiles of the same plan
-! The resident tiles (4nk, 2rt, pftsz+1, tiles) are read as (4nk, rt, 2, pftsz+1, tiles), a view: one gather of
-! 4nk-element slabs, indexed by each listed reference's column and tile, the half (the Re or the Im column of the
-! packed block) and the bin, writes the list tiles in the resident layout, so that the dense route's tile graph
-! scores them unchanged and the resident tiles are never copied. The pair-list kernel scores listed pairs only:
-! a SIMD group per (pair, bin) sums the particle's packed terms against the reference's two packed columns of the
-! resident tiles; the inverse transform and the tail (either form) follow on the listed rows.
+! View resident tiles as (4nk, rt, 2, pftsz+1, tiles). Gather 4nk-element slabs into the dense scorer's
+! layout without copying the bank. The pair-list kernel instead assigns one SIMD group per listed pair and
+! bin before the inverse transform and tail.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_lists
 use, intrinsic :: iso_fortran_env, only: int32
 use mlxf,                          only: mlx_from, mlx_gather, reshape, mlx_slice, mlx_concatenate, mlx_irfft, &

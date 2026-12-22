@@ -1,10 +1,7 @@
 !@descr: the Cartesian calculator's fused kernels (test only): the pose evaluation and the polar sections' cut, each one custom kernel per launch, its source, spec and launch
-! The kernel is the graph form's tile (mlxf_toy_cartft_workspace) in one launch: one threadgroup per entry, each thread
-! over the pixels t, t + TG, ... with the graph's per-pixel arithmetic (MLX's precise cosine and sine; the correlation's
-! model power in a first pass) and its sums in the graph's order, each thread's partial compensated (or plain),
-! simd_sum within each SIMD group, the groups' sums through a threadgroup array, written as one partial per group or
-! added by one thread in a fixed order. No two threads write one element and nothing is atomic: the result is
-! repeatable. Inputs and outputs are MLX arrays. The kernel has a Metal and a CUDA source.
+! One threadgroup owns each entry. Threads visit pixels t, t + TG, ... in the graph's order. Reduce within
+! SIMD groups, then combine group sums in a fixed order or emit separate partials. No atomic updates can
+! reorder the sum. Correlation needs a first pass for model power.
 module mlxf_toy_cartft_workspace_fused
 use, intrinsic :: iso_fortran_env, only: real32
 use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_eval, mlx_to, &
@@ -17,11 +14,8 @@ private
 
 character(len=1), parameter :: NL = achar(10)
 
-! the entry, its slot, bank offset and rows; a thread's compensated partials; inputs bank (complex64, flat), obs
-! (complex64, NPIX x slots), trv (float, NPIX x slots), tab (float, 4 x NPIX: h, k, multiplicity, shell), ent (float,
-! 9 x n: 2 R(1,:), 2 R(2,:), shift, the observation's scale), sl (int32 0-based slots), rb (int32 bank offsets),
-! cnt (int32, the entries), fs (float, 2 pi / box). Disabling contraction keeps the graph's separate multiply/add
-! rounding in the gather.
+! The pixel table holds h, k, multiplicity and shell. Slots are zero based. Disable contraction to reproduce
+! the graph's separate rounding of each multiply and add.
 character(len=*), parameter :: HEAD = &
     &'#pragma clang fp contract(off)'//NL// &
     &'threadgroup float shm[NSG * NS];'//NL// &
@@ -42,10 +36,8 @@ character(len=*), parameter :: HEAD = &
     &'float cmp[NS];'//NL// &
     &'for (int q = 0; q < NS; ++q) { acc[q] = 0.0f; cmp[q] = 0.0f; }'//NL
 
-! the correlation's first pass (residual form): the model M = phase transfer V over the pixels t, t + TG, ... (the
-! pixel loop's arithmetic), the thread's |M|**2 times the multiplicity summed (compensated or plain), simd_sum per
-! SIMD group, the groups' sums added in index order by one thread; every thread then takes the unit-norm model's
-! scale msc = 1 / sqrt(|M|**2), rounded once
+! Reduce model power within SIMD groups and add their sums in index order. Every thread uses the same
+! once-rounded reciprocal norm.
 character(len=*), parameter :: POWER = &
     &'float msc = 0.0f;'//NL// &
     &'if (!EUCLID) {'//NL// &
@@ -236,12 +228,8 @@ character(len=*), parameter :: TREE = &
     &'  }'//NL// &
     &'}'
 
-! the same kernel for MLX's CUDA backend: a block per entry, the SIMD groups warps of 32 (the threadgroup a multiple
-! of 32), shared memory and __syncthreads for the threadgroup array and barrier, each warp's sums reduced to its
-! lane 0 by a shuffle tree; unsigned int for uint, rintf, cosf and sinf (MLX compiles without fast math) and
-! complex64_t's real() and imag(); the early return is the whole block's, as on Metal. NVRTC contracts a multiply
-! into the add or subtract it feeds and MLX passes no option against it: each such multiply is __fmul_rn, which
-! is never merged, so the kernel rounds every multiply and add separately, as the graph does
+! Use a block per entry and whole warps of 32. Early returns must cover the entire block before any barrier.
+! Use __fmul_rn to prevent NVRTC contracting a multiply with the next add or subtraction.
 character(len=*), parameter :: CUDA_HEAD = &
     &'typedef unsigned int uint;'//NL// &
     &'__shared__ float shm[NSG * NS];'//NL// &
@@ -456,11 +444,8 @@ character(len=*), parameter :: CUDA_TREE = &
     &'  }'//NL// &
     &'}'
 
-! the polar cut (one threadgroup per entry, its threads over the section's samples, no reduction): inputs bank (complex64,
-! flat), rows (float, 15 x n: the frame by rows, then the two tilt directions), rb (int32 bank offsets), qx and qy
-! (float, the samples' positions), pf (float, the padding factor), cnt (int32, the entries); outputs the section and
-! its two tilt derivatives (complex64, NS x n). The positions are the frame's two rows combined with the sample's
-! coordinates and padded; the stencil is the pose kernel's; the gradient is padded back and turned by the frame
+! One group cuts an entry. Each sample uses the padded frame coordinates and the pose stencil. Transform the
+! gradient back to native units for the two tilt derivatives.
 character(len=*), parameter :: CUT_HEAD = &
     &'#pragma clang fp contract(off)'//NL// &
     &'const uint e = threadgroup_position_in_grid.x;'//NL// &

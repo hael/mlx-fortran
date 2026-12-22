@@ -1,11 +1,7 @@
 !@descr: the members of the kernel-cache check: two kernels of one name whose results a driver compares, and the refusals of mlx_set_kernel_cache_dir
-! Each sub-suite is one process of scripts/check_kernel_cache.py, which names the cache directory in the member's
-! environment, or leaves it unnamed, and judges what the directory holds afterwards. The members run only by name:
-! mlx_set_kernel_cache_dir acts only as the first call of the library in a process.
-! The two kernels have one name and one signature and differ in their arithmetic, so that the compiled code of
-! one, put in the place of the other's cache entry, shows in the result. A member prints its result and its
-! Fortran reference as hexadecimal words on the lines "KERNEL_CACHE RESULT" and "KERNEL_CACHE ORACLE"; which of
-! the two references the result must equal is the driver's to say.
+! Each case needs a fresh process because the directory must be set before MLX starts. Two kernels share a
+! name and signature but compute different values. The driver compares their hexadecimal results with the
+! appropriate Fortran reference to detect reuse of the wrong code.
 module mlxf_kernel_cache_tester
 use, intrinsic :: iso_c_binding,   only: c_int, c_int16_t, c_null_char
 use, intrinsic :: iso_fortran_env, only: real32, int32
@@ -104,10 +100,8 @@ contains
         if( ios == 0 ) base = trim(line)
     end function base_dir
 
-    ! the call as the first of the library in the process, with no directory named in the environment: its
-    ! refusals, the directory it makes, and its refusal once the library has been used. On an MLX without CUDA
-    ! every call is accepted and nothing is made or named. Then the probe kernel, whose cache entry the driver
-    ! looks for in the directory named
+    ! Start without an environment override. Check refusals before and after initialisation. Only CUDA should
+    ! create a directory and the probe's cache entry.
     subroutine run_all_kernel_cache_call_tests
         character(len=:), allocatable :: base, made, before, after, relative_error
         integer :: st_relative, st_link, st_open, st_file, st_foreign, st_made, st_late

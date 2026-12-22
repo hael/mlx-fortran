@@ -1,11 +1,7 @@
 !@descr: tests of the toy pose optimizer: the resumable solve against the oracle's, recovery of planted poses, noisy agreement, independence
-! The solve alone is fed the oracle's double-precision terms and held to the oracle's own solve on its fixture. The
-! lockstep runs on the calculator: noise-free, each transaction recovers its planted pose; noisy, it ends where the
-! oracle's solve from the same start ends. Rotation errors are 2 asin(|R - R_true|_F / (2 sqrt 2)) radians, shift
-! errors Euclidean pixels. Seed 1 is held to the ceiling and calibrates; seeds 2 and 3 are judged at
-! CARTFT_POSE_FLOOR_FACTOR times the frozen number; the correlation's noise-free recovery has a fixed ceiling instead. A
-! particle's result depends neither on its batch nor on the team. On the host backend one thread carries each
-! particle's solve to its end, judged by the same numbers.
+! Check the isolated solve against the oracle's terms, then recover planted poses or compare noisy solves
+! from the same start. Rotation error is 2 asin(|R - R_true|_F / (2 sqrt 2)) radians. Shifts are in
+! pixels. A particle's answer must be independent of batch and team.
 module mlxf_toy_cartft_pose_opt_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use omp_lib,                       only: omp_get_max_threads, omp_set_num_threads

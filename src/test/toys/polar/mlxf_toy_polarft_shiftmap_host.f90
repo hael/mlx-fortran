@@ -12,11 +12,8 @@ implicit none
 
 real(real64), parameter :: DTWOPI = 2._real64 * acos(-1._real64)
 
-! one thread's work of a block's pairs: the full-ring spectra (nrots, band) of the reference and of the particle and
-! their product, the order sums (nrots, 0:nmax, nrho), the folded orders (nrots, 0:nalpha-1), the Hermitian halves
-! and the map (FFTW's buffers, a radius's plane after another), the log masses (nalpha, nrots, nrho), a row's
-! weights and offsets, the reference's weighted power per rotation, the loss's offset and scale per rotation, each
-! rotation's largest cross term and row loss, the smallest row loss, and the stages' seconds
+! Each thread folds Bessel orders modulo nalpha before the batched inverse transform. FFTW buffers hold one plane per
+! radius. Log masses use (direction, rotation, radius) order.
 type :: host_map_work
     complex(real32), allocatable         :: rhat(:,:), yhat(:,:), prod(:,:), gsum(:,:,:), gfold(:,:)
     complex(real32), pointer, contiguous :: ghalf(:,:) => null()

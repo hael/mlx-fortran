@@ -1,11 +1,7 @@
 !@descr: the polar workspace's shift maps as rows of shifted particles: band tiles, a tile's copies, rows and reductions
-! A shift of the particle multiplies its ring sample at angle theta of shell k by exp(-i z sin(theta - alpha)), z =
-! 2 pi k rho / box. A particle's copies at the grid's distinct shifts, taken back to bins, are scored against every
-! resident reference of the band by one real product a bin and one inverse real transform: a row over the rotations
-! per (reference, shift). Row (shift u, rotation r) is the map's loss at u turned back by r's angle in the
-! reference's axes. The mode and the width are reduced on the device from the rows; tiles keep the rows under a
-! byte budget. A block of few candidates a particle is scored against their gathered band tiles instead, a list a
-! particle.
+! A particle shift multiplies each ring sample by exp(-i z sin(theta - alpha)), z = 2 pi k rho / box. Row
+! (u,r) is the loss at shift u rotated back by angle r into the reference frame. Tile the shifted copies
+! under a byte budget and reduce mode and width on the device.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_shiftrows
 use, intrinsic :: iso_fortran_env, only: int32, int64
 use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_take, mlx_take_along_dim, mlx_permute, &
@@ -14,13 +10,8 @@ use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_take, m
 use mlxf_test_defs,                only: POLAR_MAP_LOG_CUT, POLAR_ROWS_GATHER_PARTS, POLAR_ROWS_GATHER_BYTES_PART
 implicit none
 
-! what every tile of a block shares: the particles' band bins and CTF memos (pftsz+1, nkb, particles) on the device,
-! the rows' log prior with the cell's log area (1, nud, 1) and flat, their shift components (1, nud, 1) and flat,
-! the cells a row stands for (1, nud, 1), the directions' indices (1, nalpha, 1), and on the host each particle's
-! tempered and physical inverse temperature over its weighted square sum per reference (padded references, particles),
-! and nsel, the candidates of a particle whose widths a tile makes: the largest count of a particle's distinct
-! candidates in one band tile, rounded up to a granule of the tile so that the blocks of a fill share a few shapes
-! (MLX keeps the buffers of every shape it has met)
+! Include cell area in the log prior. Round the maximum candidate count up to a tile granule to bound the
+! number of buffer shapes MLX caches.
 type :: rows_shared
     integer                   :: nsel = 0
     type(mlx_array)           :: xdev
@@ -37,16 +28,9 @@ type :: rows_shared
     real(real32), allocatable :: sph(:,:)
 end type rows_shared
 
-! one tile: its particles b0..b1 of the block and its band tile of references; the particles' packed copies
-! (nud pt, 2 nkb, pftsz+1) and packed CTF memos (pt, 2 nkb, pftsz+1) on the device; each particle's candidates
-! among the tile's references, sel (the block's count, pt; padded with the particle's first, or 1) and their
-! counts nsel (pt): the pairs whose widths are made (whole: every reference of the tile, when the candidates are
-! more than two thirds of them and gathering their rows would cost more than it saves); per (reference, particle) the mode's radius, rotation and
-! direction, its loss and the width (-1 outside the candidates), and the rows' losses (nrots, rtm, nud, pt) when
-! the maps are asked for. nref is the tile's references and s, sph (nref, pt) its pairs' inverse temperatures over
-! the particle's weighted square sum. A gathered tile holds, in place of a band tile, each particle's own list of
-! references glist (nref, pt), the block's candidates filled with the particle's first; its copies are laid out
-! (shift, shells, bin, particle)
+! Pad each particle's candidates with its first reference or 1. A width of -1 marks an unselected pair.
+! Dense tiles store losses in (rotation, reference, shift, particle) order. Gathered tiles use a separate
+! reference list per particle.
 type :: rows_tile
     integer                   :: b0 = 0
     integer                   :: b1 = 0
@@ -552,10 +536,8 @@ contains
         f        = mlx_concatenate(parts, 1)
     end function full_bins
 
-    ! one tile on the device: the rows of the tile's copies against its band tile (or the particles' gathered lists),
-    ! d = cross - refpow (nrots, references of the tile, nud, pt), the loss being 1 - d / ptclpow; each pair's mode by the largest log mass, the lowest radius, then the
-    ! lowest rotation, then the lowest direction among equals; its width at the physical temperature about the
-    ! physical mode, a row's weight summed over its rotations and counted once for each cell it stands for
+    ! Loss is 1 - (cross - refpow) / ptclpow. Break equal log masses by increasing radius, rotation, then direction.
+    ! Compute widths around the physical mode and count each shared row once per cell.
     subroutine tile_rows( self, mblk, sh, tl, status )
         class(polarft_workspace), intent(inout) :: self
         type(polarft_map_block),  intent(in)    :: mblk
@@ -661,10 +643,8 @@ contains
         if( mblk%profile ) self%mstage_s(4) = self%mstage_s(4) + (map_clock() - t0)
     end subroutine tile_rows
 
-    ! the rows of a tile less the reference's power: each copy's packed row times the band tile is the complex sum
-    ! over the shells of every bin, whose inverse real transform is the cross term at every rotation; the CTF memos
-    ! against the squared modulus's tile give the reference's weighted power under the rotated CTF; (nrots, rtm,
-    ! nud, pt)
+    ! Invert the packed shell sums to obtain cross terms at every rotation. Subtract reference power under the
+    ! rotated CTF. The output order is (rotation, reference, distinct shift, particle).
     function tile_differences( self, im, tl ) result(d)
         class(polarft_workspace), intent(in) :: self
         integer,                  intent(in) :: im
@@ -718,10 +698,8 @@ contains
         raw = mlx_irfft(mlx_permute(cmplx(re, im), [3, 2, 1]), 1, n=nrots)
     end function packed_rows
 
-    ! the widths (candidates, pt) of a tile's candidate pairs (tl%sel) at their physical inverse temperatures: their
-    ! rows gathered, the rows' mass relative to the physical mode's, negligible mass cut, summed over the rotations
-    ! and counted for every cell the row stands for; the moments of the rows' shifts about the physical mode's
-    ! shift, in the particle's axes
+    ! Sum surviving mass over rotations relative to the physical mode. Count a shared row for every cell it
+    ! represents. Take moments about the mode's shift in particle axes.
     function tile_widths( sh, tl, d, dmax, m ) result(sdev)
         type(rows_shared), intent(in) :: sh
         type(rows_tile),   intent(in) :: tl

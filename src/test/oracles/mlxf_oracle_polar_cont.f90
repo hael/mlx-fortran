@@ -1,13 +1,8 @@
 !@descr: host oracle of the polar continuous solve: sections cut on polar samples with tilt derivatives, the shift, joint and view objectives by direct sums and Fourier interpolation, SIMPLE's three Gauss-Newton matrices, a bounded reference solve
-! A half ring z(1:P, i) holds P = pftsz samples at angles theta_p = 2 pi (p - 1) / N, N = 2 P, of shell
-! k = kfrom + i - 1, at the polar position (k sin theta, -k cos theta) of the section's frame; the full ring is
-! z(p + P) = conj(z(p)). A section is cut from a real cube prepared by the pose oracle: the frame of tilts
-! w = (w1, w2) is F = exp([w1, w2, 0]x) R, the sample reads the quadratic B-spline gather at twice F^T (q1, q2, 0),
-! and its tilt derivatives follow the left increments of the frame. The objective at grid rotation j and shift s is
-! the polar pair's Euclidean loss of the shifted ring rotated by j - 1 steps against the particle; at a fractional
-! rotation index it is the Fourier interpolation of those N values, its gradient the interpolation of the grid
-! derivatives and the derivative of the interpolation. Plain Fortran in double precision on intrinsic modules and
-! the oracles; no fast transform and no memo.
+! Half rings have P samples at theta = pi (p-1) / P, q = k (sin theta, -cos theta), with z(p+P) = conj(z(p)).
+! Gather at twice F^T (q1, q2, 0) for F = exp([w1,w2,0]x) R with left tilt increments. Rotation j shifts by
+! j-1 samples. Interpolate grid losses and derivatives by Fourier series and differentiate that series for
+! fractional rotation.
 module mlxf_oracle_polar_cont
 use, intrinsic :: iso_fortran_env, only: int64, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -416,12 +411,8 @@ contains
 
     ! ---- the reference solve ---------------------------------------------------------------------------------------
 
-    ! SIMPLE's damped Gauss-Newton solve within the box of spec, written out here: the start projected into the box;
-    ! per iteration a coordinate on a bound with its gradient pointing outward frozen, the stationary test on the free
-    ! gradient, a coordinate with zero gradient and curvature given a unit diagonal, the damping mu max(C_ii, sqrt(eps)
-    ! max|C|, eps**2), a Cholesky solve whose pivot at or below sqrt(eps) max|A| rejects, the step clipped to the box,
-    ! the predicted reduction's tests, the trial clamped into the box, the acceptance and relaxation ratios, the
-    ! damping's growth, eight rejections in a row, maxits. x holds the start and returns the solution
+    ! Project the start into the box and test stationarity on free coordinates. Reject pivots at or below
+    ! sqrt(eps) max|A|. The damped solve returns its final point in x.
     subroutine cont_solve( self, spec, x, outcome )
         class(oracle_polar_cont),        intent(in)    :: self
         type(oracle_polar_cont_spec),    intent(in)    :: spec
@@ -953,10 +944,9 @@ contains
         end do
     end subroutine interpolate
 
-    ! SIMPLE's Gauss-Newton matrix of the joint (nw = 0) or view (nw = 2) objective at x = (shift x, shift y, rotation
-    ! index) on the unshifted ring z with tilt columns dz: 2 / W times the sum over shells (k / sigma2) and the half ring
-    ! of CTF**2 Re(conj(J_a) J_b), the CTF**2 interpolated linearly at r + tau (period P), J = (i a_x u, i a_y u,
-    ! -(i phi u + u'), dz_1, dz_2) with u' the ring derivative of z by its Fourier series and phi the shift's phase rate
+    ! Sum 2/W (k/sigma2) CTF**2 Re(conj(J_a) J_b) over shells and the half ring, interpolating CTF**2 at r+tau
+    ! with period P. J = (i a_x u, i a_y u, -(i phi u + u'), dz_1, dz_2) uses the Fourier ring derivative and
+    ! phase rate phi. Only the view includes tilt columns.
     subroutine gn_matrix( self, z, dz, x, curv )
         class(oracle_polar_cont), intent(in)  :: self
         complex(real64),          intent(in)  :: z(:,:), dz(:,:,:)

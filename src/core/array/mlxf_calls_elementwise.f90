@@ -92,10 +92,8 @@ contains
         end select
     end subroutine mlxf_weak_scalar
 
-    ! a default-integer scalar for an operator with a: for an integer array a 0-d array of a's kind holding i exactly
-    ! (never through a real kind), a value outside the kind's range a stop rather than a wrapped value; int32 for a
-    ! boolean array (MLX then promotes the booleans to int32); for a real or complex array a weak scalar, as a real
-    ! one is (mlxf_weak_scalar)
+    ! Represent integer scalars exactly in the array's integer kind and reject overflow before conversion.
+    ! Promote booleans to int32. For real and complex arrays use a weak scalar.
     module subroutine mlxf_integer_scalar( r, a, i, proc )
         type(mlx_array),  intent(inout) :: r
         type(mlx_array),  intent(in)    :: a

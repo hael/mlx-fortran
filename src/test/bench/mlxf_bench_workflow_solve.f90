@@ -1,10 +1,7 @@
 !@descr: the workflow benchmark's polar solve workflows (shift, joint, view): a part's particles refined by SIMPLE's continuous searches, on the host route (one solve a thread to its end) or on the device in lockstep rounds
-! The data are the polar continuous solve's fixtures (box 64 at size=small, the middle fixture's geometry; box 160 at
-! size=bench), made once with their calculators and memoized; a pass takes the part's share of the size's particles,
-! recycled from the fixture's pool, in calls of the batch entry. A particle gives ten shift solves at the grid
-! rotations about its planted one (shift), its joint solve (joint) or three view solves on three drawn references
-! (view), each from a start displaced from the planted pose. For the agreement of the modes each route keeps the
-! results of its pass.
+! Recycle a memoized pool of particles over each part's batches. At displaced starts each particle gives ten
+! shift solves around its planted rotation, one joint solve or three view solves on drawn references. Retain
+! the pass results for agreement.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_solve
 !$ use omp_lib,              only: omp_set_num_threads
 use mlxf,                    only: mlx_synchronize
@@ -277,9 +274,8 @@ contains
                     else
                         if( self%keep%improved(e) .neqv. other%keep%improved(e) ) nsplit = nsplit + 1
                         if( .not. (self%keep%improved(e) .and. other%keep%improved(e)) ) cycle
-                        ! the view solves on the particle's own reference (the first of its topk) recover a planted pose; the
-                        ! others run on references that do not match it, in a flat valley where the routes' roundings
-                        ! decide the end: reported, not judged
+                        ! Only the first reference matches the planted pose. For the others, rounding can move
+                        ! a solution across a flat minimum, so report the differences without judging them.
                         l_planted = self%solve /= POLAR_CONT_SOLVES%view .or. mod(e - 1, self%per) == 0
                         if( l_planted )then
                             nboth = nboth + 1

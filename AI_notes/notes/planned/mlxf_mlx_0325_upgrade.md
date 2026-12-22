@@ -1,6 +1,14 @@
 # Qualifying MLX 0.32.5 and mlx-c 3a68346
 
-Status, 2026-12-21. **The working pin is MLX 0.32.5 and mlx-c `3a68346` for M5 testing.**
+Status, 2026-12-22. **MLX 0.32.5 and mlx-c `3a68346` are the default** in `2401386`.
+M2 Ultra, M3 Pro, Linux CPU and Blackwell have fast-gate evidence below. Exception 40
+closed on Blackwell. With [pinned Pixi FFTW](#2026-12-21--pixi-fftw-default) the one
+`reproject` sample again meets the existing `apart` rule and still misses the strict bound.
+Keep both results visible. The timing sweep is deferred. Check the M5 Ultra Metal matrix,
+hosted jobs after the GGUF fix and full SIMPLE integration separately. The M5 CPU-only
+and targeted I/O checks at the end of this note cover only part of that work.
+
+**Handoff, 2026-12-21.**
 Hans requested the update on main so he can pull and test on the M5 Ultra. Phase 1 at
 `e4a4296` is the 0.32.4 baseline. See [progress](#progress) for the results and open checks.
 

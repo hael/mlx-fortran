@@ -1,13 +1,7 @@
 !@descr: the workflow benchmark's match workflow: a part's particles scored against both halves' references in the dense table, as SIMPLE's strategy fills it, on the host route with FFTW's transform or on the device's fused tail
-! The data are synthetic, as the polar table benchmark's: per half WORKFLOW_MATCH_POOL reference rings with
-! amplitudes decaying over the shells (references reuse them in turn), particle g in the even half when g is odd,
-! its ring the CTF times a rotated reference ring plus noise (seeded by WORKFLOW_MATCH_SEED + g, so a particle is
-! the same in every split), shell weights k / sigma2. The references are set and memoized once; a pass sets the
-! part's particles and memoizes them, fills the table (the posterior draw of every pair), then reads the entries
-! and takes each particle's best pair, which stands for SIMPLE's assignment (the toy has none). At a 2D size form=
-! changes the row: a keyed prefix masked on the dense table, the prefix's pairs alone, or a classic reduction.
-! Under a map path (refine=) each particle also carries a shift planted in the window search's limits and SIMPLE's
-! temperature, and the pass screens and refines between the fill and the assignment, as SIMPLE's map path does.
+! Reuse reference rings by half. Seeding with the global particle index keeps observations independent of the
+! split. Memoize references once and particles every pass. The best pair stands in for assignment after any
+! screening and refinement.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_match
 !$ use omp_lib,                  only: omp_get_max_threads, omp_get_thread_num
 use mlxf,                        only: mlx_synchronize
@@ -82,9 +76,7 @@ contains
         end do
         call make_particles(self, cfg, pool)
         self%pids = [(g, g = cfg%lo, cfg%hi)]
-        ! the calculator of the part's particles, its references memoized once (both halves); the GPU's forms
-        ! explicitly: the fused tail on the canonical tile plan. The memoization is host code in both modes: its
-        ! transforms are FFTW's wherever the build has it
+        ! Both routes memoize each half's references on the host once, using FFTW when available.
         self%params = parameters(pftsz=cfg%ws%pftsz, box=cfg%ws%box, nthr=cfg%nthr, l_mlx=cfg%l_gpu, &
             &l_fft=(.not. cfg%l_gpu) .or. fftw_available())
         if( self%refine /= 'none' )then
@@ -225,10 +217,8 @@ contains
         call calc%memoize_ptcls()
     end subroutine set_particles
 
-    ! the part's particles: ring, CTF in [0.2, 1), temperature, from the seed of each particle's global index; under a
-    ! map path the reference shifted by a shift drawn in the window search's limits (trs on each axis, so some lie
-    ! beyond the window map's disk) after the other draws (the oracle's phase); in the disk case by a shift drawn
-    ! from the map's prior instead, a normal of shift_sigma on each axis cut at the disk's radius
+    ! Draw each shift after the other variates. Window shifts are bounded on each axis and may lie outside the
+    ! disk. Disk shifts use the Gaussian prior truncated at the disk radius.
     subroutine make_particles( self, cfg, pool )
         class(wf_match),    intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
@@ -584,11 +574,8 @@ contains
         end select
     end subroutine match_agree
 
-    ! the CPU route's dense rows (self) and the GPU's (other) within the sum of the two routes' frozen bounds (each
-    ! POLAR_ROW_FACTOR times the CPU calibration's e_cpu), every entry valid or invalid on both, and each route's
-    ! draws on its own rows; the pairs whose minimising or drawn rotation differs are reported. The particles are
-    ! compared ROWS_CHUNK at a time (the largest error and the counts combine exactly), so that no copy of the
-    ! whole table in double precision is made
+    ! Compare chunks so no full double table is needed. Combine maxima and counts exactly. Require matching
+    ! validity and the sum of the two error bounds, checking each route's draws on its own rows.
     subroutine rows_gate( self, other, msg )
         class(wf_match),               intent(in)    :: self
         type(wf_match),                intent(in)    :: other
@@ -687,10 +674,8 @@ contains
         if( nbad > 0 .or. match_bound(100, 1) /= 2 ) msg = msg//' bound gate'
     end subroutine bound_gate
 
-    ! the prefix's gates on each route: its kept set the set an independent count of the oracle's variates gives
-    ! (the kept-set gate), the previous class kept only when the prefix holds every class, and then last (the order
-    ! gate), every masked entry the invalid kind (the kind gate), every kept entry the dense entry's bits, and the
-    ! two routes' sets equal
+    ! Count the oracle variates independently. Only a full prefix keeps the previous class, always last. Both
+    ! routes must retain the same set with dense entries bitwise intact and invalid markers elsewhere.
     subroutine prefix_gates( self, other, msg )
         class(wf_match),               intent(in)    :: self
         type(wf_match),                intent(in)    :: other
@@ -916,10 +901,8 @@ contains
         end do
     end function row_dmax
 
-    ! the classic reductions' decisions: the CPU route's (self) against the GPU's (other) particle by particle; a
-    ! difference is admitted as a near-tie when the device's table puts the two picks within POLAR_ROW_FACTOR times
-    ! the device's score tolerance (greedy), or holds a class visited no later than either climb's end within it of
-    ! the previous class's score (shc); none unexplained, at most NEAR_SHARE of the decisions admitted
+    ! For greedy selection the two scores must be near a tie to explain differing picks. For hill climbing a
+    ! visited class must nearly tie the previous class before either climb ends. NEAR_SHARE caps such cases.
     subroutine decisions_gate( self, other, msg )
         class(wf_match),               intent(in)    :: self
         type(wf_match),                intent(in)    :: other

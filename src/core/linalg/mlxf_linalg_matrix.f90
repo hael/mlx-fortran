@@ -1,10 +1,7 @@
 !@descr: matrices in the Fortran view: factorisations, inverses, determinants, eigenvalues, solvers and norms
-! A Fortran matrix is dimensions 1 and 2 of an array, further dimensions a batch, and MLX sees its transpose.
-! Where the result for the transpose is the transpose of the result (inverses, determinants, singular values, a
-! Cholesky factor with its triangle exchanged) the graph gains nothing; elsewhere the operand, the results or
-! both are transposed, which is a view and never a copy. MLX computes every factorisation on the CPU, so these
-! run on the CPU's default stream whatever the default device. The norms run on the default device, except those
-! of the singular values.
+! MLX sees the transpose of each matrix in dimensions 1 and 2. Use transpose views only where factoring
+! the transpose would change the answer, exchanging triangles for Cholesky. Factorisations and norms based
+! on singular values use the CPU stream. Other norms use the default device.
 module mlxf_linalg_matrix
 use, intrinsic :: iso_c_binding, only: c_double, c_bool, c_int, c_null_char, c_size_t
 use mlxf_c_array,                only: mlxc_array_free, mlxc_array_new
@@ -332,10 +329,8 @@ contains
         call mlxf_norm_text_op(r, mlxc_linalg_norm_matrix, a, spec, 'mlx_norm_matrix')
     end function mlx_norm_matrix
 
-    ! the Euclidean norm along dimension dim, as Fortran's norm2 (of magnitudes for a complex array); without dim,
-    ! of every element. A floating or complex array is scaled first (scaled_norm2), so that the norm of values near
-    ! the ends of the kind's range is computed where it is representable; a float16 or bfloat16 one in float32
-    ! (mlxf_widened) and narrowed back, so that a long sum is accumulated where it is representable
+    ! Euclidean norm along dim or over every element, using magnitudes for complex inputs. Scale before
+    ! squaring to protect the range. Accumulate half-precision inputs in float32 and narrow the result once.
     function norm2_dim( a, dim, keepdims ) result(r)
         type(mlx_array),   intent(in) :: a
         integer, optional, intent(in) :: dim
@@ -407,13 +402,9 @@ contains
         call mlxf_reduce_dims_op(r, mlxc_linalg_norm_l2, a, spec, 'norm2')
     end function plain_norm2_dims
 
-    ! the Euclidean norm of a over the Fortran dimensions rd: s*sqrt(sum((a/s)**2)), s the largest magnitude of the
-    ! reduced elements (of their real and imaginary parts for a complex array), each squared term at most 1 (2 for
-    ! a complex one), so that nothing overflows or underflows where the norm is representable. Where s is zero or
-    ! not finite the plain norm stands (0 for zeros; infinity, or NaN with a NaN), the norm along dim or over dims as
-    ! the caller reduces. s's gradient is stopped: the derivative is a/norm2(a), as for the plain norm, away from
-    ! zero (where neither has one). Where the scaled norm stands the plain one is taken of ones: merge masks its
-    ! derivative but does not remove it, and MLX's sqrt divides by its result, 0/0 for a sum that underflows
+    ! Scale by the largest component before squaring. Stop its gradient to retain a/norm2(a). For zero or
+    ! nonfinite scales use the plain norm. Feed ones to its inactive branch because merge cannot prevent a
+    ! 0/0 derivative through sqrt.
     function scaled_norm2( a, rd, keepdims, dim, dims ) result(r)
         type(mlx_array),   intent(in) :: a
         integer,           intent(in) :: rd(:)

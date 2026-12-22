@@ -15,7 +15,7 @@
 ![Version](https://img.shields.io/badge/version-0.1.0-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**mlx-fortran** gives a Fortran program the whole of [MLX](https://github.com/ml-explore/mlx), Apple's array
+**mlx-fortran** gives a Fortran program access to [MLX](https://github.com/ml-explore/mlx), Apple's array
 framework for the unified CPU/GPU memory of Apple silicon: lazy device arrays, fused compiled graphs, automatic
 differentiation, FFTs, linear algebra and hand-written GPU kernels. It binds MLX's C API,
 [mlx-c](https://github.com/ml-explore/mlx-c), and speaks Fortran, not C: arrays stay column-major, dimensions and
@@ -61,14 +61,17 @@ end program mlxf_example_first
 ```
 
 MLX's arithmetic is not always Fortran's: integer `/` is true division, `matmul` of integers stops, and scalars are
-weak (a double literal keeps a float32 graph float32). The [quickstart](docs/guides/quickstart.md) lists every difference.
+weak (a double literal keeps a float32 graph float32). The [quickstart](docs/guides/quickstart.md) walks through
+this example and compares the arithmetic.
 
 ## Getting started
 
-Use CMake 3.25+ and GNU Fortran 14+. On a Mac, install the build tools with
+Use CMake 3.25+, Python 3.7+ and GNU Fortran 14+ (15+ for the full test suite on macOS).
+On a Mac, install the build tools with
 `brew install gcc cmake pkgconf fftw` and install Xcode with the Metal Toolchain for the first build.
 CMake builds MLX 0.32.5 and [mlx-c at `3a68346`](https://github.com/ml-explore/mlx-c/commit/3a6834635226a4c3d72135ade8a5cbc8fd2cfd76)
-as shared libraries and reuses them. That commit reports package version 0.8.0.
+as shared libraries and reuses them. The commit and the older mlx-c 0.8.0 tag report the same version
+but have different attention signatures. Keep the pair used to build the library.
 For CPU only, pass `-DMLXF_BUILD_MLX=CPU -DMLXF_REQUIRE_GPU=OFF`. To use a compatible Homebrew pair,
 pass `-DMLXC_ROOT="$(brew --prefix)"`. See [dependency selection](docs/guides/set_up_dev.md#2-mlx-and-mlx-c).
 
@@ -93,11 +96,12 @@ cmake --build build_examples --target mlxf_example_first && build_examples/mlxf_
 ## What sets it apart
 
 - **Fortran's view, without a transpose.** Column-major order of a shape is row-major order of the reversed shape,
-  so the library reverses shapes and translates indices, and moves no element to do it. `mlx_alloc` and `mlx_view`
-  share memory with Fortran without a copy.
-- **All of mlx-c.** The C layer is generated at build time from the headers that are linked: 675 interfaces for 682
+  so the library reverses shapes and translates indices without moving elements. `mlx_view` borrows a buffer
+  for reading. `mlx_alloc` can share writable storage during initialization. On CUDA, budget for
+  [device transfers](docs/reference/binding_contract.md#transfers-on-cuda).
+- **C API coverage.** The C layer is generated at build time from the headers that are linked: 675 interfaces for 682
   names, 7 skipped with a reason, checked against an independent list and, for the ABI, by an echo probe. In
-  Fortran 403 mlx-c functions are public and none is pending.
+  Fortran 402 mlx-c functions are public and none is pending.
 - **Handles that behave like values.** `type(mlx_array)` is reference-counted by assignment and finalization, and
   MLX's C++ exceptions never cross into Fortran.
 - **One code, three backends.** Metal on a Mac, MLX's CUDA backend on an NVIDIA GPU, or the CPU alone. Only the
@@ -127,9 +131,9 @@ Fortran intrinsics the library extends keep their names; everything specific to 
 
 ## What the GPU adds
 
-Four workflows of the SIMPLE miniatures run as SIMPLE runs them, `nparts` processes of `nthr` threads, once on a
-CPU route (plain Fortran under OpenMP, FFTW where it transforms) and once with the GPU shared by the same
-processes. The number is CPU time over GPU time for a whole pass at box 160:
+The table compares four SIMPLE workflows at box 160, each run with `nparts` processes of `nthr` threads.
+The CPU route uses Fortran with OpenMP and FFTW. On the GPU route the same processes share one GPU.
+Each entry is the CPU time divided by the GPU time for a whole pass of the miniature.
 
 | Workflow | M2 Ultra (3 × 8) | M5 Ultra (3 × 10) | RTX PRO 5000 Blackwell (6 × 8) |
 | --- | --- | --- | --- |
@@ -176,9 +180,9 @@ And four limits:
   (TF32) unless `MLX_ENABLE_TF32=0`.
 - Graphs are built and evaluated from one thread, the initial thread; a library call from another thread of an
   OpenMP parallel region stops.
-- An error while a graph is built stops the program (`error stop 86`). The procedures that run a graph or move
-  data take an optional `status`, and `mlx_last_error()` has MLX's message. An upload the allocator may refuse
-  has a form that returns a status instead of stopping, `mlx_from_checked`.
+- Unchecked errors while building a graph stop the program (`error stop 86`). Pass `status=` when evaluating
+  or copying out, then read `mlx_last_error()` on failure. Use `call mlx_from_checked(x, a, status)` to
+  handle a refused upload while preserving the previous contents of `a`.
 - A library built against one MLX stops at its first call in a process that loads another, naming both versions:
   rebuild it against the MLX in use.
 
@@ -218,9 +222,9 @@ The Mac and NVIDIA builds share one implementation
 Most of mlx-fortran's engineering is done by AI coding agents working under rules the maintainer sets
 ([`AGENTS.md`](AGENTS.md) and the skills in [`.github/skills/`](.github/skills/)). The
 house rules are SIMPLE's and XEMA's, adopted item by item in the
-[architecture register](AI_notes/specification/architecture_principles.md), and every rule that reading can check is checked by the
-static gate before a build starts. The working record, every plan, decision, delivered batch and negative result,
-is kept in [`AI_notes/notes/`](AI_notes/notes/README.md) and [`AI_notes/history/`](AI_notes/history/);
+[architecture register](AI_notes/specification/architecture_principles.md). The
+[static gate](scripts/check_tree.sh) checks the tree before a build starts. The working record
+of plans, decisions, delivered batches and negative results is kept in [`AI_notes/notes/`](AI_notes/notes/README.md) and [`AI_notes/history/`](AI_notes/history/);
 questions and defect reports for the MLX team are in [`apple_questions.md`](AI_notes/notes/planned/apple_questions.md).
 
 ## License

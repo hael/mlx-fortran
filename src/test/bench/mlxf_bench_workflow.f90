@@ -1,18 +1,7 @@
 !@descr: the workflow benchmark: a toy's workflow run in a part's share as SIMPLE runs it, on the toy's CPU route (mode=cpu) or with the GPU (mode=gpu), timed and written as a benchmark record; mode=agree compares the two
-! mlxf_test_exec test=bench_workflow suite=<workflow> mode=cpu|gpu [nparts=1] [part=1] [nthr=1] [go=<file>]
-! [size=bench|small] [passes=9] [profile=parts] [plan=estimate|measure] | mode=agree [nthr=] [size=small] [plan=]. A
-! part makes its data, runs a warm pass, waits for the go file, runs the timed passes, then one profile pass in which
-! each stage ends evaluated (with profile=parts one more after it, which times the parts inside the stages of pcg,
-! reproject and hybrid), and appends its record to BENCH/WORKFLOW_<NAME>_<MODE>_BENCH_PART<p>.txt and its row to
-! ./bench_workflow.tsv (scripts/run_parts.sh reads it). mode=cpu makes no MLX array; its record's MLX peak must be 0.
-! A key the mode does not read stops the program. The workflow match has twelve 2D sizes besides, size=<box><l|h>
-! <classes> (88l100 ... 128h500), in both modes and under mode=agree. pcg, reproject and pose take plan=: the host
-! route plans its padded cubes' transforms by FFTW's estimate (the default) or by measurement, before the passes.
-! match at size=bench takes refine=none|map|map_rows|joint_rows: SIMPLE's map path after the dense fill
-! (none, the default, runs none of it); map runs the maps on the host route,
-! map_rows (mode=gpu) screens by the device's rows of shifted particles, joint_rows (mode=gpu) searches on the device
-! too, by its patches of shifted references; hybrid none or map. Under a map path match takes
-! screen=window|disk: every particle on the window (the default) or, at a first centring, on the disk.
+! Each part prepares its data, warms up and waits for the start signal. Profile stages only after timed
+! passes, forcing completion at each boundary. The CPU route must allocate no MLX arrays. Agreement runs
+! compare the routes on the same fixture.
 module mlxf_bench_workflow
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 !$ use omp_lib,                    only: omp_get_num_procs
@@ -52,12 +41,8 @@ integer,          parameter :: NDROP     = 3
 real(real64),     parameter :: LONG_PASS = 60._real64
 integer,          parameter :: NLONG     = 3
 
-! one part's setting: the workflow, its mode and size, the split, the passes, the go file, and the part's share of
-! the work (lo..hi of the size's nwork, every part all of it for a workflow that does not split); match's form of a
-! row (form=, dense by default; l_form when the key is given) and its share of the bank kept in percent (keep=, 0
-! when the form keeps every class); the planner of the host route's padded cubes (plan=, '' for a workflow without
-! one) and whether it measures; match's map path (refine=: none, map with the maps on the host route, map_rows
-! and joint_rows with the screen by the device's rows)
+! lo..hi is this part's inclusive share, or the whole range for replicated work. A zero keep fraction denotes
+! the full bank. A blank planner means the workflow has no padded cube.
 type :: workflow_cfg
     character(len=:), allocatable :: name, mode, size, go
     character(len=:), allocatable :: form
@@ -94,10 +79,8 @@ type :: part_row
     integer                       :: passes = 0
 end type part_row
 
-! a workflow: its data made once (prepare), then a pass as its stages in order, settle making the work done so far
-! complete (the device evaluated), its output for the agreement of the modes, and its record's lines; msg holds the
-! first refusal a stage met (a stage cannot return one); plan_s the seconds the host route's padded cubes took to
-! plan, outside the passes
+! Prepare once. Each settle completes all pending device work. Keep the first stage refusal in msg and account
+! for FFTW planning separately from the passes.
 type, abstract :: workflow
     character(len=:), allocatable :: msg
     real(real64)                  :: plan_s = 0._real64
@@ -179,16 +162,8 @@ abstract interface
     end subroutine wf_kill
 end interface
 
-! the dense table of a part's particles, as SIMPLE's strategy fills it: per pass the particles set and memoized
-! (memoize_ptcls), the table filled (fill_tab, the posterior draws), the entries read and each particle's best
-! pair taken (assign); the references (both halves, memoized once) are every part's, the particles are split.
-! At a 2D size the row has a form (form, its prefix's length bound from keep=, keep): the keyed prefix's classes of each particle
-! (kept, bound x particles), the pair list's entries (pdists, pirots), the classic batch (bat) and its solutions
-! (os, every particle's previous class prev), and under the agreement the dense entries before a mask (ddists,
-! dirots) and the device's table of the reductions (tscores, tirots). Under a map path (refine) the searches' host
-! calculator (psrch: the fill's own in mode=cpu) and the maps' (pmaps), each particle's prior width and planted shift,
-! and the last pass's map path: the maps' stage seconds, the searches' seconds and scans, the maps, searches and
-! refined entries counted; l_map_parts when the device's map stages are timed apart
+! Each part owns a particle range and reuses both halves' references. Keep unmasked entries for agreement
+! checks. CPU searches reuse the fill calculator. Time the device's map stages separately only when requested.
 type, extends(workflow) :: wf_match
     type(parameters)                :: params
     type(polarft_calc), pointer     :: pftc  => null()
@@ -232,11 +207,8 @@ contains
     procedure :: part_rows  => match_part_rows
 end type wf_match
 
-! the reprojection of one state's two half volumes into the calculator's reference bank, as SIMPLE prepares its
-! references: per half the volume padded and transformed (pad_fft), the cube expanded (expand_cmat), the bank
-! projected into the calculator (vol_pad2ref_pfts_opt), then memoize_refs; every part does all of it. The GPU's
-! gather form and tile; for the agreement of the modes the projected sections (angle, shell, direction, half) and,
-! from the host route, every sample in double precision, its scale and whether it lies near a tie of the rounding
+! Every part projects both half volumes. For agreement, retain host samples in double precision, their scales
+! and whether rounding is near a tie.
 type, extends(workflow) :: wf_reproject
     type(parameters)                :: params
     type(polarft_calc), allocatable :: pftc
@@ -264,11 +236,7 @@ contains
     procedure :: part_rows  => reproject_part_rows
 end type wf_reproject
 
-! the refinement of the poses of a part's batches against one state's two references, as SIMPLE's Cartesian
-! alignment runs it: the calculator and its optimizer; the volume, the CTF and the pool of particles made once
-! (per particle its half, observation, planted pose and start); the particles of a batch, the evaluation's form on
-! the GPU, the last pass's transactions, accepted transactions and evaluations; for the agreement of the modes the
-! batches as they returned
+! Each part refines its batches against both references. Retain the returned batches for agreement checks.
 type, extends(workflow) :: wf_pose
     type(cartft_calc),       allocatable :: calc
     type(cartft_pose_opt)                :: opt
@@ -296,12 +264,8 @@ contains
     procedure :: kill       => pose_kill
 end type wf_pose
 
-! the polar continuous solves of a part's particles, as SIMPLE's refinements run them: per particle ten candidate
-! shift solves at the grid rotations about the planted one (shift), the committed pose's joint solve (joint) or three
-! view solves on three drawn references (view); the fixture's pool of particles recycled over the part's share, the
-! solves called in batches, on the host route one solve a thread to its end or on the device in lockstep rounds.
-! The calculators and the search are made once; for the agreement of the modes the results of the pass (the solves'
-! scores, shifts, rotations and tilts, and whether each improved) are kept
+! Recycle the fixture's particle pool across the part's batches. Agreement needs each solve's final pose and
+! score, including whether the search improved on its start.
 type, extends(workflow) :: wf_solve
     type(polar_cont_fixture)             :: fx
     type(polarft_calc),      allocatable :: pftc
@@ -330,13 +294,8 @@ contains
     procedure :: kill       => solve_kill
 end type wf_solve
 
-! the PCG reconstruction of one state's half maps from their raw accumulators, as SIMPLE's master assembles and
-! solves them, in one process with all the threads: per half map set_raw_accum, end_accum, then the solve from
-! zero at two and at five iterations (production's counts). The two reconstructors (even, odd) with their support
-! and ridge are made once; b and d are the halves' accumulators; nwork the half maps of a pass; of the last half map
-! of each parity, per solve, the iterations run and the last relative residual, and for the agreement of the modes
-! the shipped maps (box, box, box, parity, solve), the maps of a parity made again in the pass (nrepeat) and those
-! of them that were not the bits of the one before (ndiffer)
+! One process reconstructs both halves from zero at each production iteration count. Keep the shipped maps by
+! parity and solve for agreement, and count bit changes across repeats of the same parity.
 type, extends(workflow) :: wf_pcg
     type(reconstructor), allocatable :: recs(:)
     complex(real32),     allocatable :: b(:,:,:,:)
@@ -362,10 +321,8 @@ contains
     procedure :: part_rows  => pcg_part_rows
 end type wf_pcg
 
-! the connected chain (mlxf_toy_hybrid_cycle) on the common fixture: two iterations a pass, the second on the first's
-! maps, each of reference preparation, matching, pose, insertion and the PCG, the pass starting from the fixture's
-! maps; or the parts' phase (one iteration's first four stages on the part's share). The fixture (its particles
-! never copied), the chain, and for the agreement its plain composition; the last pass's iterations' seconds
+! Each pass starts from the fixture maps and feeds the first iteration's maps to the second. A split pass runs
+! the first four stages once on its particle range. The fixture owns the particles.
 type, extends(workflow) :: wf_hybrid
     type(hybrid_fixture), pointer :: fx => null()
     type(hybrid_cycle)            :: hc, hp
@@ -997,10 +954,8 @@ contains
         cfg%l_measure = cfg%plan == 'measure'
     end subroutine read_plan
 
-    ! refine=: none (the default), map, map_rows or joint_rows; a key of match (at size=bench with form=dense, its
-    ! particles then WORKFLOW_MATCH_REFINE_NWORK in all, map_rows and joint_rows with the GPU only) and of the chain
-    ! (none or map). screen=: window (the default) or disk, a key of match under a map path: the disk case has
-    ! WORKFLOW_MATCH_DISK_NWORK particles in all
+    ! Only dense matching at bench size supports device screening. The connected chain can use host maps. The
+    ! disk and window screens use different particle counts.
     subroutine read_refine( cfg )
         type(workflow_cfg), intent(inout) :: cfg
         character(len=:), allocatable :: why

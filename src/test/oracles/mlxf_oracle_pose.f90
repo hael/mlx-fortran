@@ -42,10 +42,7 @@ real(real64),    parameter :: MU_START         = 1.e-3_real64
 real(real64),    parameter :: MULT_START       = 4._real64
 integer,         parameter :: MAX_REJECT       = 8
 integer,         parameter :: MAXITER          = 40
-! why a solve ended: gradient below its stop, small step or small relative decrease after an accepted step,
-! predicted decrease below its stop, a pivot of the matrix not above its floor, rejections in a row, iterations.
-! A solve's trace holds per iteration: the objective held after it, the damping of its step, 1 or 0 for
-! accepted, the step's rotation and shift lengths, the predicted decrease, the trial objective (NaN if none)
+! Trace the objective after each iteration, including rejected steps. A missing trial has a NaN objective.
 integer,         parameter :: STATUS_GRADIENT  = 0
 integer,         parameter :: STATUS_STEP      = 1
 integer,         parameter :: STATUS_PREDICTED = 2

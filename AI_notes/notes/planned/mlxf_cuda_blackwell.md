@@ -1,6 +1,13 @@
 # The first session on a Blackwell card: bring-up, correctness, and what a PCIe card costs (run `mlxf_cuda_blackwell`)
 
-Status, 2026-11-29: planned, written in the M5 session for a Claude Code session on one of the Blackwell machines at
+Status, 2026-12-22. **Three visits complete.** Start with the [third report](../completed/mlxf_cuda_blackwell_report_3.md)
+and the rulings at the end of this note. The visit instructions and results below describe MLX 0.32.4.
+For the current CUDA checks, see [the upgrade](mlxf_mlx_0325_upgrade.md) and the
+[test policy](../../policies/test_environment_policy.md). Exception 40 closed on MLX 0.32.5.
+The separate `reproject` comparison still misses its strict bound on one sample.
+Disposition of the remaining visit follow-ups is open under roadmap decisions 22 and 23.
+
+Original brief, 2026-11-29: planned, written in the M5 session for a Claude Code session on one of the Blackwell machines at
 work, with Hans there (Hans, 2026-11-29: "write an independent doc for Claude running on the machines with the
 Blackwells and I can head over there and do whatever experiments you like"). Ruled the same day: code is modified at
 work where the work needs it and Hans commits it there ("I am happy to modify code over there ... it will be

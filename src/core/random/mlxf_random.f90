@@ -380,10 +380,8 @@ contains
         call mlxf_random_binary_op(r, mlxc_random_multivariate_normal, a, spec, 'mlx_random_multivariate_normal')
     end function mlx_random_multivariate_normal
 
-    ! one-based int32 categories drawn with the unnormalised log-probabilities logits holds along dim (1 by
-    ! default): one per distribution, the result having logits' other dimensions; with num_samples that many per
-    ! distribution, along a new first dimension; with shape a sample of that Fortran shape, which the other
-    ! dimensions of logits broadcast to
+    ! Draw one-based int32 categories from logits along dim (default 1). num_samples adds a leading sample
+    ! dimension. With shape, the other dimensions must broadcast to that Fortran shape.
     function mlx_random_categorical( logits, dim, num_samples, shape, key ) result(r)
         type(mlx_array),           intent(in) :: logits
         integer,         optional, intent(in) :: dim, num_samples, shape(:)

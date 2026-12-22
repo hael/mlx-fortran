@@ -1,10 +1,7 @@
 !@descr: test support of the classic strategies: the route's and the oracle's score tables of the strategy fixture, the expected visiting order, the oracle's reductions over valid entries
-! Shared by the testers of sub-suites polarft_objfun and strategy3D. The route's rows are the calculator's
-! gen_objfun_vals on the host backend, its table the first maximum of each row's finite rotations taken here; the
-! oracle's rows are mlxf_oracle_polar_objfun's direct sums in double precision on the fixture's rings, which feed
-! oracle_polar_pair as they are. A pair without a finite rotation has rotation 0 and the score POLAR_SCORE_INVALID.
-! The expected order restates the keyed order with the oracles' variate; the reductions apply the oracle's to the
-! valid entries, reference 0 where none is valid.
+! Compare the first finite maximum of each host row with a direct double-precision sum over the fixture's
+! rings. A pair without a finite rotation gets rotation zero and POLAR_SCORE_INVALID. A particle with no
+! valid reference gets reference zero.
 module mlxf_strategy3D_tables
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan

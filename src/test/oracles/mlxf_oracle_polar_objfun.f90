@@ -1,10 +1,7 @@
 !@descr: host oracle of the polar objectives: Euclidean loss, two correlations, in-plane and reference reductions
-! A half ring z(1:P, i) holds P = pftsz samples at angles 2 pi (p - 1) / N, N = 2 P, of shell kfrom + i - 1; the full
-! ring is z(p + P) = conj(z(p)). Rotation irot = 1 .. N reads the reference's full ring at p - (irot - 1). A shift
-! (x, y), pixels of the box in the reference's frame, multiplies the unrotated reference by the phase
-! exp(+i (2 pi k / box) (x sin - y cos)) before the extension. The CTF modulus is real with period P. Direct sums
-! in double precision, on intrinsic modules and mlxf_oracle_dft; the ring-transform route is a separate binding. The
-! oracle of a search's cell scores a grid's nodes at every rotation by a mixed-radix ring transform, held to the sums.
+! A half ring samples theta = pi (p-1) / P and z(p+P) = conj(z(p)). Rotation irot reads p-(irot-1). Before
+! extension, shift the reference by exp(+i (2 pi k / box) (x sin theta - y cos theta)), with x,y in reference
+! pixels. The CTF modulus has period P. Check mixed-radix cell scans against direct double sums.
 module mlxf_oracle_polar_objfun
 use, intrinsic :: iso_fortran_env, only: real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_value, ieee_quiet_nan, ieee_positive_inf
@@ -99,11 +96,8 @@ type :: cell_fft_plan
     complex(real64), allocatable :: wp(:), wm(:), t(:)
 end type cell_fft_plan
 
-! the work of the oracle of a search's cell for one geometry, made before a team's region so that a search allocates
-! nothing: the full ring's size n and its factors, the transform's roots (both signs), per shell the particle's
-! weighted conjugate d (zero beyond the half ring) and its forward transform fd, the reference's full ring and its
-! wave number, the reference's weighted power by rotation, a node's phases (x, y, the x step), the scratch, and the
-! particle's weighted power
+! Allocate the geometry and scratch before entering the team. Zero the weighted particle conjugate beyond the
+! half ring, keeping the reference's full ring for rotation.
 type :: oracle_polar_cell_work
     private
     integer                      :: n = 0, nk = 0
@@ -1015,10 +1009,8 @@ contains
         self%nk = 0
     end subroutine cell_work_kill
 
-    ! the least Euclidean loss of the pair over every rotation and every shift of the search's box (spec): the grid
-    ! of spec%ngrid nodes a step scored at every rotation, then at the grid's ORACLE_CELL_NREFINE best rotations a
-    ! bounded refinement of the shift from the rotation's best node; and the least loss at the origin. work is the
-    ! pair's geometry's (new); nothing is allocated
+    ! Score every node at every rotation and refine the best rotations from their own best nodes within the
+    ! box. Return the least loss at the origin as a control. Reuse the geometry's scratch.
     subroutine oracle_polar_cell( pair, spec, work, res )
         class(oracle_polar_pair),       intent(in)    :: pair
         type(oracle_polar_cell_spec),   intent(in)    :: spec
@@ -1255,10 +1247,8 @@ contains
         y(1:n) = plan%t(1:n)
     end subroutine fft_level
 
-    ! the oracle of a cell on the small sizes: its node scans against the direct losses at every rotation; the
-    ! oracle against a grid finer by ORACLE_CELL_FINER (no refinement), on a planted copy with clutter, a cell
-    ! beside the planted shift and one whose box and disk exclude it: the oracle's loss at most the finer grid's,
-    ! the same rotation, and the shifts within two of the finer grid's spacings
+    ! Check every rotation against direct sums. Even with clutter or an excluded planted shift, refinement
+    ! must match or beat the finer unrefined grid, with the same rotation and within two fine spacings.
     subroutine check_cell( sz, err )
         integer,      intent(in)    :: sz(4)
         real(real64), intent(inout) :: err(3)

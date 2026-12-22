@@ -1,8 +1,6 @@
 !@descr: timing a lazy, asynchronous computation: evaluate and wait inside the clock, warm up, repeat, median and range, the traces of a compiled function
-! mlxf_example_timing [require-gpu]: the program docs/guides/time.md shows. It prints its times and judges none.
-! It runs on the GPU where one opens, on the CPU device of a CPU-only MLX, and prints SKIP and exits 0 where MLX
-! cannot allocate (a failure under require-gpu).
-! A module callback needs no executable stack with GNU Fortran on Linux.
+! Timings are informational. Without a usable device the example skips unless require-gpu was given. A module
+! callback avoids an executable stack with GNU Fortran on Linux.
 module mlxf_example_timing_callback
 use mlxf, only: mlx_array, matmul, exp
 implicit none

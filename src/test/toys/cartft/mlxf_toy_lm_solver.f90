@@ -43,10 +43,8 @@ type, abstract :: lm_problem
     procedure                            :: negligible_step => lm_no_negligible_step
 end type lm_problem
 
-! one solve between calls: the options, the terms at the current point and their totals with the penalty, the
-! damping and the rejection multiplier, the rejections in a row, whether a trial was bounded, the iteration, the
-! last step and its predicted reduction, the reduction relative to the objective held for an accept awaiting its
-! re-evaluation, the phase; and the outcome so far
+! Keep damping, the rejection multiplier and predicted reduction across calls. An accepted trial still needs
+! re-evaluation before applying the relative reduction test.
 type :: lm_state
     private
     type(lm_options)              :: options

@@ -1,6 +1,8 @@
 # The mlxf API reference
 
-Generated from the source by `scripts/generate_api_reference.py`, never edited; `scripts/check_tree.sh` fails when it is not current. One entry per public name of `mlxf`, in the order of `src/core/mlxf.f90`: each specific with its dummies as the source declares them (`[x]` is optional, passed by keyword), the comment above it in the source, and the section of the binding policy that holds the contract (what stops, what returns a status, kinds and shapes). 326 names.
+Fortran programmers can look up all 326 public names of `mlxf` here or [browse by area](api_by_area.md). Each entry links to the binding contract. Brackets mark optional arguments. Pass them by keyword.
+
+Generated from the source by `scripts/generate_api_reference.py`. Do not edit by hand.
 
 ## `mlxf_version_string`
 
@@ -19,7 +21,7 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlxf_build_description()
         result         character(len=:), allocatable :: d
-        ! the release, build type and Fortran compiler, the mlx-c and MLX the library was configured with, and the commit its source was at when it was built ("commit <12 digits>", "with uncommitted edits" where its tree had any; "no commit recorded" where the source was not a git checkout)
+        ! Report the release, build type, compiler and configured mlx-c and MLX versions. A git build adds the commit (12 hexadecimal digits) and flags uncommitted edits. Archives report no commit.
 ```
 
 ## `mlx_runtime_version`
@@ -39,12 +41,12 @@ Generated from the source by `scripts/generate_api_reference.py`, never edited; 
 ```text
     function mlxf_runtime_description()
         result         character(len=:), allocatable :: d
-        ! what decides MLX's arithmetic and its start-up here: its version, the default device, the GPU's architecture, MLX_ENABLE_TF32 (MLX's own variable: unset or 1 lets GPUs with matrix units multiply float32 at reduced precision; the library never changes it) and MLX_PTX_CACHE_DIR (MLX's own too: the directory of its cache of compiled CUDA kernels, which mlx_set_kernel_cache_dir names)
+        ! Report the runtime version, default device, GPU architecture and backend capabilities. Include MLX_ENABLE_TF32 and MLX_PTX_CACHE_DIR as environment settings, not observed kernel behaviour.
 ```
 
 ## `MLXF_HARD_ERROR_STATUS`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [6. Errors](binding_contract.md#6-errors)
 
 ```text
 MLXF_HARD_ERROR_STATUS (a named constant): the exit status of every stop the library makes, so that a test can tell it from a runtime failure
@@ -53,7 +55,7 @@ MLXF_HARD_ERROR_STATUS (a named constant): the exit status of every stop the lib
 
 ## `MLX_DEVICES`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [7. Devices, threads, precision](binding_contract.md#7-devices-threads-precision)
 
 ```text
 MLX_DEVICES (a named constant)
@@ -109,7 +111,7 @@ MLX_DTYPES (a named constant)
 
 ## `MLX_ERROR_CLASSES`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [6. Errors](binding_contract.md#6-errors)
 
 ```text
 MLX_ERROR_CLASSES (a named constant)
@@ -161,7 +163,7 @@ if( st /= 0 ) k = mlx_last_error_class()
 
 ## `mlx_built_since_eval`
 
-*Module* `mlxf_registry`; *contract:* [3. Lifetime](binding_contract.md#3-lifetime)
+*Module* `mlxf_registry`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
     function mlx_built_since_eval()
@@ -182,7 +184,7 @@ n = mlx_built_since_eval()
 
 ## `mlx_set_build_limit`
 
-*Module* `mlxf_registry`; *contract:* [3. Lifetime](binding_contract.md#3-lifetime)
+*Module* `mlxf_registry`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
     subroutine mlx_set_build_limit(n, [previous])
@@ -221,10 +223,8 @@ call mlx_set_build_limit(old)
 *Example* (from `src/core/io/mlxf_print_tester.f90`, where assertions hold it):
 
 ```fortran
-! a (2, 3) int32 array written to unit u (the standard output when unit is absent), its rows as in Fortran:
-!     a: int32 (2, 3)
-!       1 3 5
-!       2 4 6
+! Unit u receives "a: int32 (2, 3)" followed by rows "1 3 5" and "2 4 6" in Fortran order.
+! Omit unit for standard output.
 a = mlx_from(reshape([1, 2, 3, 4, 5, 6], [2, 3]))
 call mlx_print(a, name='a', unit=u)
 ```
@@ -315,7 +315,7 @@ call mlx_print(a, name='a', unit=u)
     subroutine mlx_set_kernel_cache_dir(dir, [status])
         dir            character(len=*), intent(in) :: dir
         status         integer, optional, intent(out) :: status
-        ! names dir, an absolute path, as the directory of MLX's kernel cache. Refused, with the reason as the last error: after any other call of the library that initialised it; a relative path; a directory that cannot be made, is a link, is another user's or is writable by others. A directory the environment names is kept, and on an MLX without CUDA nothing is done: both are status 0. With status the call never stops
+        ! Set an absolute private directory before initialisation. Keep an existing environment setting. On CUDA report late calls or unsafe paths through status when supplied. Other backends do nothing.
 ```
 
 ## `mlx_kernel_cache_dir`
@@ -1204,7 +1204,7 @@ generic mlx_alloc
 
 ## `mlx_eval`
 
-*Module* `mlxf_array`; *contract:* [3. Lifetime](binding_contract.md#3-lifetime)
+*Module* `mlxf_array`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
 generic mlx_eval
@@ -1218,7 +1218,7 @@ generic mlx_eval
 
 ## `mlx_async_eval`
 
-*Module* `mlxf_array`; *contract:* [3. Lifetime](binding_contract.md#3-lifetime)
+*Module* `mlxf_array`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
 generic mlx_async_eval
@@ -1232,7 +1232,7 @@ generic mlx_async_eval
 
 ## `mlx_synchronize`
 
-*Module* `mlxf_stream`; *contract:* [16. Streams, device availability and Metal capture](binding_contract.md#16-streams-device-availability-and-metal-capture)
+*Module* `mlxf_stream`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
 generic mlx_synchronize
@@ -1242,7 +1242,7 @@ generic mlx_synchronize
         ! waits for the work queued on stream; with status, a failure returns with MLX usable
 ```
 
-*Module* `mlxf_array`; *contract:* [3. Lifetime](binding_contract.md#3-lifetime)
+*Module* `mlxf_array`; *contract:* [8. Evaluation and memory](binding_contract.md#8-evaluation-and-memory)
 
 ```text
 generic mlx_synchronize: waiting for queued work: on every device (here), or on one stream (the stream module's specific)
@@ -3761,7 +3761,7 @@ generic mlx_check_indices
         indices        type(mlx_array), intent(in) :: indices
         extent         integer, intent(in) :: extent
         status         integer, intent(out) :: status
-        ! whether every value of indices, an integer array of any kind and shape, is a one-based index into extent: status 0 when 1 <= i <= extent for all of them (an empty array included), 1 otherwise, with the reason in mlx_last_error(). It evaluates the smallest and largest index once, a wait for the device: run it on untrusted input before the indices reach a graph, never inside a compiled or traced callback, and reuse the indices it accepted unchanged. Index 0, which the operations wrap to the last element, is refused here
+        ! Check 1 <= i <= extent for all elements, including empty input. Status zero means success. This waits for the extrema, so validate once before tracing. Index zero is refused even where an operation would wrap it.
     subroutine mlx_check_indices(indices, extent, size, status)
         indices        type(mlx_array), intent(in) :: indices
         extent         integer, intent(in) :: extent
@@ -3792,7 +3792,7 @@ generic mlx_check_indices
         clamped        type(mlx_array), intent(out) :: clamped
         in_range       type(mlx_array), intent(out) :: in_range
         size           integer, optional, intent(in) :: size
-        ! indices limited to the one-based starts of a slab of size elements (1 by default) inside extent, 1 through extent - size + 1, in clamped, which keeps the indices' integer kind and shape; in_range is a rank-0 boolean array, true when no element was changed (an empty array included). It builds a graph and evaluates nothing, so it may be used inside a compiled or traced callback, and in_range is read whenever the program evaluates (an output of the function, or mlx_item after the result). Index 0 is out of range, as for mlx_check_indices. A non-integer array, an extent below 1, a size below 1 or above the extent, and an empty or stale array stop, as an operator does. Both results are intent(out): indices may not be passed as clamped
+        ! Clamp slab starts to 1..extent-size+1 without evaluation (size defaults to 1). The output preserves shape and integer kind. Pass a distinct array for clamped. The scalar in_range is true when no index changed, including for a zero-size input.
 ```
 
 *Example* (from `src/core/ops/mlxf_ops_index_tester.f90`, where assertions hold it):
@@ -3987,7 +3987,7 @@ call mlx_to(t, r)
         subscripts     character(len=*), intent(in) :: subscripts
         operands       type(mlx_array), intent(in) :: operands(:)
         result         type(mlx_array) :: r
-        ! Einstein summation: in subscripts each operand has one letter per dimension, in Fortran's order, a repeated letter is summed over and '...' stands for the dimensions not named (they broadcast, aligned from the first). After '->' come the letters of the result; without it, the letters that occur once, capitals first and each case in alphabetical order, then the ellipsis
+        ! Give one letter per dimension in Fortran order. Ellipses broadcast from the first dimension. After -> specify the output order. By default keep single-use letters alphabetically, capitals first, then the ellipsis.
 ```
 
 *Example* (from `src/core/linalg/mlxf_linalg_products_tester.f90`, where assertions hold it):
@@ -4266,7 +4266,7 @@ generic norm2
         dim            integer, optional, intent(in) :: dim
         keepdims       logical, optional, intent(in) :: keepdims
         result         type(mlx_array) :: r
-        ! the Euclidean norm along dimension dim, as Fortran's norm2 (of magnitudes for a complex array); without dim, of every element. A floating or complex array is scaled first (scaled_norm2), so that the norm of values near the ends of the kind's range is computed where it is representable; a float16 or bfloat16 one in float32 (mlxf_widened) and narrowed back, so that a long sum is accumulated where it is representable
+        ! Euclidean norm along dim or over every element, using magnitudes for complex inputs. Scale before squaring to protect the range. Accumulate half-precision inputs in float32 and narrow the result once.
     function norm2(a, dims, [keepdims])
         a              type(mlx_array), intent(in) :: a
         dims           integer, intent(in) :: dims(:)
@@ -4285,7 +4285,7 @@ generic norm2
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the correlation of a (C, W, N) input with (C/groups, kW, C_out) kernels: element w' of the result's dimension 2 sums input(:, (w'-1)*stride - padding + (k-1)*dilation + 1, n)*weight(:, k, o) over the channels and k, where the input reaches (zeros outside); spec gives stride, padding, dilation and groups. A negative padding crops the input instead
+        ! Correlate (C,W,N) with (C/groups,kW,C_out). Output w uses input position (w-1)*stride - padding + (k-1)*dilation + 1 for tap k, with zeros outside. Negative padding crops the input.
 ```
 
 *Example* (from `src/core/linalg/mlxf_conv_tester.f90`, where assertions hold it):
@@ -4307,7 +4307,7 @@ call mlx_to(out, r)
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
+        ! Correlate a (C, W, H, N) input with (C/groups, kW, kH, C_out) kernels
 ```
 
 ## `mlx_conv3d`
@@ -4320,7 +4320,7 @@ call mlx_to(out, r)
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels; MLX takes one group only
+        ! Correlate a (C, W, H, D, N) input with (C/groups, kW, kH, kD, C_out) kernels; MLX takes one group only
 ```
 
 ## `mlx_conv_general`
@@ -4346,7 +4346,7 @@ call mlx_to(out, r)
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the transposed convolution of a (C, W, N) input with (C/groups, kW, C_out) kernels: input element w adds input(:, w, n)*weight(:, k, o) to element (w-1)*stride - padding + (k-1)*dilation + 1 of the result's dimension 2, whose extent is (W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding. This holds for a padding up to dilation*(kW-1): beyond it MLX crops whole input elements and returns less
+        ! Input w contributes to output (w-1)*stride - padding + (k-1)*dilation + 1 at tap k. For input (C,W,N) the output width is (W-1)*stride - 2*padding + dilation*(kW-1) + 1 + output_padding.
 ```
 
 ## `mlx_conv_transpose2d`
@@ -4359,7 +4359,7 @@ call mlx_to(out, r)
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the same over two spatial dimensions: a (C, W, H, N) input and (C/groups, kW, kH, C_out) kernels
+        ! Transposed convolution of a (C, W, H, N) input with (C/groups, kW, kH, C_out) kernels
 ```
 
 ## `mlx_conv_transpose3d`
@@ -4372,15 +4372,15 @@ call mlx_to(out, r)
         weight         type(mlx_array), intent(in) :: weight
         spec           type(mlx_conv_spec), optional, intent(in) :: spec
         result         type(mlx_array) :: r
-        ! the same over three spatial dimensions: a (C, W, H, D, N) input and (C/groups, kW, kH, kD, C_out) kernels; MLX takes one group only
+        ! Transposed convolution of a (C, W, H, D, N) input with (C/groups, kW, kH, kD, C_out) kernels; MLX takes one group only
 ```
 
 ## `mlx_conv_spec`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [10. Operations, matrices and Fourier transforms](binding_contract.md#10-operations-matrices-and-fourier-transforms)
 
 ```text
-mlx_conv_spec (a derived type): the options of a convolution (mlx_conv1d to mlx_conv3d, mlx_conv_general, mlx_conv_transpose1d to 3d), one value per spatial dimension in Fortran order (dimension 2 of the input first). An absent list is the default (stride 1, padding 0, dilation 1, input dilation 1, output padding 0) and a list of one value serves every spatial dimension. padding pads both ends of the input of a convolution with zeros and takes as much from both ends of the result of a transposed one; mlx_conv_general alone pads the far end by padding_hi instead when it is present, spreads the input by input_dilation and reverses the kernel with flip. output_padding belongs to the transposed convolutions; groups is at least 1
+mlx_conv_spec (a derived type): One value applies to every spatial dimension. Longer lists start with dimension 2. Padding adds zeros at both ends or crops both ends for a transposed convolution. Only mlx_conv_general can override the far end with padding_hi.
     component  integer, allocatable :: stride(:), padding(:), dilation(:)
     component  integer, allocatable :: output_padding(:), padding_hi(:), input_dilation(:)
     component  integer :: groups = 1
@@ -4622,7 +4622,7 @@ call mlx_to(shifted, r)
 
 ## `MLX_FFT_NORMS`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [10. Operations, matrices and Fourier transforms](binding_contract.md#10-operations-matrices-and-fourier-transforms)
 
 ```text
 MLX_FFT_NORMS (a named constant)
@@ -4687,7 +4687,7 @@ generic mlx_function
 
 ## `MLX_COMPILE_MODES`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [14. Function transforms, functions in files, compilation controls](binding_contract.md#14-function-transforms-functions-in-files-compilation-controls)
 
 ```text
 MLX_COMPILE_MODES (a named constant)
@@ -4854,7 +4854,7 @@ generic mlx_imported_function
 
 ## `mlx_custom_kernel`
 
-*Module* `mlxf_fast`; *contract:* [15. Fused layers](binding_contract.md#15-fused-layers)
+*Module* `mlxf_fast`; *contract:* [12. Custom kernels: Metal and CUDA sources](binding_contract.md#12-custom-kernels-metal-and-cuda-sources)
 
 ```text
 generic mlx_custom_kernel
@@ -4866,10 +4866,10 @@ generic mlx_custom_kernel
 
 ## `mlx_custom_kernel_spec`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [12. Custom kernels: Metal and CUDA sources](binding_contract.md#12-custom-kernels-metal-and-cuda-sources)
 
 ```text
-mlx_custom_kernel_spec (a derived type): a custom kernel and its launch (mlx_custom_kernel) for MLX's Metal or CUDA backend: the body of the Metal function (source) and of the CUDA function (cuda_source), declarations put before either (header; CUDA compiles it with NVRTC, where a plain function is device code), the names its buffers take in the sources, the thread grid and the threadgroup as (x, y, z) (CUDA launches whole blocks of the threadgroup, so a CUDA source guards its index), the dynamic shared memory of a CUDA launch in bytes, and the outputs. output_shapes holds the outputs' Fortran shapes one after another and output_ranks how many extents each takes (absent: the outputs share them equally); absent output_dtypes are float32. A template parameter is a name with a dtype, an integer or a logical. With init_value every output is filled with it before the kernel runs (atomic_outputs is Metal's; a CUDA source adds atomically to a plain output). The sources index MLX's buffers, row-major and 0-based
+mlx_custom_kernel_spec (a derived type): The kernel indexes zero-based row-major buffers. Grid and threadgroup use (x,y,z). CUDA launches whole blocks, so guard the last index. Concatenate Fortran shapes in output order, split by output_ranks or equally if absent. Shared memory is in bytes.
     component  character(len=:), allocatable :: name, source, cuda_source, header
     component  character(len=:), allocatable :: input_names(:), output_names(:)
     component  integer :: grid(3) = [1, 1, 1], threadgroup(3) = [1, 1, 1], shared_memory = 0
@@ -4919,15 +4919,15 @@ mlx_custom_kernel_spec (a derived type): a custom kernel and its launch (mlx_cus
         offset         type(mlx_array), optional, intent(in) :: offset
         freqs          type(mlx_array), optional, intent(in) :: freqs
         result         type(mlx_array) :: r
-        ! the rotary position embedding of x (features, positions, ...): a pair (x1, x2) of elements along dimension 1 becomes (x1 cos - x2 sin, x1 sin + x2 cos) of the angle (position - 1 + offset) scale / divisor(pair), the position counted along dimension 2. offset, an integer array (rank 0, or rank 1 with one value per element of the last dimension), replaces spec%offset; freqs, one divisor per pair, replaces those of the base
+        ! Rotate pairs along dimension 1 by (position - 1 + offset) * scale / divisor. Positions run along dimension 2. A scalar or per-batch offset replaces spec%offset. freqs supplies a divisor per pair.
 ```
 
 ## `mlx_rope_spec`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [15. Fused layers](binding_contract.md#15-fused-layers)
 
 ```text
-mlx_rope_spec (a derived type): the options of a rotary position embedding (mlx_rope): how many elements of dimension 1 are rotated, from the first (even; 0: all of them); traditional pairs neighbours (1, 2), (3, 4), ..., otherwise element p goes with element p + features/2; the base of the divisors of the angle, base**((p-1)/(features/2)) for pair p, used when none are given; the scale of the positions; and the number of positions before the first
+mlx_rope_spec (a derived type): Rotate an even prefix of features (zero selects all). Traditional mode pairs neighbours. Otherwise the two halves pair elementwise. Pair p defaults to divisor base**((p-1)/(features/2)).
     component  integer :: features = 0
     component  logical :: traditional = .false.
     component  real(c_float) :: base = 10000._c_float
@@ -4947,12 +4947,12 @@ mlx_rope_spec (a derived type): the options of a rotary position embedding (mlx_
         spec           type(mlx_attention_spec), optional, intent(in) :: spec
         mask           type(mlx_array), optional, intent(in) :: mask
         result         type(mlx_array) :: r
-        ! attention: for queries (d, lq, heads, batch), keys (d, lk, heads, batch) and values (dv, lk, heads, batch), r(:, i, h, b) is the sum over the keys j of softmax_j(scale * dot(q(:, i), k(:, j))) * v(:, j). A boolean mask(j, i, ...) keeps key j for query i, a real one is added to the scores; it broadcasts to (lk, lq, heads, batch)
+        ! Weight values by the softmax over keys of scale * dot(query, key). A boolean mask(j,i,...) keeps key j for query i. Add a real mask to the scores. Both broadcast to (lk, lq, heads, batch).
 ```
 
 ## `mlx_attention_spec`
 
-*Module* `mlxf_defs`; *contract:* [5. Kinds and scalars](binding_contract.md#5-kinds-and-scalars)
+*Module* `mlxf_defs`; *contract:* [15. Fused layers](binding_contract.md#15-fused-layers)
 
 ```text
 mlx_attention_spec (a derived type): the options of mlx_scaled_dot_product_attention: the factor of the scores (not set: one over the square root of the queries' first extent), whether a query attends only the keys up to its own position, and whether MLX's fused kernel is demanded (it then stops where it has none)
@@ -5170,7 +5170,7 @@ generic mlx_random_normal
         shape          integer, optional, intent(in) :: shape(:)
         key            type(mlx_array), optional, intent(in) :: key
         result         type(mlx_array) :: r
-        ! one-based int32 categories drawn with the unnormalised log-probabilities logits holds along dim (1 by default): one per distribution, the result having logits' other dimensions; with num_samples that many per distribution, along a new first dimension; with shape a sample of that Fortran shape, which the other dimensions of logits broadcast to
+        ! Draw one-based int32 categories from logits along dim (default 1). num_samples adds a leading sample dimension. With shape, the other dimensions must broadcast to that Fortran shape.
 ```
 
 *Example* (from `src/core/random/mlxf_random_tester.f90`, where assertions hold it):

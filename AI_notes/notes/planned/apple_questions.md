@@ -129,8 +129,7 @@ violation of an accuracy bound.
 
 Original Fortran reproducer: `scratch/keep/probe/bitprobe.f90` from the recorded M5 run, seed 3,
 960 columns of length 32, reversing the last batch axis. The
-[measurement report](../completed/mlxf_kernel_k9b_report.md) records the finding;
-its polar evaluations already use complex FFT for real columns to avoid this dependence.
+[measurement report](../completed/mlxf_kernel_k9b_report.md) records the finding.
 
 ## Two MLX questions on versions and keys
 
@@ -141,8 +140,7 @@ Status: open, not sent; read 2026-12-01 in MLX 0.32.4.
 `import_function` reads it without using it, so a file written by another version is parsed as if it were
 this one's. Is reading a file of an earlier version a promise? If not, could the import compare the
 recorded version with its own and refuse a file it cannot read, naming both versions?
-[Source: `write_header` and `ImportedFunction`][export-header]. Meanwhile our compatibility policy promises
-nothing for a `.mlxfn` file read by another MLX than the one that wrote it.
+[Source: `write_header` and `ImportedFunction`][export-header].
 
 ### Question 47 Can a key be derived from a key and an integer, as JAX's `fold_in` does?
 
@@ -150,8 +148,7 @@ Status: open, not sent; read 2026-12-01 in MLX 0.32.4 and mlx-c 0.8.0.
 MLX's generator offers `key(seed)`, `split(key)` and `split(key, num)`. JAX's `fold_in(key, data)` also
 derives a key from a key and an integer, so that an index (a particle's number, an iteration) names its
 own stream without knowing in advance how many there will be. Is there a supported way to do this with
-MLX's Threefry generator, and would MLX consider a `fold_in`? [`mlx/random.h`][random-header]. Meanwhile
-a program that needs one stream per index splits a key into as many keys as it needs and takes key i.
+MLX's Threefry generator, and would MLX consider a `fold_in`? [`mlx/random.h`][random-header].
 
 ## An MLX question on CUDA custom kernels
 
@@ -178,9 +175,7 @@ own kernels too:
 ArrayFire's CUDA backend does all three (`src/backend/cuda/compile_module.cpp`: a temporary file and
 `rename`, files named `KER<hash>_CU_<cc>_AF_<version>.bin`, an FNV-1a hash of the cubin checked on load).
 [Source: the `false` in `custom_kernel.cpp`][cuda-custom-kernel]; [the cache's read, write and load in
-`jit_module.cpp`][cuda-jit-module]. Meanwhile mlx-fortran keeps no cache of its own and does not patch MLX:
-a kernel compiles once per process, and a kernel that fails to run is held refused for its shape rather
-than compiled again at every evaluation.
+`jit_module.cpp`][cuda-jit-module].
 
 ## Questions for mlx-c
 
@@ -195,7 +190,7 @@ Could [`MLXCConfig.cmake`][cmake-config] pass `MLXC`, rather than `MLX_C`, to
 Status: source confirmed; support question.
 The exported config does not discover MLX. Is static consumption supported, and if so could it call
 `find_dependency(MLX)`? PRIVATE linkage alone is not the issue: static consumers still need the
-transitive link dependency to be discoverable. We currently require shared mlx-c.
+transitive link dependency to be discoverable.
 
 ### Question 4 Compatibility policy.
 

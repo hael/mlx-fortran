@@ -1,11 +1,16 @@
 # User-facing hardening: consolidated review and prioritized plan
 
-Status, 2026-11-27: **Phases 0 to 6 delivered; second-architecture validation closed.** The M5 Ultra
+Status, 2026-12-22. The remaining work here covers deferred safeguards and test gaps.
+The [upgrade plan](mlxf_mlx_0325_upgrade.md) owns the MLX 0.32.5 checks, including the
+Blackwell verification of the negative-template fix. [The binding contract](../../../docs/reference/binding_contract.md)
+describes the limits of this release. Keep unresolved upstream questions in [Apple questions](apple_questions.md).
+
+Delivery, 2026-11-27: **Phases 0 to 6 delivered; second-architecture validation closed.** The M5 Ultra
 (`applegpu_g17d`, original run under rulings R0 to R2) and M2 Ultra (`applegpu_g14d`, verified follow-up) satisfy
 decision 12's architecture coverage. The C11 benchmark correctness fix is also validated. RB1 (empty host-array
 constructors) is closed (2026-11-27, Hans's ruling (a): `mlx_from` refuses an array of unknown size, guard
 `guard_from_unknown_size`); RB2 (a clean tagged release gate) is withdrawn: when to tag a release is the maintainer's decision, outside the plans (hans, 2026-11-27). The plan
-stays in `planned/` for the deferred follow-ups (C7, documented limits, residual test gaps). Report: [`completed/mlxf_user_hardening_report.md`](../completed/mlxf_user_hardening_report.md).
+stays in `planned/` for the deferred follow-ups (documented limits, residual test gaps). Report: [`completed/mlxf_user_hardening_report.md`](../completed/mlxf_user_hardening_report.md).
 C7 was taken up for the procedures the first seam calls and delivered on 2026-12-07 (roadmap rank 2u,
 [`mlxf_checked_construction.md`](../completed/mlxf_checked_construction.md)): one checked form, `mlx_from_checked`.
 Checked forms beyond that seam stay deferred here.

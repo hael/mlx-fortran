@@ -1,10 +1,6 @@
 !@descr: the workflow benchmark's pose workflow: one state's two references prepared and a part's batches of particles refined by the bounded five-parameter transaction, as SIMPLE's Cartesian alignment, on the host route (one particle per thread to its solve's end) or with the GPU's fused pose kernel in lockstep
-! The data are synthetic, as the Cartesian benchmark's: a volume of seeded blobs, a CTF, and a pool of particles made
-! once (the calculator's prediction at a seeded pose times the CTF's modulus, plus seeded noise; the start displaced
-! from the planted pose). A pass sets both references (set_ref), then per batch stages the slots under the team and
-! runs refine_pose_batch (align). A part refines its own batches, of 50 particles per thread, taken in order from
-! the pool where the previous part's end. For the agreement of the modes the particles are noise-free and made by
-! the host route for both, and each route keeps its batches as they returned.
+! Make the pool once and assign consecutive batches to parts. Prepare both references every pass. For
+! agreement, use the same noise-free host observations on both routes and retain each returned batch.
 submodule (mlxf_bench_workflow) mlxf_bench_workflow_pose
 use mlxf,                      only: mlx_synchronize
 use mlxf_test_defs,            only: OBJFUN_EUCLID, CARTFT_FORMS, CARTFT_TILE_DEFAULT, CARTFT_PARTIALS, &
@@ -94,10 +90,9 @@ contains
 
     end subroutine pose_prepare
 
-    ! the CTF on the pixels and the pool of particles: per particle a uniform planted rotation and shift, maker's
-    ! prediction there times the CTF's modulus (the observation phase-flipped), seeded complex Gaussian noise of
-    ! CARTFT_BENCH_NOISE times the band's mean model power per pixel (none for the agreement), and the start
-    ! displaced by up to CARTFT_BENCH_START_DEG degrees and CARTFT_BENCH_START_PX pixels
+    ! The phase-flipped observation is the planted prediction times |CTF|. Complex Gaussian noise power scales
+    ! with mean in-band model power per pixel and vanishes for agreement. Starts are displaced in degrees and
+    ! pixels.
     subroutine make_particles( self, cfg, maker )
         class(wf_pose),     intent(inout) :: self
         type(workflow_cfg), intent(in)    :: cfg
@@ -312,10 +307,8 @@ contains
         call rec%add('units align', trim(adjustl(b))//' particles')
     end subroutine pose_context
 
-    ! the host route's refined poses (self) and the GPU's (other) on noise-free particles from the same starts:
-    ! every transaction of both commits, each route recovers the planted poses as the optimizer's tester demands of
-    ! a noise-free recovery (CARTFT_POSE_FLOOR_FACTOR times the frozen numbers, under the ceiling), and the two
-    ! routes' poses lie within the sum of the two bounds of each other
+    ! Both routes must commit from the same starts and recover the planted poses on noise-free particles.
+    ! Their separation must stay within the sum of the recovery bounds.
     module subroutine pose_agree( self, other, msg )
         class(wf_pose),                intent(in)  :: self
         class(workflow),               intent(in)  :: other

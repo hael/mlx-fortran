@@ -1,10 +1,7 @@
 !@descr: the convolutions and transposed convolutions over one to three spatial dimensions against direct real64 sums in Fortran's layout
-! Seeded float32 inputs and kernels on every device; the binding rejects float64 operands. The references are written
-! over Fortran subscripts (channels, W, H, D, batch): a correlation as a sum over the kernel at each output
-! position, a transposed convolution as every input element spread over the output, so that neither repeats how
-! MLX computes them. Stride, padding and dilation differ between the spatial dimensions, so that options given in
-! another order give another shape or other values. A result is judged by its largest error relative to
-! max(1, the same sum of magnitudes).
+! The reference sums over the kernel for correlation and spreads each input over the output for transposed
+! convolution. Distinct strides, pads and dilations expose a swapped axis. Scale each error by max(1, the
+! sum of term magnitudes).
 module mlxf_conv_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use mlxf,                          only: mlx_array, mlx_set_default_device, mlx_default_device, reshape, mlx_conv_spec, &

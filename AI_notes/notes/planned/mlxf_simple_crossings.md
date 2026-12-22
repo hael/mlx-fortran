@@ -1,6 +1,15 @@
 # Two repositories: what is done in SIMPLE, what in mlx-fortran, and how work crosses
 
-Status, 2026-12-07: in use as the live ledger of crossings (section 4 holds 21); the ruling stands as below, and
+Status, 2026-12-22. **Reference for transfers to SIMPLE.** The toy phase ended with the
+[last cross-check](../completed/mlxf_toys_vs_simple_check.md) at `c7f3058`. SIMPLE took the matching
+and particle flows in `3a1a91f19` and `5a218c85d`. It closed its counterpart on 2026-12-21
+(`0e5d81669`, `AI_notes/notes/completed/mlx_fortran_division_of_work.md`). New GPU work follows
+SIMPLE's `AI_notes/guides/how2port_to_gpu.md`. Its device code and tests live there.
+The library, its general API and its existing test fixtures remain here.
+Use [roadmap](mlxf_roadmap.md) decision 28 for dependency selection. Section 4 records the transfers
+at their original bases. The other proposals below remain unapproved.
+
+Earlier status, 2026-12-07: in use as the live ledger of crossings (section 4 holds 21); the ruling stands as below, and
 decisions 1 to 5, 7 to 10 and 12 are still recommended, not ruled.
 
 Earlier status: proposed, 2026-11-29, for Hans's ruling (Hans: "We need a careful plan about what should be done
@@ -251,7 +260,7 @@ section 5 of the toy policy (a toy run starts with the drift listing; a report's
 in `CLAUDE.md` under "Where the decisions are", and the machines of section 5 in the skill `mlxf-agent-runs`.
 
 In SIMPLE: SIMPLE's own note of the division, drafted on 2026-11-29 on Hans's instruction as one untracked file,
-`AI_notes/notes/planned/mlx_fortran_division_of_work.md` (it states SIMPLE's half with nine decisions
+`AI_notes/notes/completed/mlx_fortran_division_of_work.md` (it states SIMPLE's half with nine decisions
 of its own and points to the ledger here). Hans's or a SIMPLE session's: that note's index row; the status line
 of crossing 12; the crossing's number in
 each lift's report.

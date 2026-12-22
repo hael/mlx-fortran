@@ -1,16 +1,7 @@
 !@descr: tests of the toys' seam: the opaque device state's lifecycle on a test double, each class's backends, refusals and cycles
-! The double is a device type of this tester: it extends device_work and holds one MLX array. A holder keeps a
-! scalar and an array class(device_work), allocatable, as a toy class does, kills every element before it
-! deallocates and resolves the dynamic type where it needs the device. The checks count the registry's live
-! handles: an explicit kill releases them whatever the compiler finalizes afterwards. Of each toy class (the
-! calculator, the projector, the reconstructor, the Cartesian calculator): 1,000 cycles of new and kill leave the registry's count as it was,
-! the host backend makes no device object, and what the host backend cannot do is refused with a message. The
-! neighbourhood driver: 1,000 cycles of new_neigh_pipeline and kill around list fills leave the count, and its
-! refusals. The classic reductions: 100 cycles of a classic block on both objectives, a calculator
-! made again under the other objective, a block killed in flight, all leave the count; their refusals. The polar
-! continuous solve's sections and searches hold no device object: 1,000 cycles leave the count, the host cut refuses a
-! Cartesian calculator whose references are on the device, and their refusals. The connected chain's driver: cycles
-! of new and kill, and of an iteration, leave the count (the CPU route makes no device object), and its refusals.
+! Count live handles before and after repeated use, including a block killed in flight. Hold device state
+! through the same opaque allocatable components as the toys. Explicit kill must release each handle
+! regardless of finalisation. Host routes must create no device objects.
 module mlxf_toy_seam_tester
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf,                          only: mlx_array, mlx_from, mlx_to, mlx_eval, mlx_live_count, mlx_active_memory, &
@@ -394,11 +385,8 @@ contains
             &'device object')
     end subroutine test_polarft_calc
 
-    ! the classic reductions on the fixture of the polar host route: cycles of new, a classic block of either
-    ! objective in turn, collection and kill; a calculator made again under the other objective; a block killed in
-    ! flight; then the refusals: no peaks, the hill climb without its ranks, a reference list, the posterior draw
-    ! under the correlation, the device's reductions on the host backend, the correlation on tiles made for the
-    ! Euclidean objective, a shifted score without the continuous evaluators
+    ! Alternate objectives and kill a block in flight. Refused combinations and reconstruction of the
+    ! calculator must both preserve the handle count after teardown.
     subroutine test_classic( dev )
         integer, intent(in) :: dev
         integer, parameter :: NCLASSIC = 100
@@ -485,10 +473,8 @@ contains
         call assert_int(live0, mlx_live_count(), device_name(dev)//': the refusals leave the live handles')
     end subroutine test_classic
 
-    ! the neighbourhood driver on the fixture of the polar host route: 1,000 cycles of new_neigh_pipeline and kill,
-    ! a list fill every FULL_EVERY of them, leave the registry's count once the calculator is killed; its refusals:
-    ! a fill before the directions, an unknown mode, a cone outside 0 to 180 degrees, the state fill without the
-    ! subspace, directions that do not divide the references, a cell out of range
+    ! Interleave neighbourhood construction and teardown with list fills. Refusals for missing geometry or
+    ! invalid cells must leave the calculator safe to release.
     subroutine test_neigh_driver( dev )
         integer, intent(in) :: dev
         type(polarft_host_fixture) :: fx
@@ -946,10 +932,8 @@ contains
 
     ! ---- the polar continuous solve -----------------------------------------------------------------------------
 
-    ! the sections and the searches on the MLX backend's calculators: 1,000 cycles of new and kill leave the live handles
-    ! (they hold no device object), the host cut refuses a Cartesian calculator whose references are on the device, and
-    ! the refusals of a calculator that does not exist, a prior without a positive variance, an empty batch and a batch
-    ! of another solve
+    ! Sections and searches borrow the calculators' state. A host cut must refuse references present only on
+    ! the device. Even refused searches must release all handles.
     subroutine test_polar_cont( dev )
         integer, intent(in) :: dev
         type(polarft_calc), target :: pftc, none
@@ -1023,10 +1007,8 @@ contains
         call cftc%kill()
     end subroutine test_polar_cont
 
-    ! the device rounds of the continuous evaluations: after the resident data is made, 200 rounds of the joint and of
-    ! the view solve leave the live handles as they were, and the teardown of the calculators returns them to what they
-    ! were before; the Cartesian references stay with the Cartesian calculator. The same of 200 calls of the cells'
-    ! rows of shifted references (a patch of nine nodes about every particle's origin)
+    ! Once resident data is ready, repeated joint, view and shifted-reference rounds must leave the live count
+    ! unchanged. The Cartesian calculator keeps ownership of its references.
     subroutine test_polar_cont_device( dev )
         integer, intent(in) :: dev
         type(oracle_polar_cont)  :: prob

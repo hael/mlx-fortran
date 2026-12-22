@@ -1,16 +1,7 @@
 !@descr: benchmark of the polar table workspace at SIMPLE's sizes: accuracy block, timing sweep, profile, overlap, shift maps, reference lists, classic strategies
-! mlxf_test_exec test=bench_polar_table suite=<accuracy|time|profile|overlap|stream|maps|neigh|classic> [key=value ...]. The
-! case geometry comes from a key = value file of SIMPLE's measured cases (cases=, case=), the shift maps' grid from
-! another (grid=, maps=); the data are synthetic. Every suite hands the rings to the toy calculator and fills
-! its tables through the toy driver; a key the suite does not read stops the program. The accuracy mode holds the 64,000-pair block to its oracle and the frozen bounds; the others append
-! measure-only rows to ./bench_polar_table*.tsv. suite=time scores one part (nparts=, part=) after a go file (go=),
-! and so does suite=maps, one map's maps of one part (device=host: SIMPLE's maps on the host route, form=fb,
-! printed; device=gpu or cpu: the rows of shifted particles, form=rows, in the same row layout with their unit
-! costs; pool= the candidates a particle in place of the grid file's); suite=neigh the neighbourhood fill's passes (the list route or the dense fill with selection) of one part,
-! its list columns appended; suite=classic the classic strategies' passes of one part on the MLX backend (an
-! objective, a reduction, its peaks), in the time row. suite=scans times the host route's all-rotation scans (at the
-! origin, and at a shift, which first shifts and transforms the reference) under a team, printed in thread-seconds a
-! scan.
+! Use the case geometry with synthetic rings on both routes. The accuracy suite and the neighbourhood check
+! compare against independent oracles. Time each part after warm-up and keep rates for listed pairs separate
+! from work on padded tiles.
 module mlxf_bench_polar_table
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -66,7 +57,7 @@ character(len=*), parameter :: FORMULATION_FUSED = 'B+metal'
 ! the digest's starting state (any non-zero value)
 integer(int64),   parameter :: DIGEST_START      = 88172645463325252_int64
 
-! one of SIMPLE's measured cases
+! Geometry of a production case
 type :: bench_case
     character(len=64) :: name    = ''
     integer           :: nspace  = 0
@@ -91,7 +82,7 @@ character(len=*), parameter :: SUITE_KEYS(9) = [character(len=128) :: &
     &'classic cases case cases_list bt rt device nthr nparts part go passes tail objfun reduce npeaks form', &
     &'scans cases case nthr passes']
 
-! one shift map of SIMPLE's measured grid (blocks [map name]); rows when its form is the rows of shifted particles
+! One shift grid. The rows form shifts particles instead of rotating the grid with the reference.
 type :: bench_map
     character(len=64) :: name    = ''
     integer           :: pftsz   = 0
@@ -108,11 +99,8 @@ type :: bench_map
     real(real64)      :: rho_max = 0._real64
 end type bench_map
 
-! the synthetic data of a case: the references' global IDs 1..nrefs and their distinct rings per half (rpool,
-! reused in turn), every particle's ring (x), CTF, weighted square sum over all shells (wsq) and square sum of
-! each shell's half ring (psq); pfromto is the range of global particle IDs this process scores (the whole case
-! unless it is one part of several). The memos (refs, ctf2, xctf) are made only for the oracle; the rings are
-! not kept when a calculator takes them as they are made.
+! Each half reuses a pool of distinct rings. pfromto holds the global particle IDs scored by this process.
+! Only the oracle needs the memos. A calculator that consumes rings as they arrive needs no stored copy.
 type :: bench_data
     type(bench_case)             :: cs
     integer                      :: seed       = 0
@@ -162,10 +150,8 @@ type :: bench_config
     character(len=64) :: label = ''
 end type bench_config
 
-! the fused tail against the compiled one on the block (see the calculator's tester): the rows' largest
-! difference and the distances' where the drawn rotations agree, relative to the compiled row's largest valid |d|;
-! the pairs whose drawn rotation differs, the entries of different validity, the draws that do not hold on either
-! form's own rows
+! Scale row errors by the largest valid |d| of the compiled row. Compare distances only for matching rotations
+! and check each draw against its own row.
 type :: form_check
     real(real64) :: err_rows  = 0._real64
     real(real64) :: err_dists = 0._real64
@@ -559,11 +545,8 @@ contains
         end do
     end subroutine ring_bins
 
-    ! the synthetic data of a case: per half POOL_RINGS distinct reference rings (larger reference sets reuse
-    ! them in turn), particles as CTF times a rotated reference of their half plus noise, shell weights
-    ! k / sigma2, inverse temperatures in turn; with l_memos also the memos of the references and particles by a
-    ! double-precision DFT (what the oracle is handed). With pftc the rings go
-    ! to that calculator as they are made, memoized, and are not kept.
+    ! Particles are rotated references of their half times the CTF plus noise, with shell weights k / sigma2.
+    ! The oracle gets memos from a double-precision DFT. The calculator consumes the rings as they arrive.
     subroutine make_data( d, cs, seed, l_memos, pftc )
         type(bench_data),             intent(out)   :: d
         type(bench_case),             intent(in)    :: cs
@@ -904,10 +887,8 @@ contains
 
     ! ---- accuracy -------------------------------------------------------------------------------------------
 
-    ! the 64,000-pair block (BLOCK_NPTCLS particles, BLOCK_NREFS references per half, the case's geometry):
-    ! the CPU calibration (block seed 1, reported) and, on every device, seed 2 against the DFT-matrix oracle and
-    ! the frozen bounds, the sensitivities and schedule identity; one calculator per seed, its reference tiles
-    ! made again on each device
+    ! Report CPU calibration on seed 1. Judge seed 2 against the DFT oracle and frozen bounds on each device.
+    ! Rebuild reference tiles per device to check schedule independence.
     subroutine bench_accuracy
         type(bench_case)   :: cs
         type(bench_data)   :: d1, d2
@@ -1335,10 +1316,8 @@ contains
         estimate_bytes = refs + real(nslots, real64) * (inputs + tile)
     end function estimate_bytes
 
-    ! the sweep of decision 13's grid over one case (case=) or the cases named by cases_list=: configurations
-    ! above the particles per half, above the references or beyond the budget are pruned before any allocation;
-    ! each kept one is prepared, warmed up and timed over passes= passes (default 3; both halves, all particles,
-    ! from the memos through the entries in Fortran arrays): the best pass and the median
+    ! Prune tiles beyond the case dimensions or memory budget before allocating. Each timed pass covers both
+    ! halves from memos to entries copied back into Fortran arrays.
     subroutine bench_time
         type(bench_case)   :: cs
         type(bench_data)   :: d
@@ -1544,10 +1523,8 @@ contains
 
     ! ---- classic strategies ----------------------------------------------------------------------------------
 
-    ! the classic strategies' passes of one part (cases=, case=, nparts=, part=, go=) on the MLX backend at the tile
-    ! plan bt=, rt= (the canonical one by default): objfun=cc|euclid, reduce=greedy|peaks|shc, npeaks=, the pair
-    ! stage's form tail= and the reduction's form= (graph); one row in the time row's columns, and a digest line of
-    ! the reduced results
+    ! Run the selected objective and reduction for one part on MLX. The digest checks the reduced answers
+    ! independently of the timing row.
     subroutine bench_classic
         type(bench_case)   :: cs
         type(bench_data)   :: d
@@ -1736,10 +1713,8 @@ contains
 
     ! ---- overlap -------------------------------------------------------------------------------------------
 
-    ! one configuration in outer batches of outer= particles (default 250): synchronous against two
-    ! slots, best of 3 after a warm-up each; the host's seconds in the synchronous run (preparation and
-    ! consumption, staging and graph building in submit) give the share the two slots hide. load= labels the
-    ! row (a concurrent stream process, started apart)
+    ! Compare synchronous batches with two slots after warming each. Synchronous preparation, consumption,
+    ! staging and graph building bound the host time that overlap can hide.
     subroutine bench_overlap
         type(bench_case)   :: cs
         type(bench_data)   :: d
@@ -2084,10 +2059,8 @@ contains
         if( pool > 0 ) mp%ncand = pool
     end subroutine map_form_pool
 
-    ! suite=maps form=rows: one part's pairs (each particle's pool= candidates) through the calculator's rows of
-    ! shifted particles on the device, a half a call, the mode and width of each; a warm pass, passes= timed passes,
-    ! one row of bench_polar_table.tsv, the results' digest, then one profiled pass for the unit costs: the seconds
-    ! of a particle's copy, of a row, and of a pair's mode, width and copy-out
+    ! Process each half separately. Profile after the timed passes to separate copies per particle, work per
+    ! shifted row, and the mode, width and copy-out per pair.
     subroutine bench_maps_rows( cs_in, mp )
         type(bench_case), intent(in) :: cs_in
         type(bench_map),  intent(in) :: mp
@@ -2384,13 +2357,8 @@ contains
 
     ! ---- neigh -------------------------------------------------------------------------------------------------
 
-    ! suite=neigh: the neighbourhood fill of one part of the case (case=, nparts=, part=, go=) through
-    ! eul_prob_tab_neigh, for every combination of the comma lists bt=, rt=, mode= (geom, state), cone= (degrees),
-    ! order= (simple, batch), orient= (uniform, clustered) and lists= (route: the lists' unions; dense: the dense
-    ! fill with selection), tail= one form; passes= timed fills after a warm-up, one row each of
-    ! bench_polar_table.tsv. The directions are a spiral of the case's nspace, its cells= cells (64) on a spiral of
-    ! their own, npeaks= peaks (3), the data of seed= (2). check=1 times nothing: the list route on the accuracy
-    ! block against the oracle, on every device
+    ! Compare list unions with dense selection over the same spiral of directions and cells. With check=1,
+    ! compare listed entries against the oracle on every device without timing.
     subroutine bench_neigh
         type(bench_case)     :: cs
         type(bench_data)     :: d
@@ -2685,11 +2653,8 @@ contains
         label = trim(buf)
     end function neigh_label
 
-    ! a row of bench_polar_table.tsv: the dense rows' 30 columns (the work the listed pairs, the padded pairs the
-    ! computed ones, the rate the listed pairs over the best pass), then the list's: mode, cone, order, orient,
-    ! lists, listed and computed pairs, occupancy, blocks, the largest and the mean list of a block, the pooled
-    ! cells per particle, the poolers per cell, the host step's seconds, the representatives' listed and computed
-    ! pairs, the rate over the median pass
+    ! Keep the dense layout for the first 30 columns. Throughput counts listed pairs, while padded work counts
+    ! all computed pairs. Append occupancy, pooling and representative statistics.
     subroutine write_neigh_row( d, cfg, run )
         type(bench_data),   intent(in) :: d
         type(bench_config), intent(in) :: cfg
@@ -2734,10 +2699,8 @@ contains
             &' s, median ', wmed, ' s, ', listed / wmed, ' listed pairs/s'
     end subroutine write_neigh_row
 
-    ! check=1: the list route on the accuracy block (BLOCK_NPTCLS particles, BLOCK_NREFS references per half, the
-    ! case's states), the data of seed=, on every device: geom at cone= (20 degrees) and state, every listed entry
-    ! and representative entry against the DFT-matrix oracle's row at its drawn rotation (validity, the error
-    ! relative to the row's largest valid |d|) and against the oracle's draw on its own row with the pair's variate
+    ! Check each listed pair and representative against the oracle at its drawn rotation. Scale distance error
+    ! by the largest valid |d| in that row and repeat the draw on the oracle row with the same variate.
     subroutine neigh_check( cs0 )
         type(bench_case), intent(in) :: cs0
         type(bench_case)         :: cs

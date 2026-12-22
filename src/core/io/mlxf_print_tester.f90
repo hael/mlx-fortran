@@ -404,10 +404,8 @@ contains
         write(*,'(a)') 'test_examples'
         open(newunit=u, status='scratch', action='readwrite')
         !@example mlx_print
-        ! a (2, 3) int32 array written to unit u (the standard output when unit is absent), its rows as in Fortran:
-        !     a: int32 (2, 3)
-        !       1 3 5
-        !       2 4 6
+        ! Unit u receives "a: int32 (2, 3)" followed by rows "1 3 5" and "2 4 6" in Fortran order.
+        ! Omit unit for standard output.
         a = mlx_from(reshape([1, 2, 3, 4, 5, 6], [2, 3]))
         call mlx_print(a, name='a', unit=u)
         !@endexample

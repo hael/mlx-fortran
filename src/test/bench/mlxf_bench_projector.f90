@@ -1,13 +1,7 @@
 !@descr: benchmark of the toy projector at SIMPLE's sizes: the reprojection of one state timed, chained to family A, and judged
-! mlxf_test_exec test=bench_projector suite=<time|chain|accuracy> [key=value ...]. The case is SIMPLE's
-! polar_matching_bench after cropping: box 160 padded to 320, pftsz 182, shells 2 to 62, the directions a
-! golden-angle spiral with in-plane angle 0 (nspace=, 2,500 by default); the volumes are seeded blobs inside the
-! radius 58. suite=time runs the canonical driver (per parity new, set_rmat, pad_fft, expand_cmat,
-! vol_pad2ref_pfts_opt on the device route, kill) until both banks are evaluated; suite=chain continues to the
-! reference tiles on the host or device route and scores 64 particles per parity; both append a row to
-! ./bench_projector.tsv (the series columns scripts/run_parts.sh reads: samples per second 20, samples 21, MLX peak
-! 26, cache 27, median pass 30) after a go file (go=). suite=accuracy holds 16 directions to the oracle on the
-! device's own padded transform and asserts. A key the suite does not read stops the program.
+! Timing ends when both reference banks are evaluated. The chain continues through memoization and scoring for
+! both parities. For accuracy, apply the oracle to the device's own padded transform to isolate projection
+! error.
 module mlxf_bench_projector
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -295,10 +289,8 @@ contains
         end do
     end function spiral
 
-    ! the device bytes a process plans for (derived): the expanded cube, the two banks, the padded transform and
-    ! cube, the transforms' work, a graph tile in flight (27 terms per sample: values, weights, positions and their
-    ! products); for the chain the tiles of both parities, a bank's copy and, on the host route, the tiles' host
-    ! staging and memos
+    ! Include the expanded cube, both banks, padded FFT storage and a 27-term tile in flight. The chain also
+    ! holds both parities' tiles and a bank copy, plus staging and memos on the host route.
     real(real64) function estimate_bytes( cfg, chain )
         type(bench_config), intent(in) :: cfg
         logical,            intent(in) :: chain

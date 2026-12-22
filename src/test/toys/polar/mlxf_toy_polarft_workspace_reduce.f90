@@ -1,11 +1,7 @@
 !@descr: the polar workspace's classic reductions: the best pair, the best k and the hill climb of a block's table, as MLX graphs, and their collection
-! A block's table (rpad, bpad) of in-plane bests is reduced per particle across the references on the device, by
-! operations whose tie rule is promised: the best pair is maxloc over the references (the first maximum, the lowest
-! reference among equals); the best k are k rounds of it, each chosen entry then set below every score by its
-! position (never by its value); the hill climb keeps the ranks of the references whose score is strictly above
-! the particle's previous score max(0, its previous reference's entry), takes the least rank with minloc and
-! minval, and the best pair with every reference evaluated where none is. An entry at POLAR_SCORE_INVALID is never
-! picked: its pick is reference 0. What crosses to the host is a few entries per particle.
+! Repeated maxloc picks the lowest reference on ties. Mask each winner by position so equal scores remain
+! eligible. Hill climbing takes the least rank strictly above max(0, previous score), falling back to the
+! best after a full search. Invalid entries yield reference zero.
 submodule (mlxf_toy_polarft_workspace) mlxf_toy_polarft_workspace_reduce
 use, intrinsic :: iso_fortran_env, only: int32, real64
 use mlxf,                          only: mlx_from, mlx_to, mlx_eval, mlx_concatenate, mlx_arange, reshape, merge, &

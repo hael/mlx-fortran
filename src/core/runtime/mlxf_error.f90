@@ -1,7 +1,6 @@
 !@descr: errors: the mlx-c error handler, the hard-error stop, checked statuses, the last error and the one-thread guard
-! Operators and functions stop on an error MLX reports while building a graph (a program error); checked
-! procedures (evaluation, data movement) return a status when the caller passes one. Every stop the library
-! makes is error stop MLXF_HARD_ERROR_STATUS, so that a test can tell it from a runtime failure.
+! A checked call can return an MLX failure through status, including an allocation refused during upload.
+! Unchecked graph operations stop. MLXF_HARD_ERROR_STATUS distinguishes library stops from runtime failures.
 module mlxf_error
 use, intrinsic :: iso_c_binding,   only: c_char, c_int, c_ptr, c_funloc, c_null_ptr, c_null_funptr
 use, intrinsic :: iso_fortran_env, only: error_unit
@@ -14,10 +13,8 @@ public :: mlx_last_error, mlx_last_error_class, mlxf_fail, mlxf_check, mlxf_repo
 public :: mlxf_guard_thread
 private
 
-! fragments of MLX's messages that give an error a class of its own (MLX 0.32.4's allocators, and mlx-c 0.8.0's
-! closures, which raise it when a Fortran callback returned a failure); any other message of MLX's is of class mlx.
-! The CUDA allocator reports the runtime's own failure as "<call> failed: out of memory" (cudaMallocAsync,
-! cudaMalloc, cudaMallocManaged, cudaMallocHost), and its pool's refusal as "[malloc] Unable to allocate"
+! Classify known allocation and callback failures by message. CUDA reports both runtime allocation errors and
+! refusals by the memory pool. Unknown messages keep the general MLX class.
 integer, parameter :: NFRAGMENTS = 4
 
 character(len=32), parameter :: FRAGMENTS(NFRAGMENTS) = [character(len=32) :: '[metal::malloc]', &
@@ -78,10 +75,8 @@ contains
         end do
     end subroutine record_mlx_error
 
-    ! stops with the library's hard-error status: mlxf: <procedure>: <message>. One thread stops the process: when
-    ! several threads of a parallel region arrive at once (the one-thread guard), the others wait at the critical
-    ! section while the first one exits. A C library whose exit is not safe for concurrent callers otherwise lets
-    ! the exit handlers of the loaded libraries meet, and the process ends on a signal instead of this status
+    ! Serialise stops from simultaneous OpenMP violations. Concurrent C exit handlers can terminate the
+    ! process with a signal and lose the library's hard-error status.
     subroutine mlxf_fail( proc, msg )
         character(len=*), intent(in) :: proc, msg
         !$omp critical (mlxf_hard_stop)

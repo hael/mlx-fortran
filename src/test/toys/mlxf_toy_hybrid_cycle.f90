@@ -1,10 +1,7 @@
 !@descr: the toy hybrid_cycle (test only): the connected chain of an iteration on the toys' classes, reference preparation, matching, pose refinement, insertion and the PCG, the maps of one iteration the next one's references
-! Host code with no device state of its own, as cartft_pose_opt: its calculators take the MLX backend where the
-! setting asks for the GPU (reference preparation, matching, pose, PCG) and the host's otherwise; the insertion is
-! the PCG toy's host accumulation on both routes, its packed accumulators handed to the device's PCG on the GPU's.
-! The particles are a fixture's, each one image's two forms (Cartesian, polar); every stage takes what the one before
-! handed over (hybrid_poses) and records its route. A refusal of a calculator stops the iteration with its message.
-! Under a map path the matching runs SIMPLE's screen and refinement after the rows, its searches on a host calculator.
+! Each stage consumes the previous stage's result. Both routes insert particle planes on the host. The
+! hybrid route passes packed accumulators to device PCG. Cartesian and polar inputs must come from the
+! same image. Each calculator owns its device state.
 module mlxf_toy_hybrid_cycle
 use, intrinsic :: iso_fortran_env, only: real32, real64
 !$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads

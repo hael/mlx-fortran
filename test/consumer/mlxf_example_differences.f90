@@ -118,7 +118,7 @@ c = modulo(mlx_from([-7_int32, 7_int32]), mlx_from([2_int32, -2_int32]))
 call mlx_to_alloc(i1, c)
 call row(14, all(i1 == modulo([-7, 7], [2, -2])))
 
-! D16: float64 exists on the CPU device only, and MLX computes exp of float64 in float32 there
+! D16: exp on the CPU preserves float64 storage. This loose bound also accepts float32 arithmetic.
 call mlx_set_default_device(MLX_DEVICES%cpu)
 c = exp(mlx_from([0.5_real64, 1.5_real64]))
 call mlx_to_alloc(d1, c)

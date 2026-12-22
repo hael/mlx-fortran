@@ -55,9 +55,9 @@ never finalizes them (a function result inside an array constructor of handles, 
 of handles); an installed checker reads a program's sources and reports them with their safe spelling before the
 build.
 
-MLX's error handler is replaced by one that records the message and returns. An error while a graph is built is
-a program error and stops with a message; an error at run time (evaluation, copying, files, memory, a callback, a
-kernel) returns a status, and MLX stays usable. No procedure that C++ calls ever stops.
+The library installs an error handler that records MLX's message and returns. An unchecked failure while
+building a graph stops with a message. Use `mlx_from_checked` to handle a refused upload and pass
+`status=` to check evaluation, copying, file I/O and kernel calls. No procedure that C++ calls ever stops.
 
 In full: [handles, lifetime and errors](01_lifetime_and_errors.md).
 
@@ -96,7 +96,8 @@ In full: [devices, streams, threads and processes](03_devices_and_threads.md).
 A Fortran subroutine becomes an MLX function that MLX can compile into fused kernels or differentiate; it returns a
 status instead of stopping, because it is called from C++. A custom kernel is a record holding a Metal source (and a
 CUDA source, for MLX's NVIDIA backend), its launch configuration and its outputs' Fortran shapes; MLX writes the
-signature and compiles the source once per process. The facts the reference kernels rest on were measured through
+signature and compiles the source on first use. The [CUDA cache](../reference/binding_contract.md#the-compiled-kernel-cache-on-cuda)
+lets later processes reuse a compiled kernel. The facts the reference kernels rest on were measured through
 the wrapper: kernels run in MLX's safe math mode, which honours compensated sums and gives `metal::precise::exp`
 within one unit (plain `exp` is 62 units off); threadgroup memory and the SIMD-group functions work exactly; atomic
 float32 outputs add correctly in no fixed order; sizes that change per call belong in an input (a new value costs
@@ -290,6 +291,6 @@ In full: [the polar continuous solve](14_polar_continuous_solve.md).
 
 ## The rules behind these pages
 
-The binding contract, kept in the maintainers' record (the `AI_notes` folder), is the complete
-statement of what the library promises. The [quickstart](../guides/quickstart.md) lists where Fortran and the library differ,
-the [API reference](../reference/api_reference.md) has every name, and the test rules are kept beside the contract.
+The [binding contract](../reference/binding_contract.md) states what the library promises.
+The [quickstart](../guides/quickstart.md) lists differences from Fortran, and the
+[API reference](../reference/api_reference.md) gives every public signature.

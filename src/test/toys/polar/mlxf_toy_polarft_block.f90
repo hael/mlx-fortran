@@ -1,11 +1,7 @@
 !@descr: the toy polar calculator's block scoring: score_block_posterior with SIMPLE's block kernel, and the blocks in flight
-! A block is the particles of one half against references of that parity. On the host backend
-! score_block_posterior is a miniature of SIMPLE's kernel, in single precision: per tile of PFTC_BLOCK_NR
-! references both sums of every angular bin over the 2nk shell terms, each pair's inverse transform (a direct
-! sum, or under l_fft FFTW's plan of a particle's tile on the thread's buffers, as SIMPLE's), the distances and the
-! draw from the posterior with the pair's keyed variate. It is thread-safe: a thread writes its own work and its
-! block's entries, nothing else. On the MLX backend the glue queues the block in the parity's workspace and the
-! entries come back at collection.
+! Score particles against references of the same half. Each host thread owns its work buffers and output
+! entries. Draw rotations from the posterior with a variate keyed by pair. Device results are available
+! only when the queued block is collected.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_block
 !$ use omp_lib,                    only: omp_get_thread_num, omp_in_parallel
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
@@ -297,10 +293,8 @@ contains
         end do
     end subroutine euclid_dists_from_crvec
 
-    ! SIMPLE's draw_posterior_row: one rotation from the posterior over a row at the inverse temperature temp, p_r
-    ! proportional to exp(-temp (dist_r - dist_min)) over the valid distances: float32 weights (posterior_weights),
-    ! their compensated total and prefixes, a float32 variate; the first rotation with a weight whose prefix reaches
-    ! u times the total, else the minimising one; 0 when no distance is valid. w is the work array
+    ! Use float32 weights proportional to exp(-temp (d - d_min)) for valid rotations. Take the first compensated
+    ! prefix reaching u times the total, falling back to the minimum. Return zero for an entirely invalid row.
     pure subroutine draw_posterior_row( dists, temp, w, u, which )
         real(real32), intent(in)    :: dists(:), temp
         real(real32), intent(inout) :: w(:)

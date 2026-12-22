@@ -59,8 +59,9 @@ double-precision yardstick of an inner product by reading the device's vectors t
 ([page 9](09_pcg_reconstruction.md)), and the density statistics of its assembly run over a view of the
 device's array.
 
-On a discrete GPU (MLX's CUDA backend) every rule above holds and only the cost changes: the first host access
-moves the buffer. Nothing of the CUDA path has run on a GPU yet.
+The same lifetime rules apply on a discrete GPU. In the Blackwell tests, `mlx_alloc` copied the input
+buffer. Reading through a pointer can still trigger a [device transfer](../reference/binding_contract.md#transfers-on-cuda)
+even when the Fortran code makes no copy.
 
 ## Measured costs
 
@@ -104,6 +105,6 @@ process's footprint (up to 11.3e9 bytes in the projection chain of [page 7](07_p
 
 ## Where to read the rules in full
 
-Evaluation, data movement and the memory controls are in the binding contract, kept in
-the maintainers' record (the `AI_notes` folder); the cost table and its advice
-are in the [guide to the installed package](../guides/use_installed.md).
+See [transfers](../reference/binding_contract.md#4-data-in-and-out) and
+[evaluation and memory](../reference/binding_contract.md#8-evaluation-and-memory) in the binding contract.
+The [installed package guide](../guides/use_installed.md#costs) compares costs.

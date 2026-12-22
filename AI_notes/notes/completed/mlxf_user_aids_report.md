@@ -197,7 +197,7 @@ ruled) follows it on the M5".
 **Text for the history, 2026-12-02:**
 
 - **User aids from the comparison with ArrayFire** (run `mlxf_user_aids`, the M5 Ultra, 06:49 to 09:35,
-  unattended, Phases 0 to 7; roadmap rank 2p; [report](../implementation_notes/completed/mlxf_user_aids_report.md);
+  unattended, Phases 0 to 7; roadmap rank 2p; [report](mlxf_user_aids_report.md);
   in the working tree, awaiting the maintainer's read and commit).
   - **Built:** a refused comparison says why and a failing assertion shows the worst element; `MLX_ERROR_CLASSES`
     and `mlx_last_error_class` (every `mlxf_report` names a class, rule `errclass`); `mlx_built_since_eval` and

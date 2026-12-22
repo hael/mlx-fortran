@@ -102,11 +102,8 @@ contains
         call layer_done(r, res, s, ierr, proc)
     end subroutine mlxf_rope_dynamic_op
 
-    ! r = f(a(1), a(2), a(3), option) with the optional mask a(4), for every int f(mlx_array* res,
-    ! const mlx_array queries, const mlx_array keys, const mlx_array values, float scale, const char* mask_mode,
-    ! const mlx_array mask_arr, const mlx_array sinks, bool force_fused, const mlx_stream s). The mask mode is
-    ! 'causal' when the option asks for it, 'array' with a mask, and none otherwise; no sinks are passed, and a
-    ! scale that is not set is 1. Where the C API takes a window size, -1 keeps attention over the full sequence.
+    ! The fourth array is the optional mask. Choose causal, array or no mask and omit sinks. Scale defaults to
+    ! 1. Where mlx-c takes a window size, -1 keeps the full sequence.
     module subroutine mlxf_attention_op( r, f, a, option, proc )
         type(mlx_array),          intent(inout) :: r
         procedure(mlxc_attention_op)            :: f

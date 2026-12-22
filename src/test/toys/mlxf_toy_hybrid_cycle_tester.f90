@@ -1,11 +1,7 @@
 !@descr: tests of the toy hybrid_cycle: the fixture's two forms of one image, planes from posed particles and the map's scale, every handoff of the chain by its edge, both routes against their plain composition, and the refusals
-! The fixture (mlxf_oracle_hybrid_fixture) makes each particle once; its polar section is held to the image's direct
-! transform (HYBRID_POLAR_ERR). With the true poses the PCG's maps are held to the phantom (HYBRID_MAP_RESID) and
-! their amplitude over the phantom's is measured at two boxes (HYBRID_SCALE_SPREAD). The chain runs two connected
-! iterations, the second on the first's maps, each route equal to its plain composition word for word. Its edges,
-! checked by number: 1 maps to references, 2 references to matching, 3 one image to its two forms, 4 matching to the
-! pose's start, 5 pose to the planes, 6 the planes' accumulators to the PCG, 7 the insertion's route, 8 the PCG's
-! maps to the next iteration. Named-only: the larger boxes and the chain's teams.
+! Check both representations of each particle against one image and the recovered maps against the
+! phantom. Run two iterations so a wrong handoff of maps to reference preparation is visible. Each route
+! must reproduce the corresponding sequence of separate stages bit for bit.
 module mlxf_toy_hybrid_cycle_tester
 use, intrinsic :: iso_fortran_env, only: real32, real64
 use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

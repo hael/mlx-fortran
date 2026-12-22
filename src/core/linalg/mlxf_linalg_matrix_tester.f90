@@ -1,10 +1,7 @@
 !@descr: the factorisations, inverses, determinants, eigenvalues, solvers and norms by residuals, orthogonality and constructed spectra
-! Seeded matrices on every device, float32 and on the CPU float64 as well, built in real64 from seeded orthogonal
-! factors and a chosen spectrum, so that singular values and eigenvalues are known and the condition number is 6.
-! Nothing is compared with a factor: a factorisation is judged by its backward error and the orthogonality of
-! its factors against 10 n epsilons of the result's kind, an inverse and a solution by their residuals, and the
-! shape, the triangle and the order of what comes back exactly. Determinants and norms are values, judged against
-! real64 references by frozen tolerances.
+! Seeded orthogonal factors and a prescribed spectrum give condition number 6. Check backward error and
+! orthogonality rather than individual factors, which need not be unique. Check inverses and solutions by
+! residuals, determinants and norms against real64 references.
 module mlxf_linalg_matrix_tester
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_positive_inf, ieee_negative_inf, ieee_quiet_nan, ieee_is_nan, &
                                          ieee_is_finite
@@ -48,11 +45,8 @@ end interface fro
 
 contains
 
-    ! norm2 near the ends of the range, against the bounds frozen before the change: two equal values within 8
-    ! epsilons of sqrt(2)|x|, finite and nonzero (float32 1e20 and 1e-30 on every device, float64 1e200 and 1e-200
-    ! on the CPU), in every form; mixed magnitudes and signs within (n+2) epsilons of a real64 reference, relative,
-    ! never with an absolute floor; complex values with parts up to 1e30 within (n+4) epsilons; a half kind; zeros
-    ! and empty reductions exactly 0; a NaN NaN, an infinity +infinity
+    ! Relative bounds without an absolute floor expose underflow near zero. Equal nonzero pairs must give
+    ! finite, nonzero sqrt(2)*abs(x). Empty and all-zero reductions give zero.
     subroutine test_norm2_range
         integer, parameter :: NMIX = 1024
         real(real32) :: x(NMIX), u(NMIX), m(2, 2)
@@ -137,10 +131,8 @@ contains
 
     end subroutine test_norm2_range
 
-    ! norm2 of 65,536 float16 and bfloat16 values, whose norm the kind holds but whose sum of squares it does not
-    ! (float16 overflows at 65504, bfloat16 stops adding ones at 256): ones exactly 256 over every element, along
-    ! dimension 1 of a (65536, 1) array, over the list [1, 2] of a (32768, 2) array and kept; alternating 1 and 3
-    ! within the kind's epsilon of sqrt(327680), the one rounding of the float32 norm to the kind; in the kind
+    ! The norm of 65,536 ones fits both half kinds. A direct sum of squares would overflow float16 or stagnate
+    ! at 256 in bfloat16. Alternating 1 and 3 tests the final rounding.
     subroutine test_norm2_half_long
         integer, parameter :: NH = 65536
         real(real32)     :: x(NH)

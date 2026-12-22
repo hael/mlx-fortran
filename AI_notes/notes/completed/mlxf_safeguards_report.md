@@ -196,7 +196,7 @@ are equal). Logs under `scratch/keep/base/logs/`.
 **Text for the history, 2026-12-02:**
 
 - **Safeguards from the comparison with JAX** (run `mlxf_safeguards`, the M5 Ultra, 14:50 to 16:33, unattended,
-  Phases 0 to 5, no stop; roadmap rank 2q; [report](../implementation_notes/completed/mlxf_safeguards_report.md); in
+  Phases 0 to 5, no stop; roadmap rank 2q; [report](mlxf_safeguards_report.md); in
   the working tree, awaiting the maintainer's read and commit).
   - **Built:** the build records MLX's version and the library stops at its first call on another MLX (guard
     `guard_runtime_version`); nine golden files as text under `test/golden/mlx-0.32.4`, read on both devices by

@@ -121,6 +121,8 @@ Rules:
              src/defs, testers aside) calls the function; a pending line names a phase of the parity plan
              that its Progress has not closed; and the count of pending lines equals PARITY_PENDING (a ratchet:
              lower it in the same change)
+  docsync    each public name appears by area, the stated C coverage totals agree with the parity ledger,
+             links in the record resolve and every planned note is linked from the active index
   mirror     scripts/toy_mirror.txt, the mirror ledger (AI_notes/policies/toy_example_policy.md), has one line per
              public type, per public type-bound procedure and per public module procedure of every toy module (a
              module mlxf_toy_<stem> under src/test/toys): the toy's module and name (T, T%binding or the procedure),
@@ -242,6 +244,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # the lifetime analysis the installed consumer checker shares (scripts/mlxf_consumer_checks.py): one implementation
 from house.check import Context  # noqa: E402
+from house.checks.human_docs import LINK  # noqa: E402
 from mlxf_consumer_checks import (HANDLE_TYPES, HANDLE_DECL, PROC_HEAD, code_of, logical_lines,  # noqa: E402
                                   statements, constructors, split_top, matching, handle_names, handle_functions,
                                   imported_names, ctorcall_findings, ctorexpr_findings)
@@ -1759,6 +1762,66 @@ def closed_parity_phases(root):
     return {int(m.group(1)) for m in re.finditer(r'^### Phase (\d+)\b[^\n]*\bcomplete\b', progress, re.M | re.I)}
 
 
+def coverage_errors(text, total, public):
+    """Check present-tense counts in the README, current release notes and draft announcements."""
+    for n in re.findall(r'\b(\d+) mlx-c functions are public\b', text):
+        if int(n) != public:
+            yield '%s public mlx-c functions, ledger has %d' % (n, public)
+    # The skip count belongs to the generator. Its sum with the interfaces must cover the ledger.
+    for interfaces, names, skipped in re.findall(
+            r'(\d+) interfaces for (\d+) names, (\d+) skipped', text):
+        if int(names) != total or int(interfaces) + int(skipped) != total:
+            yield '%s interfaces + %s skipped for %s names, ledger has %d' % (interfaces, skipped, names, total)
+
+
+def record_links(text):
+    """Local inline links outside fenced examples, without their heading fragments."""
+    fence = False
+    for k, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith(('```', '~~~')):
+            fence = not fence
+        elif not fence:
+            for target in LINK.findall(line):
+                path = target.split('#', 1)[0]
+                if path and not re.match(r'([a-zA-Z][\w+.-]*:|/)', path):
+                    yield k, path
+
+
+def check_docsync(root, api, entries, out):
+    area = 'docs/reference/api_by_area.md'
+    listed = set(re.findall(r'`(\w+)`', read(root, area).lower()))
+    for name in sorted(api - listed):
+        out.append('%s: docsync: missing public name `%s`' % (area, name))
+    public = sum(cls == 'public' for _, cls in entries.values())
+    pages = ['README.md']
+    version = PROJECT_VERSION.search(read(root, 'CMakeLists.txt'))
+    if version:
+        pages.append('docs/release_notes/%s.md' % version.group(1))
+    index = 'AI_notes/notes/README.md'
+    active = read(root, index).partition('## Active work')[2].split('\n## ', 1)[0]
+    linked = {path for _, path in record_links(active)}
+    for rel in Context(root).files():
+        if not rel.startswith('AI_notes/') or not rel.endswith('.md'):
+            continue
+        if rel.startswith('AI_notes/notes/planned/'):
+            if rel[len('AI_notes/notes/'):] not in linked:
+                out.append('%s: docsync: active work omits %s' % (index, rel))
+            if rel.endswith('_announcement.md'):
+                pages.append(rel)
+        for k, path in record_links(read(root, rel)):
+            if not os.path.exists(os.path.join(root, os.path.dirname(rel), path)):
+                out.append('%s:%d: docsync: broken link to %s' % (rel, k, path))
+    for rel in pages:
+        if os.path.isfile(os.path.join(root, rel)):
+            text = ' '.join(read(root, rel).split())
+            out.extend('%s: docsync: %s' % (rel, msg) for msg in coverage_errors(text, len(entries), public))
+    plant = '3 interfaces for 5 names, 2 skipped. 4 mlx-c functions are public.'
+    if len(list(coverage_errors(plant, 6, 3))) != 2 or list(coverage_errors(plant, 5, 4)):
+        out.append('docsync: self-test: coverage totals judged incorrectly')
+    if list(record_links('[one](x.md#title)\n```\n[example](y.md)\n```\n[web](https://example.org)')) != [(1, 'x.md')]:
+        out.append('docsync: self-test: record links identified incorrectly')
+
+
 def check_parity(root, files, api, out):
     rel = PARITY_LEDGER
     if not os.path.isfile(os.path.join(root, rel)):
@@ -1794,6 +1857,7 @@ def check_parity(root, files, api, out):
             if owner not in api:
                 out.append('%s:%d: parity: %s: %s is not a public name of %s' % (rel, k, name, owner, USER_MODULE))
         entries[name] = (k, cls)
+    check_docsync(root, api, entries, out)
     protos, source = mlxc_prototypes(root)
     if protos is None and source:
         out.append('%s: parity: no mlx-c headers under MLXC_ROOT=%s' % (rel, source))

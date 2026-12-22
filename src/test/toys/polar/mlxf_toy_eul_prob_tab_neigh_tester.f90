@@ -1,11 +1,7 @@
 !@descr: tests of the polar toy's reference lists: the calculator's list route against the memo oracle and the dense route, its repeatability and refusals
-! The fixture is mlxf_polarft_host_fixture's (40 references, 44 particles, tiles of 8 particles and 16 references
-! on the MLX backend, so lists fill partial tiles both ways). A block scored against a list of references is held
-! (a) to the memo oracle's rows of the same global pairs and to the draw on its own rows, within bounds calibrated
-! on seed 1 on the CPU device; (b) to the dense route's entries of the same pairs bit for bit on the host backend
-! and on Apple's CPU device (cpu_matmul_shape_exact); (c) on the GPU and on another CPU device to the dense route's
-! rows within the tail's row tolerance and rotation count. Entries are the same bits over repeats, the synchronous and queued calls, one or two slots in flight and
-! host teams; each configuration's digest is written for the comparison of two invocations.
+! Partial tiles in both dimensions expose padding errors. Check listed pairs against the memo oracle and
+! the dense route, requiring exact agreement where matrix products are shape independent. Compare digests
+! across queue depths, repeats and host teams.
 module mlxf_toy_eul_prob_tab_neigh_tester
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf,                          only: mlx_set_default_device, mlx_default_device, MLX_DEVICES
@@ -322,7 +318,7 @@ contains
             return
         endif
         ! the dense table of the driver's fill (blocks of PFTC_BLOCK_NB, other particles side by side), with the
-        ! compiled tail: the dense route of decision (b) and (c) under another grouping
+        ! Compare the compiled tail with the dense route under another grouping.
         l_table    = cfg /= CFG_METAL
         tab%l_mlx  = l_mlx
         tab%nthr   = 1
@@ -941,10 +937,8 @@ contains
             &size(tab%lst%order)
     end subroutine report_oracle_pools
 
-    ! every listed entry (and the representatives') against the memo oracle's row at its drawn rotation:
-    ! validity, and the distance within twice the lists' e_cpu of the row's largest valid |d|; on the host backend
-    ! and the compiled tail against the dense table: bit for bit on the host and Apple's CPU device, within the
-    ! tail's row tolerance on the GPU and another CPU device
+    ! Check validity and distance at the drawn rotation against the oracle, relative to its row maximum. Compare
+    ! dense entries bitwise on the host and Accelerate, within the tail tolerance elsewhere.
     subroutine check_entries( fx, tab, dense, cfg, label )
         type(polarft_host_fixture), intent(in) :: fx
         type(polarft_neigh_table),  intent(in) :: tab

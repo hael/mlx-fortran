@@ -1,13 +1,7 @@
 !@descr: benchmark of the toy Cartesian pose refinement at SIMPLE's sizes: one part's share of a pass of continuous refinement, timed
-! mlxf_test_exec test=bench_cartft suite=<time|sweep|stages|accuracy> [key=value ...]. The case is SIMPLE's after
-! cropping: box 160 padded to 320, shells 2 to 62, one state; the particles are the toy's prediction of a seeded
-! volume at seeded poses times the CTF's modulus plus seeded noise, made once before the window. suite=time runs
-! the canonical driver (per batch: the slots staged by the team, the lockstep to every status) for nbatch batches of
-! batch particles; suite=sweep times one batch per graph tile and partials count; suite=stages splits a pass into
-! staging, upload, evaluation, copy and host solve; all append rows to ./bench_cartft.tsv (the columns
-! scripts/run_parts.sh reads: evaluations per second 20, evaluations 21, MLX peak 26, cache 27, median pass 30) after
-! a go file (go=). suite=accuracy holds the calculator to the oracle at box 160 and asserts. A key the suite does not
-! read stops the program.
+! Seeded observations are made before timing. Each batch stages the team's slots, then advances all active
+! solves in lockstep. The stages suite isolates upload, evaluation, copy and host work. Only the accuracy run
+! compares with the oracle.
 module mlxf_bench_cartft
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use, intrinsic :: iso_c_binding,   only: c_int, c_double
@@ -69,10 +63,7 @@ character(len=*), parameter :: SUITE_KEYS(4) = [character(len=112) :: &
     &'stages form tile blocks tg quantum plain batch objfun nthr nparts part go seed', &
     &'accuracy objfun device seed']
 
-! one configuration: the evaluation's form, the graph's entries per tile and partials per sum, the fused kernel's
-! threads per group, entry quantum and compensation, particles per batch, batches per
-! pass, the objective, the host team, the seed, the timed passes, the derived device bytes and the seconds of
-! set_ref (outside the window)
+! Device memory is estimated per configuration. Both references are prepared outside the timed pass.
 type :: bench_config
     integer      :: form      = CARTFT_FORMS%graph
     integer      :: tile      = CARTFT_TILE_DEFAULT
@@ -296,10 +287,9 @@ contains
         v = real(w, real32)
     end function make_volume
 
-    ! the references set (both halves of state 1, the seconds recorded) and the particles made: per particle a
-    ! uniform planted rotation and shift, the prediction there times the CTF's modulus (the observation
-    ! phase-flipped), seeded complex Gaussian noise of CARTFT_BENCH_NOISE times the band's mean model power per
-    ! pixel, and the start displaced by up to CARTFT_BENCH_START_DEG degrees and CARTFT_BENCH_START_PX pixels
+    ! Each observation is a prediction at a uniformly drawn pose times |CTF| plus complex Gaussian noise.
+    ! Noise power is relative to mean model power per pixel in the band. Starts are displaced in degrees and
+    ! pixels.
     subroutine make_data( calc, cfg, dat )
         type(cartft_calc),  intent(inout) :: calc
         type(bench_config), intent(inout) :: cfg

@@ -1,13 +1,7 @@
 !@descr: the toy projector's GPU workspace (test only): the padded transform, the expanded cube and the polar gather in two forms
-! Every MLX handle of a toy projector lives here. The padded volume's transform, (M/2+1, M, M) scaled by 1/M**3,
-! is held from pad_fft to expand_cmat; the expanded cube, SIMPLE's cmat_exp, from expand_cmat to kill_expanded:
-! (E, E, E) with E = M + 5, the logical index h of -L .. L (L = M/2 + 2) at h + L + 1 of each dimension, made by
-! device gathers from the transform under SIMPLE's cyclic maps (period M + 1 on dimension 1, M on the others) with
-! the conjugate of the Friedel mate where the mapped h1 is negative. A projection reads the cube tile by tile of
-! directions, either as a graph of library operations (every sample's 27 positions and weights, one mlx_take, a
-! sum) or as one Metal kernel per tile with a thread per sample; both follow SIMPLE's fproject_polar_batch_opt:
-! the Kaiser-Bessel window of half-width KBWINSZ by its 15-term polynomial, three taps per axis from the base
-! sign(t) floor(|t| + 0.5) - 1, each axis divided by its sum, the 27 values summed and multiplied by OSMPL_PAD_FAC**3.
+! Keep the half-spectrum scaled by 1/M**3 until expansion. In the expanded cube h maps to h + L + 1 with L
+! = M/2 + 2. Wrap with periods (M+1,M,M) and conjugate negative first frequencies. Both projection forms
+! normalise three taps per axis and scale the sum by OSMPL_PAD_FAC**3.
 module mlxf_toy_projector_workspace
 use, intrinsic :: iso_fortran_env, only: int32, int64, real32, real64
 use mlxf,                          only: mlx_array, mlx_custom_kernel, mlx_custom_kernel_spec, mlx_from, mlx_to, &
@@ -25,7 +19,7 @@ private
 character(len=1), parameter :: NL     = achar(10)
 ! the window's polynomial: terms 0 .. NCOEF - 1 of I0's series; the kernel reads them, then 2/W and 1/W
 integer,          parameter :: NCOEF  = 15
-! a Metal threadgroup holds at most this many threads on the M5 Ultra
+! Upper bound on the number of threads per Metal threadgroup
 integer,          parameter :: TG_MAX = 1024
 
 ! the fused gather: one thread per (point, direction) of a tile. hk is (2, npts), rot (2, 3, T): R(1, a) of
@@ -130,13 +124,8 @@ character(len=*), parameter :: GATHER_CUDA_SOURCE = &
     &'}'//NL// &
     &'out[p + uint(NPTS) * d] = complex64_t(fr * PADS3, fi * PADS3);'
 
-! one projector's device state: m the padded box, the gather's form, its directions per tile and the fused
-! kernel's threads per threadgroup, and refuse_kernels the fallback's test (its kernels built from specs without a
-! source, which MLX refuses); ft the padded transform and cube the expanded cube, with their flags; kern
-! the fused gather's kernel objects (1 for a full tile, 2 for the last partial one) and kern_conf the launch each
-! was built for (points, directions, threads per group, the padded box, which fixes the kernel's strides and
-! origin); stage_s the seconds of the expansions and projections. It extends device_work, the opaque type a
-! projector holds it as
+! Cache separate launches for full and partial tiles. The padded box fixes strides and origin, so a change
+! of box also invalidates the launch.
 type, extends(device_work) :: projector_workspace
     private
     integer                       :: m               = 0
@@ -514,10 +503,8 @@ contains
         call k%kill()
     end function gather_kernel_builds
 
-    ! the window's coefficients in single precision: (beta**2/4)**j / (j!)**2, j = 0 .. NCOEF - 1, the first terms
-    ! of I0's power series in beta**2 u / 4, computed in double precision and rounded once (beta SIMPLE's
-    ! pi sqrt((W/alpha)**2 (alpha - 1/2)**2 - 0.8), W = 2 KBWINSZ, alpha = KBALPHA); then 2/W and 1/W as SIMPLE
-    ! computes them in single precision
+    ! Compute the I0 series coefficients (beta**2/4)**j / (j!)**2 in double precision and round once. Compute
+    ! 2/W and 1/W in single precision to match the gather.
     function window_coefficients() result(c)
         real(real32) :: c(0:NCOEF+1)
         real(real64) :: beta, t

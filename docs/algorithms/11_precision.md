@@ -1,10 +1,9 @@
 # 11. Precision: float32 work on the GPU against double-precision references
 
-Apple GPUs have no float64. MLX refuses a float64 operation on the GPU, and its CPU device, which has float64,
-computes several float64 operations (`exp`, `sin`, `cos`, every FFT) in float32 anyway. A scientific code that
-moves to this GPU therefore computes in float32 and complex64, while the codes it replaces, SIMPLE among them,
-form some quantities in double on purpose: inner products (since the catch-up with SIMPLE's later forms, often
-as float32 partial sums added in double, the form this page arrives at), step sizes, optimizer decisions.
+MLX refuses float64 operations on the GPU. On the CPU, [precision depends on the operation](../reference/binding_contract.md#storage-dtype-and-calculation-precision).
+For example, MLX 0.32.5 computes float64 `exp`, `sin` and `cos` to double precision, while FFTs still
+use float32 and complex64. Scientific codes such as SIMPLE need double precision for particular
+quantities, including inner products, step sizes and optimizer decisions.
 
 The approach of this repository rests on one observation. On unified memory the host's double precision is
 always at hand and costs only a copy of what it needs. So the work is split by what each quantity needs:
@@ -194,8 +193,8 @@ team.
 - MLX's float32 FFTs on the GPU are less exact than on the CPU: a forward and inverse round trip at 320³ comes back
   within 21 float32 epsilons of the largest value on the GPU and 4 on the CPU. Judged against direct double DFTs,
   every transform stays within 4 float32 epsilons of the largest magnitude ([page 0](00_fortran_view.md)).
-- MLX 0.32.4's float32 `expm1` on the GPU loses accuracy as its argument grows: about 20 float32 epsilons at 0.5 and
-  168 at 10, against below 1 on the CPU.
+- MLX 0.32.4's float32 `expm1` on Metal loses accuracy as its argument grows: about 20 float32 epsilons at 0.5 and
+  168 at 10, against below 1 on the CPU. MLX 0.32.5 fixes this error.
 - MLX 0.32.4's inverse real FFT on the GPU errs relative to the largest rows of its batch: a row a thousandth of its
   neighbours gets 2.1e-4 relative error, against 7.5e-8 on the CPU (recipe 5).
 

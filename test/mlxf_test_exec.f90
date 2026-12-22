@@ -156,8 +156,8 @@ contains
         if( .not. ok ) error stop 1
     end subroutine expect_abort
 
-    ! the guard members need a session that allocates: on Metal without a GPU every member would stop for that
-    ! reason instead of its own. A CPU-only MLX allocates on the CPU. MLXF_REQUIRE_GPU makes a missing GPU a failure
+    ! Guard fixtures must allocate or they could fail before the intended guard. A GPU backend needs a visible
+    ! GPU. CPU-only MLX can allocate on the host.
     logical function session_allocates()
         call require_gpu
         session_allocates = gpu_present()

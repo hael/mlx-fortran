@@ -1,12 +1,7 @@
 !@descr: the toy polar calculator (test only): a miniature of SIMPLE's polarft_calc with its device state as one opaque component
-! The type, its procedures and their dummy arguments carry SIMPLE's names; scripts/toy_mirror.txt lists each
-! as mirrored or as an addition with its reason. The host side is SIMPLE's: references and particles are set one
-! at a time in SIMPLE's shapes, memoized into the transforms the scorer reads, and scored in blocks of one
-! half. The backend is chosen in new (the parameters' l_mlx). All MLX state sits in ws, one workspace per
-! reference parity, made in new and released in kill; this module and its host submodules (core, memoization,
-! block scoring, the shift maps, as in SIMPLE) see it as class(device_work) and import no MLX name. Each host
-! submodule that needs the device has a glue submodule <name>_mlx beside it, whose procedures the last
-! interface block declares.
+! Stage references and particles in host order, memoize their transforms and score blocks of one half. The
+! backend is fixed at construction. The calculator owns one workspace per reference parity. Only the glue
+! submodules resolve the opaque device state.
 module mlxf_toy_polarft_calc
 use, intrinsic :: iso_fortran_env, only: int64, real32, real64
 use mlxf_test_defs,                only: polar_cont_round, polar_cell_rows, POLAR_CANON_BT, POLAR_CANON_RT, &
@@ -33,12 +28,8 @@ integer, parameter :: PLAN_PAIR      = 2
 ! the memoization's FFTW plans under l_fft: a section's rings forward (complex, in place), their real rings forward
 integer, parameter :: MEMO_C2C       = 1
 integer, parameter :: MEMO_R2C       = 2
-! the parts of the references' preparation a profile pass times (set_prep_profile; their names are the memo
-! submodule's): on the host route the gather (the projection, fproject_polar_batch_opt), the setting of the
-! sections (their copy through double precision into the staging) and the memos' transforms of the staging's
-! flushes; on the device route the projection (the projector hands its bank over evaluated), the wait for the bank
-! (evaluated again under the profile only, which shows that nothing was left pending), the sections' placement in
-! the parity's bank, then the workspace's NPREP_WS parts
+! On the host include staging flushes in memoization. The device receives an evaluated bank. An extra wait during
+! profiling isolates any pending work before placement in the parity bank.
 integer, parameter :: NPREP_CALC     = 6
 integer, parameter :: PREP_GATHER    = 1
 integer, parameter :: PREP_SET       = 2
@@ -48,13 +39,8 @@ integer, parameter :: PREP_WPROJ     = 5
 integer, parameter :: PREP_SECT      = 6
 integer, parameter :: NPREP_WS       = 6
 
-! the host block kernel's work of one thread (SIMPLE's): the particle terms of every bin (2nk, PFTC_BLOCK_NB,
-! pftsz+1), a tile's sums (PFTC_BLOCK_NB, PFTC_BLOCK_NR, pftsz+1), one pair's bins and their inverse transform,
-! the particles' norms, a row's distances and weights; the toy's own: the full rows of the thread's last block
-! (rotations, references, particles) when they are kept, each row's least distance (references, particles) when
-! those are kept, and that block's references and particles. Under l_fft,
-! fct and fout are the thread's bins and samples of every pair of a block (pftsz+1 and nrots by PFTC_BLOCK_NB
-! PFTC_BLOCK_NR, SIMPLE's ct and out), which FFTW allocated
+! Each thread owns the tile sums and the FFTW buffers of its pairs. Retained rows use (rotation, reference,
+! particle) order. Minima omit the rotation dimension.
 type :: polarft_block_work
     complex(real32), allocatable         :: pterms(:,:,:)
     complex(real32), allocatable         :: prods(:,:,:)
@@ -78,11 +64,8 @@ type :: polarft_memo_work
     complex(real32), pointer, contiguous :: rc(:,:) => null()
 end type polarft_memo_work
 
-! one thread's work of the continuous evaluators (SIMPLE's heap_vars with cmat_joint_many, cmat2_many and
-! crmat1_many), the transform buffers allocated by FFTW: the full rings of 3 nk columns (the shifted ring and its two
-! shift columns), of nk columns, and the real rings with their bins; the series' coefficients, the shift matrices in
-! single and double precision, the joint matrix's terms of the loaded reference (joint_curv_8) and the shift
-! search's reference in double precision (pft_ref_aln_8), each with the reference and parity it holds
+! Each thread owns FFTW buffers for the shifted ring and its two derivatives. Cache joint curvature and the
+! double-precision alignment reference by reference and parity.
 type :: polarft_grad_work
     complex(real32), pointer, contiguous :: cjoint(:,:) => null()
     complex(real32), pointer, contiguous :: cmat(:,:)   => null()
@@ -100,10 +83,8 @@ type :: polarft_map_grid
     integer                   :: nalpha = 0
 end type polarft_map_grid
 
-! the host route's tables of a shift map (SIMPLE's polar_shiftmap): the band's last shell, the orders kept at each
-! radius and their largest, each cell's log area, J_n(2 pi k rho / box) (0:nmax, band, radii), the cells' shifts
-! (2, nalpha, nrho), the factors of the inverse real ring transform (cos and sin of 2 pi m r / nrots; bins, rotations),
-! and the plan of the batched transform over (direction, rotation) of every radius
+! Tabulate J_n(2 pi k rho / box) by order, shell and radius. Shifts use (coordinate, direction, radius) order.
+! Transform a direction-by-rotation plane per radius.
 type :: polarft_host_map
     integer                   :: kstop = 0
     integer                   :: nmax  = 0
@@ -115,30 +96,9 @@ type :: polarft_host_map
     type(fftw_plan)           :: plan
 end type polarft_host_map
 
-! SIMPLE's members under SIMPLE's names, for the members the toy has. pfts_refs, pfts_ptcls and ctfmats are
-! staging of POLARFT_STAGE_N sections: they hold what the setters were given (stage_ref: the reference and its
-! parity; stage_ptcl: the batch slot; l_stage_pft: the section came) until the staging fills or the next
-! memoization, which turns them into memos (l_refs_pending: references wait for it; l_refs_memoized: a reference
-! has its memo on the route in use). The memos are those of the scorer: ft_ref_terms per reference and parity
-! (2nk, pftsz+1: rows 1..nk the transform of the squared modulus, rows nk+1..2nk that of the ring, SIMPLE's one
-! layout, read in place by every kernel), ft_ptcl_ctf and ft_ctf2 per particle of the batch, and from them
-! ft_ptcl_wterms, the particle's terms of the objective in the same layout (rows 1..nk w_k FT(CTF2), rows
-! nk+1..2nk -2 w_k FT(X.CTF), SIMPLE's euclid terms); dft_e holds the transform's factors. The rest serves the
-! additions: the tile plan, the options, the reference list, variates, seed banks and rows of a block, the parity of the block in
-! each slot, the reason of the last refusal. Of the shift maps the calculator keeps what tells whether a map
-! is that of the memoized references and weights (map_ref_gen, map_wk_gen), its band's last shell, the pairs
-! gen_shiftmap was given (sm_*), the options and the requested outputs of the last modes. l_mlx is the backend
-! taken at new; ws the device state, allocated on the MLX backend only, whose reference tiles memoize_refs makes
-! (ref_gen_tiles: the generation they are of). The host backend's: bwork, the block kernel's work of a team of
-! nthr; idft_e, the inverse transform's factors, or under l_fft FFTW's plans (PLAN_BLOCK: a particle's tile of
-! PFTC_BLOCK_NR rows, SIMPLE's; PLAN_PAIR: one pair), made on the first thread's buffers; the keys of the draws
-! (rnd_seed and each reference's full index). Under l_fft, on either backend, the memoization's forward transforms
-! are FFTW's as SIMPLE's are: mplans (MEMO_C2C, MEMO_R2C), shared by the team, and mwork, each thread's buffers.
-! cc_objfun is the objective of the scores, SIMPLE's parameter, taken at new for the calculator's life; under the
-! correlation ft_ptcl_terms holds SIMPLE's particle terms of it (rows 1..nk FT(CTF2), rows nk+1..2nk FT(X.CTF),
-! unweighted). The classic reduction of the blocks queued (block_reduce, 0 for the posterior draw, and
-! block_npeaks), and the next block's previous references and ranks (prev_next, ranks_next) serve the device's
-! classic strategies.
+! Flush staged sections before reading memos. Reference rows 1..nk hold transforms of power and nk+1..2nk of
+! the ring. Euclidean particle rows include weights and the -2 cross factor. Correlation rows are
+! unweighted. The reference and weight generations invalidate cached maps.
 type :: polarft_calc
     private
     integer                               :: nptcls     = 1
@@ -389,11 +349,8 @@ interface
         class(polarft_calc), intent(in) :: self
     end function pair_kernel_refused
 
-    ! the route of the projected references (POLARFT_REF_ROUTES): through set_ref_pft and the host memos, the
-    ! reference and the default; or resident on the device from the projected bank to the tiles, where the shift
-    ! maps are refused; it needs the MLX backend. A change is refused while references wait to be memoized, and
-    ! once a reference is memoized: its memo exists on one route only, and the other route's would be stale. The
-    ! reference tiles follow the route
+    ! A reference has memos on only one route. Changing routes with pending or memoized references would leave stale
+    ! tiles. Device-resident banks require MLX and exclude shift maps.
     module subroutine set_ref_route( self, route )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: route
@@ -559,15 +516,8 @@ interface
 
     ! ---- block scoring ----
 
-    ! the particles iptcls (project indices of one half) against the references irefs: per pair the distance at
-    ! the rotation drawn from its posterior at the particle's inverse temperature, and that rotation (1..nrots).
-    ! On the host backend it is SIMPLE's block kernel, thread-safe (the calling thread's work): at most
-    ! PFTC_BLOCK_NB particles, the variate keyed by set_draw_keys; inside a parallel region a refused block leaves
-    ! SIMPLE's invalid entries and no message. On the MLX backend: the variates of set_block_variates, one calling
-    ! thread. On both, any list of references of 1..nrefs without a repeat. Seed banks (2nk, pftsz+1, nb), as
-    ! shifted_ptcl_terms makes them, replace a particle's terms where l_bank. dmins, when present, takes each pair's
-    ! least distance over the rotations beside its draw, on the host backend only (the device refuses it). A refused
-    ! block (message) leaves dists and dmins at huge and irots at 1.
+    ! One half per block, with distinct references. Return the posterior draw and its distance. Only the
+    ! host can also return per-pair minima. A refusal leaves distances at huge and rotations at 1.
     module subroutine score_block_posterior( self, nb, iptcls, nr, irefs, temps, dists, irots, banks, l_bank, dmins )
         class(polarft_calc),       intent(inout) :: self
         integer,                   intent(in)    :: nb, nr
@@ -771,12 +721,8 @@ interface
 
     ! ---- correlations ----
 
-    ! SIMPLE's gen_objfun_vals on the host memos: the score of reference iref against particle iptcl (project
-    ! index) at every rotation, in single precision, under the calculator's objective: the correlation of
-    ! gen_corrs, NaN where the particle's or the rotated reference's power is not positive, or exp(-max(0, d)) of the
-    ! distance, NaN where the particle's weighted power is not positive. A shift beyond SHERRSQ shifts the reference
-    ! and needs the continuous evaluators (new_grad_work). Thread-safe on the host backend (the calling thread's
-    ! work); a refusal leaves vals at NaN, with a message outside a parallel region
+    ! Correlations need positive particle and reference power. Euclidean scores use exp(-max(0,d)) and need positive
+    ! weighted particle power. Shifts beyond SHERRSQ require per-thread gradient work. Refusal leaves NaNs.
     module subroutine gen_objfun_vals( self, iref, iptcl, shift, vals )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: iref, iptcl
@@ -786,10 +732,8 @@ interface
 
     ! ---- shift maps ----
 
-    ! map imap of both parities: its shift grid (rho in pixels of the box the shift matrices act on, ascending;
-    ! nalpha directions) over the shells kfromto(1)..kstop, from the memoized references and the shell weights, in
-    ! the form set_shiftmap_form set; the MLX backend refuses every form but the rows of shifted particles. A
-    ! refusal leaves no such map.
+    ! Build both parities from memoized references and shell weights through kstop. Radii ascend in box pixels. MLX
+    ! requires shifted-particle rows. Refusal leaves the map absent.
     module subroutine new_shiftmap( self, imap, rho, nalpha, kstop )
         class(polarft_calc), intent(inout) :: self
         integer,             intent(in)    :: imap
@@ -797,10 +741,8 @@ interface
         integer,             intent(in)    :: nalpha, kstop
     end subroutine new_shiftmap
 
-    ! the two coarse maps of the probability tables, each on SIMPLE's grid: the screen over the disk of
-    ! radius_px and the window of radius_win, both on the band ending at kscreen, radii a quarter of the band's
-    ! wavelength apart; prior_w is the weight 1 / (2 sigma_px**2) of a prior of width sigma_px on the squared
-    ! displacement (all in pixels)
+    ! Space radii a quarter wavelength apart at the screening band edge for both disk and window. The prior
+    ! multiplies squared displacement in pixels by 1 / (2 sigma_px**2).
     module subroutine setup_shiftmaps( self, sigma_px, radius_px, radius_win, prior_w, kscreen )
         class(polarft_calc), intent(inout) :: self
         real(real64),        intent(in)    :: sigma_px, radius_px, radius_win
@@ -822,10 +764,8 @@ interface
         integer,             intent(in)    :: iref(:), iptcl(:)
     end subroutine gen_shiftmap
 
-    ! per generated pair the cell of the largest mass exp(-temp L - prior_w rho**2) times the cell's area: its
-    ! rotation (1..nrots), radius and direction indices, and its loss L; with temp_phys and sdev, the width of
-    ! the shift's distribution at the physical temperature (pixels), -1 where the mode's loss is above
-    ! width_cutoff. A refusal (message) leaves the indices at 1, loss at huge and sdev at -1.
+    ! Maximize cell area times exp(-temp L - prior_w rho**2). Width uses physical temperature and is -1 above the
+    ! cutoff. Refusal gives unit indices, huge loss and width -1.
     module subroutine shiftmap_mode( self, imap, temp, prior_w, irot, irho, ialpha, loss, temp_phys, sdev, width_cutoff )
         class(polarft_calc),    intent(inout) :: self
         integer,                intent(in)    :: imap
@@ -844,13 +784,8 @@ interface
         logical,             intent(in)    :: maps, evidence, profile
     end subroutine set_shiftmap_options
 
-    ! the form of the maps made from here on (POLARFT_MAP_FORMS): SIMPLE's Fourier-Bessel map, the host backend's and
-    ! the default, or on the MLX backend the rows of shifted particles, whose tiles of rows take at most tile_bytes
-    ! (POLAR_ROWS_TILE_BYTES without it). Under the rows a mode's radius and direction are those of the particle's
-    ! shift, its shift in the reference's axes is shiftmap_shifts', every reference is scored for each particle, and
-    ! there is no evidence. The host backend refuses the rows here; the MLX backend makes no other form, and
-    ! new_shiftmap refuses it one. A map of rows that is still that of the memoized references and shell weights, on the
-    ! same grid, band and budget, is kept by new_shiftmap as it is (SIMPLE keeps a matching map too).
+    ! The host uses Fourier-Bessel maps and MLX uses shifted particle rows. Rotate a row's shift into
+    ! reference axes before reporting it. Reuse requires the same memos, grid, band and tile budget.
     module subroutine set_shiftmap_form( self, form, tile_bytes )
         class(polarft_calc),      intent(inout) :: self
         integer,                  intent(in)    :: form
@@ -1200,11 +1135,11 @@ interface
 
     ! the round's tiles evaluated on the device (the resident data made current first), the coefficients and sums
     ! written into rnd; status 0 when every tile evaluated
-    module subroutine eval_round_mlx( self, rnd, cws, status )
+    module subroutine eval_round_mlx( self, rnd, status, cws )
         class(polarft_calc), target,   intent(inout) :: self
         type(polar_cont_round),        intent(inout) :: rnd
-        class(device_work),  optional, intent(inout) :: cws
         integer,                       intent(out)   :: status
+        class(device_work),  optional, intent(inout) :: cws
     end subroutine eval_round_mlx
 
     ! the rows of shifted references of cr's cells on the device (the reference's ring times each node's phase,

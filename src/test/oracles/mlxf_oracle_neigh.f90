@@ -92,10 +92,8 @@ contains
         end do
     end function oracle_neigh_columns
 
-    ! SIMPLE's pool of one particle from its drawn distances to every state's representatives (state-major): per
-    ! state the min(npeaks, ncells) cells of the smallest distances, ties to the lower cell; the state adds its
-    ! peaks when the previous cell is one of them, else all but its last peak and the previous cell; the pool is
-    ! the union in the order the states add their cells
+    ! Rank cells per state by increasing representative distance, breaking ties by lower index. Keep the
+    ! previous cell in place of the last peak if absent. Take the ordered union across states.
     function oracle_neigh_pool( d, ncells, npeaks, prevcell ) result(pool)
         real(real32), intent(in) :: d(:)
         integer,      intent(in) :: ncells, npeaks, prevcell
@@ -155,10 +153,8 @@ contains
         end do
     end function oracle_neigh_near_edge
 
-    ! the oracle's own checks as (labels, errors, limits): a cone of 180 degrees lists every direction; the mean
-    ! listed fraction of cones of 10, 20 and 40 degrees around 100 axes is (1 - cos)/2 within the spiral's
-    ! granularity; every direction is in one cell; two hand-made tables give the pools written beside them (a tie
-    ! to the lower cell, a previous cell outside the peaks, then inside them)
+    ! Check full coverage at 180 degrees and mean cone area (1 - cos(theta))/2 within spiral resolution.
+    ! Hand-made distances exercise ties and both placements of the previous cell.
     subroutine oracle_neigh_selfcheck( labels, errors, limits )
         character(len=:), allocatable, intent(out) :: labels(:)
         real(real64),     allocatable, intent(out) :: errors(:), limits(:)

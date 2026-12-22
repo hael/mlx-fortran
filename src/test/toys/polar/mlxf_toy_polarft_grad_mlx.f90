@@ -16,11 +16,11 @@ character(len=*), parameter :: NOT_READY  = 'polarft_calc: refused: the referenc
 
 contains
 
-    module subroutine eval_round_mlx( self, rnd, cws, status )
+    module subroutine eval_round_mlx( self, rnd, status, cws )
         class(polarft_calc), target,   intent(inout) :: self
         type(polar_cont_round),        intent(inout) :: rnd
-        class(device_work),  optional, intent(inout) :: cws
         integer,                       intent(out)   :: status
+        class(device_work),  optional, intent(inout) :: cws
         integer :: t0, n, tn
         logical :: all_fused
         status = 1
@@ -246,11 +246,11 @@ character(len=*), parameter :: NO_MLX = 'polarft_calc: refused: built without ML
 
 contains
 
-    module subroutine eval_round_mlx( self, rnd, cws, status )
+    module subroutine eval_round_mlx( self, rnd, status, cws )
         class(polarft_calc), target,   intent(inout) :: self
         type(polar_cont_round),        intent(inout) :: rnd
-        class(device_work),  optional, intent(inout) :: cws
         integer,                       intent(out)   :: status
+        class(device_work),  optional, intent(inout) :: cws
         status   = 1
         self%msg = NO_MLX
     end subroutine eval_round_mlx

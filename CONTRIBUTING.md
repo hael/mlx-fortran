@@ -6,16 +6,18 @@ were adopted and why. What is checked is checked by a script, so a change that b
 
 ## Build and gates
 
-- Toolchain: macOS on Apple silicon, GNU Fortran 14 or newer (tested: 16.2; the CI also runs 15), CMake 3.25+,
-  mlx-c as a shared library (`brew install mlx-c`; where none is found the configure builds the pinned pair into
-  `.deps` itself, which on a Mac needs Xcode's Metal toolchain), `pkgconf` for the install
-  check. [`docs/guides/set_up_dev.md`](docs/guides/set_up_dev.md) has the details.
+- On macOS (Apple silicon) or Linux (x86-64), use GNU Fortran 14 or newer, CMake 3.25 or newer,
+  Python 3.7 or newer, and `pkg-config` for the installed-consumer check. For the full test suite on
+  macOS, use GNU Fortran 15 or newer. The default build reuses or builds the pinned MLX and mlx-c
+  shared libraries under `.deps`. The Metal build needs Xcode and its Metal Toolchain. See
+  [development setup](docs/guides/set_up_dev.md) for CUDA, CPU-only builds and system packages.
 - `./compile_debug.sh` and `./compile_clean.sh` build Debug and Release from scratch, run the fast gate between
   build and install (a failed gate installs nothing); `./recompile.sh` rebuilds incrementally. Pass
   CMake's options as arguments, `./compile_clean.sh -DMLXF_WERROR=ON -DFORTLS=OFF`, to build as the CI does. Zero
   warnings in both.
-- The fast gate (`scripts/run_fast_gate.sh`): the static gate `scripts/check_tree.sh`, then `ctest -L fast`,
-  under 60 s. One area by hand: `build/bin/mlxf_test_exec test=unit_<area> [suite=] [device=cpu|gpu]`.
+- `scripts/run_fast_gate.sh` runs the static gate `scripts/check_tree.sh`, then `ctest -L fast`.
+  A failed or incomplete run fails the gate. A time over 60 seconds in Release or 90 in Debug triggers
+  a warning. Run one area with `ctest --test-dir build -R '^unit_ops$' --output-on-failure`.
 - `scripts/check_install.sh BUILD` installs a build and compiles and runs the consumer and the examples of
   `test/consumer/` against it; `scripts/check_embed.sh` adds the library to a parent project, and
   `scripts/check_fetched.sh` has a parent project's build fetch it as a release archive, build it and find it,
@@ -23,8 +25,9 @@ were adopted and why. What is checked is checked by a script, so a change that b
 - `scripts/release_gate.sh` is what a release needs: on a Mac with a GPU it builds a snapshot of the commit
   (`git archive`) in Debug and Release, runs the fast gate and the install check on each with the GPU required,
   and fails on any skip or editor side effect. `--allow-dirty` judges the working tree, `--require-tag` the tag.
-- The CI (`.github/workflows/ci.yml`) runs `scripts/ci_cpu_job.sh` against a CPU-only MLX, where the device tests
-  run on the CPU, and builds against Homebrew's Metal MLX. It cannot see a GPU; the release gate can.
+- [CI](.github/workflows/ci.yml) runs `scripts/ci_cpu_job.sh` on macOS and `scripts/ci_linux_job.sh` on
+  Linux against CPU-only MLX. It also builds against Homebrew's Metal MLX. Hosted jobs have no GPU.
+  Run `scripts/cuda_session.sh --gate` on an NVIDIA host to validate CUDA.
   `.github/workflows/static_gate.yml` runs `scripts/check_tree.sh` alone under Python 3.7, the floor of its
   scripts, in about a minute; the file is the same in SIMPLE and XEMA.
 
@@ -50,7 +53,7 @@ were adopted and why. What is checked is checked by a script, so a change that b
 - `scripts/house/fortran_policy.md` is how Fortran is written in SIMPLE, XEMA and mlx-fortran, and `AGENTS.md` how
   work is done here, for agents and people alike.
 - The skills in `.github/skills/` are the working summaries: `mlxf-modern-fortran` (how the Fortran is written),
-  `mlxf-binding` (adding a wrapper), `mlxf-agent-runs` (agent runs).
+  `mlxf-binding` (adding a wrapper), `mlxf-agent-runs` (agent runs) and `verify` (building and testing changes).
 
 ## Tests and plans
 

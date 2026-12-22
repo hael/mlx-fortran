@@ -559,10 +559,8 @@ contains
             &'the example of mlx_scatter_add')
     end subroutine test_examples
 
-    ! mlx_clamp_indices against the host's clip to 1 through extent - size + 1 and its verdict, for the eight
-    ! integer kinds, ranks 0 to 3, slab sizes 1 and 3 and indices below, inside and above the range; a narrow kind
-    ! whose largest value is below the last start keeps its values; the result equals the recipe written out with
-    ! mlx_clip and two comparisons
+    ! Compare with host clipping to 1..extent-size+1 and with the expanded graph. If the upper limit exceeds
+    ! the input kind's range, it must never wrap into an active bound.
     subroutine test_clamp_indices
         integer,          parameter   :: KINDS(8) = [MLX_DTYPES%int8, MLX_DTYPES%int16, MLX_DTYPES%int32, MLX_DTYPES%int64, &
             &MLX_DTYPES%uint8, MLX_DTYPES%uint16, MLX_DTYPES%uint32, MLX_DTYPES%uint64]

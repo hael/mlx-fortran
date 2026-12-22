@@ -104,5 +104,5 @@ and in every build.
 
 ## Where to read the rules in full
 
-The binding contract, kept in the maintainers' record (the `AI_notes` folder), is the
-complete statement; the [API reference](../reference/api_reference.md) has every name.
+The [binding contract](../reference/binding_contract.md#2-memory-order-indices-and-positions) explains
+the array conventions. The [API reference](../reference/api_reference.md) lists every public signature.

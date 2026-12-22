@@ -1,11 +1,7 @@
 !@descr: arrays in files: NumPy's .npy, safetensors and GGUF, and the text of a graph
-! On disk the bytes are MLX's: a Fortran (m, n) array is the C-order (n, m) array of a NumPy reader, the same
-! bytes in the same order, and it reads back as (m, n). Files are read on the CPU's stream, where MLX reads them,
-! whatever the default device. Every procedure here is checked: with status a failure returns with MLX usable.
-! A save is a transaction: the kinds are checked and the arrays evaluated before any file is touched, the file is
-! written to a temporary sibling, and only a complete write is renamed over the destination; a failure leaves the
-! destination as it was. That covers a save that returns; nothing is flushed with fsync, so it is no promise against a
-! crash or a power loss, after which the hidden temporary file may remain.
+! A Fortran (m,n) array appears as (n,m) in a C-order reader. Reads use the CPU stream. Saves validate and
+! evaluate before writing a temporary sibling, then rename it over the destination. A reported failure
+! leaves the destination intact. Without fsync a crash may lose data or leave the temporary file behind.
 module mlxf_io
 use, intrinsic :: iso_c_binding,   only: c_int, c_int16_t, c_ptr, c_null_ptr, c_null_char, c_associated
 use, intrinsic :: iso_fortran_env, only: output_unit
@@ -314,11 +310,8 @@ contains
         call mlxf_check(int(st, c_int), proc, status)
     end subroutine write_graph
 
-    ! the first step of a save, before anything is written: the destination's name settled (suffix added where
-    ! missing), the destination refused when it is a symbolic link, not a regular file, a file with other hard links
-    ! or another user's file (a rename could not replace it as it is), its permission bits kept, and a fresh
-    ! temporary sibling created, hidden, ending with the suffix, the owner's alone (0600) when it will replace a
-    ! file. A failure is reported (status 1) with no file made
+    ! Resolve the suffix and reject links, nonregular files and foreign owners before creating a temporary
+    ! sibling. Start replacements at mode 0600 and preserve the destination's permissions on success.
     subroutine mlxf_save_begin( file, suffix, proc, t, status )
         character(len=*),       intent(in)  :: file, suffix, proc
         type(mlxf_save_target), intent(out) :: t

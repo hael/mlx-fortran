@@ -1,10 +1,7 @@
 !@descr: the toy polar calculator's memoization: the setters' staging, the ring transforms of references and particles, the reference tiles
-! The transforms are direct sums in double precision over the full ring (the half ring, then its conjugate),
-! rounded once to single precision: the values the scorer's fixtures have always been given. Under l_fft they are
-! FFTW's in single precision, as SIMPLE's: one section per iteration of the team's loop, its shells' rings in one
-! batched execution of a plan the team shares, on the thread's own buffers. The setters stage a few sections at a
-! time; a full staging is turned into memos at once, by the whole team, and memoize_refs and memoize_ptcls finish
-! what is staged.
+! Complete each ring with its conjugate half. Direct sums use double precision and round once. FFTW uses
+! single precision with a shared plan and thread-local buffers. Flush full staging buffers immediately and
+! finish partial ones at memoization.
 submodule (mlxf_toy_polarft_calc) mlxf_toy_polarft_memo
 use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
 !$ use omp_lib,                    only: omp_get_thread_num, omp_get_max_threads
