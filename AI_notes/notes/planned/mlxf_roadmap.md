@@ -167,10 +167,11 @@ without a dimension, `mlx_gather` and the `mlx_scatter` family.
   cores. Decision 3 restates them as capacity. Done with the rulings.
 - **The Apple questions** ([document](apple_questions.md)): the 44 original items were
   reviewed 2026-11-30 against MLX 0.32.5/current source, with targeted M2 reproductions. The outgoing document
-  now keeps four reproduced reports, the subsequent M5 RFFT question 45, outstanding mlx-c questions and
-  the IRFFT docstring correction.
-  Local remedies and remaining validation are in `mlxf_user_hardening.md`; the pinned CUDA exception is
-  owned by the test policy. Nothing was sent by the review.
+  keeps four reproduced reports, questions 45 to 48, outstanding mlx-c questions and the IRFFT docstring
+  correction. Questions 4 and 27 now document the two incompatible attention signatures under version
+  0.8.0 (2026-12-20). [User hardening](mlxf_user_hardening.md) records the local remedies.
+  [Rank 2w](mlxf_mlx_0325_upgrade.md) owns the upgrade checks and the test policy owns CUDA exception 40.
+  Nothing was sent by either review.
 - **`CLAUDE.md`'s "Where the decisions are"** gains a line for this note (done with the rulings).
 
 ## 4. Decisions and rulings

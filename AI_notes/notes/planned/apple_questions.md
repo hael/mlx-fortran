@@ -7,7 +7,8 @@ without Fortran or mlx-c. We would appreciate guidance on fixes or supported alt
 **Verified 2026-11-30:** Apple M2 Ultra (`applegpu_g14d`), macOS 26.7.3, Python 3.14.6,
 `mlx==0.32.5`, `mlx-metal==0.32.5`, NumPy 2.5.5; `MLX_ENABLE_TF32=0` set before starting Python.
 Current MLX source was also checked at `854d7940f98f`; main was not built. mlx-c questions refer to
-0.8.0 / `a26f2d584a14`. CUDA was not rerun.
+0.8.0 / `a26f2d584a14`. CUDA was not rerun. Questions 4 and 27 also cover the mlx-c development
+revision `3a6834635226`, checked against the release headers on 2026-12-20.
 
 Question numbers are retained from the earlier correspondence list.
 
@@ -198,17 +199,30 @@ transitive link dependency to be discoverable. We currently require shared mlx-c
 
 ### Question 4 Compatibility policy.
 
-Status: policy question.
-What ABI compatibility should bindings expect between mlx-c releases, and how are compatible MLX
-versions selected? We currently pin the pair and regenerate against the installed headers.
+Status: open. Both the [0.8.0 release][release-build] and [development revision][dev-build] default
+to `MLX_C_VERSION 0.8.0`, but [PR 148][attention-change] changed the C calling convention of
+`mlx_fast_scaled_dot_product_attention` under the same symbol.
+
+| mlx-c revision | MLX selected by default | Parameters after `values` | Total arguments |
+| --- | --- | --- | --- |
+| [v0.8.0 (`a26f2d5`)][release-fast] | 0.32.4 | `float scale, const char* mask_mode, …` | 10 |
+| [`3a68346`][dev-fast] | 0.32.5 | `float scale, int window_size, const char* mask_mode, …` | 11 |
+
+A C11 syntax check accepts the ten-argument call only with the release header. Inserting `-1`
+after `scale` reverses the result. A previously compiled caller can still resolve the symbol
+against the other library and pass arguments in the wrong positions.
+
+What ABI compatibility should bindings expect between releases and on development builds?
+Could an incompatible change get a distinct ABI identifier or a new symbol when it lands?
+How should bindings determine which MLX versions a given mlx-c revision supports?
 
 ### Question 27 mlx-c version identification.
 
 Status: API request.
 Could mlx-c expose its own build/runtime version? [`mlx_version`][c-version] reports MLX's version.
-This would help diagnose mismatched generated bindings; exact version pinning is our conservative policy.
-Our compatibility policy covers only the pair of MLX and mlx-c a release was tested against, which a
-program cannot confirm at run time for mlx-c.
+For the two builds in question 4, the mlx-c package version alone cannot identify the attention
+signature. Could a header constant and a runtime query report matching ABI identifiers, so a
+binding can check the loaded library against the headers it used before calling that symbol?
 
 ### Question 9 Runtime precision configuration through C.
 
@@ -255,6 +269,11 @@ Status: docstring defect confirmed.
 [fft-source]: https://github.com/ml-explore/mlx/blob/854d7940f98f8e108f60c80c0be9bb5413729c1a/mlx/backend/metal/kernels/fft/readwrite.h#L475
 [conv-source]: https://github.com/ml-explore/mlx/blob/v0.32.5/mlx/backend/cpu/conv.cpp
 [cmake-config]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/mlx-c.pc.in
+[release-build]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/CMakeLists.txt#L10-L39
+[dev-build]: https://github.com/ml-explore/mlx-c/blob/3a6834635226a4c3d72135ade8a5cbc8fd2cfd76/CMakeLists.txt#L10-L39
+[attention-change]: https://github.com/ml-explore/mlx-c/pull/148
+[release-fast]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/mlx/c/fast.h#L205-L215
+[dev-fast]: https://github.com/ml-explore/mlx-c/blob/3a6834635226a4c3d72135ade8a5cbc8fd2cfd76/mlx/c/fast.h#L205-L216
 [c-version]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/mlx/c/version.h
 [c-fast]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/mlx/c/fast.cpp
 [c-map]: https://github.com/ml-explore/mlx-c/blob/a26f2d584a14ec619ae8db9a09be03becd47598a/mlx/c/map.cpp
