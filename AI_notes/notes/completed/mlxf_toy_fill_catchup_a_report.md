@@ -154,7 +154,6 @@ Each is recorded in the plan's Progress under the phase named.
     `_tester_solve` (1), `_workspace` (1), `reconstructor_pcg` (7), `reconstructor_pcg_n32` (3),
     `reconstructor_pcg_teams` (2), `reconstructor_pcg_workspace` (1).
   - `planned/mlxf_modes_and_integration.md`: `simple_reconstructor_pcg` (1).
-  - `planned/mlxf_publication.md`: `reconstructor_pcg` (1).
   - `planned/mlxf_safeguards_cpu.md`: `reconstructor_pcg` (1).
   - `planned/mlxf_scientific_examples.md`: `simple_reconstructor_pcg` (1).
   - `planned/mlxf_simple_crossings.md`: `simple_reconstructor_pcg` (1).

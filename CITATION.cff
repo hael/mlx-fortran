@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use mlx-fortran in your research, please cite the version you used."
+type: software
+title: mlx-fortran
+authors:
+  - family-names: Elmlund
+    given-names: Hans
+version: "0.1.0"
+repository-code: "https://github.com/hael/mlx-fortran"
+license: MIT
+abstract: >-
+  mlx-fortran gives modern Fortran programs access to MLX arrays on CPUs,
+  Apple silicon GPUs and NVIDIA GPUs. It preserves Fortran array order and
+  one-based indexing and supports automatic differentiation, graph compilation
+  and custom Metal and CUDA kernels.

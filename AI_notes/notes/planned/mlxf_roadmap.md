@@ -16,7 +16,7 @@ Toy retirement reviewed against mlx-fortran `443c8c0` and SIMPLE `8a6c7d039`.
   SIMPLE now owns its production GPU code, measurements and tests. See its
   [GPU porting guide](https://github.com/hael/SIMPLE-Cryo/blob/master/AI_notes/guides/how2port_to_gpu.md)
   and the [active projects](../completed/mlxf_toy_retirement.md#work-in-simple).
-- **Publication.** See the [paper and release plan](mlxf_publication.md) for outstanding decisions.
+- **First release.** See the [0.1.0 release plan](mlxf_0.1.0_release.md) for checks and announcements.
   Only unresolved upstream issues belong in [Apple questions](apple_questions.md).
 
 The original ranking was written at `3a13403` with SIMPLE at `d354efee2`. The

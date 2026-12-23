@@ -15,7 +15,7 @@ to the base named in that record.
 | Deferred user safeguards | [User hardening](planned/mlxf_user_hardening.md) |
 | SIMPLE integration background | [Division of work and transfers](planned/mlxf_simple_crossings.md) and [mode decisions](planned/mlxf_modes_and_integration.md) |
 | Unresolved questions for MLX engineers | [Apple questions](planned/apple_questions.md) |
-| Paper and release preparation | [Publication](planned/mlxf_publication.md) and [announcement draft](planned/mlxf_0.1.0_announcement.md) |
+| First release | [Release plan](planned/mlxf_0.1.0_release.md) and [announcement draft](planned/mlxf_0.1.0_announcement.md) |
 
 ## Completed work
 

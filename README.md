@@ -21,8 +21,9 @@ differentiation, FFTs, linear algebra and hand-written GPU kernels. It binds MLX
 [mlx-c](https://github.com/ml-explore/mlx-c), and speaks Fortran, not C: arrays stay column-major, dimensions and
 indices stay 1-based, and `matmul`, `sum` and `exp` keep their names and work on arrays that live on the GPU.
 
-Version 0.1.0 is drafted ([release notes](docs/release_notes/0.1.0.md)) and not yet tagged. The API is still
-growing, so expect it to change.
+[SIMPLE](docs/guides/simple_gpu.md) uses mlx-fortran for cryo-EM particle matching, projection and
+reconstruction. The [0.1.0 release notes](docs/release_notes/0.1.0.md) cover supported platforms,
+known limitations and compatibility within the 0.1 series.
 
 ## Development and support
 
@@ -203,6 +204,13 @@ house rules are SIMPLE's and XEMA's, adopted item by item in the
 [static gate](scripts/check_tree.sh) checks the tree before a build starts. The working record
 of plans, decisions, delivered batches and negative results is kept in [`AI_notes/notes/`](AI_notes/notes/README.md) and [`AI_notes/history/`](AI_notes/history/);
 questions and defect reports for the MLX team are in [`apple_questions.md`](AI_notes/notes/planned/apple_questions.md).
+
+## Citation
+
+Please cite the version used in your research. The [citation file](CITATION.cff) provides
+machine-readable metadata for this version.
+
+> Hans Elmlund. [*mlx-fortran*](https://github.com/hael/mlx-fortran), version 0.1.0. Software.
 
 ## License
 
