@@ -2,8 +2,9 @@
 
 On 2026-12-23 Hans requested the first release following successful use in SIMPLE.
 He named Hans Elmlund as the software author and deferred Zenodo and DOI registration.
-The release is in preparation. Hans creates the tag and GitHub release and makes the
-community posts. An agent prepares the text, checks it and records the evidence.
+Hans published [v0.1.0](https://github.com/hael/mlx-fortran/releases/tag/v0.1.0) at
+`799c0d9`. The [compatibility baseline](../../../scripts/public_api_released.txt) records
+all 326 public names from that tag. Hans handles the community posts.
 
 ## Preparation
 
@@ -44,9 +45,13 @@ respectively, with no skips or compiler warnings. Both passed the installed CPU 
 consumers and examples. The embedded parent, fetched archive, moving checkout and source
 integrity checks passed. CUDA was not rerun. The new FFT energy check remains open there.
 
-The announcement's example matched the installed first program. A rehearsal of `--freeze`
-in a temporary copy recorded 326 public names and passed the compatibility check. No
-release baseline is in the working tree before the tag.
+The announcement's example matched the installed first program.
+
+## API freeze at v0.1.0
+
+The generated names matched the tagged module and the consumer import list.
+With `mlx_from` omitted from the public set in memory, `apicompat` reported exactly
+one unannounced removal. The check accepted a documented removal and a new name.
 
 ## Community announcements
 
